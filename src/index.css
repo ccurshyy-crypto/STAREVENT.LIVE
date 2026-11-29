@@ -8,31 +8,13 @@
 
 @layer base {
   html {
-    max-width: 100%;
     overflow-x: clip;
-    overflow-y: auto;
     overflow-anchor: none;
-    overscroll-behavior-y: auto;
-    -webkit-overflow-scrolling: touch;
   }
 
   body {
-    max-width: 100%;
+    overflow-x: clip;
     overflow-anchor: none;
-    overscroll-behavior-y: auto;
-  }
-
-  *,
-  *::before,
-  *::after {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
   }
 
   button,

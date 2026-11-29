@@ -111,6 +111,25 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
+    if (!standaloneOverlay && !standaloneKabaddiOverlay && !standaloneAuctionOverlay) {
+      document.documentElement.classList.remove(
+        'overlay-transparent',
+        'overlay-chroma-green',
+        'overlay-chroma-blue'
+      );
+      document.body.classList.remove(
+        'overlay-transparent',
+        'overlay-chroma-green',
+        'overlay-chroma-blue'
+      );
+      document.documentElement.style.overflow = '';
+      document.documentElement.style.height = '';
+      document.body.style.overflow = '';
+      document.body.style.height = '';
+    }
+  }, [standaloneOverlay, standaloneKabaddiOverlay, standaloneAuctionOverlay, currentPage, ownerAdminRoute]);
+
+  useEffect(() => {
     const handlePopState = () => {
       setStandaloneOverlay(isStandaloneOverlayRoute());
       setStandaloneKabaddiOverlay(isStandaloneKabaddiOverlayRoute());
