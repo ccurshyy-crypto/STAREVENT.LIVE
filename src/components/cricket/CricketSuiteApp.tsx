@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronRight,
   Crosshair,
+  Gavel,
   Home,
   Loader2,
   LogOut,
@@ -41,6 +42,7 @@ import { ScoringDashboardView } from './ScoringDashboardView';
 import { SidebarToolsViews } from './SidebarToolsViews';
 import { TeamManagerView } from './TeamManagerView';
 import { TournamentManagerView } from './TournamentManagerView';
+import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
 import { MatchSummaryStudioView } from './MatchSummaryStudioView';
 import { KabaddiControlDashboard } from '../kabaddi/KabaddiControlDashboard';
@@ -226,7 +228,8 @@ export function CricketSuiteApp({
     if (
       route === 'tournament' ||
       route === 'tournament-groups' ||
-      route === 'tournament-teams'
+      route === 'tournament-teams' ||
+      route === 'tournament-auction'
     ) {
       setTournamentMenuOpen(true);
     }
@@ -275,6 +278,8 @@ export function CricketSuiteApp({
         return 'Tournament / Groups';
       case 'tournament-teams':
         return 'Tournament / Teams';
+      case 'tournament-auction':
+        return 'Tournament / Auction Scoreboard & Themes';
       case 'team':
         return 'Team Management';
       case 'match':
@@ -385,7 +390,8 @@ export function CricketSuiteApp({
             className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide transition-all ${
               activeRoute === 'tournament' ||
               activeRoute === 'tournament-groups' ||
-              activeRoute === 'tournament-teams'
+              activeRoute === 'tournament-teams' ||
+              activeRoute === 'tournament-auction'
                 ? 'bg-[#FFF3E0] text-[#E87500] border border-[#FF8C00]/40'
                 : 'text-slate-700 hover:text-[#E87500] hover:bg-[#FFF3E0]'
             }`}
@@ -423,6 +429,14 @@ export function CricketSuiteApp({
                 className={navItemClass(activeRoute === 'tournament-teams')}
               >
                 <span>TOURNAMENT TEAMS</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTo('tournament-auction')}
+                className={navItemClass(activeRoute === 'tournament-auction')}
+              >
+                <Gavel className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>AUCTION SCOREBOARD &amp; THEMES</span>
               </button>
             </div>
           )}
@@ -775,6 +789,15 @@ export function CricketSuiteApp({
                     state={state}
                     updateState={updateState}
                     onOpenScoring={handleOpenScoring}
+                    onOpenAuction={() => navigateTo('tournament-auction')}
+                    onToast={showToast}
+                  />
+                )}
+
+                {activeRoute === 'tournament-auction' && (
+                  <AuctionScoreboardStudioView
+                    uid={uid}
+                    cricketState={state}
                     onToast={showToast}
                   />
                 )}

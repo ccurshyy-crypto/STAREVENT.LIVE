@@ -2849,3 +2849,405 @@ body.overlay-chroma-blue #root {
   }
 }
 
+/* ================= STAR EVENT LIVE BIG PNG AUCTION SCOREBOARD ================= */
+@keyframes auctionRedPulseWave {
+  0% { opacity: 0.45; transform: scale(0.98); }
+  100% { opacity: 0.9; transform: scale(1.02); }
+}
+
+@keyframes auctionBoardPopSwitch {
+  0% { opacity: 0; transform: translate(-50%, -46%) scale(0.9); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes auctionFloatPlayer {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes auctionSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes auctionSheenSweep {
+  0% { left: -120%; }
+  45%, 100% { left: 160%; }
+}
+
+@keyframes auctionHammerSmashVideo {
+  0% { opacity: 1; transform: rotate(52deg) translate(-10px, -35px) scale(1); }
+  42% { opacity: 1; transform: rotate(-32deg) translate(6px, 16px) scale(1.12); }
+  62% { opacity: 1; transform: rotate(-20deg) translate(4px, 10px) scale(1); }
+  85% { opacity: 1; transform: rotate(-26deg) translate(5px, 12px) scale(0.98); }
+  100% { opacity: 0; transform: rotate(-30deg) translate(5px, 14px) scale(0.92); }
+}
+
+.auction-canvas-root {
+  width: 1920px;
+  height: 1080px;
+  position: relative;
+  overflow: hidden;
+  font-family: 'Montserrat', sans-serif;
+  user-select: none;
+}
+
+.auction-red-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 55%, rgba(255, 25, 75, 0.36) 0%, rgba(190, 0, 45, 0.16) 55%, transparent 85%);
+  transition: opacity 0.3s ease;
+}
+
+.auction-red-flash.is-active {
+  opacity: 1;
+  animation: auctionRedPulseWave 1.4s ease-in-out infinite alternate;
+}
+
+.auction-red-flash.is-full-strike {
+  opacity: 1;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 20, 20, 0.62) 0%, rgba(180, 0, 20, 0.35) 65%, rgba(120, 0, 0, 0.2) 100%);
+  animation: none;
+}
+
+.auction-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(1);
+  width: 1160px;
+  height: 460px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 10;
+}
+
+.auction-stage.is-hidden-board {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -44%) scale(0.93);
+}
+
+.auction-stage.is-switching {
+  animation: auctionBoardPopSwitch 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.auction-player-showcase {
+  position: relative;
+  width: 340px;
+  height: 265px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin-bottom: -22px;
+  z-index: 2;
+  animation: auctionFloatPlayer 3.8s ease-in-out infinite;
+}
+
+.auction-gavel-ring {
+  position: absolute;
+  bottom: 6px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(12, 16, 26, 0.95) 56%, rgba(212, 175, 55, 0.28) 60%, rgba(8, 10, 16, 0.98) 74%);
+  border: 4px solid #d4af37;
+  box-shadow: 0 0 28px rgba(212, 175, 55, 0.5), inset 0 0 22px rgba(0, 0, 0, 0.95);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.auction-gavel-ring::before {
+  content: '';
+  position: absolute;
+  width: 232px;
+  height: 232px;
+  border-radius: 50%;
+  border: 6px dashed #f3c64f;
+  opacity: 0.9;
+  animation: auctionSpinSlow 24s linear infinite;
+}
+
+.auction-player-photo {
+  position: relative;
+  z-index: 3;
+  width: 315px;
+  height: 262px;
+  object-fit: contain;
+  object-position: bottom center;
+  transform-origin: bottom center;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.92));
+  -webkit-mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+  mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+  transition: transform 0.2s ease, opacity 0.25s ease;
+}
+
+.auction-three-plate-bar {
+  position: relative;
+  z-index: 6;
+  width: 1060px;
+  height: 108px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.92));
+}
+
+.auction-t-plate {
+  position: relative;
+  height: 108px;
+  background: linear-gradient(180deg, #bcc6da 0%, #4b5466 48%, #8e99ae 100%);
+  padding: 3px;
+  overflow: hidden;
+}
+
+.auction-plate-left {
+  width: 330px;
+  clip-path: polygon(0% 0%, 91% 0%, 100% 100%, 11% 100%);
+}
+
+.auction-plate-center {
+  width: 380px;
+  clip-path: polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%);
+}
+
+.auction-plate-right {
+  width: 330px;
+  clip-path: polygon(9% 0%, 100% 0%, 89% 100%, 0% 100%);
+}
+
+.auction-t-inner {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 18%, #1d2538 0%, #090c14 88%);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+  overflow: hidden;
+}
+
+.auction-plate-left .auction-t-inner {
+  clip-path: polygon(0% 0%, 91% 0%, 100% 100%, 11% 100%);
+  padding-left: 14px;
+}
+
+.auction-plate-center .auction-t-inner {
+  clip-path: polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%);
+  background: radial-gradient(circle at 50% 25%, #161c2b 0%, #06080e 90%);
+}
+
+.auction-plate-right .auction-t-inner {
+  clip-path: polygon(9% 0%, 100% 0%, 89% 100%, 0% 100%);
+  padding-right: 14px;
+}
+
+.auction-t-inner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  transform: skewX(-25deg);
+  animation: auctionSheenSweep 4.2s infinite ease-in-out;
+  pointer-events: none;
+}
+
+.auction-t-inner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    -35deg,
+    rgba(255, 255, 255, 0.028) 0px,
+    rgba(255, 255, 255, 0.028) 7px,
+    transparent 7px,
+    transparent 16px
+  );
+  pointer-events: none;
+}
+
+.auction-two-plate-bar {
+  position: relative;
+  z-index: 6;
+  width: 820px;
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.92));
+}
+
+.auction-two-left {
+  width: 400px;
+  height: 112px;
+  clip-path: polygon(0% 0%, 93% 0%, 100% 100%, 12% 100%);
+}
+
+.auction-two-left .auction-t-inner {
+  clip-path: polygon(0% 0%, 93% 0%, 100% 100%, 12% 100%);
+  padding-left: 16px;
+}
+
+.auction-two-right {
+  width: 400px;
+  height: 112px;
+  clip-path: polygon(7% 0%, 100% 0%, 88% 100%, 0% 100%);
+}
+
+.auction-two-right .auction-t-inner {
+  clip-path: polygon(7% 0%, 100% 0%, 88% 100%, 0% 100%);
+  padding-right: 16px;
+}
+
+.auction-compact-strip-wrap {
+  position: relative;
+  z-index: 6;
+  width: 1080px;
+  height: 82px;
+  background: linear-gradient(90deg, #d4af37 0%, #b8c2d6 50%, #d4af37 100%);
+  padding: 3px;
+  clip-path: polygon(2% 0%, 98% 0%, 100% 100%, 0% 100%);
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.92));
+}
+
+.auction-compact-strip {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #090c14 0%, #1b2438 50%, #090c14 100%);
+  clip-path: polygon(2% 0%, 98% 0%, 100% 100%, 0% 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 42px;
+}
+
+.auction-lbl-top {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  color: #d6deeb;
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.auction-val-pts {
+  font-size: 38px;
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+  transition: transform 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275), color 0.25s ease;
+}
+
+.auction-val-pts.is-bid-flash {
+  transform: scale(1.18);
+  color: #ffd700;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.85);
+}
+
+.auction-player-title {
+  font-size: 27px;
+  font-weight: 800;
+  color: #ffffff;
+  text-align: center;
+  line-height: 1.12;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  max-width: 295px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+}
+
+.auction-gavel-hammer {
+  position: absolute;
+  right: 60px;
+  top: 132px;
+  width: 96px;
+  height: 96px;
+  z-index: 28;
+  pointer-events: none;
+  opacity: 0;
+  transform-origin: 82% 85%;
+  transform: rotate(45deg) scale(0.9);
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.85));
+}
+
+.auction-gavel-hammer.is-striking {
+  animation: auctionHammerSmashVideo 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.auction-sold-banner {
+  position: absolute;
+  bottom: 50px;
+  left: 50%;
+  transform: translateX(-50%) scaleX(0);
+  width: 1060px;
+  height: 108px;
+  z-index: 22;
+  clip-path: polygon(0% 0%, 100% 0%, 96.2% 100%, 3.8% 100%);
+  background: linear-gradient(90deg, #880000 0%, #e11d1d 32%, #ff2a2a 68%, #7f0000 100%);
+  border-top: 3px solid #ffd700;
+  border-bottom: 3px solid #ffd700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 72px;
+  box-shadow: 0 0 42px rgba(255, 25, 25, 0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+}
+
+.auction-sold-banner.is-active {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+}
+
+.auction-sold-banner.is-unsold {
+  background: linear-gradient(90deg, #1e293b 0%, #475569 50%, #1e293b 100%);
+  border-color: #cbd5e1;
+  box-shadow: 0 0 30px rgba(148, 163, 184, 0.7);
+}
+
+.auction-bottom-strip-wrap {
+  position: relative;
+  z-index: 6;
+  width: 980px;
+  height: 44px;
+  margin-top: 6px;
+  background: linear-gradient(90deg, #5c6577 0%, #c4cedf 50%, #5c6577 100%);
+  padding: 2px;
+  clip-path: polygon(0% 0%, 100% 0%, 97.5% 100%, 2.5% 100%);
+  filter: drop-shadow(0 8px 15px rgba(0, 0, 0, 0.9));
+}
+
+.auction-bottom-strip {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, #141a27 0%, #07090f 100%);
+  clip-path: polygon(0% 0%, 100% 0%, 97.5% 100%, 2.5% 100%);
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 0 28px;
+  color: #ffffff;
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+

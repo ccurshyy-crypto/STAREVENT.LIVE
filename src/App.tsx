@@ -19,6 +19,7 @@ import { StingerOverlaysOfferSection } from './components/StingerOverlaysOfferSe
 import { StudioSpotlightSection } from './components/StudioSpotlightSection';
 import { OwnerAdminPage } from './components/OwnerAdminPage';
 import { StandaloneOverlayPage } from './components/cricket/StandaloneOverlayPage';
+import { StandaloneAuctionOverlayPage } from './components/cricket/StandaloneAuctionOverlayPage';
 import { KabaddiControlDashboard } from './components/kabaddi/KabaddiControlDashboard';
 import { StandaloneKabaddiOverlayPage } from './components/kabaddi/StandaloneKabaddiOverlayPage';
 import { ScrollDotNav } from './components/ScrollDotNav';
@@ -36,6 +37,11 @@ function isStandaloneOverlayRoute(): boolean {
 function isStandaloneKabaddiOverlayRoute(): boolean {
   if (typeof window === 'undefined') return false;
   return /^\/kabaddi-overlay\/?$/i.test(window.location.pathname);
+}
+
+function isStandaloneAuctionOverlayRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /^\/auction-overlay\/?$/i.test(window.location.pathname);
 }
 
 function isOwnerAdminRoute(): boolean {
@@ -77,6 +83,9 @@ export default function App() {
   const [standaloneKabaddiOverlay, setStandaloneKabaddiOverlay] = useState<boolean>(() =>
     isStandaloneKabaddiOverlayRoute()
   );
+  const [standaloneAuctionOverlay, setStandaloneAuctionOverlay] = useState<boolean>(() =>
+    isStandaloneAuctionOverlayRoute()
+  );
   const [ownerAdminRoute, setOwnerAdminRoute] = useState<boolean>(() =>
     isOwnerAdminRoute()
   );
@@ -94,14 +103,8 @@ export default function App() {
     KabaddiOverlayThemeId | undefined
   >(undefined);
   const [accessModalOpen, setAccessModalOpen] = useState(false);
-  const { session, isUnlocked, isReady, isOwnerAccount, ownerGateToken } = useOverlayAccess();
+  const { session, isUnlocked, isOwnerAccount, ownerGateToken } = useOverlayAccess();
   const isDashboardFullscreen = currentPage === 'overlays' && isUnlocked;
-
-  useEffect(() => {
-    if (ownerAdminRoute && isReady && !isOwnerAccount) {
-      window.location.replace('https://starevent.live/');
-    }
-  }, [ownerAdminRoute, isReady, isOwnerAccount]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -111,6 +114,7 @@ export default function App() {
     const handlePopState = () => {
       setStandaloneOverlay(isStandaloneOverlayRoute());
       setStandaloneKabaddiOverlay(isStandaloneKabaddiOverlayRoute());
+      setStandaloneAuctionOverlay(isStandaloneAuctionOverlayRoute());
       setOwnerAdminRoute(isOwnerAdminRoute());
       setOverlayUid(getOverlayUidFromUrl());
       setOverlayMatchId(getOverlayMatchIdFromUrl());
@@ -189,11 +193,13 @@ export default function App() {
     setOwnerAdminRoute(false);
     setStandaloneOverlay(false);
     setStandaloneKabaddiOverlay(false);
+    setStandaloneAuctionOverlay(false);
     const wasOnHome =
       currentPage === 'home' &&
       !ownerAdminRoute &&
       !standaloneOverlay &&
-      !standaloneKabaddiOverlay;
+      !standaloneKabaddiOverlay &&
+      !standaloneAuctionOverlay;
     const targetUrl = sectionId && sectionId !== 'top' ? `/#${sectionId}` : '/';
     if (
       window.location.pathname !== '/' ||
@@ -250,12 +256,10 @@ export default function App() {
   };
 
   const navigateToOwnerAdmin = () => {
-    if (!isOwnerAccount) {
-      window.location.replace('https://starevent.live/');
-      return;
-    }
     setAccessModalOpen(false);
     setStandaloneOverlay(false);
+    setStandaloneKabaddiOverlay(false);
+    setStandaloneAuctionOverlay(false);
     if (window.location.pathname !== '/owner-admin') {
       window.history.pushState({}, '', '/owner-admin');
     }
@@ -276,10 +280,11 @@ export default function App() {
     return <StandaloneKabaddiOverlayPage uid={overlayUid || 'STAR-KABADDI'} />;
   }
 
+  if (standaloneAuctionOverlay) {
+    return <StandaloneAuctionOverlayPage uid={overlayUid || 'STAR-AUCTION'} />;
+  }
+
   if (ownerAdminRoute) {
-    if (!isReady || !isOwnerAccount) {
-      return null;
-    }
     return (
       <OwnerAdminPage
         ownerGateToken={ownerGateToken}

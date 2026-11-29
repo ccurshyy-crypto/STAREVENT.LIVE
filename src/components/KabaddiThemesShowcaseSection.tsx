@@ -1,22 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
   MessageCircle,
-  MonitorPlay,
   Play,
   Tv,
   X,
 } from 'lucide-react';
 import { Language, STUDIO_CONTACT } from '../data/content';
-import type { KabaddiOverlayThemeId } from '../types/kabaddi';
-
-import royalBlueImg from '../assets/images/kabaddi_theme_royal_blue_1795875995838.jpg';
-import silverOceanImg from '../assets/images/kabaddi_theme_silver_ocean_1795875996506.jpg';
-import crimsonNoirImg from '../assets/images/kabaddi_theme_crimson_noir_1795875998390.jpg';
-import orangeChromeImg from '../assets/images/kabaddi_theme_orange_chrome_1795876000853.jpg';
-import starClassicImg from '../assets/images/kabaddi_theme_star_classic_1795876006790.jpg';
+import {
+  createInitialKabaddiState,
+  type KabaddiAlertState,
+  type KabaddiAlertType,
+  type KabaddiOverlayThemeId,
+  type KabaddiScoreboardState,
+} from '../types/kabaddi';
+import { KabaddiScoreboardBar } from './kabaddi/KabaddiOverlayCanvas';
 
 interface KabaddiThemeShowcaseItem {
   id: KabaddiOverlayThemeId;
@@ -24,8 +24,25 @@ interface KabaddiThemeShowcaseItem {
   name: string;
   swatchPrimary: string;
   swatchSecondary: string;
-  imageSrc: string;
-  imageAlt: string;
+  stageBackdrop: string;
+  sampleMatch: {
+    tournamentName: string;
+    matchLabel: string;
+    teamAName: string;
+    teamAShort: string;
+    teamAScore: number;
+    teamAMat: number;
+    teamAAllOuts: number;
+    teamBName: string;
+    teamBShort: string;
+    teamBScore: number;
+    teamBMat: number;
+    teamBAllOuts: number;
+    matchSec: number;
+    raidSec: number;
+    raidingTeam: 'A' | 'B';
+    half: KabaddiScoreboardState['half'];
+  };
   editionLabel: Record<Language, string>;
   tagline: Record<Language, string>;
   highlights: Record<Language, string[]>;
@@ -36,12 +53,29 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
   {
     id: 'royal-blue',
     indexLabel: '01',
-    name: 'Royal Blue Pro',
+    name: 'Royal Blue',
     swatchPrimary: '#1D4ED8',
     swatchSecondary: '#09090B',
-    imageSrc: royalBlueImg,
-    imageAlt:
-      'Royal Blue Pro Live Kabaddi Broadcast Scoreboard Theme with metallic silver trim, jet-black score chamber, 7-player mat dots, and bottom match timer',
+    stageBackdrop:
+      'radial-gradient(ellipse at 50% 25%, rgba(29,78,216,0.34) 0%, rgba(12,18,40,0.92) 55%, rgba(6,9,20,1) 100%)',
+    sampleMatch: {
+      tournamentName: 'STAR EVENT LIVE KABADDI CHASHAK',
+      matchLabel: 'FINAL · LIVE',
+      teamAName: 'PUNERI PALTAN',
+      teamAShort: 'PUN',
+      teamAScore: 28,
+      teamAMat: 6,
+      teamAAllOuts: 1,
+      teamBName: 'U MUMBA',
+      teamBShort: 'MUM',
+      teamBScore: 24,
+      teamBMat: 4,
+      teamBAllOuts: 0,
+      matchSec: 12 * 60 + 45,
+      raidSec: 22,
+      raidingTeam: 'A',
+      half: '2ND HALF',
+    },
     editionLabel: {
       en: 'Metallic Silver & Royal Blue · Jet-Black Center Scorebox',
       mr: 'मेटॅलिक सिल्व्हर व रॉयल ब्लू · जेट-ब्लॅक सेंटर स्कोअरबॉक्स',
@@ -77,7 +111,7 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
       ],
     },
     whatsappText:
-      'Hello Star Event Live, I saw the Royal Blue Pro Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
+      'Hello Star Event Live, I saw the Royal Blue Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
   },
   {
     id: 'silver-navy',
@@ -85,9 +119,26 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
     name: 'Silver Ocean',
     swatchPrimary: '#E5E7EB',
     swatchSecondary: '#062B45',
-    imageSrc: silverOceanImg,
-    imageAlt:
-      'Silver Ocean Live Kabaddi Broadcast Scoreboard Theme with brushed chrome team panels, deep ocean navy score basin, and sky-blue trapezoid clock',
+    stageBackdrop:
+      'radial-gradient(ellipse at 50% 25%, rgba(14,116,144,0.34) 0%, rgba(8,22,38,0.94) 56%, rgba(4,10,18,1) 100%)',
+    sampleMatch: {
+      tournamentName: 'MAHARASHTRA KABADDI LEAGUE',
+      matchLabel: 'SEMI FINAL 01',
+      teamAName: 'SAHYADRI LIONS',
+      teamAShort: 'SAH',
+      teamAScore: 31,
+      teamAMat: 5,
+      teamAAllOuts: 1,
+      teamBName: 'KONKAN TIGERS',
+      teamBShort: 'KON',
+      teamBScore: 27,
+      teamBMat: 3,
+      teamBAllOuts: 1,
+      matchSec: 8 * 60 + 18,
+      raidSec: 17,
+      raidingTeam: 'B',
+      half: '2ND HALF',
+    },
     editionLabel: {
       en: 'Brushed Chrome & Deep Ocean Navy · Sky-Blue Time Core',
       mr: 'ब्रश्ड क्रोम व डीप ओशन नेव्ही · स्काय-ब्लू टाइम कोअर',
@@ -128,12 +179,29 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
   {
     id: 'crimson-noir',
     indexLabel: '03',
-    name: 'Red & Black Noir',
+    name: 'Red & Black',
     swatchPrimary: '#DC2626',
     swatchSecondary: '#111114',
-    imageSrc: crimsonNoirImg,
-    imageAlt:
-      'Red and Black Noir Live Kabaddi Broadcast Scoreboard Theme with crimson outer rails, matte black wings, raised LIVE tab, and white trapezoid TIME clock',
+    stageBackdrop:
+      'radial-gradient(ellipse at 50% 25%, rgba(220,38,38,0.3) 0%, rgba(18,12,16,0.95) 56%, rgba(8,8,10,1) 100%)',
+    sampleMatch: {
+      tournamentName: 'NIGHT KABADDI SUPER CUP',
+      matchLabel: 'QUARTER FINAL',
+      teamAName: 'MUMBAI WARRIORS',
+      teamAShort: 'MUM',
+      teamAScore: 19,
+      teamAMat: 7,
+      teamAAllOuts: 0,
+      teamBName: 'RAIGAD RAIDERS',
+      teamBShort: 'RAI',
+      teamBScore: 16,
+      teamBMat: 5,
+      teamBAllOuts: 0,
+      matchSec: 15 * 60 + 30,
+      raidSec: 26,
+      raidingTeam: 'A',
+      half: '1ST HALF',
+    },
     editionLabel: {
       en: 'Crimson Rail & Carbon Black · Raised LIVE Tab',
       mr: 'क्रिमसन रेल व कार्बन ब्लॅक · रेज्ड LIVE टॅब',
@@ -169,7 +237,7 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
       ],
     },
     whatsappText:
-      'Hello Star Event Live, I saw the Red & Black Noir Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
+      'Hello Star Event Live, I saw the Red & Black Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
   },
   {
     id: 'saffron-chrome',
@@ -177,9 +245,26 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
     name: 'Orange Chrome',
     swatchPrimary: '#F97316',
     swatchSecondary: '#E5E7EB',
-    imageSrc: orangeChromeImg,
-    imageAlt:
-      'Orange Chrome Live Kabaddi Broadcast Scoreboard Theme with raised saffron top clock tab, curved metallic silver shell, and sweeping orange score basin',
+    stageBackdrop:
+      'radial-gradient(ellipse at 50% 25%, rgba(234,88,12,0.34) 0%, rgba(22,16,14,0.94) 56%, rgba(10,8,8,1) 100%)',
+    sampleMatch: {
+      tournamentName: 'KARJAT PRO KABADDI CHASHAK',
+      matchLabel: 'LEAGUE MATCH 04',
+      teamAName: 'SHIVAJI STARS',
+      teamAShort: 'SHI',
+      teamAScore: 24,
+      teamAMat: 6,
+      teamAAllOuts: 1,
+      teamBName: 'THANE TITANS',
+      teamBShort: 'THA',
+      teamBScore: 22,
+      teamBMat: 4,
+      teamBAllOuts: 0,
+      matchSec: 11 * 60 + 5,
+      raidSec: 19,
+      raidingTeam: 'A',
+      half: '2ND HALF',
+    },
     editionLabel: {
       en: 'Saffron Orange & Metallic Chrome · Curved Score Basin',
       mr: 'सॅफ्रॉन ऑरेंज व मेटॅलिक क्रोम · कर्व्ह्ड स्कोअर बेसिन',
@@ -220,12 +305,29 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
   {
     id: 'star-classic',
     indexLabel: '05',
-    name: 'Star Classic Gold',
+    name: 'Star Classic',
     swatchPrimary: '#8F050E',
     swatchSecondary: '#FFE600',
-    imageSrc: starClassicImg,
-    imageAlt:
-      'Star Classic Gold Live Kabaddi Broadcast Scoreboard Theme with crimson red, midnight navy, and championship gold 5-column layout with All Out and Timeout counters',
+    stageBackdrop:
+      'radial-gradient(ellipse at 50% 25%, rgba(143,5,14,0.42) 0%, rgba(14,10,30,0.95) 56%, rgba(6,8,20,1) 100%)',
+    sampleMatch: {
+      tournamentName: 'STAR EVENT LIVE GRAND KABADDI',
+      matchLabel: 'GRAND FINALE',
+      teamAName: 'MARATHA KINGS',
+      teamAShort: 'MAR',
+      teamAScore: 35,
+      teamAMat: 7,
+      teamAAllOuts: 2,
+      teamBName: 'DECCAN BULLS',
+      teamBShort: 'DEC',
+      teamBScore: 32,
+      teamBMat: 3,
+      teamBAllOuts: 1,
+      matchSec: 4 * 60 + 12,
+      raidSec: 9,
+      raidingTeam: 'A',
+      half: '2ND HALF',
+    },
     editionLabel: {
       en: 'Championship Crimson, Navy & Gold · 5-Column Pro Bar',
       mr: 'चॅम्पियनशिप क्रिमसन, नेव्ही व गोल्ड · 5-कॉलम प्रो बार',
@@ -261,9 +363,123 @@ const KABADDI_THEME_SHOWCASE: readonly KabaddiThemeShowcaseItem[] = [
       ],
     },
     whatsappText:
-      'Hello Star Event Live, I saw the Star Classic Gold Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
+      'Hello Star Event Live, I saw the Star Classic Kabaddi Scoreboard Theme on your home page and want to use it for my live kabaddi broadcast.',
   },
 ];
+
+function buildSampleKabaddiState(theme: KabaddiThemeShowcaseItem): KabaddiScoreboardState {
+  const base = createInitialKabaddiState(`PREVIEW-${theme.id}`);
+  const m = theme.sampleMatch;
+  return {
+    ...base,
+    overlayTheme: theme.id,
+    tournamentName: m.tournamentName,
+    matchLabel: m.matchLabel,
+    half: m.half,
+    raidingTeam: m.raidingTeam,
+    teamA: {
+      ...base.teamA,
+      name: m.teamAName,
+      shortName: m.teamAShort,
+      score: m.teamAScore,
+      playersOnMat: m.teamAMat,
+      allOuts: m.teamAAllOuts,
+      timeoutsLeft: 1,
+    },
+    teamB: {
+      ...base.teamB,
+      name: m.teamBName,
+      shortName: m.teamBShort,
+      score: m.teamBScore,
+      playersOnMat: m.teamBMat,
+      allOuts: m.teamBAllOuts,
+      timeoutsLeft: 2,
+    },
+    matchClock: {
+      ...base.matchClock,
+      remainingSec: m.matchSec,
+      running: false,
+    },
+    raidClock: {
+      ...base.raidClock,
+      remainingSec: m.raidSec,
+      running: true,
+    },
+  };
+}
+
+/**
+ * Renders the EXACT live <KabaddiScoreboardBar> (1232px canonical width)
+ * cleanly scaled to fit any card or HD modal width, pixel-for-pixel identical
+ * to the real Kabaddi broadcast themes.
+ */
+function ExactLiveKabaddiBarPreview({
+  theme,
+  activeAlert = null,
+  tall = false,
+}: {
+  theme: KabaddiThemeShowcaseItem;
+  activeAlert?: KabaddiAlertState | null;
+  tall?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(0.42);
+  const sampleState = useMemo(() => buildSampleKabaddiState(theme), [theme]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0) {
+        // Leave small horizontal breathing room around the 1232px bar
+        setScale(Math.min(1, (w - 20) / 1232));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      style={{ background: theme.stageBackdrop }}
+      className={`relative w-full ${
+        tall ? 'min-h-[260px] sm:min-h-[340px]' : 'aspect-video'
+      } overflow-hidden flex flex-col items-center justify-center`}
+    >
+      {/* Subtle arena floor grid lines so chrome & dark themes stand out cleanly */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 opacity-20"
+        style={{
+          backgroundImage:
+            'linear-gradient(rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.08) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+        }}
+      />
+
+      {/* Exact Live KabaddiScoreboardBar Component (1232px canonical) */}
+      <div
+        className="relative z-10 shrink-0 pointer-events-none"
+        style={{
+          width: '1232px',
+          transform: `scale(${scale})`,
+          transformOrigin: 'center center',
+        }}
+      >
+        <KabaddiScoreboardBar
+          state={sampleState}
+          matchSec={theme.sampleMatch.matchSec}
+          raidSec={theme.sampleMatch.raidSec}
+          activeAlert={activeAlert}
+        />
+      </div>
+    </div>
+  );
+}
 
 interface KabaddiThemesShowcaseSectionProps {
   lang: Language;
@@ -275,10 +491,14 @@ export function KabaddiThemesShowcaseSection({
   onOpenKabaddi,
 }: KabaddiThemesShowcaseSectionProps) {
   const [activeZoomIndex, setActiveZoomIndex] = useState<number | null>(null);
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [modalAlert, setModalAlert] = useState<KabaddiAlertState | null>(null);
 
   const activeZoom =
     activeZoomIndex !== null ? KABADDI_THEME_SHOWCASE[activeZoomIndex] : null;
+
+  useEffect(() => {
+    setModalAlert(null);
+  }, [activeZoomIndex]);
 
   useEffect(() => {
     if (activeZoomIndex === null) return;
@@ -302,14 +522,54 @@ export function KabaddiThemesShowcaseSection({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeZoomIndex]);
 
+  const triggerPreviewAlert = (type: KabaddiAlertType) => {
+    if (!activeZoom) return;
+    if (type === 'NONE') {
+      setModalAlert(null);
+      return;
+    }
+    const map: Record<
+      string,
+      { title: string; subtitle: string; pointsBadge: string }
+    > = {
+      SUPER_RAID: {
+        title: 'SUPER RAID',
+        subtitle: activeZoom.sampleMatch.teamAName,
+        pointsBadge: '+3 PTS',
+      },
+      ALL_OUT: {
+        title: 'ALL OUT',
+        subtitle: `${activeZoom.sampleMatch.teamBName} ALL OUT`,
+        pointsBadge: '+2 BONUS',
+      },
+      DO_OR_DIE: {
+        title: 'DO OR DIE RAID',
+        subtitle: activeZoom.sampleMatch.teamAName,
+        pointsBadge: 'MUST SCORE',
+      },
+    };
+    const cfg = map[type];
+    if (!cfg) return;
+    const now = Date.now();
+    setModalAlert({
+      type,
+      teamSide: 'A',
+      title: cfg.title,
+      subtitle: cfg.subtitle,
+      pointsBadge: cfg.pointsBadge,
+      triggeredAtMs: now,
+      expiresAtMs: now + 6000,
+    });
+  };
+
   const kickerText =
     lang === 'mr'
-      ? 'कबड्डी लाईव्ह ब्रॉडकास्ट थीम्स · 5 प्रो स्कोअरबोर्ड डिझाइन्स · OBS व vMix रेडी'
+      ? 'कबड्डी लाईव्ह ब्रॉडकास्ट थीम्स · 5 खऱ्या लाईव्ह स्कोअरबोर्ड डिझाइन्स · OBS व vMix रेडी'
       : lang === 'hi'
-        ? 'कबड्डी लाइव ब्रॉडकास्ट थीम्स · 5 प्रो स्कोरबोर्ड डिज़ाइन्स · OBS व vMix रेडी'
+        ? 'कबड्डी लाइव ब्रॉडकास्ट थीम्स · 5 रियल लाइव स्कोरबोर्ड डिज़ाइन्स · OBS व vMix रेडी'
         : lang === 'gu'
-          ? 'કબડ્ડી લાઇવ બ્રોડકાસ્ટ થીમ્સ · 5 પ્રો સ્કોરબોર્ડ ડિઝાઇન્સ · OBS અને vMix રેડી'
-          : 'Live Kabaddi Broadcast Themes · 5 Pro Scoreboard Designs · OBS & vMix Ready';
+          ? 'કબડ્ડી લાઇવ બ્રોડકાસ્ટ થીમ્સ · 5 રિયલ લાઇવ સ્કોરબોર્ડ ડિઝાઇન્સ · OBS અને vMix રેડી'
+          : 'Live Kabaddi Broadcast Themes · 5 Real Live Scoreboard Designs · OBS & vMix Ready';
 
   const headingText =
     lang === 'mr'
@@ -322,12 +582,12 @@ export function KabaddiThemesShowcaseSection({
 
   const subcopyText =
     lang === 'mr'
-      ? 'STAR EVENT LIVE कबड्डी सॉफ्टवेअरमधील सर्व 5 नवीन ब्रॉडकास्ट स्कोअरबोर्ड थीम्स पहा — Royal Blue, Silver Ocean, Red & Black, Orange Chrome आणि Star Classic Gold. एक क्लिकमध्ये लाईव्ह स्ट्रीमसाठी वापरा.'
+      ? 'STAR EVENT LIVE कबड्डी सॉफ्टवेअरमधील सर्व 5 थीम्स (Royal Blue, Silver Ocean, Red & Black, Orange Chrome, Star Classic) जशाच्या तशा लाईव्ह प्रिव्ह्यूमध्ये पहा आणि एक क्लिकमध्ये सुरू करा.'
       : lang === 'hi'
-        ? 'STAR EVENT LIVE कबड्डी सॉफ्टवेयर में जोड़ी गई सभी 5 प्रो ब्रॉडकास्ट स्कोरबोर्ड थीम्स देखें — Royal Blue, Silver Ocean, Red & Black, Orange Chrome और Star Classic Gold। एक क्लिक में लाइव स्ट्रीम पर चलाएं।'
+        ? 'STAR EVENT LIVE कबड्डी सॉफ्टवेयर में जोड़ी गई सभी 5 थीम्स (Royal Blue, Silver Ocean, Red & Black, Orange Chrome, Star Classic) बिल्कुल सेम-टू-सेम लाइव प्रीव्यू में देखें और एक क्लिक में चलाएं।'
         : lang === 'gu'
-          ? 'STAR EVENT LIVE કબડ્ડી સોફ્ટવેરમાં ઉમેરાયેલી તમામ 5 પ્રો બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ જુઓ — Royal Blue, Silver Ocean, Red & Black, Orange Chrome અને Star Classic Gold.'
-          : 'Explore all 5 live Kabaddi broadcast scoreboard themes built inside Star Event Live — Royal Blue, Silver Ocean, Red & Black Noir, Orange Chrome, and Star Classic Gold. Launch any theme live in one click.';
+          ? 'STAR EVENT LIVE કબડ્ડી સોફ્ટવેરમાં ઉમેરાયેલી તમામ 5 થીમ્સ (Royal Blue, Silver Ocean, Red & Black, Orange Chrome, Star Classic) એકદમ સેમ-ટુ-સેમ લાઇવ પ્રિવ્યુમાં જુઓ.'
+          : 'Preview all 5 real Kabaddi scoreboard themes built inside Star Event Live — Royal Blue, Silver Ocean, Red & Black, Orange Chrome, and Star Classic — rendered identically to the live broadcast output.';
 
   const useThemeLabel =
     lang === 'mr'
@@ -346,15 +606,6 @@ export function KabaddiThemesShowcaseSection({
         : lang === 'gu'
           ? 'HD ઝૂમ'
           : 'HD Preview';
-
-  const whatsappLabel =
-    lang === 'mr'
-      ? 'WhatsApp'
-      : lang === 'hi'
-        ? 'WhatsApp'
-        : lang === 'gu'
-          ? 'WhatsApp'
-          : 'WhatsApp';
 
   const featuredThemes = KABADDI_THEME_SHOWCASE.slice(0, 2);
   const secondaryThemes = KABADDI_THEME_SHOWCASE.slice(2);
@@ -395,58 +646,26 @@ export function KabaddiThemesShowcaseSection({
               />
             </span>
             <span className="font-mono text-[11px] font-bold text-[#FFE600] whitespace-nowrap">
-              16:9 HD
+              LIVE 16:9
             </span>
           </div>
         </div>
 
-        {/* Image + Content Body */}
+        {/* Exact Live Theme Stage + Content Body */}
         <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
           <div className="space-y-3.5">
-            {/* Clickable 16:9 Broadcast Theme Image */}
+            {/* Clickable 16:9 Exact Live Kabaddi Scoreboard Preview */}
             <button
               type="button"
               onClick={() => setActiveZoomIndex(globalIndex)}
-              aria-label={`View ${theme.name} full HD broadcast preview`}
-              className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/15 bg-[#070B22] block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
+              aria-label={`View ${theme.name} exact live HD broadcast preview`}
+              className="relative w-full rounded-xl overflow-hidden border border-white/15 bg-[#070B22] block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
-              {!failedImages[theme.id] ? (
-                <img
-                  src={theme.imageSrc}
-                  alt={theme.imageAlt}
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                  onError={() =>
-                    setFailedImages((prev) => ({ ...prev, [theme.id]: true }))
-                  }
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                />
-              ) : (
-                <div
-                  className="w-full h-full flex flex-col items-center justify-center gap-2 px-4 text-center"
-                  style={{
-                    background: `linear-gradient(135deg, ${theme.swatchPrimary} 0%, ${theme.swatchSecondary} 100%)`,
-                  }}
-                >
-                  <MonitorPlay
-                    className="w-9 h-9 text-[#FFE600]"
-                    aria-hidden="true"
-                  />
-                  <span className="font-display text-base font-black text-white">
-                    {theme.name}
-                  </span>
-                </div>
-              )}
+              <ExactLiveKabaddiBarPreview theme={theme} />
 
-              {/* Subtle bottom contrast scrim + zoom affordance */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/70 via-black/25 to-transparent"
-              />
               <span
                 aria-hidden="true"
-                className="absolute top-2.5 right-2.5 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-black/75 border border-white/25 text-[#FFE600]"
+                className="absolute top-2.5 right-2.5 z-20 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-black/75 border border-white/25 text-[#FFE600]"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </span>
@@ -512,7 +731,7 @@ export function KabaddiThemesShowcaseSection({
               className="btn-primary-pro min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
               <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{whatsappLabel}</span>
+              <span>WhatsApp</span>
             </a>
           </div>
         </div>
@@ -572,7 +791,7 @@ export function KabaddiThemesShowcaseSection({
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl bg-[#070B28]/80 border border-[#FFE600]/25 px-4 sm:px-6 py-3.5 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-xs sm:text-sm text-rose-50/90">
             <Tv className="w-4 h-4 text-[#FFE600] shrink-0" aria-hidden="true" />
-            <span className="font-bold text-white">All 5 Kabaddi Themes Included</span>
+            <span className="font-bold text-white">All 5 Exact Live Kabaddi Themes Included</span>
             <span aria-hidden="true" className="text-[#FFE600]/60">
               ·
             </span>
@@ -595,7 +814,7 @@ export function KabaddiThemesShowcaseSection({
         </div>
       </div>
 
-      {/* Fullscreen HD Lightbox Modal with Prev / Next Theme Switching */}
+      {/* Fullscreen HD Lightbox Modal with Live Animation Test Buttons & Prev/Next */}
       {activeZoom && activeZoomIndex !== null && (
         <div
           role="dialog"
@@ -606,7 +825,7 @@ export function KabaddiThemesShowcaseSection({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-5xl bg-[#090C24] border border-[#FFE600]/55 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4"
+            className="relative w-full max-w-6xl bg-[#090C24] border border-[#FFE600]/55 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
@@ -627,12 +846,11 @@ export function KabaddiThemesShowcaseSection({
               </button>
             </div>
 
-            <div className="relative w-full aspect-video rounded-xl overflow-hidden border border-white/15 bg-black">
-              <img
-                src={activeZoom.imageSrc}
-                alt={activeZoom.imageAlt}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
+            <div className="relative w-full rounded-xl overflow-hidden border border-white/15 bg-black">
+              <ExactLiveKabaddiBarPreview
+                theme={activeZoom}
+                activeAlert={modalAlert}
+                tall
               />
 
               <button
@@ -644,7 +862,7 @@ export function KabaddiThemesShowcaseSection({
                   )
                 }
                 aria-label="Previous Kabaddi theme"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -657,21 +875,48 @@ export function KabaddiThemesShowcaseSection({
                   )
                 }
                 aria-label="Next Kabaddi theme"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
             </div>
 
+            {/* Interactive In-Bar Animation Preview Triggers */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="space-y-1 max-w-xl">
-                <p className="text-xs sm:text-sm text-rose-100/90">
-                  {activeZoom.tagline[lang]}
-                </p>
-                <p className="text-xs font-mono text-zinc-400 tabular-nums">
-                  Theme {activeZoomIndex + 1} / {KABADDI_THEME_SHOWCASE.length}
-                </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-slate-300">Test Live In-Bar Wipe:</span>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAlert('SUPER_RAID')}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
+                >
+                  Super Raid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAlert('ALL_OUT')}
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-black"
+                >
+                  All Out
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerPreviewAlert('DO_OR_DIE')}
+                  className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-black"
+                >
+                  Do Or Die
+                </button>
+                {modalAlert && (
+                  <button
+                    type="button"
+                    onClick={() => triggerPreviewAlert('NONE')}
+                    className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
+
               <button
                 type="button"
                 onClick={() => {

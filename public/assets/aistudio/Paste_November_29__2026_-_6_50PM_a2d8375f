@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
+<title>Star Event Live - Big PNG Auction Scoreboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800;900&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.1/jspdf.plugin.autotable.min.js"></script>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+  }
+
+  body {
+    width: 1920px;
+    height: 1080px;
+    background: transparent;
+    font-family: 'Montserrat', sans-serif;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ================= VIDEO RED AMBIENT FLASH / GLOW LAYER ================= */
+  .video-red-flash {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+    opacity: 0;
+    background: radial-gradient(circle at 50% 55%, rgba(255, 25, 75, 0.36) 0%, rgba(190, 0, 45, 0.16) 55%, transparent 85%);
+    transition: opacity 0.3s ease;
+  }
+
+  .video-red-flash.active {
+    opacity: 1;
+    animation: redPulseWave 1.4s ease-in-out infinite alternate;
+  }
+
+  .video-red-flash.full-strike {
+    opacity: 1;
+    background: radial-gradient(circle at 50% 50%, rgba(255, 20, 20, 0.62) 0%, rgba(180, 0, 20, 0.35) 65%, rgba(120, 0, 0, 0.2) 100%);
+    animation: none;
+  }
+
+  @keyframes redPulseWave {
+    0% { opacity: 0.45; transform: scale(0.98); }
+    100% { opacity: 0.9; transform: scale(1.02); }
+  }
+
+  /* ================= CENTER AUCTION STAGE ================= */
+  .auction-stage {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(1);
+    width: 1160px;
+    height: 460px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 10;
+  }
+
+  .auction-stage.hidden-board {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, -44%) scale(0.93);
+  }
+
+  .auction-stage.board-switch-anim {
+    animation: boardPopSwitch 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes boardPopSwitch {
+    0% { opacity: 0; transform: translate(-50%, -46%) scale(0.9); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  }
+
+  /* ================= LARGE PLAYER PNG SHOWCASE & GAVEL RING ================= */
+  .player-showcase {
+    position: relative;
+    width: 340px;
+    height: 265px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    margin-bottom: -22px;
+    z-index: 2;
+    animation: floatPlayer 3.8s ease-in-out infinite;
+  }
+
+  @keyframes floatPlayer {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-5px); }
+  }
+
+  .gavel-ring {
+    position: absolute;
+    bottom: 6px;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(12,16,26,0.95) 56%, rgba(212,175,55,0.28) 60%, rgba(8,10,16,0.98) 74%);
+    border: 4px solid #d4af37;
+    box-shadow: 0 0 28px rgba(212, 175, 55, 0.5), inset 0 0 22px rgba(0,0,0,0.95);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .gavel-ring::before {
+    content: "";
+    position: absolute;
+    width: 232px;
+    height: 232px;
+    border-radius: 50%;
+    border: 6px dashed #f3c64f;
+    opacity: 0.9;
+    animation: spinSlow 24s linear infinite;
+  }
+
+  @keyframes spinSlow {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .player-photo {
+    position: relative;
+    z-index: 3;
+    width: 315px;
+    height: 262px;
+    object-fit: contain;
+    object-position: bottom center;
+    transform: scale(var(--photo-scale, 1.12));
+    transform-origin: bottom center;
+    filter: drop-shadow(0 10px 18px rgba(0,0,0,0.92));
+    -webkit-mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+    mask-image: linear-gradient(to bottom, black 88%, transparent 100%);
+    transition: transform 0.2s ease, opacity 0.25s ease;
+  }
+
+  /* ================= STYLE 1: VIDEO 3-PLATE TRAPEZOID BAR ================= */
+  .style-three-plate .two-plate-bar,
+  .style-three-plate .compact-strip-wrap {
+    display: none;
+  }
+
+  .three-plate-bar {
+    position: relative;
+    z-index: 6;
+    width: 1060px;
+    height: 108px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    filter: drop-shadow(0 12px 22px rgba(0,0,0,0.92));
+  }
+
+  .t-plate {
+    position: relative;
+    height: 108px;
+    background: linear-gradient(180deg, #bcc6da 0%, #4b5466 48%, #8e99ae 100%);
+    padding: 3px;
+    overflow: hidden;
+  }
+
+  .plate-left {
+    width: 330px;
+    clip-path: polygon(0% 0%, 91% 0%, 100% 100%, 11% 100%);
+  }
+
+  .plate-center {
+    width: 380px;
+    clip-path: polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%);
+  }
+
+  .plate-right {
+    width: 330px;
+    clip-path: polygon(9% 0%, 100% 0%, 89% 100%, 0% 100%);
+  }
+
+  .t-inner {
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 18%, #1d2538 0%, #090c14 88%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .plate-left .t-inner {
+    clip-path: polygon(0% 0%, 91% 0%, 100% 100%, 11% 100%);
+    padding-left: 14px;
+  }
+
+  .plate-center .t-inner {
+    clip-path: polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%);
+    background: radial-gradient(circle at 50% 25%, #161c2b 0%, #06080e 90%);
+  }
+
+  .plate-right .t-inner {
+    clip-path: polygon(9% 0%, 100% 0%, 89% 100%, 0% 100%);
+    padding-right: 14px;
+  }
+
+  .t-inner::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 55%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+    transform: skewX(-25deg);
+    animation: sheenSweep 4.2s infinite ease-in-out;
+    pointer-events: none;
+  }
+
+  @keyframes sheenSweep {
+    0% { left: -120%; }
+    45%, 100% { left: 160%; }
+  }
+
+  .t-inner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      -35deg,
+      rgba(255, 255, 255, 0.028) 0px,
+      rgba(255, 255, 255, 0.028) 7px,
+      transparent 7px,
+      transparent 16px
+    );
+    pointer-events: none;
+  }
+
+  /* ================= STYLE 2: TWO-PLATE METALLIC CARD ================= */
+  .style-two-plate .three-plate-bar,
+  .style-two-plate .compact-strip-wrap {
+    display: none;
+  }
+
+  .two-plate-bar {
+    position: relative;
+    z-index: 6;
+    width: 820px;
+    height: 112px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    filter: drop-shadow(0 12px 22px rgba(0,0,0,0.92));
+  }
+
+  .two-left {
+    width: 400px;
+    height: 112px;
+    clip-path: polygon(0% 0%, 93% 0%, 100% 100%, 12% 100%);
+  }
+  .two-left .t-inner {
+    clip-path: polygon(0% 0%, 93% 0%, 100% 100%, 12% 100%);
+    padding-left: 16px;
+  }
+
+  .two-right {
+    width: 400px;
+    height: 112px;
+    clip-path: polygon(7% 0%, 100% 0%, 88% 100%, 0% 100%);
+  }
+  .two-right .t-inner {
+    clip-path: polygon(7% 0%, 100% 0%, 88% 100%, 0% 100%);
+    padding-right: 16px;
+  }
+
+  /* ================= STYLE 3: COMPACT SINGLE-LINE STRIP ================= */
+  .style-compact .three-plate-bar,
+  .style-compact .two-plate-bar,
+  .style-compact .player-showcase {
+    display: none;
+  }
+
+  .compact-strip-wrap {
+    position: relative;
+    z-index: 6;
+    width: 1080px;
+    height: 82px;
+    background: linear-gradient(90deg, #d4af37 0%, #b8c2d6 50%, #d4af37 100%);
+    padding: 3px;
+    clip-path: polygon(2% 0%, 98% 0%, 100% 100%, 0% 100%);
+    filter: drop-shadow(0 12px 24px rgba(0,0,0,0.92));
+  }
+
+  .compact-strip {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #090c14 0%, #1b2438 50%, #090c14 100%);
+    clip-path: polygon(2% 0%, 98% 0%, 100% 100%, 0% 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 42px;
+  }
+
+  .compact-pts-box {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .compact-name {
+    font-size: 32px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .compact-val {
+    font-size: 36px;
+    font-weight: 900;
+    color: #ffd700;
+  }
+
+  .lbl-top {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+    color: #d6deeb;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .val-pts {
+    font-size: 38px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 0.5px;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+    transition: transform 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275), color 0.25s ease;
+  }
+
+  .val-pts.bid-flash {
+    transform: scale(1.18);
+    color: #ffd700;
+    text-shadow: 0 0 20px rgba(255, 215, 0, 0.85);
+  }
+
+  .player-title {
+    font-size: 27px;
+    font-weight: 800;
+    color: #ffffff;
+    text-align: center;
+    line-height: 1.12;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    max-width: 295px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.9);
+  }
+
+  /* ================= VIDEO HAMMER STRIKE ANIMATION ================= */
+  .gavel-hammer {
+    position: absolute;
+    right: 60px;
+    top: 132px;
+    width: 96px;
+    height: 96px;
+    z-index: 28;
+    pointer-events: none;
+    opacity: 0;
+    transform-origin: 82% 85%;
+    transform: rotate(45deg) scale(0.9);
+    filter: drop-shadow(0 8px 18px rgba(0,0,0,0.85));
+  }
+
+  .gavel-hammer.strike {
+    animation: hammerSmashVideo 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes hammerSmashVideo {
+    0% { opacity: 1; transform: rotate(52deg) translate(-10px, -35px) scale(1); }
+    42% { opacity: 1; transform: rotate(-32deg) translate(6px, 16px) scale(1.12); }
+    62% { opacity: 1; transform: rotate(-20deg) translate(4px, 10px) scale(1); }
+    85% { opacity: 1; transform: rotate(-26deg) translate(5px, 12px) scale(0.98); }
+    100% { opacity: 0; transform: rotate(-30deg) translate(5px, 14px) scale(0.92); }
+  }
+
+  /* ================= VIDEO SOLD WIPE BANNER ================= */
+  .sold-banner-overlay {
+    position: absolute;
+    bottom: 50px;
+    left: 50%;
+    transform: translateX(-50%) scaleX(0);
+    width: 1060px;
+    height: 108px;
+    z-index: 22;
+    clip-path: polygon(0% 0%, 100% 0%, 96.2% 100%, 3.8% 100%);
+    background: linear-gradient(90deg, #880000 0%, #e11d1d 32%, #ff2a2a 68%, #7f0000 100%);
+    border-top: 3px solid #ffd700;
+    border-bottom: 3px solid #ffd700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 72px;
+    box-shadow: 0 0 42px rgba(255, 25, 25, 0.9);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+  }
+
+  .sold-banner-overlay.active {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+
+  .sold-banner-overlay.unsold-mode {
+    background: linear-gradient(90deg, #1e293b 0%, #475569 50%, #1e293b 100%);
+    border-color: #cbd5e1;
+    box-shadow: 0 0 30px rgba(148, 163, 184, 0.7);
+  }
+
+  .sold-left-info {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .team-crest-badge {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.48);
+    border: 2.5px solid #ffd700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 16px;
+    color: #ffd700;
+    text-align: center;
+    padding: 4px;
+    box-shadow: 0 0 18px rgba(255, 215, 0, 0.45);
+  }
+
+  .sold-text-block {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sold-sub-name {
+    font-size: 18px;
+    font-weight: 700;
+    color: #ffe4e6;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .sold-main-headline {
+    font-size: 38px;
+    font-weight: 900;
+    color: #ffffff;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    text-shadow: 0 3px 12px rgba(0,0,0,0.75);
+  }
+
+  .sold-final-pts {
+    font-size: 44px;
+    font-weight: 900;
+    color: #ffd700;
+    letter-spacing: 1px;
+    text-shadow: 0 3px 15px rgba(0,0,0,0.85);
+  }
+
+  /* ================= BOTTOM DETAILS & BRANDING STRIP ================= */
+  .bottom-strip-wrap {
+    position: relative;
+    z-index: 6;
+    width: 980px;
+    height: 44px;
+    margin-top: 6px;
+    background: linear-gradient(90deg, #5c6577 0%, #c4cedf 50%, #5c6577 100%);
+    padding: 2px;
+    clip-path: polygon(0% 0%, 100% 0%, 97.5% 100%, 2.5% 100%);
+    filter: drop-shadow(0 8px 15px rgba(0,0,0,0.9));
+  }
+
+  .bottom-strip {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(180deg, #141a27 0%, #07090f 100%);
+    clip-path: polygon(0% 0%, 100% 0%, 97.5% 100%, 2.5% 100%);
+    display: flex;
+    align-items: center;
+    justify-content: space-evenly;
+    padding: 0 28px;
+    color: #ffffff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .stat-item span {
+    font-weight: 700;
+    color: #ffffff;
+    margin-left: 4px;
+  }
+
+  .stat-item.muted {
+    color: #cbd5e1;
+  }
+
+  .divider {
+    width: 2px;
+    height: 22px;
+    background: linear-gradient(180deg, transparent, #8b95a8, transparent);
+  }
+
+  .brand-tag {
+    font-family: 'Montserrat', sans-serif;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: #ffd700;
+    text-transform: lowercase;
+  }
+
+  /* ================= OPERATOR CONTROL PANEL (Press 'H' to Hide) ================= */
+  .control-panel {
+    position: fixed;
+    top: 14px;
+    left: 14px;
+    background: rgba(10, 14, 24, 0.96);
+    border: 1.5px solid #d4af37;
+    border-radius: 10px;
+    padding: 13px;
+    width: 370px;
+    color: #fff;
+    font-size: 12px;
+    z-index: 999;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.9);
+    max-height: 96vh;
+    overflow-y: auto;
+  }
+
+  .control-panel h4 {
+    color: #ffd700;
+    margin-bottom: 8px;
+    font-size: 13px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .section-title {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin: 9px 0 5px;
+    border-top: 1px solid #263045;
+    padding-top: 7px;
+  }
+
+  .ctrl-row {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 6px;
+    align-items: center;
+  }
+
+  .control-panel input[type="text"],
+  .control-panel input[type="number"],
+  .control-panel select {
+    width: 100%;
+    padding: 6px 8px;
+    background: #1a2234;
+    border: 1px solid #364159;
+    color: #fff;
+    border-radius: 4px;
+    font-size: 11.5px;
+  }
+
+  .ctrl-btn {
+    flex: 1;
+    padding: 7px 6px;
+    border: none;
+    border-radius: 4px;
+    font-weight: 700;
+    cursor: pointer;
+    font-size: 11px;
+    background: #28334a;
+    color: #fff;
+    transition: 0.15s;
+  }
+
+  .ctrl-btn:hover { background: #3b4b6b; }
+  .btn-pts { background: #d4af37; color: #000; }
+  .btn-pts:hover { background: #f3ce52; }
+  .btn-sold { background: #dc2626; color: #fff; }
+  .btn-unsold { background: #475569; color: #fff; }
+  .btn-show { background: #16a34a; color: #fff; }
+  .btn-switch { background: #0284c7; color: #fff; }
+  .btn-add { background: #2563eb; color: #fff; }
+  .btn-pdf { background: #7c3aed; color: #fff; }
+  .btn-hide { background: #334155; font-size: 10px; padding: 4px 8px; flex: 0; }
+
+  .player-list {
+    max-height: 170px;
+    overflow-y: auto;
+    border: 1px solid #2c374f;
+    border-radius: 6px;
+    background: #0f1522;
+    margin-top: 5px;
+  }
+
+  .player-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 8px;
+    border-bottom: 1px solid #1e273b;
+    cursor: pointer;
+    font-size: 11.5px;
+  }
+
+  .player-item:hover { background: #1e293b; }
+  .player-item.active-player {
+    background: rgba(212, 175, 55, 0.22);
+    border-left: 3px solid #ffd700;
+  }
+
+  .badge-status {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 2px 5px;
+    border-radius: 3px;
+    margin-left: 5px;
+  }
+  .st-sold { background: #dc2626; color: #fff; }
+  .st-unsold { background: #64748b; color: #fff; }
+
+  .del-btn {
+    background: transparent;
+    border: none;
+    color: #f87171;
+    font-weight: 900;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+
+  <!-- Video Red Glow / Flash Layer -->
+  <div class="video-red-flash" id="redFlashLayer"></div>
+
+  <!-- ================= OPERATOR CONTROL PANEL ================= -->
+  <div class="control-panel" id="ctrlPanel">
+    <h4>
+      <span>STAR EVENT LIVE - AUCTION</span>
+      <button class="ctrl-btn btn-hide" onclick="toggleControls()">Hide [H]</button>
+    </h4>
+
+    <!-- Show/Hide & Change Scoreboard Style -->
+    <div class="ctrl-row">
+      <button class="ctrl-btn btn-show" id="toggleBoardBtn" onclick="toggleScoreboard()">HIDE BOARD</button>
+      <button class="ctrl-btn btn-switch" id="switchStyleBtn" onclick="cycleScoreboardStyle()">STYLE: 3-PLATE</button>
+      <button class="ctrl-btn" onclick="nextPlayer()">NEXT ▶</button>
+    </div>
+
+    <div class="section-title">Points Bidding & Hammer Animation</div>
+    <div class="ctrl-row">
+      <input type="number" id="inBasePts" value="100" title="Base Points" placeholder="Base Pts" oninput="manualPtsUpdate()">
+      <input type="number" id="inCurrPts" value="100" title="Current Points" placeholder="Current Pts" oninput="manualPtsUpdate()">
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn btn-pts" onclick="addPoints(10)">+10 PTS</button>
+      <button class="ctrl-btn btn-pts" onclick="addPoints(20)">+20 PTS</button>
+      <button class="ctrl-btn btn-pts" onclick="addPoints(50)">+50 PTS</button>
+      <button class="ctrl-btn btn-pts" onclick="addPoints(100)">+100 PTS</button>
+    </div>
+
+    <div class="ctrl-row">
+      <input type="text" id="inSoldTeam" value="SAHYADRI XI" placeholder="Winning Team Name">
+    </div>
+    <div class="ctrl-row">
+      <button class="ctrl-btn btn-sold" onclick="triggerHammerAnimation('SOLD')">HAMMER SOLD</button>
+      <button class="ctrl-btn btn-unsold" onclick="triggerHammerAnimation('UNSOLD')">UNSOLD</button>
+      <button class="ctrl-btn" onclick="triggerHammerAnimation('CLEAR')">RESET</button>
+    </div>
+
+    <div class="section-title">Active Player Details & PNG Size</div>
+    <div class="ctrl-row">
+      <input type="text" id="inName" value="SATVIK DESWAL" placeholder="Player Name" oninput="syncText()">
+    </div>
+    <div class="ctrl-row">
+      <input type="text" id="inRole" value="ALL-ROUNDER" placeholder="Role" oninput="syncText()">
+      <input type="text" id="inAge" value="24" placeholder="Age" style="width:65px;" oninput="syncText()">
+      <input type="text" id="inLoc" value="KARJAT" placeholder="Village/Team" oninput="syncText()">
+    </div>
+    <div class="ctrl-row">
+      <input type="text" id="inPrev" value="CATEGORY A+" placeholder="Category / Prev Team" oninput="syncText()">
+      <input type="text" id="inBrand" value="starevent.live" placeholder="Brand" oninput="syncText()">
+    </div>
+    <div class="ctrl-row">
+      <input type="file" accept="image/png,image/*" onchange="uploadActivePhoto(event)" title="Upload Player PNG">
+    </div>
+    <div class="ctrl-row">
+      <span style="font-size:11px; color:#ffd700; white-space:nowrap;">PNG SIZE:</span>
+      <input type="range" id="photoZoomRange" min="80" max="155" value="115" oninput="setPhotoZoom(this.value)">
+      <span id="photoZoomLabel" style="font-size:11px; min-width:38px; text-align:right;">115%</span>
+    </div>
+
+    <div class="section-title">Add Player & PDF Import / Export</div>
+    <div class="ctrl-row">
+      <input type="text" id="newName" placeholder="Player Full Name">
+      <input type="number" id="newBase" value="100" placeholder="Base Pts" style="width:85px;">
+    </div>
+    <div class="ctrl-row">
+      <input type="text" id="newRole" value="BATSMAN" placeholder="Role">
+      <input type="text" id="newAge" value="25" placeholder="Age" style="width:60px;">
+      <input type="text" id="newLoc" value="NERAL" placeholder="Village">
+    </div>
+    <div class="ctrl-row">
+      <input type="file" id="newPhoto" accept="image/png,image/*">
+      <button class="ctrl-btn btn-add" onclick="addPlayer()">+ ADD</button>
+    </div>
+
+    <div class="ctrl-row" style="margin-top:6px;">
+      <label class="ctrl-btn" style="text-align:center; background:#0f766e;">
+        IMPORT PDF LIST
+        <input type="file" accept="application/pdf" style="display:none;" onchange="importPlayersFromPDF(event)">
+      </label>
+      <button class="ctrl-btn btn-pdf" onclick="exportDetailedPDF()">DOWNLOAD FULL PDF</button>
+    </div>
+
+    <div class="player-list" id="playerList"></div>
+  </div>
+
+  <!-- ================= CENTER MULTI-STYLE AUCTION STAGE ================= -->
+  <div class="auction-stage style-three-plate" id="auctionBoard">
+
+    <!-- Video Yellow/Gold Auction Hammer -->
+    <svg class="gavel-hammer" id="gavelSvg" viewBox="0 0 110 110">
+      <defs>
+        <linearGradient id="hammerHeadGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fff078"/>
+          <stop offset="50%" stop-color="#eab308"/>
+          <stop offset="100%" stop-color="#a16207"/>
+        </linearGradient>
+        <linearGradient id="hammerHandleGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#fde047"/>
+          <stop offset="100%" stop-color="#854d0e"/>
+        </linearGradient>
+      </defs>
+      <rect x="49" y="42" width="12" height="58" rx="4" fill="url(#hammerHandleGrad)" stroke="#422006" stroke-width="2.5"/>
+      <rect x="20" y="14" width="70" height="30" rx="6" fill="url(#hammerHeadGrad)" stroke="#422006" stroke-width="2.5"/>
+      <rect x="13" y="11" width="10" height="36" rx="3" fill="#fef08a" stroke="#422006" stroke-width="2"/>
+      <rect x="87" y="11" width="10" height="36" rx="3" fill="#fef08a" stroke="#422006" stroke-width="2"/>
+    </svg>
+
+    <!-- Large Player PNG Cutout & Gold Ring -->
+    <div class="player-showcase">
+      <div class="gavel-ring"></div>
+      <img id="playerImg" class="player-photo" src="https://bcciplayerimages.s3.ap-south-1.amazonaws.com/ipl/IPLHeadshot2024/584.png" alt="Player">
+    </div>
+
+    <!-- STYLE 1: VIDEO 3-PLATE TRAPEZOID BAR -->
+    <div class="three-plate-bar">
+      <div class="t-plate plate-left">
+        <div class="t-inner">
+          <div class="lbl-top">BASE POINTS</div>
+          <div class="val-pts" id="dispBasePts">100 PTS</div>
+        </div>
+      </div>
+
+      <div class="t-plate plate-center">
+        <div class="t-inner">
+          <div class="player-title" id="dispName">SATVIK DESWAL</div>
+        </div>
+      </div>
+
+      <div class="t-plate plate-right">
+        <div class="t-inner">
+          <div class="lbl-top" style="color:#ffd700;">CURRENT POINTS</div>
+          <div class="val-pts" id="dispCurrPts">100 PTS</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STYLE 2: TWO-PLATE METALLIC CARD -->
+    <div class="two-plate-bar">
+      <div class="t-plate two-left">
+        <div class="t-inner">
+          <div class="lbl-top" style="color:#ffd700;">CURRENT POINTS</div>
+          <div class="val-pts" id="dispTwoPts">100 PTS</div>
+        </div>
+      </div>
+      <div class="t-plate two-right">
+        <div class="t-inner">
+          <div class="player-title" id="dispTwoName">SATVIK DESWAL</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STYLE 3: COMPACT SINGLE-LINE STRIP -->
+    <div class="compact-strip-wrap">
+      <div class="compact-strip">
+        <div class="compact-name" id="dispCompactName">SATVIK DESWAL</div>
+        <div class="compact-pts-box">
+          <span class="lbl-top" style="margin:0;">POINTS</span>
+          <span class="compact-val" id="dispCompactPts">100 PTS</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Video Red SOLD / UNSOLD Wipe Banner -->
+    <div class="sold-banner-overlay" id="soldBanner">
+      <div class="sold-left-info">
+        <div class="team-crest-badge" id="bannerTeamBadge">XI</div>
+        <div class="sold-text-block">
+          <div class="sold-sub-name" id="bannerPlayerName">SATVIK DESWAL</div>
+          <div class="sold-main-headline" id="bannerHeadline">SOLD TO SAHYADRI XI</div>
+        </div>
+      </div>
+      <div class="sold-final-pts" id="bannerFinalPts">100 PTS</div>
+    </div>
+
+    <!-- Bottom Details Strip -->
+    <div class="bottom-strip-wrap">
+      <div class="bottom-strip">
+        <div class="stat-item"><span id="dispRole">ALL-ROUNDER</span></div>
+        <div class="divider"></div>
+        <div class="stat-item muted">AGE <span id="dispAge">24</span></div>
+        <div class="divider"></div>
+        <div class="stat-item muted">VILLAGE <span id="dispLoc">KARJAT</span></div>
+        <div class="divider"></div>
+        <div class="stat-item muted" id="dispPrev">CATEGORY A+</div>
+        <div class="divider"></div>
+        <div class="brand-tag" id="dispBrand">starevent.live</div>
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  const defaultPhoto = "https://bcciplayerimages.s3.ap-south-1.amazonaws.com/ipl/IPLHeadshot2024/584.png";
+  const styles = [
+    { cls: "style-three-plate", label: "STYLE: 3-PLATE" },
+    { cls: "style-two-plate", label: "STYLE: 2-PLATE" },
+    { cls: "style-compact", label: "STYLE: COMPACT" }
+  ];
+  let styleIdx = 0;
+
+  let players = [
+    {
+      name: "SATVIK DESWAL",
+      basePts: 100,
+      currPts: 100,
+      role: "ALL-ROUNDER",
+      age: "24",
+      loc: "KARJAT",
+      prev: "CATEGORY A+",
+      photo: defaultPhoto,
+      status: "",
+      soldTo: ""
+    },
+    {
+      name: "SURAJ KHADKE",
+      basePts: 100,
+      currPts: 100,
+      role: "ALL-ROUNDER",
+      age: "26",
+      loc: "NERAL",
+      prev: "ICON PLAYER",
+      photo: defaultPhoto,
+      status: "",
+      soldTo: ""
+    },
+    {
+      name: "PAPYA KHADKE",
+      basePts: 100,
+      currPts: 100,
+      role: "BATSMAN",
+      age: "25",
+      loc: "MAMDAPUR",
+      prev: "CATEGORY A",
+      photo: defaultPhoto,
+      status: "",
+      soldTo: ""
+    }
+  ];
+
+  let activeIdx = 0;
+  let boardVisible = true;
+
+  function setPhotoZoom(val) {
+    const scale = (parseInt(val, 10) || 115) / 100;
+    document.getElementById('playerImg').style.setProperty('--photo-scale', scale);
+    document.getElementById('photoZoomLabel').innerText = `${val}%`;
+  }
+
+  function cycleScoreboardStyle() {
+    const board = document.getElementById('auctionBoard');
+    board.classList.remove(styles[styleIdx].cls);
+    styleIdx = (styleIdx + 1) % styles.length;
+    board.classList.add(styles[styleIdx].cls);
+
+    board.classList.remove('board-switch-anim');
+    void board.offsetWidth;
+    board.classList.add('board-switch-anim');
+
+    document.getElementById('switchStyleBtn').innerText = styles[styleIdx].label;
+  }
+
+  function renderList() {
+    const listEl = document.getElementById('playerList');
+    listEl.innerHTML = "";
+    players.forEach((p, idx) => {
+      const div = document.createElement('div');
+      div.className = `player-item ${idx === activeIdx ? 'active-player' : ''}`;
+      div.onclick = () => selectPlayer(idx);
+
+      let badge = "";
+      if (p.status === 'SOLD') badge = `<span class="badge-status st-sold">SOLD • ${p.soldTo}</span>`;
+      if (p.status === 'UNSOLD') badge = `<span class="badge-status st-unsold">UNSOLD</span>`;
+
+      div.innerHTML = `
+        <div><strong>${idx + 1}. ${p.name}</strong> ${badge}</div>
+        <div>
+          <span style="color:#ffd700; font-weight:700;">${p.currPts} PTS</span>
+          <button class="del-btn" onclick="removePlayer(event, ${idx})">✕</button>
+        </div>
+      `;
+      listEl.appendChild(div);
+    });
+  }
+
+  function selectPlayer(idx) {
+    if (!players[idx]) return;
+    activeIdx = idx;
+    const p = players[idx];
+
+    document.getElementById('inName').value = p.name;
+    document.getElementById('inBasePts').value = p.basePts;
+    document.getElementById('inCurrPts').value = p.currPts;
+    document.getElementById('inRole').value = p.role;
+    document.getElementById('inAge').value = p.age;
+    document.getElementById('inLoc').value = p.loc;
+    document.getElementById('inPrev').value = p.prev;
+    if (p.soldTo) document.getElementById('inSoldTeam').value = p.soldTo;
+
+    const imgEl = document.getElementById('playerImg');
+    imgEl.style.opacity = "0";
+    setTimeout(() => {
+      imgEl.src = p.photo || defaultPhoto;
+      imgEl.style.opacity = "1";
+    }, 140);
+
+    syncText();
+    applyBannerState(p.status, p.soldTo, p.name, p.currPts);
+    renderList();
+  }
+
+  function nextPlayer() {
+    if (players.length === 0) return;
+    selectPlayer((activeIdx + 1) % players.length);
+  }
+
+  function addPlayer() {
+    const name = document.getElementById('newName').value.trim();
+    if (!name) return;
+
+    const basePts = parseInt(document.getElementById('newBase').value) || 100;
+    const role = document.getElementById('newRole').value.trim() || "PLAYER";
+    const age = document.getElementById('newAge').value.trim() || "--";
+    const loc = document.getElementById('newLoc').value.trim() || "LOCAL";
+    const fileInput = document.getElementById('newPhoto');
+
+    const save = (photoData) => {
+      players.push({
+        name: name.toUpperCase(),
+        basePts: basePts,
+        currPts: basePts,
+        role: role.toUpperCase(),
+        age: age,
+        loc: loc.toUpperCase(),
+        prev: "AUCTION POOL",
+        photo: photoData,
+        status: "",
+        soldTo: ""
+      });
+      document.getElementById('newName').value = "";
+      fileInput.value = "";
+      renderList();
+      if (players.length === 1) selectPlayer(0);
+    };
+
+    if (fileInput.files && fileInput.files[0]) {
+      const reader = new FileReader();
+      reader.onload = (e) => save(e.target.result);
+      reader.readAsDataURL(fileInput.files[0]);
+    } else {
+      save(defaultPhoto);
+    }
+  }
+
+  function removePlayer(e, idx) {
+    e.stopPropagation();
+    players.splice(idx, 1);
+    if (activeIdx >= players.length) activeIdx = Math.max(0, players.length - 1);
+    renderList();
+    if (players[activeIdx]) selectPlayer(activeIdx);
+  }
+
+  function syncText() {
+    const name = document.getElementById('inName').value;
+    const basePts = parseInt(document.getElementById('inBasePts').value) || 0;
+    const currPts = parseInt(document.getElementById('inCurrPts').value) || 0;
+    const role = document.getElementById('inRole').value;
+    const age = document.getElementById('inAge').value;
+    const loc = document.getElementById('inLoc').value;
+    const prev = document.getElementById('inPrev').value;
+    const brand = document.getElementById('inBrand').value;
+
+    document.getElementById('dispName').innerText = name;
+    document.getElementById('dispBasePts').innerText = `${basePts} PTS`;
+    document.getElementById('dispCurrPts').innerText = `${currPts} PTS`;
+
+    document.getElementById('dispTwoName').innerText = name;
+    document.getElementById('dispTwoPts').innerText = `${currPts} PTS`;
+
+    document.getElementById('dispCompactName').innerText = name;
+    document.getElementById('dispCompactPts').innerText = `${currPts} PTS`;
+
+    document.getElementById('dispRole').innerText = role;
+    document.getElementById('dispAge').innerText = age;
+    document.getElementById('dispLoc').innerText = loc;
+    document.getElementById('dispPrev').innerText = prev;
+    document.getElementById('dispBrand').innerText = brand;
+
+    if (players[activeIdx]) {
+      players[activeIdx].name = name;
+      players[activeIdx].basePts = basePts;
+      players[activeIdx].currPts = currPts;
+      players[activeIdx].role = role;
+      players[activeIdx].age = age;
+      players[activeIdx].loc = loc;
+      players[activeIdx].prev = prev;
+    }
+  }
+
+  function manualPtsUpdate() {
+    syncText();
+    renderList();
+  }
+
+  function addPoints(inc) {
+    const currInput = document.getElementById('inCurrPts');
+    const updated = (parseInt(currInput.value) || 0) + inc;
+    currInput.value = updated;
+    syncText();
+
+    const flash = document.getElementById('redFlashLayer');
+    flash.classList.remove('full-strike');
+    flash.classList.add('active');
+
+    ['dispCurrPts', 'dispTwoPts', 'dispCompactPts'].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('bid-flash');
+      void el.offsetWidth;
+      el.classList.add('bid-flash');
+      setTimeout(() => el.classList.remove('bid-flash'), 280);
+    });
+
+    renderList();
+  }
+
+  function uploadActivePhoto(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      document.getElementById('playerImg').src = e.target.result;
+      if (players[activeIdx]) players[activeIdx].photo = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function triggerHammerAnimation(type) {
+    const p = players[activeIdx];
+    const team = document.getElementById('inSoldTeam').value.trim().toUpperCase() || "WINNING TEAM";
+    const name = document.getElementById('inName').value.trim().toUpperCase();
+    const pts = parseInt(document.getElementById('inCurrPts').value) || 0;
+    const flash = document.getElementById('redFlashLayer');
+
+    if (type === 'CLEAR') {
+      if (p) { p.status = ''; p.soldTo = ''; }
+      flash.classList.remove('active', 'full-strike');
+      applyBannerState('', '', name, pts);
+      renderList();
+      return;
+    }
+
+    flash.classList.remove('active');
+    flash.classList.add('full-strike');
+
+    const hammer = document.getElementById('gavelSvg');
+    hammer.classList.remove('strike');
+    void hammer.offsetWidth;
+    hammer.classList.add('strike');
+
+    if (p) {
+      p.status = type;
+      p.soldTo = (type === 'SOLD') ? team : '';
+      renderList();
+    }
+
+    setTimeout(() => {
+      applyBannerState(type, team, name, pts);
+    }, 270);
+  }
+
+  function applyBannerState(status, team, name, pts) {
+    const banner = document.getElementById('soldBanner');
+    banner.classList.remove('active', 'unsold-mode');
+
+    if (status === 'SOLD') {
+      document.getElementById('bannerPlayerName').innerText = name;
+      document.getElementById('bannerHeadline').innerText = `SOLD TO ${team}`;
+      document.getElementById('bannerFinalPts').innerText = `${pts} PTS`;
+      const initials = team.split(' ').map(w => w[0]).join('').slice(0, 3) || "TEAM";
+      document.getElementById('bannerTeamBadge').innerText = initials;
+      banner.classList.add('active');
+    } else if (status === 'UNSOLD') {
+      document.getElementById('bannerPlayerName').innerText = name;
+      document.getElementById('bannerHeadline').innerText = `PLAYER UNSOLD`;
+      document.getElementById('bannerFinalPts').innerText = `${pts} PTS`;
+      document.getElementById('bannerTeamBadge').innerText = "—";
+      banner.classList.add('active', 'unsold-mode');
+    }
+  }
+
+  function toggleScoreboard() {
+    boardVisible = !boardVisible;
+    const board = document.getElementById('auctionBoard');
+    const btn = document.getElementById('toggleBoardBtn');
+    if (boardVisible) {
+      board.classList.remove('hidden-board');
+      btn.innerText = "HIDE BOARD";
+      btn.style.background = "#16a34a";
+    } else {
+      board.classList.add('hidden-board');
+      btn.innerText = "SHOW BOARD";
+      btn.style.background = "#ea580c";
+    }
+  }
+
+  function toggleControls() {
+    const panel = document.getElementById('ctrlPanel');
+    panel.style.display = (panel.style.display === 'none') ? 'block' : 'none';
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'h' && document.activeElement.tagName !== 'INPUT') {
+      toggleControls();
+    }
+  });
+
+  /* ================= PDF IMPORT ================= */
+  async function importPlayersFromPDF(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      let addedCount = 0;
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const lines = content.items.map(item => item.str.trim()).filter(s => s.length > 2);
+
+        lines.forEach(line => {
+          if (/^(sr|no|name|player|auction|list|total)/i.test(line)) return;
+          const parts = line.split(/[-|,]/).map(s => s.trim()).filter(Boolean);
+          const cleanName = parts[0].replace(/^\d+[\.\)]\s*/, '').toUpperCase();
+          if (cleanName.length >= 3 && isNaN(cleanName)) {
+            players.push({
+              name: cleanName,
+              basePts: parseInt(parts[3]) || 100,
+              currPts: parseInt(parts[3]) || 100,
+              role: (parts[1] || "ALL-ROUNDER").toUpperCase(),
+              age: "25",
+              loc: (parts[2] || "LOCAL").toUpperCase(),
+              prev: "PDF ROSTER",
+              photo: defaultPhoto,
+              status: "",
+              soldTo: ""
+            });
+            addedCount++;
+          }
+        });
+      }
+      renderList();
+      alert(`${addedCount} players PDF se add ho gaye!`);
+    } catch (err) {
+      alert("PDF read karne me error aaya.");
+    }
+    event.target.value = "";
+  }
+
+  /* ================= PDF EXPORT ================= */
+  function exportDetailedPDF() {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF('p', 'mm', 'a4');
+
+    doc.setFillColor(15, 20, 34);
+    doc.rect(0, 0, 210, 32, 'F');
+    doc.setTextColor(255, 215, 0);
+    doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
+    doc.text("STAR EVENT LIVE - PLAYER AUCTION SUMMARY", 14, 15);
+
+    doc.setTextColor(220, 226, 238);
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    const soldCount = players.filter(p => p.status === 'SOLD').length;
+    const unsoldCount = players.filter(p => p.status === 'UNSOLD').length;
+    const totalPts = players.filter(p => p.status === 'SOLD').reduce((acc, p) => acc + p.currPts, 0);
+    doc.text(`Total Players: ${players.length}   |   Sold: ${soldCount}   |   Unsold: ${unsoldCount}   |   Total Sold Points: ${totalPts} PTS`, 14, 24);
+
+    const rows = players.map((p, i) => [
+      i + 1,
+      p.name,
+      p.role,
+      p.age,
+      p.loc,
+      `${p.basePts} PTS`,
+      `${p.currPts} PTS`,
+      p.status || "PENDING",
+      p.soldTo || "-"
+    ]);
+
+    doc.autoTable({
+      startY: 38,
+      head: [['#', 'Player Name', 'Role', 'Age', 'Village/Team', 'Base Pts', 'Final Pts', 'Status', 'Sold To Team']],
+      body: rows,
+      theme: 'grid',
+      headStyles: { fillColor: [20, 26, 40], textColor: [255, 215, 0], fontStyle: 'bold', fontSize: 9 },
+      bodyStyles: { fontSize: 8.5, textColor: [20, 20, 20] },
+      alternateRowStyles: { fillColor: [245, 247, 250] },
+      didParseCell: function(data) {
+        if (data.section === 'body' && data.column.index === 7) {
+          if (data.cell.raw === 'SOLD') {
+            data.cell.styles.textColor = [200, 0, 0];
+            data.cell.styles.fontStyle = 'bold';
+          } else if (data.cell.raw === 'UNSOLD') {
+            data.cell.styles.textColor = [100, 116, 139];
+            data.cell.styles.fontStyle = 'bold';
+          }
+        }
+      }
+    });
+
+    doc.save("Auction_Players_Full_Report.pdf");
+  }
+
+  selectPlayer(0);
+</script>
+
+</body>
+</html>

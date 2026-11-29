@@ -454,6 +454,7 @@ export type SidebarRoute =
   | 'tournament'
   | 'tournament-groups'
   | 'tournament-teams'
+  | 'tournament-auction'
   | 'team'
   | 'match'
   | 'match-summary'

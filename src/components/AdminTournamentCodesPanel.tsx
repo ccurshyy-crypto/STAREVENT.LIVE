@@ -116,6 +116,15 @@ export function AdminTournamentCodesPanel({
     const unsub = subscribeFirebaseAuth((user) => {
       if (!active) return;
       setFbUser(user);
+      if (user && !isFirebaseOwnerAdminUser(user)) {
+        setErrorMsg(
+          !user.emailVerified
+            ? `Signed in as ${user.email || 'unknown account'}, but email verification is required. Firestore Admin access is restricted to verified account ${OWNER_ADMIN_EMAIL}.`
+            : `Signed in as ${user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAIL}.`
+        );
+      } else if (user && isFirebaseOwnerAdminUser(user)) {
+        setErrorMsg(null);
+      }
       authStateInitialized = true;
       markReadyIfDone();
     });
@@ -130,9 +139,12 @@ export function AdminTournamentCodesPanel({
         setFbUser(outcome.user);
         if (!isFirebaseOwnerAdminUser(outcome.user)) {
           setErrorMsg(
-            `Signed in as ${outcome.user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAIL}.`
+            !outcome.user.emailVerified
+              ? `Signed in as ${outcome.user.email || 'unknown account'}, but email verification is required for ${OWNER_ADMIN_EMAIL}.`
+              : `Signed in as ${outcome.user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAIL}.`
           );
         } else {
+          setErrorMsg(null);
           setFeedbackMsg(`Connected to Firebase Cloud Firestore as ${outcome.user.email}.`);
         }
       }
@@ -168,16 +180,17 @@ export function AdminTournamentCodesPanel({
       },
       onError: (err) => {
         setLoading(false);
+        const detail = err?.message || 'Unknown Firestore error';
         setErrorMsg(
-          err.message.includes('permission')
-            ? `Firestore permission denied. Please sign in with the verified Admin Google account (${OWNER_ADMIN_EMAIL}).`
-            : 'Could not sync tournament unlock codes from Firebase Firestore.'
+          detail.toLowerCase().includes('permission')
+            ? `Firestore permission denied for ${fbUser?.email || 'current account'}. Required verified Admin account: ${OWNER_ADMIN_EMAIL}. Details: ${detail}`
+            : `Could not sync tournament unlock codes from Firebase Firestore: ${detail}`
         );
       },
     });
 
     return () => unsubscribe();
-  }, [fbAuthReady, isFirebaseAdmin, pageSize]);
+  }, [fbAuthReady, isFirebaseAdmin, fbUser?.email, pageSize]);
 
   // Check once whether any legacy Supabase rows exist for non-destructive migration
   useEffect(() => {
@@ -187,17 +200,15 @@ export function AdminTournamentCodesPanel({
       try {
         const res = await fetch('/api/admin/tournament-codes/supabase-legacy', {
           cache: 'no-store',
+          credentials: 'include',
           headers: { Authorization: `Bearer ${adminToken}` },
         });
-        if (res.status === 401) {
-          onLockAdmin();
-          return;
-        }
+        if (!res.ok) return;
         const json = (await res.json().catch(() => null)) as {
           ok?: boolean;
           rows?: LegacySupabaseCodeRow[];
         } | null;
-        if (!active || !res.ok || !json?.ok || !Array.isArray(json.rows)) return;
+        if (!active || !json?.ok || !Array.isArray(json.rows)) return;
         setLegacyRows(json.rows);
       } catch {
         // Legacy inspection is optional; Firestore remains primary
@@ -207,7 +218,7 @@ export function AdminTournamentCodesPanel({
     return () => {
       active = false;
     };
-  }, [isFirebaseAdmin, adminToken, onLockAdmin]);
+  }, [isFirebaseAdmin, adminToken]);
 
   const unmigratedLegacyRows = useMemo(() => {
     if (legacyRows.length === 0) return [];

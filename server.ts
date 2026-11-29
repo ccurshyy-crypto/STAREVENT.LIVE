@@ -305,6 +305,7 @@ function extractBearerToken(req: express.Request): string {
 
 const CUSTOMER_SESSION_COOKIE = 'sel_customer_session';
 const OWNER_GATE_COOKIE = 'sel_owner_gate';
+const OWNER_ADMIN_COOKIE = 'sel_owner_admin';
 
 function parseCookieHeader(headerValue: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -365,6 +366,20 @@ function clearOwnerGateCookie(res: express.Response): void {
   );
 }
 
+function setOwnerAdminCookie(res: express.Response, token: string): void {
+  res.append(
+    'Set-Cookie',
+    `${OWNER_ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+  );
+}
+
+function clearOwnerAdminCookie(res: express.Response): void {
+  res.append(
+    'Set-Cookie',
+    `${OWNER_ADMIN_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+  );
+}
+
 function hasValidOwnerGate(req: express.Request): boolean {
   const bearer = extractBearerToken(req);
   if (bearer) {
@@ -378,6 +393,10 @@ function hasValidOwnerGate(req: express.Request): boolean {
   const cookies = parseCookieHeader(req.headers.cookie);
   const gateCookie = cookies[OWNER_GATE_COOKIE];
   if (gateCookie && verifySignedToken(gateCookie, 'owner_gate').valid) {
+    return true;
+  }
+  const adminCookie = cookies[OWNER_ADMIN_COOKIE];
+  if (adminCookie && verifySignedToken(adminCookie, 'owner_admin').valid) {
     return true;
   }
   return false;
@@ -1037,12 +1056,27 @@ export function createApiApp(): express.Express {
       assignedUser: client.toUpperCase(),
     });
     setOwnerGateCookie(res, gateToken);
+    setOwnerAdminCookie(res, token);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, token });
   });
 
+  app.get('/api/admin/session', (req, res) => {
+    const bearer = extractBearerToken(req);
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const candidate = bearer || cookies[OWNER_ADMIN_COOKIE] || '';
+    const result = verifySignedToken(candidate, 'owner_admin');
+    res.setHeader('Cache-Control', 'no-store');
+    if (!result.valid) {
+      res.status(401).json({ ok: false });
+      return;
+    }
+    res.json({ ok: true, token: candidate });
+  });
+
   app.get('/api/admin/verify', (req, res) => {
-    const token = extractBearerToken(req);
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const token = extractBearerToken(req) || cookies[OWNER_ADMIN_COOKIE] || '';
     const result = verifySignedToken(token, 'owner_admin');
     res.setHeader('Cache-Control', 'no-store');
     if (!result.valid) {
@@ -1053,12 +1087,12 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/logout', (req, res) => {
-    const token = extractBearerToken(req);
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const token = extractBearerToken(req) || cookies[OWNER_ADMIN_COOKIE] || '';
     const result = verifySignedToken(token, 'owner_admin');
     if (result.valid && result.jti) {
       revokedTokenIds.add(result.jti);
     }
-    const cookies = parseCookieHeader(req.headers.cookie);
     const gateCookie = cookies[OWNER_GATE_COOKIE];
     if (gateCookie) {
       const verifiedGate = verifySignedToken(gateCookie, 'owner_gate');
@@ -1067,6 +1101,7 @@ export function createApiApp(): express.Express {
       }
     }
     clearOwnerGateCookie(res);
+    clearOwnerAdminCookie(res);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
@@ -1075,7 +1110,8 @@ export function createApiApp(): express.Express {
   // 2. ADMIN-ONLY SCOREBOARD OVERLAY ACCOUNT MANAGEMENT (SCRYPT HASHED)
   // =========================================================================
   const requireOwnerAdmin: express.RequestHandler = (req, res, next) => {
-    const token = extractBearerToken(req);
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const token = extractBearerToken(req) || cookies[OWNER_ADMIN_COOKIE] || '';
     const verified = verifySignedToken(token, 'owner_admin');
     if (!verified.valid) {
       res.status(401).json({ ok: false, error: 'Owner admin authentication required.' });
@@ -2790,13 +2826,10 @@ export function createApiApp(): express.Express {
 async function startServer() {
   const app = createApiApp();
 
-  // Strictly block direct unauthenticated or non-owner access to /owner-admin and /admin routes
-  app.get(/^\/(owner-admin|admin)(\/.*)?$/i, (req, res, next) => {
-    if (!hasValidOwnerGate(req)) {
-      res.setHeader('Cache-Control', 'no-store');
-      res.redirect(302, PUBLIC_HOME_REDIRECT_URL);
-      return;
-    }
+  // Allow SPA route /owner-admin to load cleanly (including after Firebase Google signInWithRedirect);
+  // all /api/admin/* endpoints remain strictly protected by requireOwnerAdmin on the server.
+  app.get(/^\/(owner-admin|admin)(\/.*)?$/i, (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
 

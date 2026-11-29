@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Edit3,
   FolderPlus,
+  Gavel,
   KeyRound,
   Loader2,
   Lock,
@@ -82,6 +83,7 @@ interface TournamentManagerViewProps {
   state: CricketSuiteState;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onOpenScoring?: (matchId: string) => void;
+  onOpenAuction?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -102,6 +104,7 @@ export function TournamentManagerView({
   state,
   updateState,
   onOpenScoring,
+  onOpenAuction,
   onToast,
 }: TournamentManagerViewProps) {
   const [search, setSearch] = useState('');
@@ -605,22 +608,35 @@ export function TournamentManagerView({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={openCreateTournament}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
-          >
-            {activePass ? (
-              <Plus className="w-4 h-4" />
-            ) : (
-              <Lock className="w-4 h-4" aria-hidden="true" />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            {onOpenAuction && (
+              <button
+                type="button"
+                onClick={onOpenAuction}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-[#FFD700]/70 text-[#FFD700] text-xs font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs"
+              >
+                <Gavel className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>AUCTION SCOREBOARD &amp; THEMES</span>
+              </button>
             )}
-            <span>
-              {activePass
-                ? `CREATE TOURNAMENT (${activePass.duration_days}D UNLOCKED)`
-                : `UNLOCK & CREATE TOURNAMENT (₹${TOURNAMENT_PRICE_PER_DAY_INR}/DAY)`}
-            </span>
-          </button>
+
+            <button
+              type="button"
+              onClick={openCreateTournament}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
+            >
+              {activePass ? (
+                <Plus className="w-4 h-4" />
+              ) : (
+                <Lock className="w-4 h-4" aria-hidden="true" />
+              )}
+              <span>
+                {activePass
+                  ? `CREATE TOURNAMENT (${activePass.duration_days}D UNLOCKED)`
+                  : `UNLOCK & CREATE TOURNAMENT (₹${TOURNAMENT_PRICE_PER_DAY_INR}/DAY)`}
+              </span>
+            </button>
+          </div>
         </div>
 
         {filtered.length === 0 ? (
