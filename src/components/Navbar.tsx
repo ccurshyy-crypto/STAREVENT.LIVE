@@ -79,7 +79,7 @@ export function Navbar({
   };
 
   return (
-    <header className="sticky top-0 z-40 topbar-animated-bg backdrop-blur-md border-b border-[#FFE600]/35">
+    <header className="sticky top-0 z-40 topbar-animated-bg border-b border-[#FFE600]/35">
       {/* Subtle animated crimson-gold bottom accent beam */}
       <div
         aria-hidden="true"

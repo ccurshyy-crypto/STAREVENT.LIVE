@@ -139,20 +139,7 @@ export function AuctionScoreboardStage({
           transformOrigin: 'center center',
         }}
       >
-        {/* Video Red Glow / Flash Layer */}
-        {!overrideStyle && (
-          <div
-            className={`auction-red-flash ${
-              state.redFlashMode === 'full-strike'
-                ? 'is-full-strike'
-                : state.redFlashMode === 'pulse'
-                  ? 'is-active'
-                  : ''
-            }`}
-          />
-        )}
-
-        {/* Center Multi-Style Auction Stage */}
+        {/* Bottom-Docked Multi-Style Auction Stage */}
         <div
           className={`auction-stage ${
             !overrideStyle && !state.boardVisible ? 'is-hidden-board' : ''

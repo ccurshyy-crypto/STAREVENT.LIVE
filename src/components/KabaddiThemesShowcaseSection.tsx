@@ -622,7 +622,7 @@ export function KabaddiThemesShowcaseSection({
     return (
       <article
         key={theme.id}
-        className="group relative rounded-2xl overlay-home-card border border-[#FFE600]/45 hover:border-[#FFE600] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 shadow-[0_20px_48px_rgba(0,0,0,0.58)]"
+        className="group relative rounded-2xl overlay-home-card border border-[#FFE600]/45 hover:border-[#FFE600] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 shadow-[0_20px_48px_rgba(0,0,0,0.58)] [contain:layout_style_paint]"
       >
         {/* Top Header Bar */}
         <div className="overlay-home-header px-4 sm:px-5 py-3 flex items-center justify-between gap-3">

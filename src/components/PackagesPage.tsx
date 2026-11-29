@@ -27,7 +27,7 @@ export function PackagesPage({
       {/* Top Breadcrumb */}
       <div className="pt-6 sm:pt-10">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 transform-none">
-          <div className="relative overflow-hidden rounded-xl border border-[#FACC15]/25 studio-strip-animated-bg backdrop-blur-md px-4 sm:px-5 py-3 shadow-[0_8px_28px_rgba(0,0,0,0.4)]">
+          <div className="relative overflow-hidden rounded-xl border border-[#FACC15]/25 studio-strip-animated-bg px-4 sm:px-5 py-3 shadow-[0_8px_28px_rgba(0,0,0,0.4)]">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#FACC15]/14 to-transparent studio-strip-sheen"
@@ -74,10 +74,10 @@ export function PackagesPage({
       />
 
       {/* Custom Event Quote Callout Strip */}
-      <section className="py-14 sm:py-16 bg-[#090B12]/36 backdrop-blur-[2px]">
+      <section className="py-14 sm:py-16 bg-[#090B12]/48">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal>
-          <div className="studio-card-animate bg-[#121420]/78 backdrop-blur-md border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="studio-card-animate bg-[#121420]/90 border border-white/10 rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
               <p className="text-xs font-medium text-[#FACC15]">
                 {lang === 'mr'

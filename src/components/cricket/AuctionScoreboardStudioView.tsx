@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -15,14 +15,11 @@ import {
   Layers,
   Loader2,
   Lock,
-  Maximize2,
-  Minimize2,
   Plus,
   RotateCcw,
   ShieldCheck,
   SkipForward,
   Trash2,
-  Tv,
   X,
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
@@ -134,8 +131,6 @@ export function AuctionScoreboardStudioView({
 
   const { state, updateState } = useAuctionStore(uid);
   const [stageBg, setStageBg] = useState<'arena' | 'checker'>('arena');
-  const [fullscreenStage, setFullscreenStage] = useState(false);
-  const [controlsHiddenInFs, setControlsHiddenInFs] = useState(false);
 
   // Add new player inputs
   const [newName, setNewName] = useState('');
@@ -161,24 +156,6 @@ export function AuctionScoreboardStudioView({
     if (typeof window === 'undefined') return basePath;
     return `${window.location.origin}${basePath}`;
   }, [uid]);
-
-  const auctionChromaUrl = `${auctionOverlayUrl}&bg=green`;
-
-  // Press 'H' keyboard shortcut to toggle controls in fullscreen broadcast mode
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const tag = (document.activeElement?.tagName || '').toUpperCase();
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key.toLowerCase() === 'h' && fullscreenStage) {
-        setControlsHiddenInFs((prev) => !prev);
-      } else if (e.key === 'Escape' && fullscreenStage) {
-        setFullscreenStage(false);
-        setControlsHiddenInFs(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [fullscreenStage]);
 
   const handleRedeemUnlockCode = async (e: FormEvent) => {
     e.preventDefault();
@@ -937,25 +914,6 @@ export function AuctionScoreboardStudioView({
               <Copy className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Copy vMix / OBS Link</span>
             </button>
-            <button
-              type="button"
-              onClick={() => copyText(auctionChromaUrl, 'Green Screen Auction Link')}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap"
-            >
-              <Tv className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Green Screen Link</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setFullscreenStage(true);
-                setControlsHiddenInFs(false);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#FFD700] text-xs font-extrabold whitespace-nowrap"
-            >
-              <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Full Broadcast View</span>
-            </button>
           </div>
         </div>
 
@@ -1507,7 +1465,7 @@ export function AuctionScoreboardStudioView({
           </div>
 
           {/* Player Roster List (with Photo Thumbnail + 1-Click Add/Change Pic button) */}
-          <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-64 overflow-y-auto divide-y divide-[#1E273B]">
+          <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-[380px] overflow-y-auto overscroll-auto divide-y divide-[#1E273B]">
             {state.players.map((p, idx) => {
               const isActive = idx === state.activeIdx;
               const hasRealPhoto = Boolean(p.photo && p.photo !== DEFAULT_AUCTION_PLAYER_PHOTO);
@@ -1704,90 +1662,6 @@ export function AuctionScoreboardStudioView({
               </div>
             </form>
           </div>
-        </div>
-      )}
-
-      {/* Fullscreen Live Broadcast Stage Modal (Press H to Hide/Show Controls) */}
-      {fullscreenStage && (
-        <div className="fixed inset-0 z-50 bg-[#050812] flex items-center justify-center">
-          <AuctionScoreboardStage
-            state={state}
-            stageBackground={stageBg}
-            className="w-full h-full max-w-full max-h-full"
-          />
-
-          {!controlsHiddenInFs && (
-            <div className="fixed top-4 left-4 right-4 z-50 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-              <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-[#0A0E18]/92 border border-[#D4AF37] rounded-xl px-3 py-2 shadow-2xl">
-                <button
-                  type="button"
-                  onClick={toggleBoardVisibility}
-                  className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black"
-                >
-                  {state.boardVisible ? 'HIDE BOARD' : 'SHOW BOARD'}
-                </button>
-                <button
-                  type="button"
-                  onClick={cycleStyle}
-                  className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-xs font-black"
-                >
-                  CHANGE THEME ({activeStyleMeta.shortLabel})
-                </button>
-                {[10, 20, 50, 100].map((inc) => (
-                  <button
-                    key={inc}
-                    type="button"
-                    onClick={() => addPoints(inc)}
-                    className="px-2.5 py-1.5 rounded-md bg-[#D4AF37] text-slate-950 text-xs font-black"
-                  >
-                    +{inc}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => triggerHammer('SOLD')}
-                  className="px-3 py-1.5 rounded-md bg-red-600 text-white text-xs font-black"
-                >
-                  HAMMER SOLD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => triggerHammer('UNSOLD')}
-                  className="px-3 py-1.5 rounded-md bg-slate-600 text-white text-xs font-black"
-                >
-                  UNSOLD
-                </button>
-                <button
-                  type="button"
-                  onClick={nextPlayer}
-                  className="px-2.5 py-1.5 rounded-md bg-slate-800 text-white text-xs font-black"
-                >
-                  NEXT ▶
-                </button>
-              </div>
-
-              <div className="pointer-events-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setControlsHiddenInFs(true)}
-                  className="px-3 py-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-white text-xs font-bold"
-                >
-                  Hide Bar [H]
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFullscreenStage(false);
-                    setControlsHiddenInFs(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black"
-                >
-                  <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Exit</span>
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       )}
     </div>

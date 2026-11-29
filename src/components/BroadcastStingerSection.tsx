@@ -91,7 +91,7 @@ export function BroadcastStingerSection({
   return (
     <section
       id="youtube-channel"
-      className="py-12 sm:py-20 lg:py-24 border-b border-[#FFE600]/20 bg-[#070B28]/42 backdrop-blur-[2px]"
+      className="py-12 sm:py-20 lg:py-24 border-b border-[#FFE600]/20 bg-[#070B28]/52"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">

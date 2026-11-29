@@ -69,7 +69,7 @@ export function PackagesSection({
 
         {/* Optional Add-ons Selector Bar */}
         <ScrollReveal delay={70}>
-        <div className="mb-10 bg-[#121216]/84 backdrop-blur-sm border border-white/10 rounded-2xl p-5 sm:p-6">
+        <div className="mb-10 bg-[#121216]/92 border border-white/10 rounded-2xl p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h3 className="text-sm font-semibold text-white">
               {UI_COPY.packagesSection.addonsHeading[lang]}
@@ -114,10 +114,10 @@ export function PackagesSection({
             return (
               <ScrollReveal key={pkg.id} delay={idx * 90} className="h-full">
               <div
-                className={`studio-card-animate h-full rounded-2xl p-6 sm:p-7 flex flex-col justify-between border backdrop-blur-sm transition-colors duration-150 ${
+                className={`studio-card-animate h-full rounded-2xl p-6 sm:p-7 flex flex-col justify-between border transition-colors duration-150 ${
                   pkg.featured || isSelected
-                    ? 'bg-[#151317]/88 border-[#DC2626]/70'
-                    : 'bg-[#121216]/84 border-white/10 hover:border-white/25'
+                    ? 'bg-[#151317]/94 border-[#DC2626]/70'
+                    : 'bg-[#121216]/92 border-white/10 hover:border-white/25'
                 }`}
               >
                 <div className="space-y-5">
@@ -199,7 +199,7 @@ export function PackagesSection({
             {CLIENT_OUTCOMES.map((study) => (
               <article
                 key={study.id}
-                className="bg-[#121216]/84 backdrop-blur-sm border border-white/10 rounded-2xl p-6 flex flex-col justify-between space-y-5"
+                className="bg-[#121216]/92 border border-white/10 rounded-2xl p-6 flex flex-col justify-between space-y-5"
               >
                 <div className="space-y-3">
                   <p className="text-xs text-zinc-400">{study.category[lang]}</p>

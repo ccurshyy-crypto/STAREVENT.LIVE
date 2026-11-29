@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type ScrollDotVariant = 'crimson-gold' | 'orange-suite';
 
@@ -15,63 +15,67 @@ export function ScrollDotNav({
 }: ScrollDotNavProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [scrollable, setScrollable] = useState(false);
+  const maxScrollRef = useRef(0);
 
-  const syncScrollProgress = useCallback(() => {
+  const measureMaxScroll = useCallback(() => {
     const doc = document.documentElement;
     const maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
-
+    maxScrollRef.current = maxScroll;
+    setScrollable((prev) => {
+      const next = maxScroll >= 48;
+      return prev === next ? prev : next;
+    });
     if (maxScroll < 48) {
-      setScrollable(false);
       setActiveIndex(0);
       return;
     }
-
-    setScrollable(true);
     const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
     const nextIdx = Math.round(ratio * (dotCount - 1));
-    setActiveIndex(nextIdx);
+    setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
   }, [dotCount]);
 
   useEffect(() => {
-    syncScrollProgress();
+    measureMaxScroll();
 
     let rafId = 0;
-    const onScrollOrResize = () => {
+    const onScroll = () => {
       if (rafId) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
-        syncScrollProgress();
+        const maxScroll = maxScrollRef.current;
+        if (maxScroll < 48) return;
+        const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+        const nextIdx = Math.round(ratio * (dotCount - 1));
+        setActiveIndex((prev) => (prev === nextIdx ? prev : nextIdx));
       });
     };
 
-    window.addEventListener('scroll', onScrollOrResize, { passive: true });
-    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    const onResize = () => {
+      measureMaxScroll();
+    };
 
-    // Re-check shortly after route transitions or async images expand height
-    const t1 = window.setTimeout(syncScrollProgress, 120);
-    const t2 = window.setTimeout(syncScrollProgress, 450);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize, { passive: true });
 
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => onScrollOrResize())
-        : null;
-    if (resizeObserver && document.body) {
-      resizeObserver.observe(document.body);
-    }
+    // Measure after async images/sections finish expanding without observing every DOM frame
+    const t1 = window.setTimeout(measureMaxScroll, 180);
+    const t2 = window.setTimeout(measureMaxScroll, 700);
+    const t3 = window.setTimeout(measureMaxScroll, 1800);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
-      window.removeEventListener('scroll', onScrollOrResize);
-      window.removeEventListener('resize', onScrollOrResize);
-      resizeObserver?.disconnect();
+      window.clearTimeout(t3);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
     };
-  }, [pageKey, syncScrollProgress]);
+  }, [pageKey, dotCount, measureMaxScroll]);
 
   const handleJumpToDot = (index: number) => {
     const doc = document.documentElement;
     const maxScroll = Math.max(0, doc.scrollHeight - window.innerHeight);
+    maxScrollRef.current = maxScroll;
     if (maxScroll <= 0) return;
 
     const targetTop = (index / (dotCount - 1)) * maxScroll;

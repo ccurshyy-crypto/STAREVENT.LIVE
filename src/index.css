@@ -7,11 +7,19 @@
 }
 
 @layer base {
-  html,
-  body {
+  html {
     max-width: 100%;
     overflow-x: clip;
-    overflow-anchor: auto;
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  body {
+    max-width: 100%;
+    overflow-anchor: none;
+    overscroll-behavior-y: auto;
   }
 
   *,
@@ -161,26 +169,22 @@ body.overlay-chroma-blue #root {
 .topbar-animated-bg {
   background: linear-gradient(
     105deg,
-    rgba(7, 11, 40, 0.96) 0%,
-    rgba(96, 4, 12, 0.95) 32%,
-    rgba(130, 6, 14, 0.93) 56%,
-    rgba(72, 4, 14, 0.95) 78%,
-    rgba(7, 11, 40, 0.97) 100%
+    rgba(7, 11, 40, 0.98) 0%,
+    rgba(96, 4, 12, 0.97) 32%,
+    rgba(130, 6, 14, 0.96) 56%,
+    rgba(72, 4, 14, 0.97) 78%,
+    rgba(7, 11, 40, 0.98) 100%
   );
-  background-size: 260% 260%;
-  animation: broadcastGradientShift 12s ease-in-out infinite;
 }
 
 .studio-strip-animated-bg {
   background: linear-gradient(
     110deg,
-    rgba(116, 4, 12, 0.94) 0%,
-    rgba(72, 3, 10, 0.95) 38%,
-    rgba(10, 16, 51, 0.94) 72%,
-    rgba(104, 4, 12, 0.95) 100%
+    rgba(116, 4, 12, 0.96) 0%,
+    rgba(72, 3, 10, 0.96) 38%,
+    rgba(10, 16, 51, 0.96) 72%,
+    rgba(104, 4, 12, 0.96) 100%
   );
-  background-size: 240% 240%;
-  animation: broadcastGradientShift 9s ease-in-out infinite;
 }
 
 .topbar-beam-sweep {
@@ -193,8 +197,6 @@ body.overlay-chroma-blue #root {
     rgba(250, 204, 21, 0.78) 75%,
     rgba(220, 38, 38, 0.25) 100%
   );
-  background-size: 220% 100%;
-  animation: broadcastGradientShift 8s ease-in-out infinite;
 }
 
 .studio-strip-sheen {
@@ -979,7 +981,6 @@ body.overlay-chroma-blue #root {
     border-color 180ms ease,
     color 180ms ease,
     filter 180ms ease;
-  will-change: transform;
 }
 
 .site-animated-ui button:not(:disabled):hover,
@@ -2151,15 +2152,14 @@ body.overlay-chroma-blue #root {
   overflow: hidden;
   background: linear-gradient(
     145deg,
-    rgba(62, 4, 12, 0.9) 0%,
-    rgba(30, 3, 12, 0.92) 52%,
-    rgba(8, 12, 42, 0.94) 100%
+    rgba(62, 4, 12, 0.94) 0%,
+    rgba(30, 3, 12, 0.96) 52%,
+    rgba(8, 12, 42, 0.97) 100%
   );
   border: 1px solid rgba(250, 204, 21, 0.32);
   box-shadow:
     0 16px 38px -12px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 rgba(255, 230, 0, 0.16);
-  backdrop-filter: blur(10px);
 }
 
 .overlay-home-header {
@@ -2172,8 +2172,6 @@ body.overlay-chroma-blue #root {
     rgba(10, 16, 51, 0.96) 72%,
     rgba(116, 4, 12, 0.96) 100%
   );
-  background-size: 240% 240%;
-  animation: broadcastGradientShift 9s ease-in-out infinite;
   border-bottom: 1.5px solid rgba(250, 204, 21, 0.42);
 }
 
@@ -3203,7 +3201,7 @@ body.overlay-chroma-blue #root {
   align-items: center;
   justify-content: space-between;
   padding: 0 72px;
-  box-shadow: 0 0 42px rgba(255, 25, 25, 0.9);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.85);
   opacity: 0;
   pointer-events: none;
   transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;

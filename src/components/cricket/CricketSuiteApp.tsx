@@ -644,7 +644,7 @@ export function CricketSuiteApp({
     <FirebaseErrorBoundary>
     <div className="cricket-suite-animated min-h-screen bg-transparent text-slate-900 overflow-x-clip">
       {/* White & Orange Overlay Dashboard Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md text-slate-900 shadow-md border-b-2 border-[#FF8C00] px-2.5 sm:px-5 py-2.5 sm:py-3">
+      <header className="sticky top-0 z-40 bg-white text-slate-900 shadow-md border-b-2 border-[#FF8C00] px-2.5 sm:px-5 py-2.5 sm:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
