@@ -801,7 +801,6 @@ export function CricketSuiteApp({
                 {activeRoute === 'tournament-auction' && (
                   <AuctionScoreboardStudioView
                     uid={uid}
-                    cricketState={state}
                     onToast={showToast}
                   />
                 )}

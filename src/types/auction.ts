@@ -253,14 +253,23 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
 
   const fallback = createInitialAuctionState(uid);
 
+  // Auto-remove any legacy Cricket Scoreboard players previously imported via auc_tm_*
+  const nonCricketPlayers = parsed.players.filter(
+    (p) => !String(p?.id || '').startsWith('auc_tm_')
+  );
+  if (nonCricketPlayers.length === 0) {
+    return fallback;
+  }
+
   // Auto-clean old legacy sample names if roster only has untouched default placeholders
-  const allLegacyUntouched =
-    parsed.players.every((p) => LEGACY_SAMPLE_NAMES.has(String(p?.name || '').toUpperCase()));
+  const allLegacyUntouched = nonCricketPlayers.every((p) =>
+    LEGACY_SAMPLE_NAMES.has(String(p?.name || '').toUpperCase())
+  );
   if (allLegacyUntouched) {
     return fallback;
   }
 
-  const cleanPlayers: AuctionPlayer[] = parsed.players.map((p, idx) => ({
+  const cleanPlayers: AuctionPlayer[] = nonCricketPlayers.map((p, idx) => ({
     id: p.id || `auc_p_${idx + 1}`,
     name: String(p.name || 'CRUSHYY').toUpperCase(),
     basePts: Number(p.basePts) || 100,

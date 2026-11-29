@@ -23,7 +23,6 @@ import {
   SkipForward,
   Trash2,
   Tv,
-  Users,
   X,
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
@@ -38,12 +37,12 @@ import {
   type TournamentUnlockPass,
   useTournamentUnlockStatus,
 } from '../../lib/tournamentUnlock';
-import { CricketSuiteState } from '../../types/cricketSuite';
 import {
   AUCTION_STYLE_THEMES,
   AuctionPlayer,
   AuctionStyleId,
   compressAuctionPlayerPhoto,
+  createInitialAuctionState,
   DEFAULT_AUCTION_PLAYER_PHOTO,
   useAuctionStore,
 } from '../../types/auction';
@@ -51,7 +50,6 @@ import { AuctionScoreboardStage } from './AuctionScoreboardStage';
 
 interface AuctionScoreboardStudioViewProps {
   uid: string;
-  cricketState: CricketSuiteState;
   onToast: (msg: string) => void;
 }
 
@@ -111,7 +109,6 @@ function parseImportedLines(
 
 export function AuctionScoreboardStudioView({
   uid,
-  cricketState,
   onToast,
 }: AuctionScoreboardStudioViewProps) {
   const { session, isOwnerAccount } = useOverlayAccess();
@@ -158,14 +155,6 @@ export function AuctionScoreboardStudioView({
   const rosterImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
-
-  const tournamentTeams = useMemo(() => {
-    const activeTourId = cricketState.activeTournamentId;
-    const matching = cricketState.teams.filter(
-      (t) => !activeTourId || t.tournamentId === activeTourId
-    );
-    return matching.length > 0 ? matching : cricketState.teams;
-  }, [cricketState.activeTournamentId, cricketState.teams]);
 
   const auctionOverlayUrl = useMemo(() => {
     const basePath = `/auction-overlay?id=${encodeURIComponent(uid)}`;
@@ -511,41 +500,16 @@ export function AuctionScoreboardStudioView({
     });
   };
 
-  const handleImportFromTournamentTeams = () => {
-    const existingNames = new Set(state.players.map((p) => p.name.toUpperCase()));
-    const imported: AuctionPlayer[] = [];
-
-    for (const team of tournamentTeams) {
-      for (const pl of team.players || []) {
-        const cleanName = (pl.name || '').trim().toUpperCase();
-        if (!cleanName || existingNames.has(cleanName)) continue;
-        existingNames.add(cleanName);
-        imported.push({
-          id: `auc_tm_${pl.id}_${Date.now()}`,
-          name: cleanName,
-          basePts: 100,
-          currPts: 100,
-          role: (pl.role || 'ALL-ROUNDER').toUpperCase(),
-          age: '24',
-          loc: (team.shortName || team.name || 'LOCAL').toUpperCase(),
-          prev: team.name.toUpperCase(),
-          photo: pl.photoUrl || DEFAULT_AUCTION_PLAYER_PHOTO,
-          status: '',
-          soldTo: '',
-        });
-      }
-    }
-
-    if (imported.length === 0) {
-      onToast('No new players found in tournament teams to import');
-      return;
-    }
-
+  const handleResetAuctionRoster = () => {
+    const fresh = createInitialAuctionState(uid);
     updateState((prev) => ({
       ...prev,
-      players: [...prev.players, ...imported],
+      players: fresh.players,
+      activeIdx: 0,
+      redFlashMode: 'none',
+      bannerState: fresh.bannerState,
     }));
-    onToast(`Imported ${imported.length} players from Tournament Teams`);
+    onToast('Auction roster cleared');
   };
 
   const handleRowPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -1196,24 +1160,23 @@ export function AuctionScoreboardStudioView({
                 className="w-full px-2.5 py-2 rounded-md bg-[#1A2234] border border-[#FFD700]/60 text-white text-xs font-extrabold uppercase focus:border-[#FFD700] focus:outline-none"
               />
 
-              {tournamentTeams.length > 0 && (
+              {soldByTeam.length > 0 && (
                 <div className="flex flex-wrap gap-1 pt-0.5">
-                  {tournamentTeams.slice(0, 12).map((tm) => {
+                  {soldByTeam.slice(0, 12).map((grp) => {
                     const isPicked =
-                      state.soldTeamInput.trim().toUpperCase() ===
-                      tm.name.trim().toUpperCase();
+                      state.soldTeamInput.trim().toUpperCase() === grp.teamName;
                     return (
                       <button
-                        key={tm.id}
+                        key={grp.teamName}
                         type="button"
-                        onClick={() => updateSoldTeamName(tm.name.toUpperCase())}
+                        onClick={() => updateSoldTeamName(grp.teamName)}
                         className={`px-2 py-1 rounded border text-[10px] font-extrabold truncate max-w-[160px] transition-colors ${
                           isPicked
                             ? 'bg-[#FFD700] border-[#FFD700] text-slate-950'
                             : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-200'
                         }`}
                       >
-                        {tm.name}
+                        {grp.teamName}
                       </button>
                     );
                   })}
@@ -1356,14 +1319,14 @@ export function AuctionScoreboardStudioView({
               <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
                 Add Player &amp; Roster Import
               </p>
-              {tournamentTeams.length > 0 && (
+              {state.players.length > 1 && (
                 <button
                   type="button"
-                  onClick={handleImportFromTournamentTeams}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-[10px] font-bold text-[#FFD700]"
+                  onClick={handleResetAuctionRoster}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-red-500/15 hover:bg-red-500/25 border border-red-400/40 text-[10px] font-bold text-red-300"
                 >
-                  <Users className="w-3 h-3" aria-hidden="true" />
-                  <span>Import Tournament Players</span>
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Reset Roster</span>
                 </button>
               )}
             </div>
