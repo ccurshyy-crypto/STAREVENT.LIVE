@@ -38,6 +38,7 @@ import {
   AUCTION_STYLE_THEMES,
   AuctionPlayer,
   AuctionStyleId,
+  AuctionTeam,
   compressAuctionPlayerPhoto,
   createInitialAuctionState,
   DEFAULT_AUCTION_PLAYER_PHOTO,
@@ -139,6 +140,8 @@ export function AuctionScoreboardStudioView({
   const [newAge, setNewAge] = useState('25');
   const [newLoc, setNewLoc] = useState('KARJAT');
   const [newPhotoPreview, setNewPhotoPreview] = useState<string>('');
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamPurse, setNewTeamPurse] = useState('5000');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
   const [rowPhotoTargetIdx, setRowPhotoTargetIdx] = useState<number | null>(null);
@@ -720,27 +723,90 @@ export function AuctionScoreboardStudioView({
     onToast('Auction Summary Report downloaded (open & Print → Save as PDF)');
   };
 
+  const handleAddAuctionTeam = () => {
+    const cleanTeamName = newTeamName.trim().toUpperCase();
+    if (!cleanTeamName) {
+      onToast('Please enter team name');
+      return;
+    }
+    const alreadyExists = (state.teams || []).some(
+      (t) => t.name.trim().toUpperCase() === cleanTeamName
+    );
+    if (alreadyExists) {
+      updateSoldTeamName(cleanTeamName);
+      setNewTeamName('');
+      onToast(`${cleanTeamName} already added — selected!`);
+      return;
+    }
+    const parsedPurse = Math.max(0, parseInt(newTeamPurse, 10) || 0);
+    const createdTeam: AuctionTeam = {
+      id: `auc_team_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+      name: cleanTeamName,
+      pursePts: parsedPurse,
+    };
+    updateState((prev) => ({
+      ...prev,
+      teams: [...(prev.teams || []), createdTeam],
+      soldTeamInput: cleanTeamName,
+    }));
+    setNewTeamName('');
+    onToast(`Team "${cleanTeamName}" added to Auction`);
+  };
+
+  const handleRemoveAuctionTeam = (teamId: string, teamName: string) => {
+    updateState((prev) => ({
+      ...prev,
+      teams: (prev.teams || []).filter((t) => t.id !== teamId),
+    }));
+    onToast(`Team "${teamName}" removed`);
+  };
+
   const soldCount = state.players.filter((p) => p.status === 'SOLD').length;
   const unsoldCount = state.players.filter((p) => p.status === 'UNSOLD').length;
   const totalSoldPts = state.players
     .filter((p) => p.status === 'SOLD')
     .reduce((acc, p) => acc + (Number(p.currPts) || 0), 0);
 
-  const soldByTeam = useMemo(() => {
+  const auctionTeamBoards = useMemo(() => {
     const map = new Map<
       string,
-      { teamName: string; players: AuctionPlayer[]; totalPts: number }
+      {
+        id?: string;
+        teamName: string;
+        pursePts: number;
+        players: AuctionPlayer[];
+        totalPts: number;
+      }
     >();
+
+    for (const tm of state.teams || []) {
+      const key = tm.name.trim().toUpperCase();
+      if (!key) continue;
+      map.set(key, {
+        id: tm.id,
+        teamName: key,
+        pursePts: Math.max(0, Number(tm.pursePts) || 0),
+        players: [],
+        totalPts: 0,
+      });
+    }
+
     for (const p of state.players) {
       if (p.status !== 'SOLD') continue;
       const key = (p.soldTo || 'WINNING TEAM').trim().toUpperCase();
-      const entry = map.get(key) ?? { teamName: key, players: [], totalPts: 0 };
+      const entry = map.get(key) ?? {
+        teamName: key,
+        pursePts: 0,
+        players: [],
+        totalPts: 0,
+      };
       entry.players.push(p);
       entry.totalPts += Number(p.currPts) || 0;
       map.set(key, entry);
     }
+
     return Array.from(map.values());
-  }, [state.players]);
+  }, [state.players, state.teams]);
 
   const activeStyleMeta =
     AUCTION_STYLE_THEMES.find((t) => t.id === state.style) ?? AUCTION_STYLE_THEMES[0];
@@ -1106,36 +1172,116 @@ export function AuctionScoreboardStudioView({
               ))}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[10px] font-bold text-[#FFD700] uppercase tracking-wider">
-                Sold To Team Name (Live Scoreboard Team)
-              </label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-[10px] font-bold text-[#FFD700] uppercase tracking-wider">
+                  Sold To Team Name (Live Scoreboard Team)
+                </label>
+                <span className="font-mono text-[10px] text-slate-400">
+                  {(state.teams || []).length} Team{(state.teams || []).length === 1 ? '' : 's'}
+                </span>
+              </div>
+
               <input
                 type="text"
                 value={state.soldTeamInput}
                 onChange={(e) => updateSoldTeamName(e.target.value)}
-                placeholder="Enter Winning Team Name"
+                placeholder="Enter or Click Team Below"
                 className="w-full px-2.5 py-2 rounded-md bg-[#1A2234] border border-[#FFD700]/60 text-white text-xs font-extrabold uppercase focus:border-[#FFD700] focus:outline-none"
               />
 
-              {soldByTeam.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-0.5">
-                  {soldByTeam.slice(0, 12).map((grp) => {
+              {/* Quick Add Auction Team Bar */}
+              <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-2 space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                  Add Auction Team
+                </p>
+                <div className="grid grid-cols-12 gap-1.5">
+                  <input
+                    type="text"
+                    value={newTeamName}
+                    onChange={(e) => setNewTeamName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAuctionTeam();
+                      }
+                    }}
+                    placeholder="New Team Name"
+                    className="col-span-6 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-bold uppercase focus:border-[#FFD700] focus:outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={newTeamPurse}
+                    onChange={(e) => setNewTeamPurse(e.target.value)}
+                    placeholder="Purse Pts"
+                    title="Team Budget / Purse Points"
+                    className="col-span-3 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-[#FFD700] text-xs font-mono font-bold focus:border-[#FFD700] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddAuctionTeam}
+                    className="col-span-3 inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black"
+                  >
+                    <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>TEAM</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Selectable Auction Teams Chips */}
+              {auctionTeamBoards.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {auctionTeamBoards.map((grp) => {
                     const isPicked =
                       state.soldTeamInput.trim().toUpperCase() === grp.teamName;
+                    const remainingPurse =
+                      grp.pursePts > 0 ? grp.pursePts - grp.totalPts : null;
                     return (
-                      <button
+                      <div
                         key={grp.teamName}
-                        type="button"
-                        onClick={() => updateSoldTeamName(grp.teamName)}
-                        className={`px-2 py-1 rounded border text-[10px] font-extrabold truncate max-w-[160px] transition-colors ${
+                        className={`inline-flex items-center rounded border text-[10px] font-extrabold transition-colors ${
                           isPicked
                             ? 'bg-[#FFD700] border-[#FFD700] text-slate-950'
                             : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-200'
                         }`}
                       >
-                        {grp.teamName}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => updateSoldTeamName(grp.teamName)}
+                          className="px-2 py-1 truncate max-w-[180px] text-left"
+                        >
+                          <span>{grp.teamName}</span>
+                          {remainingPurse !== null && (
+                            <span
+                              className={`ml-1.5 font-mono text-[9.5px] ${
+                                isPicked
+                                  ? 'text-slate-900/80'
+                                  : remainingPurse < 0
+                                    ? 'text-red-400'
+                                    : 'text-emerald-300'
+                              }`}
+                            >
+                              ({remainingPurse} PTS)
+                            </span>
+                          )}
+                        </button>
+                        {grp.id && (
+                          <button
+                            type="button"
+                            aria-label={`Remove team ${grp.teamName}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveAuctionTeam(grp.id!, grp.teamName);
+                            }}
+                            className={`pr-1.5 pl-0.5 py-1 opacity-75 hover:opacity-100 ${
+                              isPicked ? 'text-slate-950' : 'text-red-300 hover:text-red-200'
+                            }`}
+                          >
+                            <X className="w-3 h-3" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1556,46 +1702,85 @@ export function AuctionScoreboardStudioView({
         </div>
       </div>
 
-      {/* Team-Wise Sold Players Breakdown */}
-      {soldByTeam.length > 0 && (
+      {/* Auction Teams & Sold Squads Breakdown */}
+      {auctionTeamBoards.length > 0 && (
         <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
-              Team-Wise Sold Players
+              Auction Teams &amp; Sold Squads
             </h3>
             <span className="text-xs font-mono font-bold text-red-600">
-              {soldByTeam.length} Team{soldByTeam.length === 1 ? '' : 's'} · {soldCount} Sold
+              {auctionTeamBoards.length} Team{auctionTeamBoards.length === 1 ? '' : 's'} ·{' '}
+              {soldCount} Sold
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {soldByTeam.map((group) => (
-              <div
-                key={group.teamName}
-                className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
-              >
-                <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
-                  <span className="font-display font-black text-xs sm:text-sm text-[#FFD700] truncate">
-                    {group.teamName}
-                  </span>
-                  <span className="font-mono text-[11px] font-bold text-slate-200 whitespace-nowrap tabular-nums">
-                    {group.players.length}P · {group.totalPts} PTS
-                  </span>
-                </div>
-                <ul className="divide-y divide-slate-200 px-3 py-1.5">
-                  {group.players.map((pl) => (
-                    <li
-                      key={pl.id}
-                      className="py-1.5 flex items-center justify-between gap-2 text-xs"
+            {auctionTeamBoards.map((group) => {
+              const remainingPurse =
+                group.pursePts > 0 ? group.pursePts - group.totalPts : null;
+              return (
+                <div
+                  key={group.teamName}
+                  className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
+                >
+                  <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => updateSoldTeamName(group.teamName)}
+                      className="font-display font-black text-xs sm:text-sm text-[#FFD700] hover:underline truncate text-left"
                     >
-                      <span className="font-bold text-slate-800 truncate">{pl.name}</span>
-                      <span className="font-mono font-extrabold text-red-600 shrink-0 tabular-nums">
-                        {pl.currPts} PTS
+                      {group.teamName}
+                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-[11px] font-bold text-slate-200 whitespace-nowrap tabular-nums">
+                        {group.players.length}P · {group.totalPts} PTS
                       </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+                      {group.id && (
+                        <button
+                          type="button"
+                          aria-label={`Delete team ${group.teamName}`}
+                          onClick={() => handleRemoveAuctionTeam(group.id!, group.teamName)}
+                          className="p-0.5 text-red-400 hover:text-red-300"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {remainingPurse !== null && (
+                    <div className="px-3.5 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-mono font-bold">
+                      <span className="text-slate-600">PURSE: {group.pursePts} PTS</span>
+                      <span
+                        className={
+                          remainingPurse < 0 ? 'text-red-600' : 'text-emerald-700'
+                        }
+                      >
+                        LEFT: {remainingPurse} PTS
+                      </span>
+                    </div>
+                  )}
+                  {group.players.length === 0 ? (
+                    <p className="px-3.5 py-3 text-xs text-slate-500">
+                      No players bought yet
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-slate-200 px-3 py-1.5">
+                      {group.players.map((pl) => (
+                        <li
+                          key={pl.id}
+                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <span className="font-bold text-slate-800 truncate">{pl.name}</span>
+                          <span className="font-mono font-extrabold text-red-600 shrink-0 tabular-nums">
+                            {pl.currPts} PTS
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

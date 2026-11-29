@@ -21,6 +21,12 @@ export interface AuctionPlayer {
   soldTo: string;
 }
 
+export interface AuctionTeam {
+  id: string;
+  name: string;
+  pursePts: number;
+}
+
 export interface AuctionBoardState {
   version: 2;
   uid: string;
@@ -30,6 +36,7 @@ export interface AuctionBoardState {
   boardVisible: boolean;
   style: AuctionStyleId;
   players: AuctionPlayer[];
+  teams: AuctionTeam[];
   activeIdx: number;
   soldTeamInput: string;
   brandText: string;
@@ -175,6 +182,7 @@ export function createInitialAuctionState(uid: string): AuctionBoardState {
     boardVisible: true,
     style: 'three-plate',
     players: initialPlayers,
+    teams: [],
     activeIdx: 0,
     soldTeamInput: 'CRUSHYY XI',
     brandText: 'starevent.live',
@@ -289,6 +297,16 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
   );
   const activePlayer = cleanPlayers[safeIdx];
 
+  const cleanTeams: AuctionTeam[] = Array.isArray(parsed.teams)
+    ? parsed.teams
+        .filter((t) => t && typeof t === 'object' && String(t.name || '').trim())
+        .map((t, idx) => ({
+          id: String(t.id || `auc_team_${idx + 1}`),
+          name: String(t.name).trim().toUpperCase(),
+          pursePts: Math.max(0, Number(t.pursePts) || 0),
+        }))
+    : [];
+
   return {
     ...fallback,
     ...parsed,
@@ -298,6 +316,7 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
     updatedAt: Number(parsed.updatedAt) || Date.now(),
     activeIdx: safeIdx,
     players: cleanPlayers,
+    teams: cleanTeams,
     soldTeamInput: String(parsed.soldTeamInput || 'CRUSHYY XI'),
     brandText: String(parsed.brandText || 'starevent.live'),
     photoZoom: Math.max(80, Math.min(155, Number(parsed.photoZoom) || 115)),
