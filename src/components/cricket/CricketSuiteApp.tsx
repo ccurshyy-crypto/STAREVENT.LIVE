@@ -228,8 +228,7 @@ export function CricketSuiteApp({
     if (
       route === 'tournament' ||
       route === 'tournament-groups' ||
-      route === 'tournament-teams' ||
-      route === 'tournament-auction'
+      route === 'tournament-teams'
     ) {
       setTournamentMenuOpen(true);
     }
@@ -279,7 +278,7 @@ export function CricketSuiteApp({
       case 'tournament-teams':
         return 'Tournament / Teams';
       case 'tournament-auction':
-        return 'Tournament / Auction Scoreboard';
+        return 'Auction Scoreboard';
       case 'team':
         return 'Team Management';
       case 'match':
@@ -382,6 +381,20 @@ export function CricketSuiteApp({
           <span>KABADDI SCOREBOARD</span>
         </button>
 
+        <button
+          type="button"
+          onClick={() => navigateTo('tournament-auction')}
+          className={navItemClass(activeRoute === 'tournament-auction')}
+        >
+          <Gavel
+            className={`w-4 h-4 shrink-0 ${
+              activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#FF8C00]'
+            }`}
+            aria-hidden="true"
+          />
+          <span>AUCTION SCOREBOARD</span>
+        </button>
+
         {/* Expandable TOURNAMENT Menu */}
         <div className="space-y-1">
           <button
@@ -390,8 +403,7 @@ export function CricketSuiteApp({
             className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide transition-all ${
               activeRoute === 'tournament' ||
               activeRoute === 'tournament-groups' ||
-              activeRoute === 'tournament-teams' ||
-              activeRoute === 'tournament-auction'
+              activeRoute === 'tournament-teams'
                 ? 'bg-[#FFF3E0] text-[#E87500] border border-[#FF8C00]/40'
                 : 'text-slate-700 hover:text-[#E87500] hover:bg-[#FFF3E0]'
             }`}
@@ -429,14 +441,6 @@ export function CricketSuiteApp({
                 className={navItemClass(activeRoute === 'tournament-teams')}
               >
                 <span>TOURNAMENT TEAMS</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateTo('tournament-auction')}
-                className={navItemClass(activeRoute === 'tournament-auction')}
-              >
-                <Gavel className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>AUCTION SCOREBOARD</span>
               </button>
             </div>
           )}

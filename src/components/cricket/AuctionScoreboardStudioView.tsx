@@ -1,13 +1,16 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Copy,
   Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   FileUp,
   Gavel,
   ImagePlus,
+  Images,
   KeyRound,
   Layers,
   Loader2,
@@ -24,6 +27,11 @@ import {
   X,
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
+import {
+  downloadAuctionExcelTemplate,
+  matchBulkPhotosToPlayers,
+  parseAuctionExcelFile,
+} from '../../lib/auctionExcelImport';
 import {
   redeemTournamentUnlockCode,
   TOURNAMENT_PRICE_PER_DAY_INR,
@@ -140,8 +148,13 @@ export function AuctionScoreboardStudioView({
   const [newLoc, setNewLoc] = useState('KARJAT');
   const [newPhotoPreview, setNewPhotoPreview] = useState<string>('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const [rowPhotoTargetIdx, setRowPhotoTargetIdx] = useState<number | null>(null);
   const newPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const activePhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const rowPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const excelImportInputRef = useRef<HTMLInputElement | null>(null);
+  const bulkPhotosInputRef = useRef<HTMLInputElement | null>(null);
   const rosterImportInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
@@ -535,12 +548,130 @@ export function AuctionScoreboardStudioView({
     onToast(`Imported ${imported.length} players from Tournament Teams`);
   };
 
+  const handleRowPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetIdx = rowPhotoTargetIdx;
+    if (!file || targetIdx === null) {
+      e.target.value = '';
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const optimized = await compressAuctionPlayerPhoto(file);
+      updateState((prev) => ({
+        ...prev,
+        players: prev.players.map((p, idx) =>
+          idx === targetIdx ? { ...p, photo: optimized } : p
+        ),
+      }));
+      const targetName = state.players[targetIdx]?.name || 'Player';
+      onToast(`${targetName} photo updated & synced live to vMix`);
+    } catch {
+      onToast('Could not process selected player photo');
+    } finally {
+      setUploadingPhoto(false);
+      setRowPhotoTargetIdx(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleExcelUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImportingExcel(true);
+    try {
+      const result = await parseAuctionExcelFile(file);
+      if (result.players.length === 0) {
+        onToast(
+          'Excel sheet me players nahi mile. Columns rakhein: Player Name, Role, Age, Village, Base Points, Photo'
+        );
+        return;
+      }
+
+      const cleanImported: AuctionPlayer[] = result.players.map(
+        ({ photoHint: _h, hasCustomPhoto: _c, ...rest }) => rest
+      );
+
+      updateState((prev) => {
+        const isOnlyDefaultPlaceholder =
+          prev.players.length === 1 &&
+          prev.players[0].id === 'auc_crushyy_1' &&
+          prev.players[0].status === '' &&
+          prev.players[0].photo === DEFAULT_AUCTION_PLAYER_PHOTO;
+
+        const nextPlayers = isOnlyDefaultPlaceholder
+          ? cleanImported
+          : [...prev.players, ...cleanImported];
+        const nextActiveIdx = isOnlyDefaultPlaceholder ? 0 : prev.players.length;
+        const focusPlayer = nextPlayers[nextActiveIdx] ?? nextPlayers[0];
+
+        return {
+          ...prev,
+          players: nextPlayers,
+          activeIdx: nextActiveIdx,
+          redFlashMode: 'none',
+          bannerState: focusPlayer
+            ? {
+                status: focusPlayer.status,
+                team: focusPlayer.soldTo,
+                playerName: focusPlayer.name,
+                pts: focusPlayer.currPts,
+              }
+            : prev.bannerState,
+        };
+      });
+
+      const totalPics = result.embeddedPhotosCount + result.urlPhotosCount;
+      onToast(
+        totalPics > 0
+          ? `${cleanImported.length} players + ${totalPics} photos Excel se import ho gaye!`
+          : `${cleanImported.length} players Excel se import ho gaye! Ab Bulk Upload Pics se photos attach karein.`
+      );
+    } catch {
+      onToast('Excel file read nahi ho payi — kripya valid .xlsx, .xls ya .csv file upload karein');
+    } finally {
+      setImportingExcel(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleBulkPhotosUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setUploadingPhoto(true);
+    try {
+      const { updatedPlayers, matchedCount } = await matchBulkPhotosToPlayers(
+        files,
+        state.players
+      );
+      if (matchedCount === 0) {
+        onToast('Selected photos match nahi hui — player name ya serial number se rename karein');
+        return;
+      }
+      updateState((prev) => ({
+        ...prev,
+        players: updatedPlayers,
+      }));
+      onToast(`${matchedCount} player photo${matchedCount === 1 ? '' : 's'} attached & synced live to vMix!`);
+    } catch {
+      onToast('Could not process bulk player photos');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
   const handleImportRosterFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.xlsx') || lowerName.endsWith('.xls') || lowerName.endsWith('.xlsm')) {
+      await handleExcelUpload(e);
+      return;
+    }
     try {
       let text = '';
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      if (file.type === 'application/pdf' || lowerName.endsWith('.pdf')) {
         const buf = await file.arrayBuffer();
         const decoded = new TextDecoder('latin1').decode(buf);
         const matches = decoded.match(/\(([^()]{3,80})\)/g) || [];
@@ -570,7 +701,7 @@ export function AuctionScoreboardStudioView({
         onToast(`${newPlayers.length} players imported into Auction Roster`);
       }
     } catch {
-      onToast('Could not read file — please use CSV, TXT, or text-based PDF');
+      onToast('Could not read file — please use Excel (.xlsx), CSV, TXT, or text-based PDF');
     } finally {
       e.target.value = '';
     }
@@ -1313,11 +1444,83 @@ export function AuctionScoreboardStudioView({
               </button>
             </div>
 
+            {/* Excel Sheet + Bulk Player Pics Import Box */}
+            <div className="rounded-lg bg-[#121A2B] border border-emerald-500/40 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-black uppercase tracking-wider text-emerald-400">
+                  Excel Sheet &amp; Player Pics Upload
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadAuctionExcelTemplate();
+                    onToast('Excel template downloaded');
+                  }}
+                  className="text-[10px] font-bold text-[#FFD700] hover:underline whitespace-nowrap"
+                >
+                  Download .XLSX Template
+                </button>
+              </div>
+
+              <input
+                ref={excelImportInputRef}
+                type="file"
+                accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
+                onChange={handleExcelUpload}
+                className="hidden"
+              />
+              <input
+                ref={bulkPhotosInputRef}
+                type="file"
+                accept="image/png,image/*"
+                multiple
+                onChange={handleBulkPhotosUpload}
+                className="hidden"
+              />
+              <input
+                ref={rowPhotoInputRef}
+                type="file"
+                accept="image/png,image/*"
+                onChange={handleRowPhotoUpload}
+                className="hidden"
+              />
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  disabled={importingExcel}
+                  onClick={() => excelImportInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold disabled:opacity-60"
+                >
+                  {importingExcel ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>{importingExcel ? 'READING...' : 'UPLOAD EXCEL'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => bulkPhotosInputRef.current?.click()}
+                  className="inline-flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black disabled:opacity-60"
+                >
+                  <Images className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{uploadingPhoto ? 'SYNCING...' : 'BULK ADD PICS'}</span>
+                </button>
+              </div>
+
+              <p className="text-[10px] text-slate-400 leading-snug">
+                Excel me embedded photos ya Photo URL/Drive link automatically load honge. Alag folder ki pics ek sath add karne ke liye <strong className="text-amber-300">BULK ADD PICS</strong> ya har player row ka camera icon use karein.
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-1.5 pt-1">
               <input
                 ref={rosterImportInputRef}
                 type="file"
-                accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain"
+                accept=".xlsx,.xls,.pdf,.csv,.txt,application/pdf,text/csv,text/plain"
                 onChange={handleImportRosterFile}
                 className="hidden"
               />
@@ -1340,39 +1543,77 @@ export function AuctionScoreboardStudioView({
             </div>
           </div>
 
-          {/* Player Roster List */}
-          <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-56 overflow-y-auto divide-y divide-[#1E273B]">
+          {/* Player Roster List (with Photo Thumbnail + 1-Click Add/Change Pic button) */}
+          <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-64 overflow-y-auto divide-y divide-[#1E273B]">
             {state.players.map((p, idx) => {
               const isActive = idx === state.activeIdx;
+              const hasRealPhoto = Boolean(p.photo && p.photo !== DEFAULT_AUCTION_PLAYER_PHOTO);
               return (
                 <div
                   key={p.id}
                   onClick={() => selectPlayer(idx)}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer text-xs transition-colors ${
+                  className={`flex items-center justify-between gap-2 px-2.5 py-2 cursor-pointer text-xs transition-colors ${
                     isActive
                       ? 'bg-[#D4AF37]/20 border-l-3 border-[#FFD700]'
                       : 'hover:bg-slate-800/80'
                   }`}
                 >
-                  <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-white truncate">
-                      {idx + 1}. {p.name}
-                    </span>
-                    {p.status === 'SOLD' && (
-                      <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-black uppercase">
-                        SOLD · {p.soldTo}
+                  <div className="min-w-0 flex items-center gap-2">
+                    <button
+                      type="button"
+                      title={hasRealPhoto ? 'Change player pic' : 'Add player pic'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRowPhotoTargetIdx(idx);
+                        rowPhotoInputRef.current?.click();
+                      }}
+                      className={`relative w-8 h-8 rounded-full overflow-hidden shrink-0 border flex items-center justify-center bg-slate-900 group ${
+                        hasRealPhoto ? 'border-[#FFD700]' : 'border-slate-600 hover:border-[#FFD700]'
+                      }`}
+                    >
+                      <img
+                        src={p.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
+                        alt={p.name}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                        <Camera className="w-3.5 h-3.5 text-[#FFD700]" aria-hidden="true" />
                       </span>
-                    )}
-                    {p.status === 'UNSOLD' && (
-                      <span className="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[9.5px] font-black uppercase">
-                        UNSOLD
+                    </button>
+
+                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-white truncate">
+                        {idx + 1}. {p.name}
                       </span>
-                    )}
+                      {p.status === 'SOLD' && (
+                        <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-black uppercase">
+                          SOLD · {p.soldTo}
+                        </span>
+                      )}
+                      {p.status === 'UNSOLD' && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[9.5px] font-black uppercase">
+                          UNSOLD
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span className="font-mono font-bold text-[#FFD700] tabular-nums">
                       {p.currPts} PTS
                     </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRowPhotoTargetIdx(idx);
+                        rowPhotoInputRef.current?.click();
+                      }}
+                      title="Upload / Change Pic"
+                      aria-label={`Upload photo for ${p.name}`}
+                      className="p-1 rounded text-amber-300 hover:text-[#FFD700] hover:bg-slate-800"
+                    >
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
                     {state.players.length > 1 && (
                       <button
                         type="button"
