@@ -226,6 +226,31 @@ export function AuctionScoreboardStudioView({
     });
   };
 
+  const updateSoldTeamName = (nextTeamRaw: string) => {
+    const cleanUpper = nextTeamRaw.toUpperCase();
+    updateState((prev) => {
+      const curr = prev.players[prev.activeIdx];
+      const isCurrentlySold = curr?.status === 'SOLD';
+      const resolvedTeam = cleanUpper.trim() || 'WINNING TEAM';
+      return {
+        ...prev,
+        soldTeamInput: nextTeamRaw,
+        players: isCurrentlySold
+          ? prev.players.map((p, idx) =>
+              idx === prev.activeIdx ? { ...p, soldTo: resolvedTeam } : p
+            )
+          : prev.players,
+        bannerState:
+          isCurrentlySold || prev.bannerState.status === 'SOLD'
+            ? {
+                ...prev.bannerState,
+                team: resolvedTeam,
+              }
+            : prev.bannerState,
+      };
+    });
+  };
+
   const triggerHammer = (type: 'SOLD' | 'UNSOLD' | 'CLEAR') => {
     const team = (state.soldTeamInput || '').trim().toUpperCase() || 'WINNING TEAM';
     const current = activePlayer;
@@ -263,6 +288,12 @@ export function AuctionScoreboardStudioView({
           : p
       ),
     }));
+
+    if (type === 'SOLD') {
+      onToast(`${current.name} SOLD TO ${team} (${current.currPts} PTS)`);
+    } else {
+      onToast(`${current.name} marked UNSOLD`);
+    }
 
     // Banner wipes in right as hammer lands (270ms)
     window.setTimeout(() => {
@@ -523,6 +554,19 @@ export function AuctionScoreboardStudioView({
   const totalSoldPts = state.players
     .filter((p) => p.status === 'SOLD')
     .reduce((acc, p) => acc + (Number(p.currPts) || 0), 0);
+
+  const soldByTeam = useMemo(() => {
+    const map = new Map<string, { teamName: string; players: AuctionPlayer[]; totalPts: number }>();
+    for (const p of state.players) {
+      if (p.status !== 'SOLD') continue;
+      const key = (p.soldTo || 'WINNING TEAM').trim().toUpperCase();
+      const entry = map.get(key) ?? { teamName: key, players: [], totalPts: 0 };
+      entry.players.push(p);
+      entry.totalPts += Number(p.currPts) || 0;
+      map.set(key, entry);
+    }
+    return Array.from(map.values());
+  }, [state.players]);
 
   const activeStyleMeta =
     AUCTION_STYLE_THEMES.find((t) => t.id === state.style) ?? AUCTION_STYLE_THEMES[0];
@@ -821,34 +865,38 @@ export function AuctionScoreboardStudioView({
             </div>
 
             <div className="space-y-1.5">
+              <label className="block text-[10px] font-bold text-[#FFD700] uppercase tracking-wider">
+                Sold To Team Name (Live Scoreboard Team)
+              </label>
               <input
                 type="text"
                 value={state.soldTeamInput}
-                onChange={(e) =>
-                  updateState((prev) => ({ ...prev, soldTeamInput: e.target.value }))
-                }
-                placeholder="Winning Team Name"
-                className="w-full px-2.5 py-2 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-bold uppercase focus:border-[#FFD700] focus:outline-none"
+                onChange={(e) => updateSoldTeamName(e.target.value)}
+                placeholder="Enter Winning Team Name"
+                className="w-full px-2.5 py-2 rounded-md bg-[#1A2234] border border-[#FFD700]/60 text-white text-xs font-extrabold uppercase focus:border-[#FFD700] focus:outline-none"
               />
 
               {/* Quick Pick from Tournament Teams */}
               {tournamentTeams.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {tournamentTeams.slice(0, 8).map((tm) => (
-                    <button
-                      key={tm.id}
-                      type="button"
-                      onClick={() =>
-                        updateState((prev) => ({
-                          ...prev,
-                          soldTeamInput: tm.name.toUpperCase(),
-                        }))
-                      }
-                      className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-bold text-amber-200 truncate max-w-[140px]"
-                    >
-                      {tm.shortName || tm.name}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  {tournamentTeams.slice(0, 12).map((tm) => {
+                    const isPicked =
+                      state.soldTeamInput.trim().toUpperCase() === tm.name.trim().toUpperCase();
+                    return (
+                      <button
+                        key={tm.id}
+                        type="button"
+                        onClick={() => updateSoldTeamName(tm.name.toUpperCase())}
+                        className={`px-2 py-1 rounded border text-[10px] font-extrabold truncate max-w-[160px] transition-colors ${
+                          isPicked
+                            ? 'bg-[#FFD700] border-[#FFD700] text-slate-950'
+                            : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-amber-200'
+                        }`}
+                      >
+                        {tm.name}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1146,6 +1194,50 @@ export function AuctionScoreboardStudioView({
           </div>
         </div>
       </div>
+
+      {/* Team-Wise Sold Players Breakdown */}
+      {soldByTeam.length > 0 && (
+        <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+              Team-Wise Sold Players
+            </h3>
+            <span className="text-xs font-mono font-bold text-red-600">
+              {soldByTeam.length} Team{soldByTeam.length === 1 ? '' : 's'} · {soldCount} Sold
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {soldByTeam.map((group) => (
+              <div
+                key={group.teamName}
+                className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
+              >
+                <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+                  <span className="font-display font-black text-xs sm:text-sm text-[#FFD700] truncate">
+                    {group.teamName}
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-slate-200 whitespace-nowrap tabular-nums">
+                    {group.players.length}P · {group.totalPts} PTS
+                  </span>
+                </div>
+                <ul className="divide-y divide-slate-200 px-3 py-1.5">
+                  {group.players.map((pl) => (
+                    <li
+                      key={pl.id}
+                      className="py-1.5 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="font-bold text-slate-800 truncate">{pl.name}</span>
+                      <span className="font-mono font-extrabold text-red-600 shrink-0 tabular-nums">
+                        {pl.currPts} PTS
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Fullscreen Live Broadcast Stage Modal (Press H to Hide/Show Controls) */}
       {fullscreenStage && (

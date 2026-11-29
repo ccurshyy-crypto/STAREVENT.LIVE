@@ -90,7 +90,18 @@ export function AuctionScoreboardStage({
     !overrideStyle &&
     (state.bannerState.status === 'SOLD' || state.bannerState.status === 'UNSOLD');
   const isUnsoldBanner = state.bannerState.status === 'UNSOLD';
-  const bannerTeam = (state.bannerState.team || 'WINNING TEAM').trim().toUpperCase();
+  const isSoldState =
+    !overrideStyle &&
+    (state.bannerState.status === 'SOLD' || activePlayer?.status === 'SOLD');
+  const bannerTeam = (
+    (state.bannerState.status === 'SOLD'
+      ? state.bannerState.team
+      : activePlayer?.soldTo) ||
+    state.soldTeamInput ||
+    'WINNING TEAM'
+  )
+    .trim()
+    .toUpperCase();
   const bannerInitials = isUnsoldBanner
     ? '—'
     : bannerTeam
@@ -233,13 +244,35 @@ export function AuctionScoreboardStage({
               <div className="auction-t-plate auction-plate-center">
                 <div className="auction-t-inner">
                   <div className="auction-player-title">{playerName}</div>
+                  {isSoldState && (
+                    <div
+                      style={{
+                        marginTop: '4px',
+                        padding: '2px 12px',
+                        borderRadius: '4px',
+                        background: 'rgba(220, 38, 38, 0.92)',
+                        border: '1px solid #ffd700',
+                        fontSize: '12px',
+                        fontWeight: 900,
+                        letterSpacing: '1.1px',
+                        color: '#ffd700',
+                        textTransform: 'uppercase',
+                        maxWidth: '280px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      SOLD TO {bannerTeam}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="auction-t-plate auction-plate-right">
                 <div className="auction-t-inner">
                   <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
-                    CURRENT POINTS
+                    {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                   </div>
                   <div
                     className={`auction-val-pts tabular-nums ${
@@ -259,7 +292,7 @@ export function AuctionScoreboardStage({
               <div className="auction-t-plate auction-two-left">
                 <div className="auction-t-inner">
                   <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
-                    CURRENT POINTS
+                    {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                   </div>
                   <div
                     className={`auction-val-pts tabular-nums ${
@@ -274,6 +307,28 @@ export function AuctionScoreboardStage({
               <div className="auction-t-plate auction-two-right">
                 <div className="auction-t-inner">
                   <div className="auction-player-title">{playerName}</div>
+                  {isSoldState && (
+                    <div
+                      style={{
+                        marginTop: '4px',
+                        padding: '2px 12px',
+                        borderRadius: '4px',
+                        background: 'rgba(220, 38, 38, 0.92)',
+                        border: '1px solid #ffd700',
+                        fontSize: '12px',
+                        fontWeight: 900,
+                        letterSpacing: '1.1px',
+                        color: '#ffd700',
+                        textTransform: 'uppercase',
+                        maxWidth: '300px',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      SOLD TO {bannerTeam}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -283,20 +338,41 @@ export function AuctionScoreboardStage({
           {activeStyle === 'compact' && (
             <div className="auction-compact-strip-wrap">
               <div className="auction-compact-strip">
-                <div
-                  style={{
-                    fontSize: '32px',
-                    fontWeight: 900,
-                    color: '#ffffff',
-                    letterSpacing: '1.5px',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {playerName}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: '32px',
+                      fontWeight: 900,
+                      color: '#ffffff',
+                      letterSpacing: '1.5px',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {playerName}
+                  </div>
+                  {isSoldState && (
+                    <div
+                      style={{
+                        padding: '4px 14px',
+                        borderRadius: '6px',
+                        background: 'linear-gradient(90deg, #b91c1c 0%, #ef4444 100%)',
+                        border: '1.5px solid #ffd700',
+                        fontSize: '16px',
+                        fontWeight: 900,
+                        letterSpacing: '1.2px',
+                        color: '#ffd700',
+                        textTransform: 'uppercase',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      SOLD TO {bannerTeam}
+                    </div>
+                  )}
                 </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexShrink: 0 }}>
                   <span className="auction-lbl-top" style={{ margin: 0 }}>
-                    POINTS
+                    {isSoldState ? 'SOLD' : 'POINTS'}
                   </span>
                   <span
                     className={`tabular-nums ${isBidFlashing ? 'is-bid-flash' : ''}`}
@@ -320,12 +396,17 @@ export function AuctionScoreboardStage({
             className={`auction-sold-banner ${showBanner ? 'is-active' : ''} ${
               isUnsoldBanner ? 'is-unsold' : ''
             }`}
+            style={
+              activeStyle === 'compact'
+                ? { height: '82px', width: '1080px', padding: '0 48px' }
+                : undefined
+            }
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '18px', minWidth: 0 }}>
               <div
                 style={{
-                  width: '64px',
-                  height: '64px',
+                  width: activeStyle === 'compact' ? '54px' : '64px',
+                  height: activeStyle === 'compact' ? '54px' : '64px',
                   borderRadius: '50%',
                   background: 'rgba(0, 0, 0, 0.48)',
                   border: '2.5px solid #ffd700',
@@ -337,15 +418,16 @@ export function AuctionScoreboardStage({
                   color: '#ffd700',
                   textAlign: 'center',
                   padding: '4px',
+                  flexShrink: 0,
                   boxShadow: '0 0 18px rgba(255, 215, 0, 0.45)',
                 }}
               >
                 {bannerInitials}
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 <div
                   style={{
-                    fontSize: '18px',
+                    fontSize: activeStyle === 'compact' ? '14px' : '18px',
                     fontWeight: 700,
                     color: '#ffe4e6',
                     letterSpacing: '1.5px',
@@ -356,12 +438,15 @@ export function AuctionScoreboardStage({
                 </div>
                 <div
                   style={{
-                    fontSize: '38px',
+                    fontSize: activeStyle === 'compact' ? '30px' : '38px',
                     fontWeight: 900,
                     color: '#ffffff',
                     letterSpacing: '2px',
                     textTransform: 'uppercase',
                     textShadow: '0 3px 12px rgba(0,0,0,0.75)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
                   }}
                 >
                   {isUnsoldBanner ? 'PLAYER UNSOLD' : `SOLD TO ${bannerTeam}`}
@@ -371,10 +456,12 @@ export function AuctionScoreboardStage({
             <div
               className="tabular-nums"
               style={{
-                fontSize: '44px',
+                fontSize: activeStyle === 'compact' ? '36px' : '44px',
                 fontWeight: 900,
                 color: '#ffd700',
                 letterSpacing: '1px',
+                flexShrink: 0,
+                marginLeft: '18px',
                 textShadow: '0 3px 15px rgba(0,0,0,0.85)',
               }}
             >
@@ -415,7 +502,19 @@ export function AuctionScoreboardStage({
                   background: 'linear-gradient(180deg, transparent, #8b95a8, transparent)',
                 }}
               />
-              <div style={{ color: '#cbd5e1' }}>{prevCat}</div>
+              {isSoldState ? (
+                <div
+                  style={{
+                    color: '#ffd700',
+                    fontWeight: 800,
+                    letterSpacing: '1.2px',
+                  }}
+                >
+                  SOLD TO: <span style={{ color: '#ffffff', fontWeight: 900 }}>{bannerTeam}</span>
+                </div>
+              ) : (
+                <div style={{ color: '#cbd5e1' }}>{prevCat}</div>
+              )}
               <div
                 style={{
                   width: '2px',
