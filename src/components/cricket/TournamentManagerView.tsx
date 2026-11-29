@@ -616,7 +616,7 @@ export function TournamentManagerView({
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-[#FFD700]/70 text-[#FFD700] text-xs font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs"
               >
                 <Gavel className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>AUCTION SCOREBOARD &amp; THEMES</span>
+                <span>AUCTION SCOREBOARD</span>
               </button>
             )}
 

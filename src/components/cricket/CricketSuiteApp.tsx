@@ -279,7 +279,7 @@ export function CricketSuiteApp({
       case 'tournament-teams':
         return 'Tournament / Teams';
       case 'tournament-auction':
-        return 'Tournament / Auction Scoreboard & Themes';
+        return 'Tournament / Auction Scoreboard';
       case 'team':
         return 'Team Management';
       case 'match':
@@ -436,7 +436,7 @@ export function CricketSuiteApp({
                 className={navItemClass(activeRoute === 'tournament-auction')}
               >
                 <Gavel className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>AUCTION SCOREBOARD &amp; THEMES</span>
+                <span>AUCTION SCOREBOARD</span>
               </button>
             </div>
           )}

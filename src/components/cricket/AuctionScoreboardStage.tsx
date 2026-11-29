@@ -223,8 +223,17 @@ export function AuctionScoreboardStage({
             <div className="auction-player-showcase">
               <div className="auction-gavel-ring" />
               <img
+                key={`${activePlayer?.id || 'p'}-${photoSrc.length}-${photoSrc.slice(-24)}`}
                 src={photoSrc}
                 alt={playerName}
+                loading="eager"
+                decoding="sync"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (img.src !== DEFAULT_AUCTION_PLAYER_PHOTO) {
+                    img.src = DEFAULT_AUCTION_PLAYER_PHOTO;
+                  }
+                }}
                 className="auction-player-photo"
                 style={{ transform: `scale(${photoScale})` }}
               />

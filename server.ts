@@ -698,7 +698,7 @@ export function createApiApp(): express.Express {
     }
   );
 
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'star-event-live' });
@@ -749,7 +749,13 @@ export function createApiApp(): express.Express {
       const cust = verifySignedToken(token, 'customer_session');
       if (cust.valid) {
         const tokenRoom = normalizeSyncRoomKey(cust.uid || cust.loginId);
-        if (tokenRoom === roomKey) return true;
+        if (
+          tokenRoom === roomKey ||
+          `AUCTION_${tokenRoom}` === roomKey ||
+          `KABADDI_${tokenRoom}` === roomKey
+        ) {
+          return true;
+        }
       }
       const ownerGate = verifySignedToken(token, 'owner_gate');
       if (ownerGate.valid) return true;
@@ -758,7 +764,13 @@ export function createApiApp(): express.Express {
       const overlayCtrl = verifySignedToken(token, 'overlay_controller');
       if (overlayCtrl.valid) {
         const tokenRoom = normalizeSyncRoomKey(overlayCtrl.uid || overlayCtrl.loginId);
-        if (tokenRoom === roomKey) return true;
+        if (
+          tokenRoom === roomKey ||
+          `AUCTION_${tokenRoom}` === roomKey ||
+          `KABADDI_${tokenRoom}` === roomKey
+        ) {
+          return true;
+        }
       }
     }
 
