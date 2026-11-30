@@ -20,6 +20,7 @@ import { StudioSpotlightSection } from './components/StudioSpotlightSection';
 import { OwnerAdminPage } from './components/OwnerAdminPage';
 import { StandaloneOverlayPage } from './components/cricket/StandaloneOverlayPage';
 import { StandaloneAuctionOverlayPage } from './components/cricket/StandaloneAuctionOverlayPage';
+import { StandaloneAuctionTvPage } from './components/cricket/StandaloneAuctionTvPage';
 import { KabaddiControlDashboard } from './components/kabaddi/KabaddiControlDashboard';
 import { StandaloneKabaddiOverlayPage } from './components/kabaddi/StandaloneKabaddiOverlayPage';
 import { ScrollDotNav } from './components/ScrollDotNav';
@@ -42,6 +43,11 @@ function isStandaloneKabaddiOverlayRoute(): boolean {
 function isStandaloneAuctionOverlayRoute(): boolean {
   if (typeof window === 'undefined') return false;
   return /^\/auction-overlay\/?$/i.test(window.location.pathname);
+}
+
+function isStandaloneAuctionTvRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /^\/auction-tv\/?$/i.test(window.location.pathname);
 }
 
 function isOwnerAdminRoute(): boolean {
@@ -86,6 +92,9 @@ export default function App() {
   const [standaloneAuctionOverlay, setStandaloneAuctionOverlay] = useState<boolean>(() =>
     isStandaloneAuctionOverlayRoute()
   );
+  const [standaloneAuctionTv, setStandaloneAuctionTv] = useState<boolean>(() =>
+    isStandaloneAuctionTvRoute()
+  );
   const [ownerAdminRoute, setOwnerAdminRoute] = useState<boolean>(() =>
     isOwnerAdminRoute()
   );
@@ -111,7 +120,12 @@ export default function App() {
   }, [lang]);
 
   useEffect(() => {
-    if (!standaloneOverlay && !standaloneKabaddiOverlay && !standaloneAuctionOverlay) {
+    if (
+      !standaloneOverlay &&
+      !standaloneKabaddiOverlay &&
+      !standaloneAuctionOverlay &&
+      !standaloneAuctionTv
+    ) {
       document.documentElement.classList.remove(
         'overlay-transparent',
         'overlay-chroma-green',
@@ -127,13 +141,21 @@ export default function App() {
       document.body.style.overflow = '';
       document.body.style.height = '';
     }
-  }, [standaloneOverlay, standaloneKabaddiOverlay, standaloneAuctionOverlay, currentPage, ownerAdminRoute]);
+  }, [
+    standaloneOverlay,
+    standaloneKabaddiOverlay,
+    standaloneAuctionOverlay,
+    standaloneAuctionTv,
+    currentPage,
+    ownerAdminRoute,
+  ]);
 
   useEffect(() => {
     const handlePopState = () => {
       setStandaloneOverlay(isStandaloneOverlayRoute());
       setStandaloneKabaddiOverlay(isStandaloneKabaddiOverlayRoute());
       setStandaloneAuctionOverlay(isStandaloneAuctionOverlayRoute());
+      setStandaloneAuctionTv(isStandaloneAuctionTvRoute());
       setOwnerAdminRoute(isOwnerAdminRoute());
       setOverlayUid(getOverlayUidFromUrl());
       setOverlayMatchId(getOverlayMatchIdFromUrl());
@@ -213,12 +235,14 @@ export default function App() {
     setStandaloneOverlay(false);
     setStandaloneKabaddiOverlay(false);
     setStandaloneAuctionOverlay(false);
+    setStandaloneAuctionTv(false);
     const wasOnHome =
       currentPage === 'home' &&
       !ownerAdminRoute &&
       !standaloneOverlay &&
       !standaloneKabaddiOverlay &&
-      !standaloneAuctionOverlay;
+      !standaloneAuctionOverlay &&
+      !standaloneAuctionTv;
     const targetUrl = sectionId && sectionId !== 'top' ? `/#${sectionId}` : '/';
     if (
       window.location.pathname !== '/' ||
@@ -301,6 +325,10 @@ export default function App() {
 
   if (standaloneAuctionOverlay) {
     return <StandaloneAuctionOverlayPage uid={overlayUid || 'STAR-AUCTION'} />;
+  }
+
+  if (standaloneAuctionTv) {
+    return <StandaloneAuctionTvPage uid={overlayUid || 'STAR-AUCTION'} />;
   }
 
   if (ownerAdminRoute) {

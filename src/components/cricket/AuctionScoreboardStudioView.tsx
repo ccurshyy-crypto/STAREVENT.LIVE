@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
   FileText,
   FileUp,
   FolderArchive,
+  FolderOpen,
   FolderUp,
   Gavel,
   ImagePlus,
@@ -32,6 +33,8 @@ import {
   SkipForward,
   Trash2,
   Trophy,
+  Tv,
+  Unlock,
   UserSquare2,
   Users,
   Wallet,
@@ -43,6 +46,13 @@ import {
   matchBulkPhotosToPlayers,
   parseAuctionExcelFile,
 } from '../../lib/auctionExcelImport';
+import {
+  type AuctionPhotoItem,
+  autoSyncPhotoListWithPlayers,
+  loadSavedPhotoList,
+  processUploadedPhotoFiles,
+  savePhotoList,
+} from '../../lib/auctionPhotoSync';
 import {
   downloadAllTeamsPdfFolderZip,
   downloadSingleTeamSquadPdf,
@@ -224,6 +234,13 @@ export function AuctionScoreboardStudioView({
     driveUrl: '',
   });
 
+  // Photo List + Folder–Name Sync & Lock gallery state
+  const [photoList, setPhotoList] = useState<AuctionPhotoItem[]>(() => loadSavedPhotoList(uid));
+  const [photoListFilter, setPhotoListFilter] = useState<'all' | 'locked' | 'unlinked'>('all');
+  const [photoListSearch, setPhotoListSearch] = useState('');
+  const [photoDraftPlayerByPhotoId, setPhotoDraftPlayerByPhotoId] = useState<Record<string, string>>({});
+  const [processingPhotoFolder, setProcessingPhotoFolder] = useState(false);
+
   const newPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const activePhotoInputRef = useRef<HTMLInputElement | null>(null);
   const rowPhotoInputRef = useRef<HTMLInputElement | null>(null);
@@ -235,6 +252,12 @@ export function AuctionScoreboardStudioView({
   const singleTeamPdfInputRef = useRef<HTMLInputElement | null>(null);
   const teamLogoInputRef = useRef<HTMLInputElement | null>(null);
   const modalPlayerPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const photoListFilesInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setPhotoList(loadSavedPhotoList(uid));
+  }, [uid]);
 
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
 
@@ -289,6 +312,12 @@ export function AuctionScoreboardStudioView({
 
   const auctionOverlayUrl = useMemo(() => {
     const basePath = `/auction-overlay?id=${encodeURIComponent(uid)}`;
+    if (typeof window === 'undefined') return basePath;
+    return `${window.location.origin}${basePath}`;
+  }, [uid]);
+
+  const auctionTvUrl = useMemo(() => {
+    const basePath = `/auction-tv?id=${encodeURIComponent(uid)}`;
     if (typeof window === 'undefined') return basePath;
     return `${window.location.origin}${basePath}`;
   }, [uid]);
@@ -1630,6 +1659,234 @@ export function AuctionScoreboardStudioView({
     return Array.from(map.values());
   }, [state.players, state.teams]);
 
+  // =========================================================================
+  // PHOTO LIST + FOLDER–NAME SYNC & LOCK HANDLERS
+  // =========================================================================
+  const updatePhotoList = (updater: (prev: AuctionPhotoItem[]) => AuctionPhotoItem[]) => {
+    setPhotoList((prev) => {
+      const next = updater(prev);
+      savePhotoList(uid, next);
+      return next;
+    });
+  };
+
+  const handlePhotoListUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setProcessingPhotoFolder(true);
+    try {
+      const uploaded = await processUploadedPhotoFiles(files);
+      if (uploaded.length === 0) {
+        onToast('No valid image files found in the selected folder/files.');
+        return;
+      }
+
+      // Merge uploaded photos into photoList (replace unlocked items with same filename, preserve locked ones)
+      const merged = [...photoList];
+      for (const item of uploaded) {
+        const normName = item.fileName.trim().toLowerCase();
+        const existingIdx = merged.findIndex(
+          (ph) => ph.fileName.trim().toLowerCase() === normName && !ph.locked
+        );
+        if (existingIdx >= 0) {
+          merged[existingIdx] = item;
+        } else {
+          merged.unshift(item);
+        }
+      }
+
+      // Auto-sync folder photos with player names right away & lock matched pairs
+      const { nextPhotos, nextPlayers, syncedCount } = autoSyncPhotoListWithPlayers(
+        merged,
+        state.players
+      );
+      savePhotoList(uid, nextPhotos);
+      setPhotoList(nextPhotos);
+
+      if (syncedCount > 0) {
+        updateState((prev) => ({
+          ...prev,
+          players: prev.players.map((p) => {
+            const matched = nextPlayers.find((np) => np.id === p.id);
+            return matched ? { ...p, photo: matched.photo, photoLocked: matched.photoLocked, photoFileName: matched.photoFileName } : p;
+          }),
+        }));
+        onToast(
+          `${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} added · ${syncedCount} player name${syncedCount === 1 ? '' : 's'} auto-synced & locked live!`
+        );
+      } else {
+        onToast(
+          `${uploaded.length} photo${uploaded.length === 1 ? '' : 's'} added to Photo List. Select player name & click Join & Lock.`
+        );
+      }
+    } catch {
+      onToast('Could not read uploaded photos. Try PNG / JPG / WEBP images.');
+    } finally {
+      setProcessingPhotoFolder(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAutoSyncPhotoFolder = () => {
+    if (photoList.length === 0) {
+      onToast('Upload a Photo Folder or Photo Files first.');
+      return;
+    }
+    const { nextPhotos, nextPlayers, syncedCount } = autoSyncPhotoListWithPlayers(
+      photoList,
+      state.players
+    );
+    savePhotoList(uid, nextPhotos);
+    setPhotoList(nextPhotos);
+    if (syncedCount > 0) {
+      updateState((prev) => ({
+        ...prev,
+        players: prev.players.map((p) => {
+          const matched = nextPlayers.find((np) => np.id === p.id);
+          return matched
+            ? {
+                ...p,
+                photo: matched.photo,
+                photoLocked: matched.photoLocked,
+                photoFileName: matched.photoFileName,
+              }
+            : p;
+        }),
+      }));
+      onToast(
+        `${syncedCount} folder photo${syncedCount === 1 ? '' : 's'} synced & locked with player names!`
+      );
+    } else {
+      onToast('All matching photos are already locked, or pick player names manually to Join & Lock.');
+    }
+  };
+
+  const handleJoinAndLockPhoto = (photoId: string, targetPlayerId: string) => {
+    const cleanPlayerId = targetPlayerId.trim();
+    if (!cleanPlayerId) {
+      onToast('Select a player name first to Join & Lock.');
+      return;
+    }
+    const photoItem = photoList.find((ph) => ph.id === photoId);
+    const targetPlayer = state.players.find((p) => p.id === cleanPlayerId);
+    if (!photoItem || !targetPlayer) {
+      onToast('Selected photo or player not found.');
+      return;
+    }
+
+    // Ensure one photo cleanly owns the locked player name
+    updatePhotoList((prev) =>
+      prev.map((ph) => {
+        if (ph.id === photoId) {
+          return { ...ph, linkedPlayerId: targetPlayer.id, locked: true };
+        }
+        if (ph.linkedPlayerId === targetPlayer.id) {
+          return { ...ph, linkedPlayerId: undefined, locked: false };
+        }
+        return ph;
+      })
+    );
+
+    updateState((prev) => ({
+      ...prev,
+      players: prev.players.map((p) =>
+        p.id === targetPlayer.id
+          ? {
+              ...p,
+              photo: photoItem.dataUrl,
+              photoLocked: true,
+              photoFileName: photoItem.fileName,
+            }
+          : p
+      ),
+    }));
+
+    setPhotoDraftPlayerByPhotoId((prev) => {
+      const copy = { ...prev };
+      delete copy[photoId];
+      return copy;
+    });
+
+    onToast(`Photo locked with ${targetPlayer.name} & synced live to TV / vMix!`);
+  };
+
+  const handleUnlockPhoto = (photoId: string) => {
+    const photoItem = photoList.find((ph) => ph.id === photoId);
+    if (!photoItem) return;
+    const prevPlayerId = photoItem.linkedPlayerId;
+
+    updatePhotoList((prev) =>
+      prev.map((ph) => (ph.id === photoId ? { ...ph, locked: false } : ph))
+    );
+
+    if (prevPlayerId) {
+      updateState((prev) => ({
+        ...prev,
+        players: prev.players.map((p) =>
+          p.id === prevPlayerId ? { ...p, photoLocked: false } : p
+        ),
+      }));
+    }
+    onToast('Photo unlocked — you can now link it to another player name.');
+  };
+
+  const handleRemovePhotoListItem = (photoId: string) => {
+    const photoItem = photoList.find((ph) => ph.id === photoId);
+    updatePhotoList((prev) => prev.filter((ph) => ph.id !== photoId));
+    if (photoItem?.locked && photoItem.linkedPlayerId) {
+      updateState((prev) => ({
+        ...prev,
+        players: prev.players.map((p) =>
+          p.id === photoItem.linkedPlayerId ? { ...p, photoLocked: false } : p
+        ),
+      }));
+    }
+    onToast('Photo removed from Photo List.');
+  };
+
+  const handleClearUnlinkedPhotos = () => {
+    const unlinkedCount = photoList.filter((ph) => !ph.locked).length;
+    if (unlinkedCount === 0) return;
+    updatePhotoList((prev) => prev.filter((ph) => ph.locked));
+    onToast(`Cleared ${unlinkedCount} unlinked photo${unlinkedCount === 1 ? '' : 's'}. Locked photos kept safe.`);
+  };
+
+  const playersById = useMemo(() => {
+    const map = new Map<string, { player: AuctionPlayer; idx: number }>();
+    state.players.forEach((player, idx) => {
+      map.set(player.id, { player, idx });
+    });
+    return map;
+  }, [state.players]);
+
+  const photoListStats = useMemo(() => {
+    const total = photoList.length;
+    const locked = photoList.filter((ph) => ph.locked && ph.linkedPlayerId && playersById.has(ph.linkedPlayerId)).length;
+    return {
+      total,
+      locked,
+      unlinked: total - locked,
+    };
+  }, [photoList, playersById]);
+
+  const filteredPhotoList = useMemo(() => {
+    const q = photoListSearch.trim().toLowerCase();
+    return photoList.filter((ph) => {
+      const linkedInfo = ph.linkedPlayerId ? playersById.get(ph.linkedPlayerId) : undefined;
+      const isEffectivelyLocked = Boolean(ph.locked && linkedInfo);
+      if (photoListFilter === 'locked' && !isEffectivelyLocked) return false;
+      if (photoListFilter === 'unlinked' && isEffectivelyLocked) return false;
+      if (!q) return true;
+      const playerName = linkedInfo?.player.name.toLowerCase() || '';
+      const folder = (ph.folderName || '').toLowerCase();
+      return (
+        ph.fileName.toLowerCase().includes(q) ||
+        folder.includes(q) ||
+        playerName.includes(q)
+      );
+    });
+  }, [photoList, photoListFilter, photoListSearch, playersById]);
+
   const activeStyleMeta =
     AUCTION_STYLE_THEMES.find((t) => t.id === state.style) ?? AUCTION_STYLE_THEMES[0];
 
@@ -1788,7 +2045,7 @@ export function AuctionScoreboardStudioView({
                 Auction Scoreboard
               </h2>
               <p className="text-xs sm:text-sm text-slate-600">
-                Bottom-docked Big PNG Auction Scoreboard with instant theme switching, uploaded player photo sync for vMix &amp; OBS, and live SOLD team name display.
+                Bottom-docked Big PNG Auction Scoreboard with instant theme switching, Photo Folder Name Lock sync, vMix/OBS overlay, and separate Live Fullscreen TV Display link.
               </p>
             </div>
           </div>
@@ -1801,6 +2058,15 @@ export function AuctionScoreboardStudioView({
             >
               <Copy className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Copy vMix / OBS Link</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => copyText(auctionTvUrl, 'Fullscreen TV Live Scoreboard Link')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#FFD700] border border-[#FFD700]/60 text-xs font-extrabold whitespace-nowrap shadow-xs"
+              title="Open this separate link on TV / LED Screen for automatic live fullscreen updates"
+            >
+              <Tv className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Copy TV Fullscreen Link</span>
             </button>
           </div>
         </div>
@@ -2957,6 +3223,286 @@ export function AuctionScoreboardStudioView({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Photo List & Folder–Name Join / Lock Sync Panel */}
+      <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+        <input
+          ref={(el) => {
+            photoFolderInputRef.current = el;
+            if (el) {
+              el.setAttribute('webkitdirectory', '');
+              el.setAttribute('directory', '');
+            }
+          }}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={handlePhotoListUpload}
+        />
+        <input
+          ref={photoListFilesInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={handlePhotoListUpload}
+        />
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center shrink-0">
+              <Images className="w-5 h-5 text-indigo-700" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                Photo List — Folder &amp; Player Name Join / Lock Sync
+              </h3>
+              <p className="text-[11px] sm:text-xs text-slate-500">
+                Photo folder ya multiple photos upload karein — matching folder names automatically player ke saath sync &amp; lock ho jayenge, ya kisi bhi photo ko player name select karke Join &amp; Lock karein (TV &amp; vMix me turant update hoga).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={processingPhotoFolder}
+              onClick={() => photoFolderInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+            >
+              {processingPhotoFolder ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>Upload Photo Folder</span>
+            </button>
+            <button
+              type="button"
+              disabled={processingPhotoFolder}
+              onClick={() => photoListFilesInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold disabled:opacity-60 whitespace-nowrap"
+            >
+              <ImagePlus className="w-3.5 h-3.5 text-[#FFD700]" aria-hidden="true" />
+              <span>Add Photo Files</span>
+            </button>
+            <button
+              type="button"
+              disabled={photoList.length === 0}
+              onClick={handleAutoSyncPhotoFolder}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold disabled:opacity-50 whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Auto-Sync Folder &amp; Names</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Filter Bar + Search + Stats */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: `All (${photoListStats.total})` },
+                { id: 'locked', label: `Locked (${photoListStats.locked})` },
+                { id: 'unlinked', label: `Unlinked (${photoListStats.unlinked})` },
+              ] as const
+            ).map((tab) => {
+              const active = photoListFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setPhotoListFilter(tab.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold border transition-colors ${
+                    active
+                      ? 'bg-slate-900 text-[#FFD700] border-slate-900'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+            {photoListStats.unlinked > 0 && (
+              <button
+                type="button"
+                onClick={handleClearUnlinkedPhotos}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200"
+              >
+                Clear Unlinked
+              </button>
+            )}
+          </div>
+
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={photoListSearch}
+              onChange={(e) => setPhotoListSearch(e.target.value)}
+              placeholder="Search photo, folder or player name..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:bg-white"
+            />
+          </div>
+        </div>
+
+        {/* Photo List Grid */}
+        {photoList.length === 0 ? (
+          <div className="rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-6 text-center space-y-2.5">
+            <div className="w-11 h-11 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center mx-auto">
+              <FolderUp className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <p className="text-xs sm:text-sm font-bold text-slate-800">
+              Abhi koi photo list upload nahi hui hai
+            </p>
+            <p className="text-[11px] text-slate-500 max-w-lg mx-auto">
+              Apna player photos wala folder upload karein — file names (e.g. <span className="font-mono font-bold text-slate-700">01_ROHIT_SHARMA.png</span>) automatically player names ke saath sync &amp; lock ho jayenge, ya manually dropdown se Join &amp; Lock karein.
+            </p>
+          </div>
+        ) : filteredPhotoList.length === 0 ? (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-center text-xs text-slate-500">
+            No photos match your current filter/search.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[440px] overflow-y-auto pr-1">
+            {filteredPhotoList.map((item) => {
+              const linkedInfo = item.linkedPlayerId
+                ? playersById.get(item.linkedPlayerId)
+                : undefined;
+              const isLocked = Boolean(item.locked && linkedInfo);
+              const selectedDraftPlayerId =
+                photoDraftPlayerByPhotoId[item.id] ??
+                (!isLocked && item.linkedPlayerId && playersById.has(item.linkedPlayerId)
+                  ? item.linkedPlayerId
+                  : '');
+
+              return (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-2.5 flex flex-col gap-2 transition-colors ${
+                    isLocked
+                      ? 'bg-emerald-50/50 border-emerald-300'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <img
+                      src={item.dataUrl}
+                      alt={item.fileName}
+                      className="w-14 h-16 rounded-lg object-cover object-top border border-slate-300 bg-slate-900 shrink-0"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-1">
+                        <p
+                          className="text-xs font-extrabold text-slate-900 truncate"
+                          title={item.fileName}
+                        >
+                          {item.fileName}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePhotoListItem(item.id)}
+                          title="Remove from photo list"
+                          aria-label={`Remove ${item.fileName}`}
+                          className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {item.folderName && (
+                        <p
+                          className="text-[10px] font-mono text-indigo-700 bg-indigo-50 border border-indigo-200 px-1.5 py-0.5 rounded truncate"
+                          title={item.folderName}
+                        >
+                          📁 {item.folderName}
+                        </p>
+                      )}
+
+                      {isLocked && linkedInfo ? (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wide max-w-full">
+                          <Lock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            #{linkedInfo.player.serial || linkedInfo.idx + 1}{' '}
+                            {linkedInfo.player.name}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-extrabold uppercase">
+                          <Unlock className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                          <span>Unlinked</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {isLocked && linkedInfo ? (
+                    <div className="flex items-center gap-1.5 pt-1 border-t border-emerald-200/80">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          selectPlayer(linkedInfo.idx);
+                          onToast(`Showing ${linkedInfo.player.name} live on TV & vMix!`);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#FFD700] text-[11px] font-extrabold"
+                      >
+                        <Eye className="w-3 h-3" aria-hidden="true" />
+                        <span>Show Live</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleUnlockPhoto(item.id)}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-amber-50 text-amber-800 border border-amber-300 text-[11px] font-extrabold"
+                      >
+                        <Unlock className="w-3 h-3" aria-hidden="true" />
+                        <span>Unlock</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 pt-1 border-t border-slate-200">
+                      <select
+                        value={selectedDraftPlayerId}
+                        onChange={(e) =>
+                          setPhotoDraftPlayerByPhotoId((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.value,
+                          }))
+                        }
+                        aria-label={`Select player for ${item.fileName}`}
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded-lg bg-white border border-slate-300 text-[11px] font-bold text-slate-800 focus:outline-none focus:border-indigo-500"
+                      >
+                        <option value="">-- Select Player Name --</option>
+                        {state.players.map((pl, idx) => (
+                          <option key={pl.id} value={pl.id}>
+                            {pl.serial || idx + 1}. {pl.name}
+                            {pl.photoLocked ? ' [Locked]' : ''}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={!selectedDraftPlayerId}
+                        onClick={() =>
+                          handleJoinAndLockPhoto(item.id, selectedDraftPlayerId)
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold disabled:opacity-50 whitespace-nowrap"
+                      >
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                        <span>Join &amp; Lock</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Auction Teams: Edit Name, Edit Purse (Locked Balance Limit), Delete, Colors, Logos & Team PDFs */}

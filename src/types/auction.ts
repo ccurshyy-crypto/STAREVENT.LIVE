@@ -27,6 +27,8 @@ export interface AuctionPlayer {
   loc: string;
   prev: string;
   photo: string;
+  photoLocked?: boolean;
+  photoFileName?: string;
   status: AuctionPlayerStatus;
   soldTo: string;
   soldToTeamId?: string;
@@ -364,6 +366,8 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
     loc: String(p.loc || 'LOCAL').toUpperCase(),
     prev: String(p.prev || 'ICON PLAYER').toUpperCase(),
     photo: p.photo || DEFAULT_AUCTION_PLAYER_PHOTO,
+    photoLocked: Boolean(p.photoLocked),
+    photoFileName: typeof p.photoFileName === 'string' ? p.photoFileName : undefined,
     status: p.status === 'SOLD' || p.status === 'UNSOLD' ? p.status : '',
     soldTo: String(p.soldTo || ''),
     soldToTeamId: p.soldToTeamId ? String(p.soldToTeamId) : undefined,
