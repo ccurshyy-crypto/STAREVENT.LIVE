@@ -41,6 +41,7 @@ import { TataIplScoreboardBar } from './TataIplScoreboardBar';
 import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
+import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import {
   formatUnlockTimestamp,
@@ -1012,6 +1013,7 @@ export function SidebarToolsViews({
             const isWorldCup = theme.id === 'worldcup';
             const isLightningPro = theme.id === 'lightning-pro';
             const isStarNavyOrange = theme.id === 'star-navy-orange';
+            const isCarbonRedPro = theme.id === 'carbon-red-pro';
             const isSelected = effectiveThemeId === theme.id;
 
             return (
@@ -1033,13 +1035,15 @@ export function SidebarToolsViews({
                         ? 'linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 55%, #E2E8F0 100%)'
                         : isStarNavyOrange
                           ? 'linear-gradient(135deg, #E2E8F0 0%, #F1F5F9 55%, #CBD5E1 100%)'
-                          : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
+                          : isCarbonRedPro
+                            ? 'linear-gradient(135deg, #F8FAFC 0%, #E4E4E7 55%, #D4D4D8 100%)'
+                            : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span
                       className={`font-display font-black text-xs sm:text-sm tracking-wide inline-flex items-center gap-1.5 ${
-                        isWorldCup || isLightningPro || isStarNavyOrange
+                        isWorldCup || isLightningPro || isStarNavyOrange || isCarbonRedPro
                           ? 'text-slate-900'
                           : 'text-white'
                       }`}
@@ -1137,6 +1141,39 @@ export function SidebarToolsViews({
                         { id: 'sn-3', label: 'W', isWicket: true },
                       ]}
                       tickerTitle="STAR EVENT LIVE"
+                      compact
+                    />
+                  ) : isCarbonRedPro ? (
+                    <CarbonRedScoreboardBar
+                      batTeamName="KARJAT STRIKERS"
+                      batTeamCode="KRJ"
+                      bowlTeamName="NERAL ROYALS"
+                      bowlTeamCode="NER"
+                      runs={64}
+                      wickets={2}
+                      oversText="5.4"
+                      maxOvers={10}
+                      inningsNumber={1}
+                      projectedScore={113}
+                      crr="11.29"
+                      batter1Name="PAPYA"
+                      batter1Runs={34}
+                      batter1Balls={18}
+                      batter2Name="SURAJ"
+                      batter2Runs={21}
+                      batter2Balls={13}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="1-16"
+                      bowlerOvers="1.4"
+                      balls={[
+                        { id: 'cr-1', label: '1' },
+                        { id: 'cr-2', label: '4', isBoundary4: true },
+                        { id: 'cr-3', label: '0' },
+                        { id: 'cr-4', label: '6', isBoundary6: true },
+                        { id: 'cr-5', label: 'W', isWicket: true },
+                      ]}
+                      tickerTitle="STAR LIVE"
                       compact
                     />
                   ) : (

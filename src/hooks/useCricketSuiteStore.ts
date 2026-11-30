@@ -89,6 +89,7 @@ function hasMeaningfulUserData(state: CricketSuiteState | null | undefined): boo
     state.user?.userTheme === 'worldcup' ||
     state.user?.userTheme === 'lightning-pro' ||
     state.user?.userTheme === 'star-navy-orange' ||
+    state.user?.userTheme === 'carbon-red-pro' ||
     Boolean(state.user?.worldcupUnlockExpiresAt) ||
     Boolean(state.user?.customThemeColors?.enabled)
   );
@@ -158,6 +159,7 @@ function normalizeLoadedState(
         raw.user?.userTheme === 'worldcup' ||
         raw.user?.userTheme === 'lightning-pro' ||
         raw.user?.userTheme === 'star-navy-orange' ||
+        raw.user?.userTheme === 'carbon-red-pro' ||
         raw.user?.userTheme === 'tata-ipl-2022'
           ? (raw.user.userTheme as OverlayThemeId)
           : 'tata-ipl-2022',

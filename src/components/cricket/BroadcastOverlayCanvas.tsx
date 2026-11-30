@@ -32,6 +32,7 @@ import {
 import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
+import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
@@ -123,6 +124,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useStarNavyOrangePatti =
     !state.user.customThemeColors?.enabled &&
     (theme.id === 'star-navy-orange' || Boolean(theme.barStyle?.isStarNavyOrange));
+  const useCarbonRedProPatti =
+    !state.user.customThemeColors?.enabled &&
+    (theme.id === 'carbon-red-pro' || Boolean(theme.barStyle?.isCarbonRedPro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -1649,6 +1653,75 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerOvers={bowler?.overs ?? '0.0'}
             balls={ballList}
             tickerTitle={navyTickerTitle}
+            winnerInfo={winnerInfo}
+            patiBanner={patiBanner}
+            bottomNeed={bottomNeedInfo}
+            activeEvent={liveActiveEvent}
+          />
+        </div>
+      );
+    }
+
+    if (useCarbonRedProPatti) {
+      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+        id: b.id,
+        label: getBallPillLabel(b),
+        isBoundary4: b.isBoundary4,
+        isBoundary6: b.isBoundary6,
+        isWicket: b.isWicket,
+        isExtra: b.extraType !== 'none',
+      }));
+
+      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
+      const numericCrr = Number(crr);
+      const projectedScore =
+        Number.isFinite(numericCrr) && numericCrr > 0
+          ? Math.max(activeInn.runs, Math.round(numericCrr * activeInn.maxOvers))
+          : activeInn.runs;
+
+      const carbonTickerTitle =
+        mode === 'Score'
+          ? (
+              tournament?.shortName ||
+              tournament?.name ||
+              state.user.channelTitle ||
+              'STAR EVENT LIVE'
+            ).toUpperCase()
+          : infoStrip;
+
+      return (
+        <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+          <CarbonRedScoreboardBar
+            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
+            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
+            batTeamLogo={displayLeftTeam?.logoUrl}
+            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
+            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
+            bowlTeamLogo={displayRightTeam?.logoUrl}
+            showTeamLogo={displayShowLogo}
+            runs={activeInn.runs}
+            wickets={activeInn.wickets}
+            oversText={formatOvers(activeInn.legalBalls)}
+            maxOvers={activeInn.maxOvers}
+            inningsNumber={inningsNumber}
+            projectedScore={projectedScore}
+            crr={crr}
+            rrr={rrr}
+            target={target}
+            needRuns={needRuns}
+            needBalls={remBalls}
+            batter1Name={striker?.playerName || 'NEXT BATTER'}
+            batter1Runs={striker ? striker.runs : 0}
+            batter1Balls={striker ? striker.balls : 0}
+            batter2Name={nonStriker?.playerName || 'NEXT BATTER'}
+            batter2Runs={nonStriker ? nonStriker.runs : 0}
+            batter2Balls={nonStriker ? nonStriker.balls : 0}
+            strikerIndex={1}
+            bowlerName={bowler?.playerName || 'BOWLER'}
+            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
+            bowlerOvers={bowler?.overs ?? '0.0'}
+            balls={ballList}
+            tickerTitle={carbonTickerTitle}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}

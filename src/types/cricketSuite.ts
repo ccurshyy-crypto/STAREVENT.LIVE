@@ -57,7 +57,8 @@ export type OverlayThemeId =
   | 'tata-ipl-2022'
   | 'worldcup'
   | 'lightning-pro'
-  | 'star-navy-orange';
+  | 'star-navy-orange'
+  | 'carbon-red-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;

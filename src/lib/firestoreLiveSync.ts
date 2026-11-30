@@ -123,6 +123,7 @@ function resolveThemeId(raw: unknown): OverlayThemeId {
     raw === 'worldcup' ||
     raw === 'lightning-pro' ||
     raw === 'star-navy-orange' ||
+    raw === 'carbon-red-pro' ||
     raw === 'tata-ipl-2022'
   ) {
     return raw;

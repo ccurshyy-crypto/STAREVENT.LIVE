@@ -363,6 +363,7 @@ export interface ScoreboardBarStyle {
   isWorldCup?: boolean;
   isLightningPro?: boolean;
   isStarNavyOrange?: boolean;
+  isCarbonRedPro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -501,6 +502,37 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
       ballMode: 'colored',
       isWidescreen: true,
       isStarNavyOrange: true,
+    },
+  },
+  // ================= CARBON BLACK & CRIMSON RED PRO BROADCAST PATTI =================
+  {
+    id: 'carbon-red-pro',
+    name: 'Carbon Red Pro',
+    subtitle: 'Glossy Carbon Black · Metallic Silver Hub · Crimson Red Halftone Broadcast Scoreboard',
+    primary: '#09090B',
+    secondary: '#DC2626',
+    accent: '#E4E4E7',
+    surface: '#050507',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 4,
+      outerBorder: '#DC2626',
+      outerGlow: 'rgba(220, 38, 38, 0.45)',
+      leftBadgeBg: 'linear-gradient(180deg, #18181B, #050505)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(180deg, #18181B, #050505)',
+      batterPanelText: '#FFFFFF',
+      scorePillBg: 'linear-gradient(180deg, #FFFFFF, #A1A1AA)',
+      scorePillText: '#09090B',
+      scorePillBorder: '#FFFFFF',
+      bowlerPanelBg: 'linear-gradient(180deg, #18181B, #050505)',
+      bowlerPanelText: '#FFFFFF',
+      rightBadgeBg: 'linear-gradient(180deg, #18181B, #050505)',
+      rightBadgeText: '#FFFFFF',
+      ballMode: 'solid-white',
+      isWidescreen: true,
+      isCarbonRedPro: true,
     },
   },
 ];
