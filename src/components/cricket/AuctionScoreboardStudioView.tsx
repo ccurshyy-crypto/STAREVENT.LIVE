@@ -22,7 +22,9 @@ import {
   Lock,
   Monitor,
   Palette,
+  Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   ScrollText,
   Search,
@@ -182,6 +184,46 @@ export function AuctionScoreboardStudioView({
   const [catBaseRole, setCatBaseRole] = useState('ALL-ROUNDER');
   const [catBasePtsInput, setCatBasePtsInput] = useState('200');
 
+  // Edit Team Name / Edit Purse (Balance Limit) modal state
+  const [teamEditModal, setTeamEditModal] = useState<{
+    teamId?: string;
+    originalName: string;
+    name: string;
+    pursePts: string;
+    color: string;
+    spentPts: number;
+    focusField: 'name' | 'purse';
+  } | null>(null);
+
+  // Player Profile Click Options modal state (1. Re-Auction, 2. Edit, 3. Delete)
+  const [playerActionModal, setPlayerActionModal] = useState<{
+    playerId: string;
+    mode: 'menu' | 'edit';
+  } | null>(null);
+  const [editPlayerDraft, setEditPlayerDraft] = useState<{
+    serial: string;
+    name: string;
+    role: string;
+    age: string;
+    loc: string;
+    prev: string;
+    basePts: string;
+    currPts: string;
+    photo: string;
+    driveUrl: string;
+  }>({
+    serial: '',
+    name: '',
+    role: '',
+    age: '',
+    loc: '',
+    prev: '',
+    basePts: '100',
+    currPts: '100',
+    photo: DEFAULT_AUCTION_PLAYER_PHOTO,
+    driveUrl: '',
+  });
+
   const newPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const activePhotoInputRef = useRef<HTMLInputElement | null>(null);
   const rowPhotoInputRef = useRef<HTMLInputElement | null>(null);
@@ -192,8 +234,58 @@ export function AuctionScoreboardStudioView({
   const teamPdfFolderInputRef = useRef<HTMLInputElement | null>(null);
   const singleTeamPdfInputRef = useRef<HTMLInputElement | null>(null);
   const teamLogoInputRef = useRef<HTMLInputElement | null>(null);
+  const modalPlayerPhotoInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
+
+  // Hard Team Balance Limit helper: whenever a team has pursePts > 0, it is strictly locked
+  // so it can NEVER bid or buy above its remaining balance limit.
+  const getTeamBalanceLimitInfo = (
+    teamNameOrId: string,
+    excludePlayerId?: string
+  ) => {
+    const cleanUpper = String(teamNameOrId || '').trim().toUpperCase();
+    if (!cleanUpper) return null;
+    const team = (state.teams || []).find(
+      (t) => t.id === teamNameOrId || t.name.trim().toUpperCase() === cleanUpper
+    );
+    if (!team || team.pursePts <= 0) return null;
+    const teamUpper = team.name.trim().toUpperCase();
+    const spent = state.players.reduce((acc, p) => {
+      if (p.status !== 'SOLD') return acc;
+      if (excludePlayerId && p.id === excludePlayerId) return acc;
+      const matches =
+        p.soldToTeamId === team.id || p.soldTo.trim().toUpperCase() === teamUpper;
+      return matches ? acc + (Number(p.currPts) || 0) : acc;
+    }, 0);
+    const remaining = Math.max(0, team.pursePts - spent);
+    return {
+      team,
+      pursePts: team.pursePts,
+      spent,
+      remaining,
+      isExhausted: remaining <= 0,
+    };
+  };
+
+  const selectedTeamBalanceLock = useMemo(() => {
+    const cleanUpper = (state.soldTeamInput || '').trim().toUpperCase();
+    if (!cleanUpper) return null;
+    const excludeSameSoldPlayer =
+      activePlayer &&
+      activePlayer.status === 'SOLD' &&
+      activePlayer.soldTo.trim().toUpperCase() === cleanUpper
+        ? activePlayer.id
+        : undefined;
+    return getTeamBalanceLimitInfo(cleanUpper, excludeSameSoldPlayer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.soldTeamInput, state.teams, state.players, activePlayer?.id, activePlayer?.status, activePlayer?.soldTo]);
+
+  const isActiveBidOverTeamLimit = Boolean(
+    selectedTeamBalanceLock &&
+      activePlayer &&
+      (Number(activePlayer.currPts) || 0) > selectedTeamBalanceLock.remaining
+  );
 
   const auctionOverlayUrl = useMemo(() => {
     const basePath = `/auction-overlay?id=${encodeURIComponent(uid)}`;
@@ -467,6 +559,15 @@ export function AuctionScoreboardStudioView({
   };
 
   const addPoints = (inc: number) => {
+    const currVal = Number(activePlayer?.currPts) || 0;
+    const nextBid = currVal + inc;
+    if (selectedTeamBalanceLock && nextBid > selectedTeamBalanceLock.remaining) {
+      onToast(
+        `BALANCE LOCKED! ${selectedTeamBalanceLock.team.name} ka balance sirf ${selectedTeamBalanceLock.remaining} PTS hai — iske upar bid nahi kar sakte!`
+      );
+      return;
+    }
+
     updateState((prev) => {
       const players = prev.players.map((p, idx) =>
         idx === prev.activeIdx ? { ...p, currPts: (Number(p.currPts) || 0) + inc } : p
@@ -485,6 +586,18 @@ export function AuctionScoreboardStudioView({
           : prev.bannerState,
       };
     });
+  };
+
+  const handleCurrentPointsChange = (rawValue: string) => {
+    const parsed = Math.max(0, parseInt(rawValue, 10) || 0);
+    if (selectedTeamBalanceLock && parsed > selectedTeamBalanceLock.remaining) {
+      updateActivePlayerField('currPts', selectedTeamBalanceLock.remaining);
+      onToast(
+        `BALANCE LOCKED! ${selectedTeamBalanceLock.team.name} max limit ${selectedTeamBalanceLock.remaining} PTS hai!`
+      );
+      return;
+    }
+    updateActivePlayerField('currPts', parsed);
   };
 
   const updateSoldTeamName = (nextTeamRaw: string) => {
@@ -539,6 +652,17 @@ export function AuctionScoreboardStudioView({
         },
       }));
       return;
+    }
+
+    // Strict Balance Limit Lock check before marking SOLD
+    if (type === 'SOLD') {
+      const lockInfo = getTeamBalanceLimitInfo(team, current.id);
+      if (lockInfo && (Number(current.currPts) || 0) > lockInfo.remaining) {
+        onToast(
+          `BALANCE LOCKED! ${lockInfo.team.name} ka sirf ${lockInfo.remaining} PTS bacha hai — ${current.currPts} PTS uske upar use nahi kar sakte!`
+        );
+        return;
+      }
     }
 
     updateState((prev) => {
@@ -1097,7 +1221,21 @@ export function AuctionScoreboardStudioView({
   };
 
   const handleUpdateSoldPlayerPrice = (playerId: string, nextPrice: number) => {
-    const safePrice = Math.max(0, Number(nextPrice) || 0);
+    let safePrice = Math.max(0, Number(nextPrice) || 0);
+    const targetPlayer = state.players.find((p) => p.id === playerId);
+    if (targetPlayer && targetPlayer.status === 'SOLD') {
+      const lockInfo = getTeamBalanceLimitInfo(
+        targetPlayer.soldToTeamId || targetPlayer.soldTo,
+        playerId
+      );
+      if (lockInfo && safePrice > lockInfo.remaining) {
+        safePrice = lockInfo.remaining;
+        onToast(
+          `BALANCE LOCKED! ${lockInfo.team.name} max limit ${lockInfo.remaining} PTS hai!`
+        );
+      }
+    }
+
     updateState((prev) => {
       const players = prev.players.map((p) =>
         p.id === playerId ? { ...p, currPts: safePrice } : p
@@ -1114,19 +1252,289 @@ export function AuctionScoreboardStudioView({
     });
   };
 
-  const handleRemoveAuctionTeam = (teamId: string, teamName: string) => {
+  const handleRemoveAuctionTeam = (teamId: string | undefined, teamName: string) => {
+    const cleanUpper = teamName.trim().toUpperCase();
     updateState((prev) => {
-      const remaining = (prev.teams || []).filter((t) => t.id !== teamId);
+      const remaining = teamId
+        ? (prev.teams || []).filter((t) => t.id !== teamId)
+        : (prev.teams || []).filter((t) => t.name.trim().toUpperCase() !== cleanUpper);
+      const nextPlayers = prev.players.map((p) => {
+        const belongsToDeleted =
+          p.status === 'SOLD' &&
+          ((teamId && p.soldToTeamId === teamId) ||
+            p.soldTo.trim().toUpperCase() === cleanUpper);
+        if (!belongsToDeleted) return p;
+        return {
+          ...p,
+          status: '' as const,
+          soldTo: '',
+          soldToTeamId: undefined,
+          currPts: p.basePts,
+        };
+      });
+      const active = nextPlayers[prev.activeIdx];
       return {
         ...prev,
         teams: remaining,
+        players: nextPlayers,
+        soldTeamInput:
+          prev.soldTeamInput.trim().toUpperCase() === cleanUpper
+            ? remaining[0]?.name || ''
+            : prev.soldTeamInput,
         selectedSquadTeamId:
           prev.selectedSquadTeamId === teamId
             ? remaining[0]?.id || ''
             : prev.selectedSquadTeamId,
+        bannerState:
+          active && prev.bannerState.team.trim().toUpperCase() === cleanUpper
+            ? {
+                status: '',
+                team: '',
+                playerName: active.name,
+                pts: active.currPts,
+              }
+            : prev.bannerState,
       };
     });
-    onToast(`Team "${teamName}" removed`);
+    onToast(`Team "${cleanUpper}" deleted`);
+  };
+
+  const openTeamEditModal = (
+    group: {
+      id?: string;
+      teamName: string;
+      pursePts: number;
+      color: string;
+      totalPts: number;
+    },
+    focusField: 'name' | 'purse'
+  ) => {
+    setTeamEditModal({
+      teamId: group.id,
+      originalName: group.teamName,
+      name: group.teamName,
+      pursePts: String(group.pursePts),
+      color: group.color,
+      spentPts: group.totalPts,
+      focusField,
+    });
+  };
+
+  const handleSaveTeamEditModal = (e: FormEvent) => {
+    e.preventDefault();
+    if (!teamEditModal) return;
+    const cleanName = teamEditModal.name.trim().toUpperCase();
+    if (!cleanName) {
+      onToast('Team name cannot be empty');
+      return;
+    }
+    const parsedPurse = Math.max(0, parseInt(teamEditModal.pursePts, 10) || 0);
+    if (parsedPurse > 0 && parsedPurse < teamEditModal.spentPts) {
+      onToast(
+        `Balance limit ${teamEditModal.spentPts} PTS (already spent) se kam nahi rakh sakte!`
+      );
+      return;
+    }
+
+    if (teamEditModal.teamId) {
+      handleUpdateAuctionTeam(teamEditModal.teamId, {
+        name: cleanName,
+        pursePts: parsedPurse,
+        color: teamEditModal.color,
+      });
+    } else {
+      // Promote an unregistered sold-team entry into a full managed team with locked purse
+      const newTeamId = `auc_team_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+      const oldUpper = teamEditModal.originalName.trim().toUpperCase();
+      const created: AuctionTeam = {
+        id: newTeamId,
+        name: cleanName,
+        pursePts: parsedPurse,
+        color: teamEditModal.color,
+      };
+      updateState((prev) => ({
+        ...prev,
+        teams: [...(prev.teams || []), created],
+        soldTeamInput:
+          prev.soldTeamInput.trim().toUpperCase() === oldUpper
+            ? cleanName
+            : prev.soldTeamInput,
+        players: prev.players.map((p) =>
+          p.soldTo.trim().toUpperCase() === oldUpper
+            ? { ...p, soldTo: cleanName, soldToTeamId: newTeamId }
+            : p
+        ),
+      }));
+    }
+
+    onToast(
+      `Team "${cleanName}" updated (Purse Limit: ${parsedPurse > 0 ? `${parsedPurse} PTS LOCKED` : 'OPEN'})`
+    );
+    setTeamEditModal(null);
+  };
+
+  // Player Profile Click Options (1. Re-Auction, 2. Edit, 3. Delete)
+  const openPlayerActionMenu = (player: AuctionPlayer, initialMode: 'menu' | 'edit' = 'menu') => {
+    setEditPlayerDraft({
+      serial: player.serial || '',
+      name: player.name,
+      role: player.role,
+      age: player.age,
+      loc: player.loc,
+      prev: player.prev,
+      basePts: String(player.basePts),
+      currPts: String(player.currPts),
+      photo: player.photo || DEFAULT_AUCTION_PLAYER_PHOTO,
+      driveUrl: '',
+    });
+    setPlayerActionModal({ playerId: player.id, mode: initialMode });
+  };
+
+  const handleReAuctionPlayer = (playerId: string) => {
+    const targetIdx = state.players.findIndex((p) => p.id === playerId);
+    if (targetIdx < 0) return;
+    const target = state.players[targetIdx];
+    const basePts = Math.max(0, Number(target.basePts) || 0);
+
+    updateState((prev) => {
+      const players = prev.players.map((p) =>
+        p.id === playerId
+          ? {
+              ...p,
+              status: '' as const,
+              soldTo: '',
+              soldToTeamId: undefined,
+              currPts: basePts,
+            }
+          : p
+      );
+      return {
+        ...prev,
+        players,
+        activeIdx: targetIdx,
+        activeView: 'auction',
+        allCleared: false,
+        boardVisible: true,
+        redFlashMode: 'none',
+        bannerState: {
+          status: '',
+          team: '',
+          playerName: target.name,
+          pts: basePts,
+        },
+      };
+    });
+
+    setPlayerActionModal(null);
+    onToast(`${target.name} Re-Auction ke liye ready hai — team balance wapas add ho gaya!`);
+  };
+
+  const handleModalPlayerPhotoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const optimized = await compressAuctionPlayerPhoto(file);
+      setEditPlayerDraft((prev) => ({ ...prev, photo: optimized }));
+      onToast('Photo ready — Save Changes click karein');
+    } catch {
+      onToast('Could not process selected player photo');
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveEditedPlayerModal = (e: FormEvent) => {
+    e.preventDefault();
+    if (!playerActionModal) return;
+    const cleanName = editPlayerDraft.name.trim().toUpperCase();
+    if (!cleanName) {
+      onToast('Please enter player name');
+      return;
+    }
+
+    const basePts = Math.max(0, parseInt(editPlayerDraft.basePts, 10) || 0);
+    let currPts = Math.max(0, parseInt(editPlayerDraft.currPts, 10) || 0);
+    const existing = state.players.find((p) => p.id === playerActionModal.playerId);
+
+    // Respect locked team balance if this player is already SOLD
+    if (existing && existing.status === 'SOLD') {
+      const lockInfo = getTeamBalanceLimitInfo(
+        existing.soldToTeamId || existing.soldTo,
+        existing.id
+      );
+      if (lockInfo && currPts > lockInfo.remaining) {
+        currPts = lockInfo.remaining;
+        onToast(
+          `BALANCE LOCKED! ${lockInfo.team.name} max limit ${lockInfo.remaining} PTS — price clamped!`
+        );
+      }
+    }
+
+    const driveConverted = editPlayerDraft.driveUrl.trim()
+      ? convertGoogleDriveImageUrl(editPlayerDraft.driveUrl.trim())
+      : '';
+    const finalPhoto =
+      driveConverted || editPlayerDraft.photo || DEFAULT_AUCTION_PLAYER_PHOTO;
+
+    updateState((prev) => {
+      const players = prev.players.map((p) =>
+        p.id === playerActionModal.playerId
+          ? {
+              ...p,
+              serial: editPlayerDraft.serial.trim() || p.serial,
+              name: cleanName,
+              role: (editPlayerDraft.role.trim() || 'ALL-ROUNDER').toUpperCase(),
+              age: editPlayerDraft.age.trim() || '--',
+              loc: (editPlayerDraft.loc.trim() || 'LOCAL').toUpperCase(),
+              prev: (editPlayerDraft.prev.trim() || 'AUCTION POOL').toUpperCase(),
+              basePts,
+              currPts,
+              photo: finalPhoto,
+            }
+          : p
+      );
+      const active = players[prev.activeIdx];
+      return {
+        ...prev,
+        players,
+        bannerState:
+          active && active.id === playerActionModal.playerId
+            ? {
+                ...prev.bannerState,
+                playerName: active.name,
+                pts: active.currPts,
+              }
+            : prev.bannerState,
+      };
+    });
+
+    setPlayerActionModal(null);
+    onToast(`${cleanName} profile updated & synced live!`);
+  };
+
+  const handleDeletePlayerFromModal = (playerId: string) => {
+    const idx = state.players.findIndex((p) => p.id === playerId);
+    if (idx < 0) {
+      setPlayerActionModal(null);
+      return;
+    }
+    const targetName = state.players[idx].name;
+    if (state.players.length <= 1) {
+      const fresh = createInitialAuctionState(uid);
+      updateState((prev) => ({
+        ...prev,
+        players: fresh.players,
+        activeIdx: 0,
+        redFlashMode: 'none',
+        bannerState: fresh.bannerState,
+      }));
+    } else {
+      handleRemovePlayer(idx);
+    }
+    setPlayerActionModal(null);
+    onToast(`Player "${targetName}" deleted from Auction`);
   };
 
   const soldPlayers = useMemo(
@@ -1475,6 +1883,7 @@ export function AuctionScoreboardStudioView({
               state={state}
               stageBackground={stageBg}
               className="w-full"
+              onPlayerProfileClick={(pl) => openPlayerActionMenu(pl, 'menu')}
             />
           </div>
 
@@ -1694,26 +2103,61 @@ export function AuctionScoreboardStudioView({
                 <input
                   type="number"
                   value={activePlayer?.currPts ?? 100}
-                  onChange={(e) =>
-                    updateActivePlayerField('currPts', parseInt(e.target.value, 10) || 0)
-                  }
+                  onChange={(e) => handleCurrentPointsChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-[#FFD700] text-xs font-mono font-bold focus:border-[#FFD700] focus:outline-none"
                 />
               </div>
             </div>
 
+            {/* Hard Team Balance Limit Lock Status Strip */}
+            {selectedTeamBalanceLock && (
+              <div
+                className={`rounded-lg px-2.5 py-2 border flex flex-wrap items-center justify-between gap-2 text-[11px] ${
+                  isActiveBidOverTeamLimit || selectedTeamBalanceLock.isExhausted
+                    ? 'bg-red-950/70 border-red-500 text-red-200'
+                    : 'bg-emerald-950/50 border-emerald-500/50 text-emerald-200'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 font-extrabold">
+                  <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {selectedTeamBalanceLock.team.name} BALANCE LOCK:
+                  </span>
+                </div>
+                <div className="font-mono font-black tabular-nums">
+                  MAX LEFT {selectedTeamBalanceLock.remaining} / {selectedTeamBalanceLock.pursePts} PTS
+                </div>
+              </div>
+            )}
+
             {/* 4 Customizable Large Gold Quick-Bid Buttons */}
             <div className="grid grid-cols-4 gap-1.5">
-              {state.increments.map((inc, slotIdx) => (
-                <button
-                  key={slotIdx}
-                  type="button"
-                  onClick={() => addPoints(inc)}
-                  className="py-2 rounded-md bg-[#D4AF37] hover:bg-[#F3CE52] text-slate-950 font-black text-xs transition-colors"
-                >
-                  +{inc} PTS
-                </button>
-              ))}
+              {state.increments.map((inc, slotIdx) => {
+                const nextBid = (Number(activePlayer?.currPts) || 0) + inc;
+                const wouldExceedLimit = Boolean(
+                  selectedTeamBalanceLock && nextBid > selectedTeamBalanceLock.remaining
+                );
+                return (
+                  <button
+                    key={slotIdx}
+                    type="button"
+                    onClick={() => addPoints(inc)}
+                    title={
+                      wouldExceedLimit && selectedTeamBalanceLock
+                        ? `Locked: ${selectedTeamBalanceLock.team.name} max limit ${selectedTeamBalanceLock.remaining} PTS`
+                        : `Add +${inc} PTS`
+                    }
+                    className={`py-2 rounded-md font-black text-xs transition-colors flex items-center justify-center gap-1 ${
+                      wouldExceedLimit
+                        ? 'bg-slate-800 border border-red-500/50 text-red-300 cursor-not-allowed opacity-75'
+                        : 'bg-[#D4AF37] hover:bg-[#F3CE52] text-slate-950'
+                    }`}
+                  >
+                    {wouldExceedLimit && <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                    <span>+{inc} PTS</span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Customize Point Buttons Row */}
@@ -1881,14 +2325,15 @@ export function AuctionScoreboardStudioView({
                 </div>
               </div>
 
-              {/* Selectable Auction Teams Chips */}
+              {/* Selectable Auction Teams Chips with Locked Balance, Edit & Delete */}
               {auctionTeamBoards.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {auctionTeamBoards.map((grp) => {
                     const isPicked =
                       state.soldTeamInput.trim().toUpperCase() === grp.teamName;
                     const remainingPurse =
-                      grp.pursePts > 0 ? grp.pursePts - grp.totalPts : null;
+                      grp.pursePts > 0 ? Math.max(0, grp.pursePts - grp.totalPts) : null;
+                    const isLockedZero = remainingPurse !== null && remainingPurse <= 0;
                     return (
                       <div
                         key={grp.teamName}
@@ -1901,7 +2346,7 @@ export function AuctionScoreboardStudioView({
                         <button
                           type="button"
                           onClick={() => updateSoldTeamName(grp.teamName)}
-                          className="px-2 py-1 truncate max-w-[180px] text-left"
+                          className="px-2 py-1 truncate max-w-[170px] text-left"
                         >
                           <span>{grp.teamName}</span>
                           {remainingPurse !== null && (
@@ -1909,30 +2354,43 @@ export function AuctionScoreboardStudioView({
                               className={`ml-1.5 font-mono text-[9.5px] ${
                                 isPicked
                                   ? 'text-slate-900/80'
-                                  : remainingPurse < 0
+                                  : isLockedZero
                                     ? 'text-red-400'
                                     : 'text-emerald-300'
                               }`}
                             >
-                              ({remainingPurse} PTS)
+                              ({isLockedZero ? 'LOCKED 0' : `${remainingPurse} PTS`})
                             </span>
                           )}
                         </button>
-                        {grp.id && (
-                          <button
-                            type="button"
-                            aria-label={`Remove team ${grp.teamName}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemoveAuctionTeam(grp.id!, grp.teamName);
-                            }}
-                            className={`pr-1.5 pl-0.5 py-1 opacity-75 hover:opacity-100 ${
-                              isPicked ? 'text-slate-950' : 'text-red-300 hover:text-red-200'
-                            }`}
-                          >
-                            <X className="w-3 h-3" aria-hidden="true" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          title={`Edit ${grp.teamName} Name / Purse`}
+                          aria-label={`Edit team ${grp.teamName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openTeamEditModal(grp, 'name');
+                          }}
+                          className={`px-1 py-1 opacity-80 hover:opacity-100 ${
+                            isPicked ? 'text-slate-950' : 'text-sky-300 hover:text-sky-200'
+                          }`}
+                        >
+                          <Pencil className="w-2.5 h-2.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          title={`Delete team ${grp.teamName}`}
+                          aria-label={`Remove team ${grp.teamName}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveAuctionTeam(grp.id, grp.teamName);
+                          }}
+                          className={`pr-1.5 pl-0.5 py-1 opacity-75 hover:opacity-100 ${
+                            isPicked ? 'text-slate-950' : 'text-red-300 hover:text-red-200'
+                          }`}
+                        >
+                          <X className="w-3 h-3" aria-hidden="true" />
+                        </button>
                       </div>
                     );
                   })}
@@ -1944,10 +2402,18 @@ export function AuctionScoreboardStudioView({
               <button
                 type="button"
                 onClick={() => triggerHammer('SOLD')}
-                className="py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-black text-xs flex items-center justify-center gap-1"
+                className={`py-2 rounded-md font-black text-xs flex items-center justify-center gap-1 ${
+                  isActiveBidOverTeamLimit
+                    ? 'bg-red-950 border border-red-500 text-red-200'
+                    : 'bg-red-600 hover:bg-red-700 text-white'
+                }`}
               >
-                <Gavel className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>HAMMER SOLD</span>
+                {isActiveBidOverTeamLimit ? (
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Gavel className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{isActiveBidOverTeamLimit ? 'LIMIT LOCKED' : 'HAMMER SOLD'}</span>
               </button>
               <button
                 type="button"
@@ -1969,9 +2435,21 @@ export function AuctionScoreboardStudioView({
 
           {/* Active Player Details & PNG Size */}
           <div className="space-y-2 border-t border-slate-800 pt-3">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              Active Player Details &amp; PNG Size
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Active Player Details &amp; PNG Size
+              </p>
+              {activePlayer && (
+                <button
+                  type="button"
+                  onClick={() => openPlayerActionMenu(activePlayer, 'menu')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFD700]/15 hover:bg-[#FFD700]/25 border border-[#FFD700]/50 text-[10px] font-extrabold text-[#FFD700]"
+                >
+                  <UserSquare2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Profile Options</span>
+                </button>
+              )}
+            </div>
             <input
               type="text"
               value={activePlayer?.name ?? ''}
@@ -2429,10 +2907,22 @@ export function AuctionScoreboardStudioView({
                           )}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="font-mono font-bold text-[#FFD700] tabular-nums">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="font-mono font-bold text-[#FFD700] tabular-nums mr-0.5">
                           {p.currPts} PTS
                         </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPlayerActionMenu(p, 'menu');
+                          }}
+                          title="Player Profile Options: 1. Re-Auction · 2. Edit · 3. Delete"
+                          aria-label={`Profile options for ${p.name}`}
+                          className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-[#FFD700] text-[#FFD700] hover:text-slate-950 border border-slate-700 text-[9.5px] font-black transition-colors"
+                        >
+                          1·2·3
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -2469,16 +2959,16 @@ export function AuctionScoreboardStudioView({
         </div>
       </div>
 
-      {/* Auction Teams: Colors, Logos, Editable Purse, Balance Drawer & Team PDFs */}
+      {/* Auction Teams: Edit Name, Edit Purse (Locked Balance Limit), Delete, Colors, Logos & Team PDFs */}
       {auctionTeamBoards.length > 0 && (
         <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
-                Auction Teams, Colors, Balances &amp; Team PDFs
+                Auction Teams — Edit Name, Edit Purse (Locked Limit) &amp; Delete
               </h3>
               <p className="text-[11px] text-slate-500">
-                Edit team color, logo, name &amp; purse, inspect live remaining balance, jump to Team 15 grid, or update/download team PDFs.
+                Har team ka purse balance lock hota hai — uske upar bid ya purchase allow nahi hoga. Kisi bhi player par click karke Re-Auction, Edit ya Delete karein.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -2501,7 +2991,8 @@ export function AuctionScoreboardStudioView({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {auctionTeamBoards.map((group) => {
               const remainingPurse =
-                group.pursePts > 0 ? group.pursePts - group.totalPts : null;
+                group.pursePts > 0 ? Math.max(0, group.pursePts - group.totalPts) : null;
+              const isExhausted = remainingPurse !== null && remainingPurse <= 0;
               const isDrawerOpen = expandedBalanceTeamKey === group.teamName;
               return (
                 <div
@@ -2514,7 +3005,7 @@ export function AuctionScoreboardStudioView({
                       <button
                         type="button"
                         disabled={!group.id}
-                        title={group.id ? 'Click to upload team logo' : 'Add team to upload logo'}
+                        title={group.id ? 'Click to upload team logo' : 'Edit team to upload logo'}
                         onClick={() => {
                           if (!group.id) return;
                           setTeamLogoTargetId(group.id);
@@ -2561,66 +3052,59 @@ export function AuctionScoreboardStudioView({
                           />
                         </label>
                       )}
-                      {group.id && (
-                        <button
-                          type="button"
-                          aria-label={`Delete team ${group.teamName}`}
-                          onClick={() => handleRemoveAuctionTeam(group.id!, group.teamName)}
-                          className="p-1 text-red-400 hover:text-red-300"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      )}
                     </div>
                   </div>
 
-                  {/* Inline Team Name & Purse Editor (for registered teams) */}
-                  {group.id && (
-                    <div className="px-3 py-2 bg-white border-b border-slate-200 grid grid-cols-12 gap-1.5">
-                      <input
-                        type="text"
-                        value={group.teamName}
-                        onChange={(e) =>
-                          handleUpdateAuctionTeam(group.id!, { name: e.target.value })
-                        }
-                        aria-label="Edit team name"
-                        className="col-span-7 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-900 text-[11px] font-bold uppercase focus:border-slate-400 focus:outline-none"
-                      />
-                      <input
-                        type="number"
-                        min={0}
-                        value={group.pursePts}
-                        onChange={(e) =>
-                          handleUpdateAuctionTeam(group.id!, {
-                            pursePts: Math.max(0, parseInt(e.target.value, 10) || 0),
-                          })
-                        }
-                        aria-label="Edit team purse points"
-                        title="Edit Total Purse Points"
-                        className="col-span-5 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-900 text-[11px] font-mono font-bold focus:border-slate-400 focus:outline-none"
-                      />
-                    </div>
-                  )}
+                  {/* Primary Team Controls: Edit Name · Edit Purse · Delete */}
+                  <div className="px-3 py-2 bg-white border-b border-slate-200 grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openTeamEditModal(group, 'name')}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-[10.5px] font-extrabold"
+                    >
+                      <Pencil className="w-3 h-3 text-[#FFD700] shrink-0" aria-hidden="true" />
+                      <span>Edit</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openTeamEditModal(group, 'purse')}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10.5px] font-black"
+                    >
+                      <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Edit Purse</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAuctionTeam(group.id, group.teamName)}
+                      className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-red-600 hover:bg-red-700 text-white text-[10.5px] font-extrabold"
+                    >
+                      <Trash2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
 
-                  {/* Live Purse / Spent / Left Strip */}
+                  {/* Live Purse Lock / Spent / Left Strip */}
                   <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-mono font-bold">
-                    <span className="text-slate-600">
-                      PURSE: {group.pursePts > 0 ? `${group.pursePts} PTS` : 'OPEN'}
+                    <span className="inline-flex items-center gap-1 text-slate-700">
+                      {group.pursePts > 0 && (
+                        <Lock className="w-3 h-3 text-amber-600" aria-hidden="true" />
+                      )}
+                      <span>
+                        LIMIT: {group.pursePts > 0 ? `${group.pursePts} PTS` : 'OPEN'}
+                      </span>
                     </span>
                     <span
-                      className={
-                        remainingPurse !== null && remainingPurse < 0
-                          ? 'text-red-600'
-                          : 'text-emerald-700'
-                      }
+                      className={isExhausted ? 'text-red-600 font-black' : 'text-emerald-700'}
                     >
                       {remainingPurse !== null
-                        ? `LEFT: ${remainingPurse} PTS`
+                        ? isExhausted
+                          ? '0 PTS (LOCKED)'
+                          : `LEFT: ${remainingPurse} PTS`
                         : `SPENT: ${group.totalPts} PTS`}
                     </span>
                   </div>
 
-                  {/* Per-Team Actions: Balance Drawer, Show Team 15, Update PDF, Download PDF */}
+                  {/* Secondary Actions: Balance Drawer, Show Team 15, Update PDF, Download PDF */}
                   <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
@@ -2692,7 +3176,7 @@ export function AuctionScoreboardStudioView({
                   {isDrawerOpen && (
                     <div className="px-3 py-2 bg-slate-900 text-white grid grid-cols-3 gap-1.5 text-center border-b border-slate-700">
                       <div className="rounded bg-slate-800 p-1.5">
-                        <p className="text-[9px] uppercase text-slate-400 font-bold">Total</p>
+                        <p className="text-[9px] uppercase text-slate-400 font-bold">Total Lock</p>
                         <p className="font-mono text-xs font-black text-white tabular-nums">
                           {group.pursePts}
                         </p>
@@ -2705,7 +3189,11 @@ export function AuctionScoreboardStudioView({
                       </div>
                       <div className="rounded bg-slate-800 p-1.5">
                         <p className="text-[9px] uppercase text-slate-400 font-bold">Left</p>
-                        <p className="font-mono text-xs font-black text-emerald-400 tabular-nums">
+                        <p
+                          className={`font-mono text-xs font-black tabular-nums ${
+                            isExhausted ? 'text-red-400' : 'text-emerald-400'
+                          }`}
+                        >
                           {remainingPurse !== null ? remainingPurse : '--'}
                         </p>
                       </div>
@@ -2719,14 +3207,25 @@ export function AuctionScoreboardStudioView({
                   ) : (
                     <ul className="divide-y divide-slate-200 px-3 py-1.5">
                       {group.players.map((pl) => (
-                        <li
-                          key={pl.id}
-                          className="py-1.5 flex items-center justify-between gap-2 text-xs"
-                        >
-                          <span className="font-bold text-slate-800 truncate">{pl.name}</span>
-                          <span className="font-mono font-extrabold text-red-600 shrink-0 tabular-nums">
-                            {pl.currPts} PTS
-                          </span>
+                        <li key={pl.id} className="py-1">
+                          <button
+                            type="button"
+                            onClick={() => openPlayerActionMenu(pl, 'menu')}
+                            title="Click for 1. Re-Auction · 2. Edit · 3. Delete"
+                            className="w-full py-1 px-1.5 -mx-1.5 rounded hover:bg-amber-50 flex items-center justify-between gap-2 text-xs text-left transition-colors"
+                          >
+                            <span className="font-bold text-slate-800 truncate flex items-center gap-1.5">
+                              <img
+                                src={pl.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
+                                alt={pl.name}
+                                className="w-5 h-5 rounded-full object-cover border border-slate-300 shrink-0"
+                              />
+                              <span className="truncate">{pl.name}</span>
+                            </span>
+                            <span className="font-mono font-extrabold text-red-600 shrink-0 tabular-nums">
+                              {pl.currPts} PTS
+                            </span>
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -2738,16 +3237,16 @@ export function AuctionScoreboardStudioView({
         </div>
       )}
 
-      {/* Sold Players (Edit Final Price) Panel */}
+      {/* Sold Players (Edit Final Price + Click Player Profile Options) Panel */}
       {soldPlayers.length > 0 && (
         <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
-                Sold Players (Edit Final Price)
+                Sold Players (Edit Final Price &amp; Re-Auction)
               </h3>
               <p className="text-[11px] text-slate-500">
-                Changing any final bid price immediately updates Team Balance, Top 5 Bids, and the live Players Sold Ticker.
+                Click any player profile for 1. Re-Auction, 2. Edit, or 3. Delete. Final price is automatically locked within the team's purse limit.
               </p>
             </div>
             <span className="font-mono text-xs font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-md tabular-nums">
@@ -2768,17 +3267,29 @@ export function AuctionScoreboardStudioView({
                   key={pl.id}
                   className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2"
                 >
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-slate-900 truncate">
-                      {pl.name}
-                    </p>
-                    <span
-                      className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black text-white uppercase"
-                      style={{ backgroundColor: badgeColor }}
-                    >
-                      {pl.soldTo || 'SOLD'}
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openPlayerActionMenu(pl, 'menu')}
+                    title="Click for 1. Re-Auction · 2. Edit · 3. Delete"
+                    className="min-w-0 flex items-center gap-2 text-left hover:opacity-85"
+                  >
+                    <img
+                      src={pl.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
+                      alt={pl.name}
+                      className="w-8 h-8 rounded-full object-cover border border-slate-300 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-900 truncate">
+                        {pl.name}
+                      </p>
+                      <span
+                        className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black text-white uppercase"
+                        style={{ backgroundColor: badgeColor }}
+                      >
+                        {pl.soldTo || 'SOLD'}
+                      </span>
+                    </div>
+                  </button>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <input
                       type="number"
@@ -2801,6 +3312,406 @@ export function AuctionScoreboardStudioView({
           </div>
         </div>
       )}
+
+      {/* Edit Team Name / Edit Purse (Balance Limit Lock) Modal */}
+      {teamEditModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Team Name and Purse Limit"
+          onClick={() => setTeamEditModal(null)}
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Lock className="w-5 h-5 text-amber-600" aria-hidden="true" />
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  {teamEditModal.focusField === 'purse'
+                    ? 'Edit Team Purse (Balance Limit Lock)'
+                    : 'Edit Team Name & Purse Limit'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeamEditModal(null)}
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveTeamEditModal} className="space-y-3.5">
+              <div className="space-y-1">
+                <label className="block text-[11px] font-extrabold uppercase text-slate-600">
+                  Team Name
+                </label>
+                <input
+                  type="text"
+                  autoFocus={teamEditModal.focusField === 'name'}
+                  value={teamEditModal.name}
+                  onChange={(e) =>
+                    setTeamEditModal((prev) =>
+                      prev ? { ...prev, name: e.target.value.toUpperCase() } : null
+                    )
+                  }
+                  placeholder="TEAM NAME"
+                  className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm font-black uppercase text-slate-900"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] font-extrabold uppercase text-slate-600">
+                  Balance Limit / Purse (PTS) — Strictly Locked
+                </label>
+                <input
+                  type="number"
+                  min={teamEditModal.spentPts}
+                  autoFocus={teamEditModal.focusField === 'purse'}
+                  value={teamEditModal.pursePts}
+                  onChange={(e) =>
+                    setTeamEditModal((prev) =>
+                      prev ? { ...prev, pursePts: e.target.value } : null
+                    )
+                  }
+                  placeholder="e.g. 5000"
+                  className="w-full px-3 py-2.5 rounded-lg bg-slate-50 border-2 border-amber-400 focus:border-[#FF8C00] focus:outline-none font-mono text-sm font-black text-slate-900"
+                />
+                <p className="text-[11px] text-slate-500">
+                  Already Spent:{' '}
+                  <strong className="text-red-600">{teamEditModal.spentPts} PTS</strong> · Jitna
+                  limit set karenge utna lock rahega, uske upar team bid ya buy nahi kar payegi.
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                  <span>Team Color:</span>
+                  <input
+                    type="color"
+                    value={teamEditModal.color}
+                    onChange={(e) =>
+                      setTeamEditModal((prev) =>
+                        prev ? { ...prev, color: e.target.value } : null
+                      )
+                    }
+                    className="w-8 h-8 rounded border border-slate-300 cursor-pointer"
+                  />
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTeamEditModal(null)}
+                    className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-lg wo-btn-primary text-xs font-extrabold uppercase"
+                  >
+                    Save Team
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Player Profile Click Options Modal: 1. Re-Auction · 2. Edit · 3. Delete */}
+      {playerActionModal &&
+        (() => {
+          const modalPlayer = state.players.find(
+            (p) => p.id === playerActionModal.playerId
+          );
+          if (!modalPlayer) return null;
+          return (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Player Profile Options"
+              onClick={() => setPlayerActionModal(null)}
+              className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-md rounded-2xl bg-[#0D1322] border-2 border-[#D4AF37]/80 p-5 text-white shadow-2xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={modalPlayer.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
+                      alt={modalPlayer.name}
+                      className="w-12 h-12 rounded-full object-cover border-2 border-[#FFD700] bg-slate-900 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <h3 className="font-display font-black text-base text-[#FFD700] truncate">
+                        {modalPlayer.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-300 truncate">
+                        {modalPlayer.role} · {modalPlayer.loc} ·{' '}
+                        <span className="font-mono font-bold text-white">
+                          {modalPlayer.currPts} PTS
+                        </span>
+                      </p>
+                      {modalPlayer.status === 'SOLD' && (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-black uppercase">
+                          SOLD TO {modalPlayer.soldTo}
+                        </span>
+                      )}
+                      {modalPlayer.status === 'UNSOLD' && (
+                        <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-600 text-white text-[10px] font-black uppercase">
+                          UNSOLD
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerActionModal(null)}
+                    aria-label="Close player options"
+                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {playerActionModal.mode === 'menu' ? (
+                  <div className="space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleReAuctionPlayer(modalPlayer.id)}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <RefreshCw className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>1. Re-Auction Player</span>
+                      </span>
+                      <span className="text-[10px] font-extrabold uppercase opacity-80">
+                        Reset &amp; Go Live
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPlayerActionModal((prev) =>
+                          prev ? { ...prev, mode: 'edit' } : null
+                        )
+                      }
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Pencil className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>2. Edit Player Profile</span>
+                      </span>
+                      <span className="text-[10px] font-bold uppercase opacity-85">
+                        Details &amp; Pic
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePlayerFromModal(modalPlayer.id)}
+                      className="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-sm transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <Trash2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>3. Delete Player</span>
+                      </span>
+                      <span className="text-[10px] font-bold uppercase opacity-85">
+                        Remove
+                      </span>
+                    </button>
+                  </div>
+                ) : (
+                  <form onSubmit={handleSaveEditedPlayerModal} className="space-y-2.5">
+                    <div className="grid grid-cols-12 gap-2">
+                      <div className="col-span-3">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Sr No
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.serial}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({ ...p, serial: e.target.value }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-mono"
+                        />
+                      </div>
+                      <div className="col-span-9">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Player Name
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.name}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({
+                              ...p,
+                              name: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-bold uppercase"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-12 gap-2">
+                      <div className="col-span-5">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Role
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.role}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({
+                              ...p,
+                              role: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs uppercase"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Age
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.age}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({ ...p, age: e.target.value }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs text-center"
+                        />
+                      </div>
+                      <div className="col-span-5">
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Village
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.loc}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({
+                              ...p,
+                              loc: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs uppercase"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Base Pts
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editPlayerDraft.basePts}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({ ...p, basePts: e.target.value }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-[#FFD700] uppercase mb-1">
+                          Current Pts
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={editPlayerDraft.currPts}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({ ...p, currPts: e.target.value }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-[#FFD700] text-xs font-mono font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">
+                          Category
+                        </label>
+                        <input
+                          type="text"
+                          value={editPlayerDraft.prev}
+                          onChange={(e) =>
+                            setEditPlayerDraft((p) => ({
+                              ...p,
+                              prev: e.target.value.toUpperCase(),
+                            }))
+                          }
+                          className="w-full px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs uppercase"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        ref={modalPlayerPhotoInputRef}
+                        type="file"
+                        accept="image/png,image/*"
+                        onChange={handleModalPlayerPhotoUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingPhoto}
+                        onClick={() => modalPlayerPhotoInputRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white"
+                      >
+                        <ImagePlus className="w-3.5 h-3.5 text-[#FFD700]" aria-hidden="true" />
+                        <span>Change Photo</span>
+                      </button>
+                      <input
+                        type="text"
+                        value={editPlayerDraft.driveUrl}
+                        onChange={(e) =>
+                          setEditPlayerDraft((p) => ({ ...p, driveUrl: e.target.value }))
+                        }
+                        placeholder="Or paste Drive Image URL..."
+                        className="flex-1 px-2.5 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPlayerActionModal((prev) =>
+                            prev ? { ...prev, mode: 'menu' } : null
+                          )
+                        }
+                        className="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200"
+                      >
+                        Back
+                      </button>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-lg bg-[#FFD700] hover:bg-[#F3CE52] text-slate-950 text-xs font-black uppercase"
+                      >
+                        Save Changes
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
       {/* Enter Another Unlock Code Modal */}
       {unlockModalOpen && (

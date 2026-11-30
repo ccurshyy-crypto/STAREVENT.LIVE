@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AuctionBoardState,
+  AuctionPlayer,
   AuctionStyleId,
   AuctionTeam,
   DEFAULT_AUCTION_PLAYER_PHOTO,
@@ -13,6 +14,7 @@ interface AuctionScoreboardStageProps {
   overrideStyle?: AuctionStyleId;
   stageBackground?: 'transparent' | 'arena' | 'checker';
   className?: string;
+  onPlayerProfileClick?: (player: AuctionPlayer, idx: number) => void;
 }
 
 export function AuctionScoreboardStage({
@@ -20,6 +22,7 @@ export function AuctionScoreboardStage({
   overrideStyle,
   stageBackground = 'transparent',
   className = '',
+  onPlayerProfileClick,
 }: AuctionScoreboardStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.5);
@@ -93,7 +96,8 @@ export function AuctionScoreboardStage({
           (p.soldToTeamId === t.id || p.soldTo.trim().toUpperCase() === key)
       );
       const spent = bought.reduce((acc, p) => acc + (Number(p.currPts) || 0), 0);
-      const remaining = t.pursePts > 0 ? t.pursePts - spent : 0;
+      const remaining = t.pursePts > 0 ? Math.max(0, t.pursePts - spent) : 0;
+      const isExhausted = t.pursePts > 0 && remaining <= 0;
       return {
         ...t,
         color:
@@ -103,6 +107,7 @@ export function AuctionScoreboardStage({
         bought,
         spent,
         remaining,
+        isExhausted,
       };
     });
   }, [state.players, state.teams]);
@@ -246,9 +251,14 @@ export function AuctionScoreboardStage({
                       <div className="auc-sidebar-team-info">
                         <div className="auc-sidebar-team-name">{team.name}</div>
                         <div className="auc-sidebar-team-strip">
-                          <span className="auc-sidebar-team-purse tabular-nums">
+                          <span
+                            className="auc-sidebar-team-purse tabular-nums"
+                            style={team.isExhausted ? { color: '#fca5a5' } : undefined}
+                          >
                             {team.pursePts > 0
-                              ? `${team.remaining}`
+                              ? team.isExhausted
+                                ? '0 LOCKED'
+                                : `${team.remaining}`
                               : `${team.spent} PTS`}
                           </span>
                           <span className="auc-sidebar-team-count">
@@ -329,7 +339,20 @@ export function AuctionScoreboardStage({
 
               {/* Large Player PNG Cutout & Rotating Dashed Gold Ring (Styles 1 & 2) */}
               {activeStyle !== 'compact' && (
-                <div className="auction-player-showcase">
+                <div
+                  className="auction-player-showcase"
+                  onClick={
+                    onPlayerProfileClick && activePlayer
+                      ? () => onPlayerProfileClick(activePlayer, state.activeIdx)
+                      : undefined
+                  }
+                  style={onPlayerProfileClick ? { cursor: 'pointer' } : undefined}
+                  title={
+                    onPlayerProfileClick
+                      ? 'Click player profile for 1. Re-Auction · 2. Edit · 3. Delete'
+                      : undefined
+                  }
+                >
                   <div className="auction-gavel-ring" />
                   <img
                     key={`${activePlayer?.id || 'p'}-${photoSrc.length}-${photoSrc.slice(-24)}`}
@@ -753,6 +776,17 @@ export function AuctionScoreboardStage({
           <div
             key={`profile-${activePlayer?.id || 'p'}`}
             className="auc-profile-layout"
+            onClick={
+              onPlayerProfileClick && activePlayer
+                ? () => onPlayerProfileClick(activePlayer, state.activeIdx)
+                : undefined
+            }
+            style={onPlayerProfileClick ? { cursor: 'pointer' } : undefined}
+            title={
+              onPlayerProfileClick
+                ? 'Click player profile for 1. Re-Auction · 2. Edit · 3. Delete'
+                : undefined
+            }
           >
             <div className="auc-profile-left">
               <img
