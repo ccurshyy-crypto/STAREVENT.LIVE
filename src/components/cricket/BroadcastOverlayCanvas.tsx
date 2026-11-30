@@ -1689,6 +1689,18 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             ).toUpperCase()
           : infoStrip;
 
+      const carbonTournamentName = (
+        tournament?.name ||
+        tournament?.shortName ||
+        'TOURNAMENT'
+      ).toUpperCase();
+      const carbonTossText = tossWinnerTeam
+        ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON (${match.tossDecision.toUpperCase()})`
+        : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
+      const carbonBrandTitle = (
+        state.user.channelTitle || 'STAR EVENT LIVE'
+      ).toUpperCase();
+
       return (
         <div className="absolute bottom-3 inset-x-0 pointer-events-none">
           <CarbonRedScoreboardBar
@@ -1722,6 +1734,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerOvers={bowler?.overs ?? '0.0'}
             balls={ballList}
             tickerTitle={carbonTickerTitle}
+            tournamentName={carbonTournamentName}
+            tossText={carbonTossText}
+            brandTitle={carbonBrandTitle}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}

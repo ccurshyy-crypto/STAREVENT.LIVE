@@ -1145,17 +1145,17 @@ export function SidebarToolsViews({
                     />
                   ) : isCarbonRedPro ? (
                     <CarbonRedScoreboardBar
-                      batTeamName="KARJAT STRIKERS"
-                      batTeamCode="KRJ"
+                      batTeamName="SARA XI"
+                      batTeamCode="SXI"
                       bowlTeamName="NERAL ROYALS"
                       bowlTeamCode="NER"
-                      runs={64}
-                      wickets={2}
-                      oversText="5.4"
+                      runs={58}
+                      wickets={1}
+                      oversText="0.5"
                       maxOvers={10}
                       inningsNumber={1}
-                      projectedScore={113}
-                      crr="11.29"
+                      projectedScore={116}
+                      crr="11.60"
                       batter1Name="PAPYA"
                       batter1Runs={34}
                       batter1Balls={18}
@@ -1165,15 +1165,19 @@ export function SidebarToolsViews({
                       strikerIndex={1}
                       bowlerName="CRUSHYY"
                       bowlerFigs="1-16"
-                      bowlerOvers="1.4"
+                      bowlerOvers="0.5"
                       balls={[
                         { id: 'cr-1', label: '1' },
                         { id: 'cr-2', label: '4', isBoundary4: true },
-                        { id: 'cr-3', label: '0' },
+                        { id: 'cr-3', label: 'WD', isExtra: true },
                         { id: 'cr-4', label: '6', isBoundary6: true },
                         { id: 'cr-5', label: 'W', isWicket: true },
+                        { id: 'cr-6', label: '0' },
                       ]}
-                      tickerTitle="STAR LIVE"
+                      tickerTitle="STAR PREMIER LEAGUE"
+                      tournamentName="STAR PREMIER LEAGUE"
+                      tossText="SARA XI WON (BAT)"
+                      brandTitle="STAR EVENT LIVE"
                       compact
                     />
                   ) : (

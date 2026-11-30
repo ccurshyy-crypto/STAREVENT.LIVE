@@ -11,16 +11,6 @@ import type {
 const CARBON_RED_BAR_IMAGE =
   '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png';
 
-// Exact 6 white ball-box x-coordinates measured from the 4000x2250 graphic
-const WHITE_BALL_BOX_SLOTS = [
-  { leftPct: 79.4, widthPct: 1.68 },
-  { leftPct: 81.47, widthPct: 1.7 },
-  { leftPct: 83.58, widthPct: 1.67 },
-  { leftPct: 85.67, widthPct: 1.68 },
-  { leftPct: 87.8, widthPct: 1.68 },
-  { leftPct: 89.9, widthPct: 1.67 },
-] as const;
-
 export interface CarbonRedScoreboardBarProps {
   batTeamName: string;
   batTeamCode: string;
@@ -52,6 +42,9 @@ export interface CarbonRedScoreboardBarProps {
   bowlerOvers: string;
   balls?: ProScoreboardBallDot[];
   tickerTitle: string;
+  tournamentName?: string;
+  tossText?: string;
+  brandTitle?: string;
   activeEvent?: TataIplEventBanner | null;
   winnerInfo?: TataIplWinnerInfo | null;
   patiBanner?: ScoreboardPatiBanner | null;
@@ -84,7 +77,7 @@ function resolveCarbonRedEvent(
       badge: `${bowlTeamCode} STRIKES`,
       label: 'WICKET OUT',
       caption: cleanCaption || `${bowlerName} TAKES A WICKET`,
-      bg: 'linear-gradient(90deg, #050505 0%, #991b1b 24%, #ef4444 50%, #991b1b 76%, #050505 100%)',
+      bg: 'linear-gradient(90deg, #050505 0%, #991b1b 24%, #dc2626 50%, #991b1b 76%, #050505 100%)',
       badgeBg: '#ffffff',
       badgeText: '#991b1b',
     };
@@ -94,8 +87,8 @@ function resolveCarbonRedEvent(
       badge: `${batTeamCode} · 6 RUNS`,
       label: 'MAXIMUM SIX',
       caption: cleanCaption || `${strikerName} · HUGE SIX`,
-      bg: 'linear-gradient(90deg, #050505 0%, #7f1d1d 22%, #dc2626 50%, #7f1d1d 78%, #050505 100%)',
-      badgeBg: '#f8fafc',
+      bg: 'linear-gradient(90deg, #050505 0%, #c2410c 22%, #f97316 50%, #c2410c 78%, #050505 100%)',
+      badgeBg: '#ffffff',
       badgeText: '#09090b',
     };
   }
@@ -104,9 +97,9 @@ function resolveCarbonRedEvent(
       badge: `${batTeamCode} · 4 RUNS`,
       label: 'CRACKING FOUR',
       caption: cleanCaption || `${strikerName} · BOUNDARY FOUR`,
-      bg: 'linear-gradient(90deg, #050505 0%, #1e293b 24%, #475569 50%, #1e293b 76%, #050505 100%)',
-      badgeBg: '#ef4444',
-      badgeText: '#ffffff',
+      bg: 'linear-gradient(90deg, #050505 0%, #c2410c 24%, #f97316 50%, #c2410c 76%, #050505 100%)',
+      badgeBg: '#ffffff',
+      badgeText: '#09090b',
     };
   }
   if (normalized === 'NOBALL' || normalized === 'NB') {
@@ -134,9 +127,9 @@ function resolveCarbonRedEvent(
       badge: 'EXTRA RUN',
       label: 'WIDE BALL',
       caption: cleanCaption || `${bowlerName} · RE-BOWL`,
-      bg: 'linear-gradient(90deg, #050505 0%, #27272a 24%, #52525b 50%, #27272a 76%, #050505 100%)',
-      badgeBg: '#ef4444',
-      badgeText: '#ffffff',
+      bg: 'linear-gradient(90deg, #050505 0%, #15803d 24%, #16a34a 50%, #15803d 76%, #050505 100%)',
+      badgeBg: '#ffffff',
+      badgeText: '#052e16',
     };
   }
   return {
@@ -146,6 +139,60 @@ function resolveCarbonRedEvent(
     bg: 'linear-gradient(90deg, #050505 0%, #27272a 50%, #050505 100%)',
     badgeBg: '#ef4444',
     badgeText: '#ffffff',
+  };
+}
+
+function getBallBoxStyle(ball: ProScoreboardBallDot | null): {
+  bg: string;
+  color: string;
+  border: string;
+} {
+  if (!ball) {
+    return {
+      bg: 'rgba(255, 255, 255, 0.94)',
+      color: '#09090b',
+      border: 'rgba(255, 255, 255, 0.9)',
+    };
+  }
+  const upper = String(ball.label || '')
+    .trim()
+    .toUpperCase();
+  const isWide = upper.includes('WD') || upper.includes('WIDE');
+
+  // Exact ball color coding:
+  // 4 -> Orange, 6 -> Orange, Wicket -> Red, Wide -> Green, Normal/Dot -> Crisp White + Dark Ink
+  if (ball.isWicket || upper === 'W' || upper.startsWith('W+') || upper.includes('OUT')) {
+    return {
+      bg: '#DC2626',
+      color: '#FFFFFF',
+      border: '#F87171',
+    };
+  }
+  if (ball.isBoundary6 || upper === '6' || ball.isBoundary4 || upper === '4') {
+    return {
+      bg: '#F97316',
+      color: '#FFFFFF',
+      border: '#FDBA74',
+    };
+  }
+  if (isWide) {
+    return {
+      bg: '#16A34A',
+      color: '#FFFFFF',
+      border: '#4ADE80',
+    };
+  }
+  if (ball.isExtra) {
+    return {
+      bg: '#16A34A',
+      color: '#FFFFFF',
+      border: '#4ADE80',
+    };
+  }
+  return {
+    bg: '#FFFFFF',
+    color: '#09090B',
+    border: '#E4E4E7',
   };
 }
 
@@ -166,9 +213,9 @@ function TeamCircleEmblem({
         src={logo}
         alt={name}
         referrerPolicy="no-referrer"
-        className="w-[46px] h-[46px] object-contain rounded-full bg-black/50 p-[2px]"
+        className="w-[46px] h-[46px] object-contain rounded-full bg-black/60 p-[2px]"
         style={{
-          filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85))',
+          filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.9))',
         }}
       />
     );
@@ -178,9 +225,9 @@ function TeamCircleEmblem({
       className="w-[42px] h-[42px] rounded-full flex items-center justify-center font-black uppercase tracking-tight text-white"
       style={{
         fontSize: 13,
-        background: 'radial-gradient(circle at 30% 25%, #3f3f46 0%, #09090b 85%)',
+        background: 'radial-gradient(circle at 30% 25%, #27272a 0%, #050507 85%)',
         border: '1.5px solid rgba(255, 255, 255, 0.45)',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.85)',
+        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.9)',
       }}
     >
       {(code || name || 'TM').slice(0, 3)}
@@ -199,11 +246,8 @@ export function CarbonRedScoreboardBar({
   runs,
   wickets,
   oversText,
-  maxOvers,
   inningsNumber = 1,
   projectedScore = 0,
-  crr,
-  rrr = '0.00',
   target = null,
   needRuns = null,
   needBalls = null,
@@ -219,6 +263,9 @@ export function CarbonRedScoreboardBar({
   bowlerOvers,
   balls = [],
   tickerTitle,
+  tournamentName,
+  tossText,
+  brandTitle = 'STAR EVENT LIVE',
   activeEvent = null,
   winnerInfo = null,
   patiBanner = null,
@@ -230,7 +277,7 @@ export function CarbonRedScoreboardBar({
 
   // Exact proportions from the 4000x2250 graphic where bar spans y=1523..1752 (230px)
   const BASE_WIDTH = 1280;
-  const BASE_HEIGHT = 74;
+  const BASE_HEIGHT = 76;
   const IMG_FULL_HEIGHT = (BASE_WIDTH * 2250) / 4000; // 720px
   const IMG_TOP_OFFSET = -((1523 / 2250) * IMG_FULL_HEIGHT); // -487.36px
 
@@ -257,40 +304,64 @@ export function CarbonRedScoreboardBar({
     return () => window.removeEventListener('resize', measure);
   }, [compact]);
 
-  // Center metallic silver hub rotating stats
-  const hubItems = useMemo(() => {
-    if (target !== null && target > 0) {
-      return [
-        { label: 'TARGET', value: String(target) },
-        { label: 'RRR', value: rrr || '0.00' },
-        { label: 'CRR', value: crr || '0.00' },
-      ];
-    }
-    return [
-      { label: 'CRR', value: crr || '0.00' },
-      {
-        label: 'PROJ',
-        value: String(Math.max(runs, Math.round(projectedScore || 0))),
-      },
-      { label: 'OVERS', value: oversText || '0.0' },
-    ];
-  }, [target, rrr, crr, projectedScore, runs, oversText]);
+  const cleanTournamentName = (tournamentName || tickerTitle || 'TOURNAMENT')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const cleanTossText = (tossText || `${batTeamCode} WON TOSS`)
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const cleanBrandTitle = (brandTitle || 'STAR EVENT LIVE')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const displayTeamLabel = (batTeamName || batTeamCode || 'TEAM')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const resolvedProjected = Math.max(runs, Math.round(projectedScore || 0));
 
-  const [hubIdx, setHubIdx] = useState(0);
+  // Strictly ONLY the 3 requested info lines: Project Score, Toss, Tournament Name
+  const infoSlides = useMemo(
+    () => [
+      {
+        key: 'projected',
+        label: 'PROJECT SCORE',
+        value: String(resolvedProjected),
+        isNumeric: true,
+      },
+      {
+        key: 'toss',
+        label: 'TOSS',
+        value: cleanTossText,
+        isNumeric: false,
+      },
+      {
+        key: 'tournament',
+        label: 'TOURNAMENT',
+        value: cleanTournamentName,
+        isNumeric: false,
+      },
+    ],
+    [resolvedProjected, cleanTossText, cleanTournamentName]
+  );
+
+  const [infoIdx, setInfoIdx] = useState(0);
   useEffect(() => {
-    setHubIdx(0);
-  }, [inningsNumber, Boolean(target)]);
+    setInfoIdx(0);
+  }, [inningsNumber]);
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setHubIdx((prev) => (prev + 1) % hubItems.length);
-    }, 3600);
+      setInfoIdx((prev) => (prev + 1) % infoSlides.length);
+    }, 4200);
     return () => window.clearInterval(id);
-  }, [hubItems.length]);
+  }, [infoSlides.length]);
 
-  const activeHub = hubItems[hubIdx % hubItems.length] ?? hubItems[0];
+  const activeInfoSlide = infoSlides[infoIdx % infoSlides.length] ?? infoSlides[0];
 
-  // Show the most recent 6 balls inside the 6 exact white boxes baked into the PNG
+  // Show the most recent 6 balls inside bigger, prominent boxes
   const sixBallSlots = useMemo(() => {
     const recent = balls.length > 6 ? balls.slice(-6) : balls;
     const slots: Array<ProScoreboardBallDot | null> = [...recent];
@@ -326,9 +397,8 @@ export function CarbonRedScoreboardBar({
         }
       : null;
 
-  const cleanTicker = (tickerTitle || `${batTeamCode} VS ${bowlTeamCode}`)
-    .replace(/!+/g, '')
-    .toUpperCase();
+  const formattedOversParens = `(${oversText || '0.0'})`;
+  const formattedBowlerOversParens = `(${bowlerOvers || '0.0'})`;
 
   const barContent = (
     <div
@@ -337,7 +407,7 @@ export function CarbonRedScoreboardBar({
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
         fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
-        boxShadow: '0 8px 26px rgba(0, 0, 0, 0.55)',
+        boxShadow: '0 8px 26px rgba(0, 0, 0, 0.6)',
       }}
     >
       {/* Exact Uploaded Broadcast PNG Graphic (cropped seamlessly to bar region y=1523..1752) */}
@@ -391,7 +461,7 @@ export function CarbonRedScoreboardBar({
               {eventPreset.label}
             </span>
             <span
-              className="font-extrabold uppercase tracking-wider text-zinc-200 truncate max-w-[300px]"
+              className="font-extrabold uppercase tracking-wider text-zinc-100 truncate max-w-[300px]"
               style={{ fontSize: 13 }}
             >
               {eventPreset.caption}
@@ -410,7 +480,7 @@ export function CarbonRedScoreboardBar({
           className="absolute inset-0 z-20 flex items-center justify-between px-8"
           style={{
             background:
-              'linear-gradient(90deg, #050505 0%, #18181b 24%, #09090b 50%, #18181b 76%, #050505 100%)',
+              'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
             borderTop: '1px solid rgba(255,255,255,0.2)',
             borderBottom: '3px solid #ef4444',
           }}
@@ -438,8 +508,8 @@ export function CarbonRedScoreboardBar({
             </div>
             {activeBanner.subline && (
               <p
-                className="font-bold uppercase tracking-wider text-zinc-300 truncate max-w-full mt-0.5"
-                style={{ fontSize: 12 }}
+                className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
+                style={{ fontSize: 12.5 }}
               >
                 {activeBanner.subline}
               </p>
@@ -468,49 +538,51 @@ export function CarbonRedScoreboardBar({
             />
           </div>
 
-          {/* 2. LEFT SCORE & OVERS ZONE (between left circle & 30.6% vertical white divider) */}
+          {/* 2. DARKENED TEAM ("SARA XI") + "STAR EVENT LIVE" + SCORE & OVERS ZONE */}
           <div
-            className="absolute flex items-center justify-between gap-2 px-2.5"
-            style={{ left: '9.8%', width: '20.4%', top: '6%', height: '84%' }}
+            className="absolute flex items-center justify-between gap-2 pl-2.5 pr-4 rounded-sm"
+            style={{
+              left: '9.65%',
+              width: '20.75%',
+              top: '5%',
+              height: '86%',
+              background:
+                'linear-gradient(180deg, rgba(2, 2, 4, 0.94) 0%, rgba(0, 0, 0, 0.97) 100%)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
+            }}
           >
-            <div className="flex flex-col justify-center min-w-0">
+            {/* Left Stack: Team Name ("SARA XI") + "STAR EVENT LIVE" slightly downward at ~45% opacity, matching font size */}
+            <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
-                className="font-black uppercase tracking-wider text-white truncate leading-none"
-                style={{ fontSize: 17 }}
+                className="font-black uppercase tracking-tight text-white truncate leading-none"
+                style={{ fontSize: 13 }}
               >
-                {batTeamCode}
+                {displayTeamLabel}
               </span>
               <span
-                className="font-bold uppercase tracking-wider text-zinc-400 truncate mt-1 leading-none"
-                style={{ fontSize: 10.5 }}
+                className="font-black uppercase tracking-tight text-white truncate leading-none mt-[7px]"
+                style={{ fontSize: 13, opacity: 0.46 }}
               >
-                {batTeamName}
+                {cleanBrandTitle}
               </span>
             </div>
 
-            <div className="flex items-baseline gap-2 shrink-0 tabular-nums">
+            {/* Right Score + Overs in Parentheses: slightly smaller & shifted slightly left so it never crowds the divider */}
+            <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums mr-1.5">
               <RollingScoreText
                 value={`${runs}-${wickets}`}
                 className="font-black text-white leading-none"
                 style={{
-                  fontSize: 31,
-                  letterSpacing: '-0.5px',
-                  textShadow: '0 2px 8px rgba(0,0,0,0.85)',
+                  fontSize: 25,
+                  letterSpacing: '-0.4px',
+                  textShadow: '0 2px 8px rgba(0,0,0,0.9)',
                 }}
               />
-              <div className="flex flex-col items-end leading-none">
-                <RollingScoreText
-                  value={oversText}
-                  className="font-black text-zinc-100"
-                  style={{ fontSize: 14 }}
-                />
-                <span
-                  className="font-bold uppercase text-red-400 mt-0.5"
-                  style={{ fontSize: 9.5 }}
-                >
-                  {maxOvers ? `/${maxOvers} OV` : 'OVERS'}
-                </span>
-              </div>
+              <RollingScoreText
+                value={formattedOversParens}
+                className="font-extrabold text-zinc-200 leading-none"
+                style={{ fontSize: 13.5 }}
+              />
             </div>
           </div>
 
@@ -598,36 +670,63 @@ export function CarbonRedScoreboardBar({
             className="absolute flex flex-col items-center justify-center text-center px-1"
             style={{ left: '55.35%', width: '7.93%', top: '4%', height: '90%' }}
           >
-            <span
-              className="font-black uppercase tracking-wider leading-none"
-              style={{ fontSize: 10, color: '#dc2626' }}
-            >
-              {activeHub.label}
-            </span>
-            <span
-              className="font-black tabular-nums leading-tight mt-0.5"
-              style={{ fontSize: 22, color: '#09090b', letterSpacing: '-0.4px' }}
-            >
-              {activeHub.value}
-            </span>
+            {target !== null && target > 0 ? (
+              <>
+                <span
+                  className="font-black uppercase tracking-wider leading-none"
+                  style={{ fontSize: 10.5, color: '#b91c1c' }}
+                >
+                  TARGET
+                </span>
+                <span
+                  className="font-black tabular-nums leading-tight mt-0.5"
+                  style={{ fontSize: 22, color: '#09090b', letterSpacing: '-0.4px' }}
+                >
+                  {target}
+                </span>
+              </>
+            ) : (
+              <>
+                <span
+                  className="font-black uppercase tracking-wider leading-none"
+                  style={{ fontSize: 9.5, color: '#b91c1c' }}
+                >
+                  PROJECT
+                </span>
+                <span
+                  className="font-black tabular-nums leading-tight mt-0.5"
+                  style={{ fontSize: 22, color: '#09090b', letterSpacing: '-0.4px' }}
+                >
+                  {resolvedProjected}
+                </span>
+              </>
+            )}
           </div>
 
-          {/* 5. MIDDLE-RIGHT STATUS / NEED + BOWLING TEAM CIRCLE (63.4% – 78.4%) */}
+          {/* 5. DARKENED MIDDLE-RIGHT STATS / INFO BOX (NEED / BALLS OR Strictly Project Score · Toss · Tournament Name) */}
           <div
-            className="absolute flex flex-col items-center justify-center text-center px-1.5"
-            style={{ left: '63.6%', width: '9.1%', top: '6%', height: '84%' }}
+            className="absolute flex flex-col items-center justify-center text-center px-1 rounded-sm"
+            style={{
+              left: '63.35%',
+              width: '9.45%',
+              top: '4%',
+              height: '88%',
+              background:
+                'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
+              border: '1px solid rgba(255, 255, 255, 0.14)',
+            }}
           >
             {target !== null && needRuns !== null ? (
               <>
                 <span
-                  className="font-extrabold uppercase tracking-wider text-red-400 leading-none"
-                  style={{ fontSize: 9.5 }}
+                  className="font-black uppercase tracking-wider text-orange-400 leading-none"
+                  style={{ fontSize: 13 }}
                 >
                   NEED {needRuns}
                 </span>
                 <span
                   className="font-black text-white tabular-nums leading-tight mt-1"
-                  style={{ fontSize: 13 }}
+                  style={{ fontSize: 14 }}
                 >
                   {needBalls ?? 0} BALLS
                 </span>
@@ -635,16 +734,19 @@ export function CarbonRedScoreboardBar({
             ) : (
               <>
                 <span
-                  className="font-extrabold uppercase tracking-wider text-zinc-400 leading-none truncate max-w-full"
-                  style={{ fontSize: 9.5 }}
-                >
-                  {bowlTeamCode} BOWL
-                </span>
-                <span
-                  className="font-black uppercase text-white leading-tight mt-1 truncate max-w-full"
+                  className="font-black uppercase tracking-wide text-red-400 leading-none truncate max-w-full"
                   style={{ fontSize: 11 }}
                 >
-                  {cleanTicker}
+                  {activeInfoSlide.label}
+                </span>
+                <span
+                  className="font-black uppercase text-white leading-tight mt-0.5 line-clamp-2 max-w-full"
+                  style={{
+                    fontSize: activeInfoSlide.isNumeric ? 22 : 13.5,
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {activeInfoSlide.value}
                 </span>
               </>
             )}
@@ -663,105 +765,104 @@ export function CarbonRedScoreboardBar({
             />
           </div>
 
-          {/* 6. FAR-RIGHT BOWLER & 6 WHITE BALL BOXES (78.6% – 94.6%) OR BOTTOM NEED */}
+          {/* 6. FAR-RIGHT BOWLER & BIGGER COLOR-CODED BALL BOXES OR DARKENED BOTTOM NEED ("MORE / BALLS") */}
           {bottomNeed ? (
             <div
-              className="absolute flex items-center justify-around px-2 rounded"
+              className="absolute flex items-center justify-around px-2.5 rounded-sm"
               style={{
-                left: '78.8%',
-                width: '15.8%',
-                top: '8%',
-                height: '82%',
-                background: 'rgba(9, 9, 11, 0.92)',
+                left: '78.75%',
+                width: '16.1%',
+                top: '5%',
+                height: '86%',
+                background:
+                  'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
               }}
             >
               <div className="flex flex-col items-center leading-none">
-                <span className="font-extrabold uppercase text-red-400" style={{ fontSize: 9 }}>
+                <span
+                  className="font-black uppercase text-orange-400 tracking-wider"
+                  style={{ fontSize: 11 }}
+                >
                   {bottomNeed.middleTop}
                 </span>
                 <RollingScoreText
                   value={bottomNeed.runsValue}
                   className="font-black text-white tabular-nums mt-0.5"
-                  style={{ fontSize: 22 }}
+                  style={{ fontSize: 23 }}
                 />
               </div>
-              <div className="h-8 w-px bg-white/30" />
+              <div className="h-9 w-px bg-white/30" />
               <div className="flex flex-col items-center leading-none">
-                <span className="font-extrabold uppercase text-zinc-300" style={{ fontSize: 9 }}>
+                <span
+                  className="font-black uppercase text-zinc-200 tracking-wider"
+                  style={{ fontSize: 11 }}
+                >
                   {bottomNeed.rightLabel}
                 </span>
                 <RollingScoreText
                   value={bottomNeed.ballsValue}
                   className="font-black text-white tabular-nums mt-0.5"
-                  style={{ fontSize: 22 }}
+                  style={{ fontSize: 23 }}
                 />
               </div>
             </div>
           ) : (
-            <>
-              {/* Bowler Name + Figures on Top Row (above 47% horizontal white divider) */}
-              <div
-                className="absolute flex items-center justify-between gap-1.5 px-2"
-                style={{ left: '78.8%', width: '15.2%', top: '5%', height: '40%' }}
-              >
+            <div
+              className="absolute flex flex-col justify-between px-2 py-[4px] rounded-sm"
+              style={{
+                left: '78.75%',
+                width: '16.1%',
+                top: '4%',
+                height: '90%',
+                background:
+                  'linear-gradient(180deg, rgba(2, 2, 4, 0.92) 0%, rgba(0, 0, 0, 0.95) 100%)',
+              }}
+            >
+              {/* Bowler Name + Figures & Overs in Parentheses */}
+              <div className="flex items-center justify-between gap-1.5 border-b border-white/25 pb-[3px]">
                 <span
-                  className="font-black uppercase text-white truncate"
+                  className="font-black uppercase text-white truncate leading-none"
                   style={{ fontSize: 13 }}
                 >
                   {bowlerName}
                 </span>
                 <span
-                  className="font-black text-zinc-100 tabular-nums shrink-0"
+                  className="font-black text-zinc-100 tabular-nums shrink-0 leading-none"
                   style={{ fontSize: 12.5 }}
                 >
                   {bowlerFigs}{' '}
-                  <span className="text-zinc-400 font-bold" style={{ fontSize: 10.5 }}>
-                    ({bowlerOvers})
+                  <span className="text-zinc-300 font-bold" style={{ fontSize: 11.5 }}>
+                    {formattedBowlerOversParens}
                   </span>
                 </span>
               </div>
 
-              {/* 6 Ball Values aligned DEAD-CENTER inside the 6 White Squares baked into the PNG */}
-              {WHITE_BALL_BOX_SLOTS.map((slot, idx) => {
-                const ball = sixBallSlots[idx];
-                if (!ball) return null;
-
-                let bg = 'transparent';
-                let color = '#09090b';
-
-                if (ball.isWicket) {
-                  bg = '#dc2626';
-                  color = '#ffffff';
-                } else if (ball.isBoundary6) {
-                  bg = '#09090b';
-                  color = '#facc15';
-                } else if (ball.isBoundary4) {
-                  bg = '#1d4ed8';
-                  color = '#ffffff';
-                } else if (ball.isExtra) {
-                  bg = '#15803d';
-                  color = '#ffffff';
-                }
-
-                return (
-                  <div
-                    key={ball.id}
-                    className="absolute flex items-center justify-center font-black tabular-nums leading-none"
-                    style={{
-                      left: `${slot.leftPct}%`,
-                      width: `${slot.widthPct}%`,
-                      top: '58.4%',
-                      height: '36.8%',
-                      background: bg,
-                      color,
-                      fontSize: ball.label.length > 2 ? 8.5 : ball.label.length > 1 ? 10 : 12.5,
-                    }}
-                  >
-                    {ball.label}
-                  </div>
-                );
-              })}
-            </>
+              {/* 6 Bigger, Prominent Ball-by-Ball Boxes with Exact Color Coding */}
+              <div className="flex items-center justify-between gap-[4px] pt-[2px]">
+                {sixBallSlots.map((ball, idx) => {
+                  const boxStyle = getBallBoxStyle(ball);
+                  const label = ball ? ball.label : '';
+                  return (
+                    <div
+                      key={ball ? ball.id : `cr-empty-${idx}`}
+                      className="flex-1 flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
+                      style={{
+                        height: 30,
+                        minWidth: 26,
+                        background: boxStyle.bg,
+                        color: boxStyle.color,
+                        border: `1.5px solid ${boxStyle.border}`,
+                        fontSize:
+                          label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
+                      }}
+                    >
+                      {label}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
       )}
