@@ -3229,4 +3229,589 @@ body.overlay-chroma-blue #root {
   text-transform: uppercase;
 }
 
+/* ============================================================================
+   AUCTION MULTI-SCREEN BROADCAST VIEWS (RIGHT TEAM BALANCE, PROFILE, TEAM 15,
+   TOP 5 HIGHEST BIDS COMPACT/FULLSCREEN & PLAYERS SOLD MARQUEE TICKER)
+   ============================================================================ */
+
+@keyframes aucSlideInRight {
+  0% { opacity: 0; transform: translateX(110%); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes aucSlideInLeft {
+  0% { opacity: 0; transform: translateX(-110%); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes aucProfilePicEnter {
+  0% { opacity: 0; transform: translateX(-90px) scale(0.94); }
+  100% { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes aucProfileGoldAura {
+  0%, 100% { box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85), 0 0 18px rgba(246, 211, 101, 0.35); }
+  50% { box-shadow: 0 22px 54px rgba(0, 0, 0, 0.9), 0 0 38px rgba(246, 211, 101, 0.72); }
+}
+
+@keyframes aucProfileItemUp {
+  0% { opacity: 0; transform: translateY(32px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes aucProfileBidPop {
+  0% { opacity: 0; transform: scale(0.82); }
+  70% { transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes aucSoldNamePopIn {
+  0% { opacity: 0; transform: scale(0.75) translateY(10px); }
+  65% { opacity: 1; transform: scale(1.06) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes aucTickerScroll {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+
+.auc-stage-with-ticker {
+  bottom: 58px !important;
+}
+
+.auc-name-sold-pop {
+  animation: aucSoldNamePopIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Right-Side 2-Column Team Balance Sidebar */
+.auc-right-teams-sidebar {
+  position: absolute;
+  top: 74px;
+  right: 36px;
+  display: grid;
+  grid-template-columns: repeat(2, 300px);
+  gap: 14px 16px;
+  z-index: 18;
+  animation: aucSlideInRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auc-sidebar-team-frame {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 84px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.72);
+  position: relative;
+  overflow: hidden;
+}
+
+.auc-sidebar-team-logo {
+  width: 66px;
+  height: 62px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+
+.auc-sidebar-team-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.auc-sidebar-team-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.auc-sidebar-team-name {
+  font-family: 'Oswald', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.auc-sidebar-team-strip {
+  background: rgba(8, 12, 20, 0.84);
+  border-left: 3px solid #f6d365;
+  border-radius: 5px;
+  padding: 3px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.auc-sidebar-team-purse {
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.auc-sidebar-team-count {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f6d365;
+}
+
+/* VIEW 2: FULL-SCREEN PLAYER PROFILE */
+.auc-profile-layout {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 58px 135px 96px;
+  background: radial-gradient(circle at 30% 50%, rgba(20, 30, 55, 0.88), rgba(7, 10, 18, 0.96));
+  z-index: 25;
+}
+
+.auc-profile-left {
+  width: 700px;
+  height: 820px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.auc-profile-left img {
+  width: 650px;
+  height: 800px;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 20px;
+  border: 4px solid #e6c266;
+  background: #0b101d;
+  animation: aucProfilePicEnter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both, aucProfileGoldAura 2.8s ease-in-out infinite 0.6s;
+}
+
+.auc-profile-right {
+  width: 850px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.auc-profile-header-title {
+  font-size: 46px;
+  font-weight: 900;
+  color: #ff4d1a;
+  letter-spacing: 2px;
+  margin-bottom: 14px;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
+  animation: aucProfileItemUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both 0.08s;
+}
+
+.auc-profile-big-name {
+  font-family: 'Oswald', sans-serif;
+  font-size: 108px;
+  font-weight: 700;
+  line-height: 0.96;
+  color: #ffffff;
+  text-transform: uppercase;
+  margin-bottom: 18px;
+  text-shadow: 0 6px 20px rgba(0, 0, 0, 0.8);
+  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.18s;
+}
+
+.auc-profile-village {
+  font-size: 40px;
+  font-weight: 900;
+  color: #f6d365;
+  margin-bottom: 24px;
+  text-transform: uppercase;
+  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.28s;
+}
+
+.auc-profile-role-pill {
+  background: #c8f000;
+  color: #0b0f19;
+  font-size: 42px;
+  font-weight: 900;
+  padding: 10px 36px;
+  margin-bottom: 34px;
+  text-transform: uppercase;
+  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.36s;
+}
+
+.auc-profile-bids-row {
+  display: flex;
+  gap: 36px;
+  animation: aucProfileBidPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both 0.44s;
+}
+
+.auc-profile-bid-label {
+  background: #1d70b8;
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 800;
+  padding: 6px 28px;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.auc-profile-bid-val {
+  background: linear-gradient(180deg, #49a6e9 0%, #1d70b8 100%);
+  border: 4px solid #f6d365;
+  border-radius: 50px;
+  padding: 12px 48px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  color: #ffe600;
+  text-align: center;
+  text-shadow: 0 3px 6px rgba(0, 0, 0, 0.7);
+}
+
+/* VIEW 3: TEAM SQUAD 3x5 GRID (TOP 15) */
+.auc-squad-container {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  padding: 52px 120px 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(8, 11, 20, 0.9);
+  z-index: 25;
+}
+
+.auc-squad-banner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 46px;
+  font-weight: 700;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  margin-bottom: 30px;
+  padding: 10px 44px;
+  border-radius: 10px;
+  border-bottom: 4px solid #f6d365;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7);
+}
+
+.auc-squad-banner-logo {
+  width: 68px;
+  height: 60px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 2px solid #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.auc-squad-banner-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.auc-squad-3x5-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 500px);
+  grid-template-rows: repeat(5, 130px);
+  gap: 22px 46px;
+}
+
+.auc-squad-slot-top {
+  border-left: 14px solid rgba(0, 0, 0, 0.45);
+  border-right: 14px solid rgba(0, 0, 0, 0.45);
+  height: 66px;
+  transform: skewX(-22deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 18px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.65);
+}
+
+.auc-squad-slot-top span {
+  transform: skewX(22deg);
+  font-size: 21px;
+  font-weight: 800;
+  color: #ffffff;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.auc-squad-slot-bottom {
+  background: linear-gradient(180deg, #ffffff 0%, #b8c1cf 100%);
+  height: 40px;
+  width: 86%;
+  margin: -4px auto 0;
+  transform: skewX(-22deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5);
+}
+
+.auc-squad-slot-bottom span {
+  transform: skewX(22deg);
+  font-size: 17px;
+  font-weight: 800;
+  color: #111622;
+  text-transform: uppercase;
+}
+
+/* VIEW 4: TOP 5 HIGHEST BIDS (COMPACT LEFT & FULL SCREEN) */
+.auc-top5-container {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 25;
+}
+
+.auc-top5-container.mode-full {
+  padding: 52px 220px 88px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: radial-gradient(circle at center, #132247 0%, #070d1f 100%);
+}
+
+.auc-top5-container.mode-full .auc-top5-header {
+  text-align: center;
+  font-family: 'Oswald', sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  color: #f6d365;
+  letter-spacing: 3px;
+  margin-bottom: 26px;
+  text-transform: uppercase;
+  text-shadow: 0 4px 15px rgba(0, 0, 0, 0.8);
+}
+
+.auc-top5-container.mode-full .auc-top5-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.auc-top5-container.mode-full .auc-top5-row {
+  height: 142px;
+  padding: 0 45px 0 25px;
+}
+
+.auc-top5-container.mode-full .auc-top5-team-logo {
+  width: 110px;
+  height: 102px;
+  margin-right: 22px;
+}
+
+.auc-top5-container.mode-full .auc-top5-player-pic {
+  width: 146px;
+  height: 134px;
+  margin-right: 32px;
+}
+
+.auc-top5-container.mode-full .auc-top5-player-name {
+  font-size: 52px;
+}
+
+.auc-top5-container.mode-full .auc-top5-team-sub {
+  font-size: 22px;
+}
+
+.auc-top5-container.mode-full .auc-top5-price {
+  font-size: 72px;
+}
+
+.auc-top5-container.mode-lower {
+  background: transparent;
+  padding: 0;
+}
+
+.auc-top5-container.mode-lower .auc-top5-panel-box {
+  position: absolute;
+  left: 42px;
+  bottom: 62px;
+  width: 500px;
+  background: rgba(7, 12, 24, 0.94);
+  border: 1.5px solid rgba(246, 211, 101, 0.6);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
+}
+
+.auc-top5-container.mode-lower .auc-top5-header {
+  text-align: left;
+  font-family: 'Oswald', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  color: #f6d365;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.auc-top5-container.mode-lower .auc-top5-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-row {
+  height: 50px;
+  padding: 0 16px 0 10px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-team-logo {
+  width: 36px;
+  height: 34px;
+  margin-right: 8px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-player-pic {
+  width: 44px;
+  height: 42px;
+  margin-right: 10px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-player-name {
+  font-size: 20px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-team-sub {
+  font-size: 11px;
+}
+
+.auc-top5-container.mode-lower .auc-top5-price {
+  font-size: 24px;
+}
+
+.auc-top5-row {
+  display: flex;
+  align-items: center;
+  clip-path: polygon(0 0, 96% 0, 100% 50%, 96% 100%, 0 100%, 2% 50%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
+  position: relative;
+  animation: aucSlideInLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auc-top5-team-logo {
+  border-radius: 7px;
+  background: #ffffff;
+  border: 2px solid #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.auc-top5-team-logo img,
+.auc-top5-player-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.auc-top5-player-pic {
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+}
+
+.auc-top5-player-name {
+  font-family: 'Oswald', sans-serif;
+  font-weight: 700;
+  color: #ffffff;
+  text-transform: uppercase;
+  line-height: 1.05;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+}
+
+.auc-top5-team-sub {
+  color: #fef08a;
+  letter-spacing: 0.6px;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.auc-top5-price {
+  font-family: 'Oswald', sans-serif;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
+  flex-shrink: 0;
+}
+
+/* BOTTOM "PLAYERS SOLD" TICKER BAR */
+.auc-sold-ticker-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1920px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  z-index: 50;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.85);
+}
+
+.auc-ticker-badge {
+  background: linear-gradient(180deg, #f3d479 0%, #c69a38 100%);
+  color: #090c14;
+  font-size: 20px;
+  font-weight: 900;
+  height: 100%;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 1px;
+  flex-shrink: 0;
+  z-index: 2;
+  box-shadow: 4px 0 12px rgba(0, 0, 0, 0.6);
+}
+
+.auc-ticker-track-wrapper {
+  flex: 1;
+  height: 100%;
+  background: #08090d;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.auc-ticker-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 19px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.8px;
+  padding-left: 100%;
+  animation: aucTickerScroll 55s linear infinite;
+}
+
+
 

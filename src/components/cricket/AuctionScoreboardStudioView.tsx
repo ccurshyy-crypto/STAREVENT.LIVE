@@ -4,22 +4,35 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eraser,
   Eye,
   EyeOff,
   FileSpreadsheet,
+  FileText,
   FileUp,
+  FolderArchive,
+  FolderUp,
   Gavel,
   ImagePlus,
   Images,
   KeyRound,
   Layers,
+  Link2,
   Loader2,
   Lock,
+  Monitor,
+  Palette,
   Plus,
   RotateCcw,
+  ScrollText,
+  Search,
   ShieldCheck,
   SkipForward,
   Trash2,
+  Trophy,
+  UserSquare2,
+  Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
@@ -29,6 +42,11 @@ import {
   parseAuctionExcelFile,
 } from '../../lib/auctionExcelImport';
 import {
+  downloadAllTeamsPdfFolderZip,
+  downloadSingleTeamSquadPdf,
+  importOrUpdateTeamsFromPdfFolder,
+} from '../../lib/auctionTeamPdf';
+import {
   redeemTournamentUnlockCode,
   TOURNAMENT_PRICE_PER_DAY_INR,
   type TournamentUnlockPass,
@@ -37,11 +55,16 @@ import {
 import {
   AUCTION_STYLE_THEMES,
   AuctionPlayer,
+  AuctionScreenView,
   AuctionStyleId,
   AuctionTeam,
+  AuctionTop5Mode,
   compressAuctionPlayerPhoto,
+  convertGoogleDriveImageUrl,
   createInitialAuctionState,
   DEFAULT_AUCTION_PLAYER_PHOTO,
+  DEFAULT_AUCTION_TEAM_COLORS,
+  DEFAULT_AUCTION_TEAM_LOGO,
   useAuctionStore,
 } from '../../types/auction';
 import { AuctionScoreboardStage } from './AuctionScoreboardStage';
@@ -142,15 +165,33 @@ export function AuctionScoreboardStudioView({
   const [newPhotoPreview, setNewPhotoPreview] = useState<string>('');
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamPurse, setNewTeamPurse] = useState('5000');
+  const [newTeamColor, setNewTeamColor] = useState<string>(DEFAULT_AUCTION_TEAM_COLORS[0]);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
+  const [importingTeamPdf, setImportingTeamPdf] = useState(false);
+  const [exportingTeamPdfZip, setExportingTeamPdfZip] = useState(false);
   const [rowPhotoTargetIdx, setRowPhotoTargetIdx] = useState<number | null>(null);
+  const [teamLogoTargetId, setTeamLogoTargetId] = useState<string | null>(null);
+  const [teamPdfTargetId, setTeamPdfTargetId] = useState<string | null>(null);
+  const [expandedBalanceTeamKey, setExpandedBalanceTeamKey] = useState<string | null>(null);
+
+  // New pro broadcast controller inputs
+  const [playerSearchQuery, setPlayerSearchQuery] = useState('');
+  const [driveImageUrlInput, setDriveImageUrlInput] = useState('');
+  const [bulkBasePtsInput, setBulkBasePtsInput] = useState('100');
+  const [catBaseRole, setCatBaseRole] = useState('ALL-ROUNDER');
+  const [catBasePtsInput, setCatBasePtsInput] = useState('200');
+
   const newPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const activePhotoInputRef = useRef<HTMLInputElement | null>(null);
   const rowPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const excelImportInputRef = useRef<HTMLInputElement | null>(null);
   const bulkPhotosInputRef = useRef<HTMLInputElement | null>(null);
   const rosterImportInputRef = useRef<HTMLInputElement | null>(null);
+  const teamPdfUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const teamPdfFolderInputRef = useRef<HTMLInputElement | null>(null);
+  const singleTeamPdfInputRef = useRef<HTMLInputElement | null>(null);
+  const teamLogoInputRef = useRef<HTMLInputElement | null>(null);
 
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
 
@@ -228,7 +269,156 @@ export function AuctionScoreboardStudioView({
     updateState((prev) => ({
       ...prev,
       boardVisible: !prev.boardVisible,
+      allCleared: false,
     }));
+  };
+
+  const setActiveView = (view: AuctionScreenView) => {
+    updateState((prev) => ({
+      ...prev,
+      activeView: view,
+      allCleared: false,
+      boardVisible: true,
+      selectedSquadTeamId:
+        prev.selectedSquadTeamId || prev.teams[0]?.id || '',
+    }));
+  };
+
+  const toggleClearAllGraphics = () => {
+    updateState((prev) => ({
+      ...prev,
+      allCleared: !prev.allCleared,
+    }));
+  };
+
+  const toggleTeamBalanceSidebar = () => {
+    updateState((prev) => ({
+      ...prev,
+      teamBalanceVisible: !prev.teamBalanceVisible,
+    }));
+  };
+
+  const toggleSoldTicker = () => {
+    updateState((prev) => ({
+      ...prev,
+      tickerVisible: !prev.tickerVisible,
+    }));
+  };
+
+  const showTop5WithMode = (mode: AuctionTop5Mode) => {
+    updateState((prev) => ({
+      ...prev,
+      activeView: 'top5',
+      top5Mode: mode,
+      allCleared: false,
+      boardVisible: true,
+    }));
+  };
+
+  const setSquadTeamForGrid = (teamId: string, jumpToView = false) => {
+    updateState((prev) => ({
+      ...prev,
+      selectedSquadTeamId: teamId,
+      ...(jumpToView ? { activeView: 'squad' as AuctionScreenView, allCleared: false, boardVisible: true } : {}),
+    }));
+  };
+
+  const updateIncrementSlot = (slotIdx: 0 | 1 | 2 | 3, rawVal: string) => {
+    const parsed = Math.max(1, parseInt(rawVal, 10) || 10);
+    updateState((prev) => {
+      const nextInc: [number, number, number, number] = [...prev.increments];
+      nextInc[slotIdx] = parsed;
+      return {
+        ...prev,
+        increments: nextInc,
+      };
+    });
+  };
+
+  const resetActivePlayerBid = () => {
+    if (!activePlayer) return;
+    updateState((prev) => {
+      const players = prev.players.map((p, idx) =>
+        idx === prev.activeIdx ? { ...p, currPts: p.basePts } : p
+      );
+      const updated = players[prev.activeIdx];
+      return {
+        ...prev,
+        players,
+        redFlashMode: 'none',
+        bannerState: updated
+          ? {
+              ...prev.bannerState,
+              pts: updated.currPts,
+            }
+          : prev.bannerState,
+      };
+    });
+    onToast(`Bid reset to base (${activePlayer.basePts} PTS)`);
+  };
+
+  const handleApplySameBaseForAll = () => {
+    const val = Math.max(10, parseInt(bulkBasePtsInput, 10) || 100);
+    updateState((prev) => {
+      const players = prev.players.map((p) => ({
+        ...p,
+        basePts: val,
+        currPts: p.status === 'SOLD' ? p.currPts : val,
+      }));
+      const active = players[prev.activeIdx];
+      return {
+        ...prev,
+        players,
+        bannerState: active
+          ? { ...prev.bannerState, pts: active.currPts }
+          : prev.bannerState,
+      };
+    });
+    onToast(`All players base points updated to ${val} PTS`);
+  };
+
+  const handleApplyCategoryBaseBet = () => {
+    const targetRole = catBaseRole.trim().toUpperCase();
+    const val = Math.max(10, parseInt(catBasePtsInput, 10) || 100);
+    if (!targetRole) return;
+    let count = 0;
+    updateState((prev) => {
+      const players = prev.players.map((p) => {
+        if (p.role.trim().toUpperCase() === targetRole) {
+          count += 1;
+          return {
+            ...p,
+            basePts: val,
+            currPts: p.status === 'SOLD' ? p.currPts : val,
+          };
+        }
+        return p;
+      });
+      const active = players[prev.activeIdx];
+      return {
+        ...prev,
+        players,
+        bannerState: active
+          ? { ...prev.bannerState, pts: active.currPts }
+          : prev.bannerState,
+      };
+    });
+    onToast(
+      count > 0
+        ? `${targetRole} (${count} players) base bet set to ${val} PTS`
+        : `${targetRole} base bet rule applied (${val} PTS)`
+    );
+  };
+
+  const handleApplyDrivePicUrl = () => {
+    const converted = convertGoogleDriveImageUrl(driveImageUrlInput);
+    if (!converted) {
+      onToast('Please paste a Google Drive or direct image link');
+      return;
+    }
+    updateActivePlayerField('photo', converted);
+    setDriveImageUrlInput('');
+    onToast('Player photo updated from link & synced live to vMix!');
   };
 
   const selectPlayer = (idx: number) => {
@@ -303,12 +493,17 @@ export function AuctionScoreboardStudioView({
       const curr = prev.players[prev.activeIdx];
       const isCurrentlySold = curr?.status === 'SOLD';
       const resolvedTeam = cleanUpper.trim() || 'WINNING TEAM';
+      const matchedTeam = (prev.teams || []).find(
+        (t) => t.name.trim().toUpperCase() === resolvedTeam
+      );
       return {
         ...prev,
         soldTeamInput: nextTeamRaw,
         players: isCurrentlySold
           ? prev.players.map((p, idx) =>
-              idx === prev.activeIdx ? { ...p, soldTo: resolvedTeam } : p
+              idx === prev.activeIdx
+                ? { ...p, soldTo: resolvedTeam, soldToTeamId: matchedTeam?.id }
+                : p
             )
           : prev.players,
         bannerState:
@@ -332,7 +527,9 @@ export function AuctionScoreboardStudioView({
         ...prev,
         redFlashMode: 'none',
         players: prev.players.map((p, idx) =>
-          idx === prev.activeIdx ? { ...p, status: '', soldTo: '' } : p
+          idx === prev.activeIdx
+            ? { ...p, status: '', soldTo: '', soldToTeamId: undefined }
+            : p
         ),
         bannerState: {
           status: '',
@@ -344,20 +541,26 @@ export function AuctionScoreboardStudioView({
       return;
     }
 
-    updateState((prev) => ({
-      ...prev,
-      redFlashMode: 'full-strike',
-      hammerStrikeNonce: prev.hammerStrikeNonce + 1,
-      players: prev.players.map((p, idx) =>
-        idx === prev.activeIdx
-          ? {
-              ...p,
-              status: type,
-              soldTo: type === 'SOLD' ? team : '',
-            }
-          : p
-      ),
-    }));
+    updateState((prev) => {
+      const matchedTeam = (prev.teams || []).find(
+        (t) => t.name.trim().toUpperCase() === team
+      );
+      return {
+        ...prev,
+        redFlashMode: 'full-strike',
+        hammerStrikeNonce: prev.hammerStrikeNonce + 1,
+        players: prev.players.map((p, idx) =>
+          idx === prev.activeIdx
+            ? {
+                ...p,
+                status: type,
+                soldTo: type === 'SOLD' ? team : '',
+                soldToTeamId: type === 'SOLD' ? matchedTeam?.id : undefined,
+              }
+            : p
+        ),
+      };
+    });
 
     if (type === 'SOLD') {
       onToast(`${current.name} SOLD TO ${team} (${current.currPts} PTS)`);
@@ -739,33 +942,230 @@ export function AuctionScoreboardStudioView({
       return;
     }
     const parsedPurse = Math.max(0, parseInt(newTeamPurse, 10) || 0);
+    const nextColorIdx = (state.teams || []).length + 1;
     const createdTeam: AuctionTeam = {
       id: `auc_team_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
       name: cleanTeamName,
       pursePts: parsedPurse,
+      color:
+        newTeamColor ||
+        DEFAULT_AUCTION_TEAM_COLORS[
+          (state.teams || []).length % DEFAULT_AUCTION_TEAM_COLORS.length
+        ],
     };
     updateState((prev) => ({
       ...prev,
       teams: [...(prev.teams || []), createdTeam],
       soldTeamInput: cleanTeamName,
+      selectedSquadTeamId: prev.selectedSquadTeamId || createdTeam.id,
     }));
     setNewTeamName('');
+    setNewTeamColor(
+      DEFAULT_AUCTION_TEAM_COLORS[nextColorIdx % DEFAULT_AUCTION_TEAM_COLORS.length]
+    );
     onToast(`Team "${cleanTeamName}" added to Auction`);
   };
 
+  const handleUpdateAuctionTeam = (
+    teamId: string,
+    patch: Partial<Pick<AuctionTeam, 'name' | 'pursePts' | 'color' | 'logo' | 'pdfFileName' | 'pdfUpdatedAt'>>
+  ) => {
+    updateState((prev) => {
+      const prevTeam = (prev.teams || []).find((t) => t.id === teamId);
+      const oldUpper = prevTeam?.name.trim().toUpperCase() || '';
+      const nextUpper =
+        typeof patch.name === 'string' ? patch.name.trim().toUpperCase() : oldUpper;
+      const renamed = Boolean(patch.name && oldUpper && nextUpper && oldUpper !== nextUpper);
+
+      return {
+        ...prev,
+        teams: (prev.teams || []).map((t) =>
+          t.id === teamId
+            ? {
+                ...t,
+                ...patch,
+                name: typeof patch.name === 'string' ? patch.name.toUpperCase() : t.name,
+              }
+            : t
+        ),
+        soldTeamInput:
+          renamed && prev.soldTeamInput.trim().toUpperCase() === oldUpper
+            ? nextUpper
+            : prev.soldTeamInput,
+        players: renamed
+          ? prev.players.map((p) =>
+              p.soldToTeamId === teamId || p.soldTo.trim().toUpperCase() === oldUpper
+                ? { ...p, soldTo: nextUpper, soldToTeamId: teamId }
+                : p
+            )
+          : prev.players,
+      };
+    });
+  };
+
+  const handleTeamLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = teamLogoTargetId;
+    if (!file || !targetId) {
+      e.target.value = '';
+      return;
+    }
+    setUploadingPhoto(true);
+    try {
+      const optimized = await compressAuctionPlayerPhoto(file);
+      handleUpdateAuctionTeam(targetId, { logo: optimized });
+      onToast('Team logo updated & synced live!');
+    } catch {
+      onToast('Could not process selected team logo');
+    } finally {
+      setUploadingPhoto(false);
+      setTeamLogoTargetId(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleTeamPdfFolderImport = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setImportingTeamPdf(true);
+    try {
+      const parsedPurse = Math.max(0, parseInt(newTeamPurse, 10) || 5000);
+      const res = await importOrUpdateTeamsFromPdfFolder(
+        files,
+        state.teams || [],
+        parsedPurse
+      );
+      if (res.addedCount === 0 && res.updatedCount === 0) {
+        onToast('PDF folder me readable team files nahi mili');
+        return;
+      }
+      updateState((prev) => ({
+        ...prev,
+        teams: res.teams,
+        selectedSquadTeamId: prev.selectedSquadTeamId || res.teams[0]?.id || '',
+      }));
+      onToast(
+        `Team PDF Folder updated: ${res.addedCount} added, ${res.updatedCount} updated!`
+      );
+    } catch {
+      onToast('Team PDF / Folder read nahi ho paya');
+    } finally {
+      setImportingTeamPdf(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSingleTeamPdfUpdate = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = teamPdfTargetId;
+    if (!file || !targetId) {
+      e.target.value = '';
+      return;
+    }
+    handleUpdateAuctionTeam(targetId, {
+      pdfFileName: file.name,
+      pdfUpdatedAt: Date.now(),
+    });
+    const tm = (state.teams || []).find((t) => t.id === targetId);
+    onToast(`${tm?.name || 'Team'} PDF updated (${file.name})`);
+    setTeamPdfTargetId(null);
+    e.target.value = '';
+  };
+
+  const handleDownloadAllTeamsPdfZip = async () => {
+    if (auctionTeamBoards.length === 0) {
+      onToast('Pehle kam se kam 1 auction team add karein');
+      return;
+    }
+    setExportingTeamPdfZip(true);
+    try {
+      const zipName = await downloadAllTeamsPdfFolderZip(
+        auctionTeamBoards.map((b) => ({
+          teamName: b.teamName,
+          pursePts: b.pursePts,
+          players: b.players,
+          totalPts: b.totalPts,
+        })),
+        state.brandText
+      );
+      onToast(`Updated Team PDF Folder downloaded (${zipName})`);
+    } catch {
+      onToast('Could not generate Team PDF Folder ZIP');
+    } finally {
+      setExportingTeamPdfZip(false);
+    }
+  };
+
+  const handleUpdateSoldPlayerPrice = (playerId: string, nextPrice: number) => {
+    const safePrice = Math.max(0, Number(nextPrice) || 0);
+    updateState((prev) => {
+      const players = prev.players.map((p) =>
+        p.id === playerId ? { ...p, currPts: safePrice } : p
+      );
+      const active = players[prev.activeIdx];
+      return {
+        ...prev,
+        players,
+        bannerState:
+          active && active.id === playerId
+            ? { ...prev.bannerState, pts: safePrice }
+            : prev.bannerState,
+      };
+    });
+  };
+
   const handleRemoveAuctionTeam = (teamId: string, teamName: string) => {
-    updateState((prev) => ({
-      ...prev,
-      teams: (prev.teams || []).filter((t) => t.id !== teamId),
-    }));
+    updateState((prev) => {
+      const remaining = (prev.teams || []).filter((t) => t.id !== teamId);
+      return {
+        ...prev,
+        teams: remaining,
+        selectedSquadTeamId:
+          prev.selectedSquadTeamId === teamId
+            ? remaining[0]?.id || ''
+            : prev.selectedSquadTeamId,
+      };
+    });
     onToast(`Team "${teamName}" removed`);
   };
 
-  const soldCount = state.players.filter((p) => p.status === 'SOLD').length;
+  const soldPlayers = useMemo(
+    () => state.players.filter((p) => p.status === 'SOLD'),
+    [state.players]
+  );
+  const soldCount = soldPlayers.length;
   const unsoldCount = state.players.filter((p) => p.status === 'UNSOLD').length;
-  const totalSoldPts = state.players
-    .filter((p) => p.status === 'SOLD')
-    .reduce((acc, p) => acc + (Number(p.currPts) || 0), 0);
+  const totalSoldPts = soldPlayers.reduce(
+    (acc, p) => acc + (Number(p.currPts) || 0),
+    0
+  );
+
+  const availableRoles = useMemo(() => {
+    const baseRoles = ['BATSMAN', 'BOWLER', 'ALL-ROUNDER', 'WICKET-KEEPER'];
+    const set = new Set<string>(baseRoles);
+    for (const p of state.players) {
+      const clean = (p.role || '').trim().toUpperCase();
+      if (clean) set.add(clean);
+    }
+    return Array.from(set);
+  }, [state.players]);
+
+  const filteredRosterEntries = useMemo(() => {
+    const q = playerSearchQuery.trim().toLowerCase();
+    return state.players
+      .map((player, idx) => ({ player, idx }))
+      .filter(({ player, idx }) => {
+        if (!q) return true;
+        const serialText = String(player.serial || idx + 1).toLowerCase();
+        return (
+          serialText.includes(q) ||
+          player.name.toLowerCase().includes(q) ||
+          player.role.toLowerCase().includes(q) ||
+          player.loc.toLowerCase().includes(q) ||
+          (player.soldTo || '').toLowerCase().includes(q)
+        );
+      });
+  }, [state.players, playerSearchQuery]);
 
   const auctionTeamBoards = useMemo(() => {
     const map = new Map<
@@ -774,22 +1174,32 @@ export function AuctionScoreboardStudioView({
         id?: string;
         teamName: string;
         pursePts: number;
+        color: string;
+        logo?: string;
+        pdfFileName?: string;
+        pdfUpdatedAt?: number;
         players: AuctionPlayer[];
         totalPts: number;
       }
     >();
 
-    for (const tm of state.teams || []) {
+    (state.teams || []).forEach((tm, idx) => {
       const key = tm.name.trim().toUpperCase();
-      if (!key) continue;
+      if (!key) return;
       map.set(key, {
         id: tm.id,
         teamName: key,
         pursePts: Math.max(0, Number(tm.pursePts) || 0),
+        color:
+          tm.color ||
+          DEFAULT_AUCTION_TEAM_COLORS[idx % DEFAULT_AUCTION_TEAM_COLORS.length],
+        logo: tm.logo,
+        pdfFileName: tm.pdfFileName,
+        pdfUpdatedAt: tm.pdfUpdatedAt,
         players: [],
         totalPts: 0,
       });
-    }
+    });
 
     for (const p of state.players) {
       if (p.status !== 'SOLD') continue;
@@ -797,6 +1207,10 @@ export function AuctionScoreboardStudioView({
       const entry = map.get(key) ?? {
         teamName: key,
         pursePts: 0,
+        color:
+          DEFAULT_AUCTION_TEAM_COLORS[
+            map.size % DEFAULT_AUCTION_TEAM_COLORS.length
+          ],
         players: [],
         totalPts: 0,
       };
@@ -1064,6 +1478,125 @@ export function AuctionScoreboardStudioView({
             />
           </div>
 
+          {/* Broadcast Screen Switcher & Live Stage Toggles */}
+          <div className="rounded-xl bg-[#0D1322] border border-slate-800 p-3.5 text-white shadow-sm space-y-3">
+            {/* 4-View Live Screen Switcher */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'auction' as AuctionScreenView, label: 'Auction', Icon: Monitor },
+                    { id: 'profile' as AuctionScreenView, label: 'Profile', Icon: UserSquare2 },
+                    { id: 'squad' as AuctionScreenView, label: 'Team 15', Icon: Users },
+                    { id: 'top5' as AuctionScreenView, label: 'Top 5 Bids', Icon: Trophy },
+                  ] as const
+                ).map(({ id, label, Icon }) => {
+                  const active = !state.allCleared && state.activeView === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setActiveView(id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase transition-colors ${
+                        active
+                          ? 'bg-[#FFD700] text-slate-950 shadow-xs'
+                          : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleClearAllGraphics}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase transition-colors ${
+                  state.allCleared
+                    ? 'bg-red-600 hover:bg-red-500 text-white'
+                    : 'bg-slate-800 hover:bg-red-700/80 text-red-300 border border-red-500/40'
+                }`}
+              >
+                <Eraser className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{state.allCleared ? 'RESTORE GRAPHIC' : 'CLEAR ALL GRAPHIC'}</span>
+              </button>
+            </div>
+
+            {/* Sidebar, Sold Ticker, Top 5 Modes & Team 15 Selector */}
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={toggleTeamBalanceSidebar}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-extrabold transition-colors ${
+                  state.teamBalanceVisible
+                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                }`}
+              >
+                <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Team Balance: {state.teamBalanceVisible ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleSoldTicker}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-extrabold transition-colors ${
+                  state.tickerVisible
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                }`}
+              >
+                <ScrollText className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Sold Ticker: {state.tickerVisible ? 'ON' : 'OFF'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => showTop5WithMode('lower')}
+                className={`px-2.5 py-1.5 rounded-md text-[11px] font-extrabold transition-colors ${
+                  state.activeView === 'top5' && state.top5Mode === 'lower' && !state.allCleared
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 hover:bg-slate-700 text-sky-300'
+                }`}
+              >
+                Top 5 Compact Left
+              </button>
+
+              <button
+                type="button"
+                onClick={() => showTop5WithMode('full')}
+                className={`px-2.5 py-1.5 rounded-md text-[11px] font-extrabold transition-colors ${
+                  state.activeView === 'top5' && state.top5Mode === 'full' && !state.allCleared
+                    ? 'bg-sky-500 text-slate-950'
+                    : 'bg-slate-800 hover:bg-slate-700 text-sky-300'
+                }`}
+              >
+                Top 5 Full Screen
+              </button>
+
+              {(state.teams || []).length > 0 && (
+                <div className="flex items-center gap-1.5 ml-auto">
+                  <span className="text-[10px] font-bold uppercase text-slate-400">
+                    Team 15 Grid:
+                  </span>
+                  <select
+                    value={state.selectedSquadTeamId || state.teams[0]?.id || ''}
+                    onChange={(e) => setSquadTeamForGrid(e.target.value, true)}
+                    className="px-2 py-1 rounded-md bg-slate-900 border border-[#FFD700]/60 text-[#FFD700] text-[11px] font-extrabold uppercase focus:outline-none"
+                  >
+                    {state.teams.map((tm) => (
+                      <option key={tm.id} value={tm.id}>
+                        {tm.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Quick Live Action Strip below preview */}
           <div className="rounded-xl bg-white border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -1127,9 +1660,19 @@ export function AuctionScoreboardStudioView({
 
           {/* Points Bidding & Hammer Animation */}
           <div className="space-y-2.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-              Points Bidding &amp; Hammer Animation
-            </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+                Points Bidding &amp; Hammer Animation
+              </p>
+              <button
+                type="button"
+                onClick={resetActivePlayerBid}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-amber-300"
+              >
+                <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
+                <span>Reset Bid</span>
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 mb-1 uppercase">
@@ -1159,10 +1702,11 @@ export function AuctionScoreboardStudioView({
               </div>
             </div>
 
+            {/* 4 Customizable Large Gold Quick-Bid Buttons */}
             <div className="grid grid-cols-4 gap-1.5">
-              {[10, 20, 50, 100].map((inc) => (
+              {state.increments.map((inc, slotIdx) => (
                 <button
-                  key={inc}
+                  key={slotIdx}
                   type="button"
                   onClick={() => addPoints(inc)}
                   className="py-2 rounded-md bg-[#D4AF37] hover:bg-[#F3CE52] text-slate-950 font-black text-xs transition-colors"
@@ -1170,6 +1714,26 @@ export function AuctionScoreboardStudioView({
                   +{inc} PTS
                 </button>
               ))}
+            </div>
+
+            {/* Customize Point Buttons Row */}
+            <div className="rounded-lg bg-[#111827] border border-slate-800 px-2.5 py-2 space-y-1.5">
+              <span className="block text-[9.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                Customize Point Buttons
+              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {([0, 1, 2, 3] as const).map((slotIdx) => (
+                  <input
+                    key={slotIdx}
+                    type="number"
+                    min={1}
+                    value={state.increments[slotIdx]}
+                    onChange={(e) => updateIncrementSlot(slotIdx, e.target.value)}
+                    aria-label={`Bid increment ${slotIdx + 1}`}
+                    className="w-full px-2 py-1 rounded bg-[#1A2234] border border-[#364159] text-[#FFD700] text-[11px] font-mono font-bold text-center focus:border-[#FFD700] focus:outline-none"
+                  />
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -1190,12 +1754,17 @@ export function AuctionScoreboardStudioView({
                 className="w-full px-2.5 py-2 rounded-md bg-[#1A2234] border border-[#FFD700]/60 text-white text-xs font-extrabold uppercase focus:border-[#FFD700] focus:outline-none"
               />
 
-              {/* Quick Add Auction Team Bar */}
-              <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-2 space-y-1.5">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
-                  Add Auction Team
-                </p>
-                <div className="grid grid-cols-12 gap-1.5">
+              {/* Quick Add Auction Team + Team PDF Folder Update Bar */}
+              <div className="rounded-lg bg-[#111827] border border-slate-700/80 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
+                    Add Auction Team &amp; Team PDF Folder
+                  </p>
+                  <span className="text-[9.5px] font-bold text-amber-300">
+                    Color + PDF Sync
+                  </span>
+                </div>
+                <div className="grid grid-cols-12 gap-1.5 items-center">
                   <input
                     type="text"
                     value={newTeamName}
@@ -1207,7 +1776,7 @@ export function AuctionScoreboardStudioView({
                       }
                     }}
                     placeholder="New Team Name"
-                    className="col-span-6 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-bold uppercase focus:border-[#FFD700] focus:outline-none"
+                    className="col-span-5 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-bold uppercase focus:border-[#FFD700] focus:outline-none"
                   />
                   <input
                     type="number"
@@ -1218,6 +1787,14 @@ export function AuctionScoreboardStudioView({
                     title="Team Budget / Purse Points"
                     className="col-span-3 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-[#FFD700] text-xs font-mono font-bold focus:border-[#FFD700] focus:outline-none"
                   />
+                  <input
+                    type="color"
+                    value={newTeamColor}
+                    onChange={(e) => setNewTeamColor(e.target.value)}
+                    title="Pick Team Color"
+                    aria-label="Pick new team color"
+                    className="col-span-1 h-8 w-full rounded cursor-pointer bg-transparent border border-[#364159] p-0.5"
+                  />
                   <button
                     type="button"
                     onClick={handleAddAuctionTeam}
@@ -1225,6 +1802,81 @@ export function AuctionScoreboardStudioView({
                   >
                     <Plus className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>TEAM</span>
+                  </button>
+                </div>
+
+                {/* Hidden inputs for Team PDF / Folder Update & Team Logo */}
+                <input
+                  ref={teamPdfUploadInputRef}
+                  type="file"
+                  accept=".pdf,.xlsx,.xls,.csv,.txt,application/pdf"
+                  multiple
+                  onChange={handleTeamPdfFolderImport}
+                  className="hidden"
+                />
+                <input
+                  ref={(el) => {
+                    teamPdfFolderInputRef.current = el;
+                    if (el) {
+                      el.setAttribute('webkitdirectory', '');
+                      el.setAttribute('directory', '');
+                    }
+                  }}
+                  type="file"
+                  multiple
+                  onChange={handleTeamPdfFolderImport}
+                  className="hidden"
+                />
+                <input
+                  ref={singleTeamPdfInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={handleSingleTeamPdfUpdate}
+                  className="hidden"
+                />
+                <input
+                  ref={teamLogoInputRef}
+                  type="file"
+                  accept="image/png,image/*"
+                  onChange={handleTeamLogoUpload}
+                  className="hidden"
+                />
+
+                <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-slate-800">
+                  <button
+                    type="button"
+                    disabled={importingTeamPdf}
+                    onClick={() => teamPdfUploadInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-sky-700 hover:bg-sky-600 text-white text-[10px] font-extrabold disabled:opacity-60"
+                  >
+                    <FileText className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <span>UPLOAD PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={importingTeamPdf}
+                    onClick={() => teamPdfFolderInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[10px] font-black disabled:opacity-60"
+                  >
+                    {importingTeamPdf ? (
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <FolderUp className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>PDF FOLDER</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={exportingTeamPdfZip}
+                    onClick={handleDownloadAllTeamsPdfZip}
+                    className="inline-flex items-center justify-center gap-1 py-1.5 px-2 rounded-md bg-violet-700 hover:bg-violet-600 text-white text-[10px] font-extrabold disabled:opacity-60"
+                  >
+                    {exportingTeamPdfZip ? (
+                      <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                    ) : (
+                      <FolderArchive className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>SAVE ZIP</span>
                   </button>
                 </div>
               </div>
@@ -1414,6 +2066,89 @@ export function AuctionScoreboardStudioView({
                   {state.photoZoom}%
                 </span>
               </div>
+            </div>
+
+            {/* Google Drive Image Link Quick-Updater */}
+            <div className="flex items-center gap-1.5 pt-1">
+              <div className="relative flex-1">
+                <Link2
+                  className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={driveImageUrlInput}
+                  onChange={(e) => setDriveImageUrlInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleApplyDrivePicUrl();
+                    }
+                  }}
+                  placeholder="Paste Google Drive Image Link..."
+                  className="w-full pl-8 pr-2.5 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs focus:border-[#FFD700] focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleApplyDrivePicUrl}
+                className="px-3 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-extrabold whitespace-nowrap"
+              >
+                Update Pic
+              </button>
+            </div>
+          </div>
+
+          {/* Bulk Base Points & Category Base Bet */}
+          <div className="space-y-2 border-t border-slate-800 pt-3">
+            <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
+              Bulk Base Points &amp; Category Base Bet
+            </p>
+            <div className="grid grid-cols-12 gap-1.5">
+              <input
+                type="number"
+                min={10}
+                value={bulkBasePtsInput}
+                onChange={(e) => setBulkBasePtsInput(e.target.value)}
+                placeholder="Base Pts for All"
+                className="col-span-7 px-2.5 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-xs font-mono font-bold"
+              />
+              <button
+                type="button"
+                onClick={handleApplySameBaseForAll}
+                className="col-span-5 py-1.5 px-2 rounded-md bg-slate-700 hover:bg-slate-600 text-[#FFD700] text-[11px] font-extrabold"
+              >
+                Set All Base
+              </button>
+            </div>
+
+            <div className="grid grid-cols-12 gap-1.5">
+              <select
+                value={catBaseRole}
+                onChange={(e) => setCatBaseRole(e.target.value)}
+                className="col-span-5 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-white text-[11px] font-bold uppercase"
+              >
+                {availableRoles.map((roleOpt) => (
+                  <option key={roleOpt} value={roleOpt}>
+                    {roleOpt}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min={10}
+                value={catBasePtsInput}
+                onChange={(e) => setCatBasePtsInput(e.target.value)}
+                placeholder="Cat Bet"
+                className="col-span-3 px-2 py-1.5 rounded-md bg-[#1A2234] border border-[#364159] text-[#FFD700] text-xs font-mono font-bold"
+              />
+              <button
+                type="button"
+                onClick={handleApplyCategoryBaseBet}
+                className="col-span-4 py-1.5 px-2 rounded-md bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black"
+              >
+                Set Cat Bet
+              </button>
             </div>
           </div>
 
@@ -1610,155 +2345,373 @@ export function AuctionScoreboardStudioView({
             </div>
           </div>
 
-          {/* Player Roster List (with Photo Thumbnail + 1-Click Add/Change Pic button) */}
-          <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-[380px] overflow-y-auto overscroll-auto divide-y divide-[#1E273B]">
-            {state.players.map((p, idx) => {
-              const isActive = idx === state.activeIdx;
-              const hasRealPhoto = Boolean(p.photo && p.photo !== DEFAULT_AUCTION_PLAYER_PHOTO);
-              return (
-                <div
-                  key={p.id}
-                  onClick={() => selectPlayer(idx)}
-                  className={`flex items-center justify-between gap-2 px-2.5 py-2 cursor-pointer text-xs transition-colors ${
-                    isActive
-                      ? 'bg-[#D4AF37]/20 border-l-3 border-[#FFD700]'
-                      : 'hover:bg-slate-800/80'
-                  }`}
+          {/* Search Player by Serial No or Name + Roster List */}
+          <div className="space-y-2">
+            <div className="relative">
+              <Search
+                className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={playerSearchQuery}
+                onChange={(e) => setPlayerSearchQuery(e.target.value)}
+                placeholder="Search Serial No or Player Name..."
+                className="w-full pl-8 pr-8 py-1.5 rounded-md bg-[#111827] border border-[#364159] text-white text-xs focus:border-[#FFD700] focus:outline-none"
+              />
+              {playerSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setPlayerSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
                 >
-                  <div className="min-w-0 flex items-center gap-2">
-                    <button
-                      type="button"
-                      title={hasRealPhoto ? 'Change player pic' : 'Add player pic'}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRowPhotoTargetIdx(idx);
-                        rowPhotoInputRef.current?.click();
-                      }}
-                      className={`relative w-8 h-8 rounded-full overflow-hidden shrink-0 border flex items-center justify-center bg-slate-900 group ${
-                        hasRealPhoto ? 'border-[#FFD700]' : 'border-slate-600 hover:border-[#FFD700]'
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+
+            <div className="rounded-lg border border-[#2C374F] bg-[#0F1522] max-h-[380px] overflow-y-auto overscroll-auto divide-y divide-[#1E273B]">
+              {filteredRosterEntries.length === 0 ? (
+                <p className="px-3 py-4 text-center text-xs text-slate-400">
+                  No player matched "{playerSearchQuery}"
+                </p>
+              ) : (
+                filteredRosterEntries.map(({ player: p, idx }) => {
+                  const isActive = idx === state.activeIdx;
+                  const hasRealPhoto = Boolean(p.photo && p.photo !== DEFAULT_AUCTION_PLAYER_PHOTO);
+                  return (
+                    <div
+                      key={p.id}
+                      onClick={() => selectPlayer(idx)}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-2 cursor-pointer text-xs transition-colors ${
+                        isActive
+                          ? 'bg-[#D4AF37]/20 border-l-3 border-[#FFD700]'
+                          : 'hover:bg-slate-800/80'
                       }`}
                     >
-                      <img
-                        src={p.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
-                        alt={p.name}
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                        <Camera className="w-3.5 h-3.5 text-[#FFD700]" aria-hidden="true" />
-                      </span>
-                    </button>
+                      <div className="min-w-0 flex items-center gap-2">
+                        <button
+                          type="button"
+                          title={hasRealPhoto ? 'Change player pic' : 'Add player pic'}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRowPhotoTargetIdx(idx);
+                            rowPhotoInputRef.current?.click();
+                          }}
+                          className={`relative w-8 h-8 rounded-full overflow-hidden shrink-0 border flex items-center justify-center bg-slate-900 group ${
+                            hasRealPhoto ? 'border-[#FFD700]' : 'border-slate-600 hover:border-[#FFD700]'
+                          }`}
+                        >
+                          <img
+                            src={p.photo || DEFAULT_AUCTION_PLAYER_PHOTO}
+                            alt={p.name}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute inset-0 bg-black/55 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                            <Camera className="w-3.5 h-3.5 text-[#FFD700]" aria-hidden="true" />
+                          </span>
+                        </button>
 
-                    <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-white truncate">
-                        {idx + 1}. {p.name}
-                      </span>
-                      {p.status === 'SOLD' && (
-                        <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-black uppercase">
-                          SOLD · {p.soldTo}
+                        <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                          <span className="font-bold text-white truncate">
+                            {p.serial || idx + 1}. {p.name}
+                          </span>
+                          {p.status === 'SOLD' && (
+                            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9.5px] font-black uppercase">
+                              SOLD · {p.soldTo}
+                            </span>
+                          )}
+                          {p.status === 'UNSOLD' && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[9.5px] font-black uppercase">
+                              UNSOLD
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono font-bold text-[#FFD700] tabular-nums">
+                          {p.currPts} PTS
                         </span>
-                      )}
-                      {p.status === 'UNSOLD' && (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-500 text-white text-[9.5px] font-black uppercase">
-                          UNSOLD
-                        </span>
-                      )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRowPhotoTargetIdx(idx);
+                            rowPhotoInputRef.current?.click();
+                          }}
+                          title="Upload / Change Pic"
+                          aria-label={`Upload photo for ${p.name}`}
+                          className="p-1 rounded text-amber-300 hover:text-[#FFD700] hover:bg-slate-800"
+                        >
+                          <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        {state.players.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemovePlayer(idx);
+                            }}
+                            aria-label={`Remove ${p.name}`}
+                            className="p-1 text-red-400 hover:text-red-300"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-mono font-bold text-[#FFD700] tabular-nums">
-                      {p.currPts} PTS
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRowPhotoTargetIdx(idx);
-                        rowPhotoInputRef.current?.click();
-                      }}
-                      title="Upload / Change Pic"
-                      aria-label={`Upload photo for ${p.name}`}
-                      className="p-1 rounded text-amber-300 hover:text-[#FFD700] hover:bg-slate-800"
-                    >
-                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                    {state.players.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRemovePlayer(idx);
-                        }}
-                        aria-label={`Remove ${p.name}`}
-                        className="p-1 text-red-400 hover:text-red-300"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                  );
+                })
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Auction Teams & Sold Squads Breakdown */}
+      {/* Auction Teams: Colors, Logos, Editable Purse, Balance Drawer & Team PDFs */}
       {auctionTeamBoards.length > 0 && (
-        <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
-              Auction Teams &amp; Sold Squads
-            </h3>
-            <span className="text-xs font-mono font-bold text-red-600">
-              {auctionTeamBoards.length} Team{auctionTeamBoards.length === 1 ? '' : 's'} ·{' '}
-              {soldCount} Sold
-            </span>
+        <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                Auction Teams, Colors, Balances &amp; Team PDFs
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Edit team color, logo, name &amp; purse, inspect live remaining balance, jump to Team 15 grid, or update/download team PDFs.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={exportingTeamPdfZip}
+                onClick={handleDownloadAllTeamsPdfZip}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-700 hover:bg-violet-800 text-white text-xs font-extrabold disabled:opacity-60"
+              >
+                <FolderArchive className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Download All Teams PDF Folder</span>
+              </button>
+              <span className="text-xs font-mono font-bold text-red-600">
+                {auctionTeamBoards.length} Team{auctionTeamBoards.length === 1 ? '' : 's'} ·{' '}
+                {soldCount} Sold
+              </span>
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {auctionTeamBoards.map((group) => {
               const remainingPurse =
                 group.pursePts > 0 ? group.pursePts - group.totalPts : null;
+              const isDrawerOpen = expandedBalanceTeamKey === group.teamName;
               return (
                 <div
                   key={group.teamName}
-                  className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
+                  className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden shadow-xs"
+                  style={{ borderTop: `4px solid ${group.color}` }}
                 >
-                  <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => updateSoldTeamName(group.teamName)}
-                      className="font-display font-black text-xs sm:text-sm text-[#FFD700] hover:underline truncate text-left"
-                    >
-                      {group.teamName}
-                    </button>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-[11px] font-bold text-slate-200 whitespace-nowrap tabular-nums">
-                        {group.players.length}P · {group.totalPts} PTS
-                      </span>
+                  <div className="px-3 py-2.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <button
+                        type="button"
+                        disabled={!group.id}
+                        title={group.id ? 'Click to upload team logo' : 'Add team to upload logo'}
+                        onClick={() => {
+                          if (!group.id) return;
+                          setTeamLogoTargetId(group.id);
+                          teamLogoInputRef.current?.click();
+                        }}
+                        className="w-8 h-8 rounded-md bg-slate-800 border border-slate-700 overflow-hidden shrink-0 flex items-center justify-center hover:border-[#FFD700]"
+                      >
+                        <img
+                          src={group.logo || DEFAULT_AUCTION_TEAM_LOGO}
+                          alt={group.teamName}
+                          className="w-full h-full object-contain p-0.5"
+                        />
+                      </button>
+
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => updateSoldTeamName(group.teamName)}
+                          className="font-display font-black text-xs sm:text-sm text-[#FFD700] hover:underline truncate block max-w-[165px] text-left"
+                        >
+                          {group.teamName}
+                        </button>
+                        <span className="font-mono text-[10px] text-slate-300 tabular-nums">
+                          {group.players.length} Players · Spent {group.totalPts} PTS
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {group.id && (
+                        <label
+                          title="Change Team Color"
+                          className="inline-flex items-center cursor-pointer"
+                        >
+                          <Palette className="w-3.5 h-3.5 text-slate-300 mr-1" aria-hidden="true" />
+                          <input
+                            type="color"
+                            value={group.color}
+                            onChange={(e) =>
+                              handleUpdateAuctionTeam(group.id!, { color: e.target.value })
+                            }
+                            aria-label={`Team color for ${group.teamName}`}
+                            className="w-5 h-5 rounded border-0 bg-transparent cursor-pointer p-0"
+                          />
+                        </label>
+                      )}
                       {group.id && (
                         <button
                           type="button"
                           aria-label={`Delete team ${group.teamName}`}
                           onClick={() => handleRemoveAuctionTeam(group.id!, group.teamName)}
-                          className="p-0.5 text-red-400 hover:text-red-300"
+                          className="p-1 text-red-400 hover:text-red-300"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       )}
                     </div>
                   </div>
-                  {remainingPurse !== null && (
-                    <div className="px-3.5 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-mono font-bold">
-                      <span className="text-slate-600">PURSE: {group.pursePts} PTS</span>
-                      <span
-                        className={
-                          remainingPurse < 0 ? 'text-red-600' : 'text-emerald-700'
+
+                  {/* Inline Team Name & Purse Editor (for registered teams) */}
+                  {group.id && (
+                    <div className="px-3 py-2 bg-white border-b border-slate-200 grid grid-cols-12 gap-1.5">
+                      <input
+                        type="text"
+                        value={group.teamName}
+                        onChange={(e) =>
+                          handleUpdateAuctionTeam(group.id!, { name: e.target.value })
                         }
-                      >
-                        LEFT: {remainingPurse} PTS
-                      </span>
+                        aria-label="Edit team name"
+                        className="col-span-7 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-900 text-[11px] font-bold uppercase focus:border-slate-400 focus:outline-none"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={group.pursePts}
+                        onChange={(e) =>
+                          handleUpdateAuctionTeam(group.id!, {
+                            pursePts: Math.max(0, parseInt(e.target.value, 10) || 0),
+                          })
+                        }
+                        aria-label="Edit team purse points"
+                        title="Edit Total Purse Points"
+                        className="col-span-5 px-2 py-1 rounded bg-slate-50 border border-slate-200 text-slate-900 text-[11px] font-mono font-bold focus:border-slate-400 focus:outline-none"
+                      />
                     </div>
                   )}
+
+                  {/* Live Purse / Spent / Left Strip */}
+                  <div className="px-3 py-1.5 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-[11px] font-mono font-bold">
+                    <span className="text-slate-600">
+                      PURSE: {group.pursePts > 0 ? `${group.pursePts} PTS` : 'OPEN'}
+                    </span>
+                    <span
+                      className={
+                        remainingPurse !== null && remainingPurse < 0
+                          ? 'text-red-600'
+                          : 'text-emerald-700'
+                      }
+                    >
+                      {remainingPurse !== null
+                        ? `LEFT: ${remainingPurse} PTS`
+                        : `SPENT: ${group.totalPts} PTS`}
+                    </span>
+                  </div>
+
+                  {/* Per-Team Actions: Balance Drawer, Show Team 15, Update PDF, Download PDF */}
+                  <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedBalanceTeamKey((prev) =>
+                          prev === group.teamName ? null : group.teamName
+                        )
+                      }
+                      className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[10.5px] font-extrabold ${
+                        isDrawerOpen
+                          ? 'bg-slate-900 text-[#FFD700]'
+                          : 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Wallet className="w-3 h-3" aria-hidden="true" />
+                      <span>{isDrawerOpen ? 'Hide Balance' : 'Balance'}</span>
+                    </button>
+
+                    {group.id && (
+                      <button
+                        type="button"
+                        onClick={() => setSquadTeamForGrid(group.id!, true)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-600 hover:bg-sky-700 text-white text-[10.5px] font-extrabold"
+                      >
+                        <Users className="w-3 h-3" aria-hidden="true" />
+                        <span>Team 15</span>
+                      </button>
+                    )}
+
+                    {group.id && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTeamPdfTargetId(group.id!);
+                          singleTeamPdfInputRef.current?.click();
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-500 hover:bg-amber-600 text-slate-950 text-[10.5px] font-black"
+                      >
+                        <FileUp className="w-3 h-3" aria-hidden="true" />
+                        <span>Update PDF</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fileName = downloadSingleTeamSquadPdf(
+                          group.teamName,
+                          group.pursePts,
+                          group.players,
+                          state.brandText
+                        );
+                        onToast(`Downloaded ${fileName}`);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-extrabold"
+                    >
+                      <Download className="w-3 h-3" aria-hidden="true" />
+                      <span>PDF</span>
+                    </button>
+                  </div>
+
+                  {group.pdfFileName && (
+                    <div className="px-3 py-1 bg-amber-50 border-b border-amber-200 text-[10px] font-semibold text-amber-900 truncate">
+                      Linked PDF: {group.pdfFileName}
+                    </div>
+                  )}
+
+                  {/* Team Balance Detail Drawer */}
+                  {isDrawerOpen && (
+                    <div className="px-3 py-2 bg-slate-900 text-white grid grid-cols-3 gap-1.5 text-center border-b border-slate-700">
+                      <div className="rounded bg-slate-800 p-1.5">
+                        <p className="text-[9px] uppercase text-slate-400 font-bold">Total</p>
+                        <p className="font-mono text-xs font-black text-white tabular-nums">
+                          {group.pursePts}
+                        </p>
+                      </div>
+                      <div className="rounded bg-slate-800 p-1.5">
+                        <p className="text-[9px] uppercase text-slate-400 font-bold">Spent</p>
+                        <p className="font-mono text-xs font-black text-red-400 tabular-nums">
+                          {group.totalPts}
+                        </p>
+                      </div>
+                      <div className="rounded bg-slate-800 p-1.5">
+                        <p className="text-[9px] uppercase text-slate-400 font-bold">Left</p>
+                        <p className="font-mono text-xs font-black text-emerald-400 tabular-nums">
+                          {remainingPurse !== null ? remainingPurse : '--'}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {group.players.length === 0 ? (
                     <p className="px-3.5 py-3 text-xs text-slate-500">
                       No players bought yet
@@ -1778,6 +2731,70 @@ export function AuctionScoreboardStudioView({
                       ))}
                     </ul>
                   )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Sold Players (Edit Final Price) Panel */}
+      {soldPlayers.length > 0 && (
+        <div className="rounded-xl bg-white border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                Sold Players (Edit Final Price)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Changing any final bid price immediately updates Team Balance, Top 5 Bids, and the live Players Sold Ticker.
+              </p>
+            </div>
+            <span className="font-mono text-xs font-extrabold text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-1 rounded-md tabular-nums">
+              Total Sold: {totalSoldPts} PTS
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {soldPlayers.map((pl) => {
+              const matchedTeam = (state.teams || []).find(
+                (t) =>
+                  t.id === pl.soldToTeamId ||
+                  t.name.trim().toUpperCase() === (pl.soldTo || '').trim().toUpperCase()
+              );
+              const badgeColor = matchedTeam?.color || '#dc2626';
+              return (
+                <div
+                  key={pl.id}
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-slate-900 truncate">
+                      {pl.name}
+                    </p>
+                    <span
+                      className="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9.5px] font-black text-white uppercase"
+                      style={{ backgroundColor: badgeColor }}
+                    >
+                      {pl.soldTo || 'SOLD'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={pl.currPts}
+                      onChange={(e) =>
+                        handleUpdateSoldPlayerPrice(
+                          pl.id,
+                          parseInt(e.target.value, 10) || 0
+                        )
+                      }
+                      aria-label={`Final sold price for ${pl.name}`}
+                      className="w-20 px-2 py-1 rounded bg-white border border-slate-300 text-right font-mono text-xs font-black text-slate-900 focus:border-[#FF8C00] focus:outline-none"
+                    />
+                    <span className="text-[10px] font-extrabold text-slate-500">PTS</span>
+                  </div>
                 </div>
               );
             })}

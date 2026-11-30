@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Star Event Live - Cricket Auction Broadcast & Controller</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gold-light: #f6d365;
+      --gold-dark: #c89d3c;
+      --panel-bg: #131a2a;
+      --border-color: #26324d;
+      --sold-green: #16a34a;
+      --sold-green-bright: #22c55e;
+      --unsold-red: #dc2626;
+      --unsold-red-bright: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: 'Montserrat', sans-serif;
+      background: #07090f;
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    .app-wrapper {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    .broadcast-container {
+      width: 100%;
+      background: repeating-conic-gradient(#1a1f2c 0% 25%, #121620 0% 50%) 50% / 24px 24px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      border-bottom: 2px solid var(--gold-dark);
+      position: relative;
+      overflow: hidden;
+    }
+
+    body.obs-mode .broadcast-container {
+      background: transparent !important;
+      border: none;
+      width: 1920px;
+      height: 1080px;
+    }
+    body.obs-mode .controller-panel {
+      display: none !important;
+    }
+
+    .stage-1920 {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      transform-origin: top center;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .stage-1920.all-cleared .view-screen {
+      display: none !important;
+    }
+    .stage-1920.all-cleared .sold-ticker-bar {
+      display: none !important;
+    }
+
+    .ipl-face-crop {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: 50% 15%;
+      transform: scale(1.14);
+      transform-origin: top center;
+    }
+
+    .view-screen {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: none;
+    }
+    .view-screen.active {
+      display: block;
+    }
+
+    /* Main Lower Third */
+    .auction-lower-third {
+      position: absolute;
+      bottom: 62px;
+      left: 520px;
+      width: 940px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .player-avatar-ring {
+      width: 265px;
+      height: 265px;
+      border-radius: 50%;
+      border: 6px solid #e6c266;
+      box-shadow: 0 0 30px rgba(230, 194, 102, 0.55), inset 0 0 20px #000;
+      background: radial-gradient(circle, #1f293d 0%, #090d16 100%);
+      overflow: hidden;
+      margin-bottom: -24px;
+      z-index: 2;
+      position: relative;
+    }
+
+    .lt-cards-row {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      z-index: 3;
+    }
+
+    .lt-box {
+      background: linear-gradient(145deg, #161d2e 0%, #090d16 100%);
+      border-top: 3px solid #8fa3c7;
+      border-bottom: 3px solid #495670;
+      padding: 16px 24px;
+      text-align: center;
+      transform: skewX(-12deg);
+      box-shadow: 0 12px 25px rgba(0,0,0,0.75);
+      min-width: 235px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .lt-box.center-name {
+      min-width: 420px;
+      background: linear-gradient(145deg, #1d263b 0%, #0b101d 100%);
+      border-top-color: #e6c266;
+      position: relative;
+      overflow: hidden;
+    }
+    .lt-box.unsold-highlight {
+      border-top-color: var(--unsold-red-bright) !important;
+      border-bottom-color: var(--unsold-red) !important;
+      box-shadow: 0 0 25px rgba(239, 68, 68, 0.5);
+    }
+
+    .lt-box > div {
+      transform: skewX(12deg);
+      width: 100%;
+    }
+
+    /* Animated Sold Banner Directly at Player Name Position */
+    @keyframes soldNamePopIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.75) translateY(10px);
+      }
+      65% {
+        opacity: 1;
+        transform: scale(1.06) translateY(-2px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+
+    .name-sold-banner {
+      display: none;
+      margin-top: 6px;
+      padding: 5px 16px;
+      border-radius: 6px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: #ffffff;
+      text-transform: uppercase;
+      background: rgba(0, 0, 0, 0.45);
+      border: 2px solid #ffffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+    }
+    .name-sold-banner.show {
+      display: inline-block;
+      animation: soldNamePopIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .name-unsold-tag {
+      display: none;
+      margin-top: 6px;
+      padding: 3px 12px;
+      border-radius: 5px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: #ffffff;
+      background: var(--unsold-red);
+      border: 1px solid #fca5a5;
+    }
+    .name-unsold-tag.show {
+      display: inline-block;
+      animation: soldNamePopIn 0.35s ease both;
+    }
+
+    .lt-label {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1.4px;
+      color: #a8b5cc;
+      margin-bottom: 3px;
+    }
+    .lt-box.current .lt-label {
+      color: #f6d365;
+    }
+    .lt-value {
+      font-family: 'Oswald', sans-serif;
+      font-size: 40px;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.05;
+      text-transform: uppercase;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    }
+
+    .lt-meta-bar {
+      margin-top: 6px;
+      background: #070a11;
+      border: 1px solid #2b3752;
+      padding: 7px 26px;
+      border-radius: 6px;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: #e2e8f0;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      box-shadow: 0 6px 15px rgba(0,0,0,0.6);
+    }
+    .lt-meta-bar span.brand {
+      color: #f6d365;
+    }
+
+    /* Right Side Team Sidebar (2 Columns + Right Slide-In) */
+    @keyframes slideInFromRight {
+      0% { opacity: 0; transform: translateX(110%); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+
+    .right-teams-sidebar {
+      position: absolute;
+      top: 165px;
+      right: 48px;
+      display: grid;
+      grid-template-columns: repeat(2, 310px);
+      gap: 16px 18px;
+      animation: slideInFromRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .right-teams-sidebar.hidden-sidebar {
+      display: none !important;
+    }
+
+    .sidebar-team-frame {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 88px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.7);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sidebar-team-logo {
+      width: 72px;
+      height: 68px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+    }
+    .sidebar-team-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .sidebar-team-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .sidebar-team-name {
+      font-family: 'Oswald', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.85);
+      margin-bottom: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sidebar-team-strip {
+      background: rgba(8, 12, 20, 0.82);
+      border-left: 3px solid #f6d365;
+      border-radius: 5px;
+      padding: 4px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .sidebar-team-purse {
+      font-family: 'Oswald', sans-serif;
+      font-size: 23px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .sidebar-team-count {
+      font-size: 13px;
+      font-weight: 800;
+      color: #f6d365;
+    }
+
+    /* VIEW 2: FULL-SCREEN PLAYER PROFILE + ANIMATIONS */
+    @keyframes profilePicEnter {
+      0% { opacity: 0; transform: translateX(-90px) scale(0.94); }
+      100% { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes profileGoldAura {
+      0%, 100% { box-shadow: 0 18px 46px rgba(0,0,0,0.85), 0 0 18px rgba(246, 211, 101, 0.35); }
+      50% { box-shadow: 0 22px 54px rgba(0,0,0,0.9), 0 0 38px rgba(246, 211, 101, 0.72); }
+    }
+    @keyframes profileItemUp {
+      0% { opacity: 0; transform: translateY(32px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes profileBidPop {
+      0% { opacity: 0; transform: scale(0.82); }
+      70% { transform: scale(1.04); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .profile-view-layout {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 60px 140px 90px;
+      background: radial-gradient(circle at 30% 50%, rgba(20, 30, 55, 0.85), rgba(7, 10, 18, 0.94));
+    }
+    .profile-left {
+      width: 720px;
+      height: 840px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      position: relative;
+    }
+    .profile-left img {
+      width: 670px;
+      height: 820px;
+      object-fit: cover;
+      object-position: top center;
+      border-radius: 20px;
+      border: 4px solid #e6c266;
+      animation: profilePicEnter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both, profileGoldAura 2.8s ease-in-out infinite 0.6s;
+    }
+    .profile-right {
+      width: 840px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .profile-header-title {
+      font-size: 46px;
+      font-weight: 900;
+      color: #ff4d1a;
+      letter-spacing: 2px;
+      margin-bottom: 14px;
+      text-shadow: 0 3px 10px rgba(0,0,0,0.8);
+      animation: profileItemUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both 0.08s;
+    }
+    .profile-big-name {
+      font-family: 'Oswald', sans-serif;
+      font-size: 112px;
+      font-weight: 700;
+      line-height: 0.95;
+      color: #ffffff;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      text-shadow: 0 6px 20px rgba(0,0,0,0.8);
+      animation: profileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.2s;
+    }
+    .profile-village {
+      font-size: 42px;
+      font-weight: 900;
+      color: #f6d365;
+      margin-bottom: 24px;
+      animation: profileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.3s;
+    }
+    .profile-role-pill {
+      background: #c8f000;
+      color: #0b0f19;
+      font-size: 44px;
+      font-weight: 900;
+      padding: 10px 36px;
+      margin-bottom: 34px;
+      text-transform: uppercase;
+      animation: profileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.38s;
+    }
+    .profile-bids-row {
+      display: flex;
+      gap: 36px;
+      animation: profileBidPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both 0.46s;
+    }
+    .profile-bid-box {
+      text-align: center;
+    }
+    .profile-bid-label {
+      background: #1d70b8;
+      color: #fff;
+      font-size: 22px;
+      font-weight: 800;
+      padding: 6px 28px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .profile-bid-val {
+      background: linear-gradient(180deg, #49a6e9 0%, #1d70b8 100%);
+      border: 4px solid #f6d365;
+      border-radius: 50px;
+      padding: 12px 48px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 56px;
+      font-weight: 700;
+      color: #ffe600;
+      text-shadow: 0 3px 6px rgba(0,0,0,0.7);
+    }
+
+    /* VIEW 3: TEAM SQUAD GRID (TOP 15) */
+    .squad-grid-container {
+      width: 100%;
+      height: 100%;
+      padding: 58px 120px 92px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: rgba(8, 11, 20, 0.88);
+    }
+    .squad-team-banner {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      font-family: 'Oswald', sans-serif;
+      font-size: 48px;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 34px;
+      padding: 10px 44px;
+      border-radius: 10px;
+      border-bottom: 4px solid #f6d365;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.7);
+    }
+    .squad-banner-logo {
+      width: 68px;
+      height: 60px;
+      border-radius: 8px;
+      background: #fff;
+      border: 2px solid #fff;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .squad-banner-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .squad-3x5-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 500px);
+      grid-template-rows: repeat(5, 130px);
+      gap: 24px 46px;
+    }
+    .squad-slot-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .slot-top-teamcolor {
+      border-left: 14px solid rgba(0,0,0,0.45);
+      border-right: 14px solid rgba(0,0,0,0.45);
+      height: 66px;
+      transform: skewX(-22deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 18px;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.65);
+    }
+    .slot-top-teamcolor span {
+      transform: skewX(22deg);
+      font-size: 21px;
+      font-weight: 800;
+      color: #ffffff;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      text-shadow: 0 2px 5px rgba(0,0,0,0.75);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .slot-bottom-silver {
+      background: linear-gradient(180deg, #ffffff 0%, #b8c1cf 100%);
+      height: 40px;
+      width: 86%;
+      margin: -4px auto 0;
+      transform: skewX(-22deg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 12px rgba(0,0,0,0.5);
+    }
+    .slot-bottom-silver span {
+      transform: skewX(22deg);
+      font-size: 17px;
+      font-weight: 800;
+      color: #111622;
+      text-transform: uppercase;
+    }
+
+    /* VIEW 4: TOP 5 HIGHEST BIDS */
+    .top5-container {
+      width: 1920px;
+      height: 1080px;
+      position: relative;
+      transition: all 0.25s ease;
+    }
+
+    .top5-container.mode-full {
+      padding: 55px 220px 85px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: radial-gradient(circle at center, #132247 0%, #070d1f 100%);
+    }
+    .top5-container.mode-full .top5-header {
+      text-align: center;
+      font-family: 'Oswald', sans-serif;
+      font-size: 56px;
+      font-weight: 700;
+      color: #f6d365;
+      letter-spacing: 3px;
+      margin-bottom: 28px;
+      text-transform: uppercase;
+      text-shadow: 0 4px 15px rgba(0,0,0,0.8);
+    }
+    .top5-container.mode-full .top5-list {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .top5-container.mode-full .top5-row {
+      height: 145px;
+      padding: 0 45px 0 25px;
+    }
+    .top5-container.mode-full .top5-team-logo {
+      width: 112px;
+      height: 104px;
+      margin-right: 22px;
+    }
+    .top5-container.mode-full .top5-player-pic {
+      width: 150px;
+      height: 138px;
+      margin-right: 32px;
+    }
+    .top5-container.mode-full .top5-player-name {
+      font-size: 54px;
+    }
+    .top5-container.mode-full .top5-sold-team-sub {
+      font-size: 22px;
+    }
+    .top5-container.mode-full .top5-sold-price {
+      font-size: 74px;
+    }
+
+    .top5-container.mode-lower {
+      background: transparent;
+      padding: 0;
+    }
+    .top5-container.mode-lower .top5-panel-box {
+      position: absolute;
+      left: 42px;
+      bottom: 62px;
+      width: 470px;
+      background: rgba(7, 12, 24, 0.94);
+      border: 1.5px solid rgba(246, 211, 101, 0.55);
+      border-radius: 10px;
+      padding: 8px 10px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.85);
+    }
+    .top5-container.mode-lower .top5-header {
+      text-align: left;
+      font-family: 'Oswald', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: #f6d365;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      text-transform: uppercase;
+    }
+    .top5-container.mode-lower .top5-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .top5-container.mode-lower .top5-row {
+      height: 46px;
+      padding: 0 14px 0 8px;
+    }
+    .top5-container.mode-lower .top5-team-logo {
+      width: 34px;
+      height: 32px;
+      margin-right: 8px;
+      border-width: 2px;
+    }
+    .top5-container.mode-lower .top5-player-pic {
+      width: 42px;
+      height: 40px;
+      margin-right: 10px;
+      border-radius: 6px;
+    }
+    .top5-container.mode-lower .top5-player-name {
+      font-size: 18px;
+    }
+    .top5-container.mode-lower .top5-sold-team-sub {
+      font-size: 11px;
+    }
+    .top5-container.mode-lower .top5-sold-price {
+      font-size: 22px;
+    }
+
+    @keyframes slideInFromLeft {
+      0% { opacity: 0; transform: translateX(-110%); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+    .top5-row {
+      display: flex;
+      align-items: center;
+      clip-path: polygon(0 0, 96% 0, 100% 50%, 96% 100%, 0 100%, 2% 50%);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.7);
+      position: relative;
+      animation: slideInFromLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .top5-team-logo {
+      border-radius: 7px;
+      background: #fff;
+      border: 2px solid #fff;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .top5-team-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .top5-player-pic {
+      border-radius: 8px;
+      overflow: hidden;
+      background: rgba(0,0,0,0.3);
+      flex-shrink: 0;
+      border: 2px solid rgba(255,255,255,0.45);
+    }
+    .top5-player-name {
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
+      line-height: 1.05;
+      flex: 1;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+    }
+    .top5-sold-team-sub {
+      color: #fef08a;
+      letter-spacing: 0.6px;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 800;
+    }
+    .top5-sold-price {
+      font-family: 'Oswald', sans-serif;
+      font-weight: 700;
+      color: #ffffff;
+      text-shadow: 0 3px 10px rgba(0,0,0,0.8);
+    }
+
+    /* BOTTOM "PLAYERS SOLD" TICKER BAR */
+    .sold-ticker-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 1920px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      z-index: 50;
+      box-shadow: 0 -4px 16px rgba(0,0,0,0.85);
+    }
+    .sold-ticker-bar.hidden {
+      display: none;
+    }
+    .ticker-badge {
+      background: linear-gradient(180deg, #f3d479 0%, #c69a38 100%);
+      color: #090c14;
+      font-size: 21px;
+      font-weight: 900;
+      height: 100%;
+      padding: 0 32px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 1px;
+      flex-shrink: 0;
+      z-index: 2;
+      box-shadow: 4px 0 12px rgba(0,0,0,0.6);
+    }
+    .ticker-track-wrapper {
+      flex: 1;
+      height: 100%;
+      background: #08090d;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      position: relative;
+    }
+    .ticker-marquee {
+      display: inline-block;
+      white-space: nowrap;
+      font-size: 19px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.8px;
+      padding-left: 100%;
+      animation: tickerScroll 65s linear infinite;
+    }
+    @keyframes tickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* OPERATOR CONTROLLER PANEL */
+    .controller-panel {
+      max-width: 1560px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: 1.15fr 1fr 1fr;
+      gap: 18px;
+    }
+
+    .ctrl-card {
+      background: var(--panel-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ctrl-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--gold-light);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: none;
+      font-family: 'Montserrat', sans-serif;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-green { background: var(--sold-green); color: #fff; }
+    .btn-green:hover { background: var(--sold-green-bright); }
+    .btn-red { background: var(--unsold-red); color: #fff; }
+    .btn-red:hover { background: var(--unsold-red-bright); }
+    .btn-orange { background: #f59e0b; color: #0b0f19; }
+    .btn-gold { background: linear-gradient(180deg, #f6d365, #d4a338); color: #0b0f19; }
+    .btn-blue { background: #2563eb; color: #fff; }
+    .btn-dark { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    .btn-dark.active-view { background: #f6d365; color: #0b0f19; border-color: #f6d365; }
+
+    .btn-balance {
+      background: #1e293b;
+      color: #f6d365;
+      border: 1px solid #c89d3c;
+      padding: 5px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .btn-balance.active-balance {
+      background: #f6d365;
+      color: #0b0f19;
+    }
+
+    .team-detail-drawer {
+      background: #090d16;
+      border: 1.5px solid #f6d365;
+      border-radius: 10px;
+      padding: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      width: 100%;
+      max-width: 360px;
+      align-self: flex-end;
+    }
+    .team-detail-drawer.open {
+      display: flex;
+    }
+    .team-detail-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      text-align: center;
+      background: #131a2a;
+      padding: 6px;
+      border-radius: 7px;
+      font-size: 10px;
+    }
+    .team-detail-stats strong {
+      display: block;
+      font-size: 13px;
+      color: #f6d365;
+      margin-top: 1px;
+    }
+
+    .status-pill-sold {
+      background: var(--sold-green);
+      color: #ffffff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    .status-pill-unsold {
+      background: var(--unsold-red);
+      color: #ffffff;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+
+    input, select {
+      background: #0b0f19;
+      border: 1px solid #334155;
+      color: #fff;
+      padding: 9px 12px;
+      border-radius: 7px;
+      font-family: 'Montserrat', sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      width: 100%;
+    }
+    input[type="color"] {
+      padding: 2px;
+      height: 32px;
+      width: 38px;
+      cursor: pointer;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--gold-light);
+    }
+
+    .base-set-box {
+      background: #0b0f19;
+      border: 1px solid #26324d;
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+
+    .bid-btn-large {
+      background: linear-gradient(180deg, #f3ce5e 0%, #d4a437 100%);
+      color: #0b0f19;
+      font-size: 16px;
+      font-weight: 900;
+      padding: 14px 6px;
+      border-radius: 8px;
+      border: none;
+      cursor: pointer;
+    }
+
+    .scroll-list {
+      max-height: 210px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 4px;
+    }
+    .list-item-row {
+      background: #0b0f19;
+      border: 1px solid #26324d;
+      padding: 8px 10px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .mini-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1px solid #e6c266;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+
+<div class="app-wrapper">
+  <div class="broadcast-container" id="broadcastContainer">
+    <div class="stage-1920" id="stage1920">
+
+      <!-- VIEW 1: AUCTION STAGE -->
+      <div class="view-screen active" id="view-auction">
+        <div class="auction-lower-third">
+          <div class="player-avatar-ring">
+            <img id="stagePlayerImg" class="ipl-face-crop" src="" alt="Player" />
+          </div>
+          <div class="lt-cards-row">
+            <div class="lt-box" id="boxBase">
+              <div>
+                <div class="lt-label">BASE POINTS</div>
+                <div class="lt-value" id="stageBasePts">0 PTS</div>
+              </div>
+            </div>
+            <div class="lt-box center-name" id="boxName">
+              <div>
+                <div class="lt-value" id="stagePlayerName">MARUF BHABE</div>
+                <div class="name-sold-banner" id="nameSoldBanner"></div>
+                <div class="name-unsold-tag" id="nameUnsoldTag">UNSOLD</div>
+              </div>
+            </div>
+            <div class="lt-box current" id="boxCurrent">
+              <div>
+                <div class="lt-label">CURRENT POINTS</div>
+                <div class="lt-value" id="stageCurrentPts">0 PTS</div>
+              </div>
+            </div>
+          </div>
+          <div class="lt-meta-bar">
+            <span id="stageRole">RIGHT HANDED ALL ROUNDER</span>
+            <span>|</span>
+            <span>AGE <span id="stageAge">24</span></span>
+            <span>|</span>
+            <span>VILLAGE <span id="stageVillage">LOCAL</span></span>
+            <span>|</span>
+            <span class="brand">starevent.live</span>
+          </div>
+        </div>
+
+        <div class="right-teams-sidebar" id="rightTeamsSidebar"></div>
+      </div>
+
+      <!-- VIEW 2: FULL-SCREEN PLAYER PROFILE -->
+      <div class="view-screen" id="view-profile">
+        <div class="profile-view-layout" id="profileLayoutBox">
+          <div class="profile-left">
+            <img id="profPlayerImg" src="" alt="Player Profile" />
+          </div>
+          <div class="profile-right">
+            <div class="profile-header-title">PLAYER PROFILE</div>
+            <div class="profile-big-name" id="profPlayerName">VICKY BHAGAT</div>
+            <div class="profile-village" id="profVillage">MOHACHIWADI</div>
+            <div class="profile-role-pill" id="profRole">ALL ROUNDER</div>
+            <div class="profile-bids-row">
+              <div class="profile-bid-box">
+                <div class="profile-bid-label">BASE PRIZE</div>
+                <div class="profile-bid-val" id="profBase">10000</div>
+              </div>
+              <div class="profile-bid-box">
+                <div class="profile-bid-label">CURRENT BID</div>
+                <div class="profile-bid-val" id="profCurrent">10000</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3: TEAM SQUAD 3x5 GRID (TOP 15) -->
+      <div class="view-screen" id="view-squad">
+        <div class="squad-grid-container">
+          <div class="squad-team-banner" id="squadBannerTitle">
+            <img class="squad-banner-logo" id="squadBannerLogo" src="" alt="Team Logo" />
+            <span id="squadBannerText">TEAM SQUAD</span>
+          </div>
+          <div class="squad-3x5-grid" id="squadGrid"></div>
+        </div>
+      </div>
+
+      <!-- VIEW 4: TOP 5 HIGHEST BIDS -->
+      <div class="view-screen" id="view-top5">
+        <div class="top5-container mode-lower" id="top5Container">
+          <div class="top5-panel-box">
+            <div class="top5-header">TOP 5 HIGHEST BIDS</div>
+            <div class="top5-list" id="top5List"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BOTTOM "PLAYERS SOLD" TICKER BAR -->
+      <div class="sold-ticker-bar" id="soldTickerBar">
+        <div class="ticker-badge">PLAYERS SOLD</div>
+        <div class="ticker-track-wrapper">
+          <div class="ticker-marquee" id="tickerText">
+            • NO PLAYERS SOLD YET — STAR EVENT LIVE AUCTION •
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- OPERATOR CONTROLLER PANEL -->
+  <div class="controller-panel">
+
+    <!-- COLUMN 1 -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">
+        <span>1. Excel, Base Bet & Player Loader</span>
+        <button class="btn btn-dark" style="padding:4px 8px;font-size:11px;" onclick="downloadSampleExcel()">Template .XLSX</button>
+      </div>
+
+      <div class="row-2">
+        <label class="btn btn-green" style="cursor:pointer;">
+          📄 UPLOAD EXCEL
+          <input type="file" id="excelUploadInput" accept=".xlsx,.xls,.csv" hidden onchange="handleExcelUpload(event)" />
+        </label>
+        <label class="btn btn-orange" style="cursor:pointer;">
+          🖼️ BULK ADD PICS
+          <input type="file" id="bulkPicsInput" accept="image/*" multiple hidden onchange="handleBulkPics(event)" />
+        </label>
+      </div>
+
+      <div class="base-set-box">
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="number" id="sameBaseAllInput" placeholder="Same Base Points for All (e.g. 200)" />
+          <button class="btn btn-gold" style="white-space:nowrap;" onclick="setSameBasePointsAll()">Set All Base</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <select id="categoryBetSelect" style="width:42%;"></select>
+          <input type="number" id="categoryBetValue" placeholder="Category Base Bet" style="width:30%;" />
+          <button class="btn btn-blue" style="white-space:nowrap;" onclick="setCategoryBaseBet()">Set Cat Bet</button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="driveLinkInput" placeholder="Paste Google Drive Image Link to update current player..." />
+        <button class="btn btn-blue" onclick="applyDriveLinkToCurrent()">Update Pic</button>
+      </div>
+
+      <div style="display:flex; gap:6px;">
+        <input type="text" id="playerSearchInput" placeholder="🔍 Search Serial No or Player Name..." oninput="renderPlayerList()" />
+      </div>
+
+      <div class="scroll-list" id="controllerPlayerList"></div>
+    </div>
+
+    <!-- COLUMN 2 -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">
+        <span>2. Live Bidding & Screen Switcher</span>
+        <button class="btn btn-dark" style="padding:4px 8px;font-size:11px;" onclick="toggleObsMode()">OBS Fullscreen</button>
+      </div>
+
+      <div class="row-4">
+        <button class="btn btn-dark active-view" id="btnViewAuction" onclick="switchView('auction')">Auction</button>
+        <button class="btn btn-dark" id="btnViewProfile" onclick="switchView('profile')">Profile</button>
+        <button class="btn btn-dark" id="btnViewSquad" onclick="switchView('squad')">Team 15</button>
+        <button class="btn btn-dark" id="btnViewTop5" onclick="switchView('top5')">Top 5 Bids</button>
+      </div>
+
+      <div class="row-2">
+        <button class="btn btn-red" id="btnClearAllGraphic" onclick="clearAllGraphic()">🧹 Clear All Graphic</button>
+        <button class="btn btn-gold" id="btnToggleTeamBalance" onclick="toggleRightTeamBalance()">🏆 Team Balance</button>
+      </div>
+
+      <div class="row-2">
+        <button class="btn btn-gold" id="btnTop5Lower" onclick="setTop5Mode('lower')">↙ Top 5 Compact Left</button>
+        <button class="btn btn-dark" id="btnTop5Full" onclick="setTop5Mode('full')">⛶ Top 5 Full Screen</button>
+      </div>
+
+      <div class="row-4" id="quickBidButtonsRow"></div>
+
+      <div style="background:#0b0f19; padding:8px; border-radius:8px; border:1px solid #26324d;">
+        <div style="font-size:11px; color:#94a3b8; margin-bottom:6px; font-weight:700;">CUSTOMIZE POINT BUTTONS:</div>
+        <div class="row-4">
+          <input type="number" id="incVal0" onchange="saveCustomIncrements()" />
+          <input type="number" id="incVal1" onchange="saveCustomIncrements()" />
+          <input type="number" id="incVal2" onchange="saveCustomIncrements()" />
+          <input type="number" id="incVal3" onchange="saveCustomIncrements()" />
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns: 1.2fr 1fr 0.8fr; gap:8px;">
+        <select id="sellTeamSelect"></select>
+        <button class="btn btn-green" onclick="markPlayerSold()">✅ SOLD</button>
+        <button class="btn btn-red" onclick="markPlayerUnsold()">❌ UNSOLD</button>
+      </div>
+
+      <div class="row-2">
+        <button class="btn btn-dark" onclick="resetCurrentBid()">↺ Reset Bid</button>
+        <button class="btn btn-dark" onclick="toggleTicker()">Toggle Sold Ticker</button>
+      </div>
+    </div>
+
+    <!-- COLUMN 3 -->
+    <div class="ctrl-card">
+      <div class="ctrl-title">
+        <span>3. Teams Color, Balance & Detail</span>
+        <select id="squadSelector" style="width:auto; padding:4px 8px; font-size:11px;" onchange="renderSquadGrid()"></select>
+      </div>
+
+      <div class="team-detail-drawer" id="teamDetailDrawer"></div>
+
+      <div style="font-size:11px; color:#94a3b8; font-weight:700;">PICK TEAM COLOR / NAME / PURSE / BALANCE:</div>
+      <div class="scroll-list" style="max-height:145px;" id="teamsEditorList"></div>
+
+      <div style="font-size:11px; color:#f6d365; font-weight:700; margin-top:4px;">SOLD PLAYERS (EDIT FINAL PRICE):</div>
+      <div class="scroll-list" style="max-height:135px;" id="soldEditorList"></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const DEFAULT_AVATAR = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><rect width='200' height='200' fill='%231e293b'/><circle cx='100' cy='75' r='38' fill='%23cbd5e1'/><path d='M35 190c0-38 30-62 65-62s65 24 65 62' fill='%23cbd5e1'/></svg>";
+  const DEFAULT_LOGO = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 100'><rect width='120' height='100' rx='8' fill='%231e293b'/><rect x='14' y='18' width='92' height='64' rx='6' fill='%23f6d365'/></svg>";
+  const DEFAULT_TEAM_COLORS = ["#0284c7", "#ca8a04", "#dc2626", "#0d9488", "#2563eb", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#475569"];
+
+  let state = {
+    increments: [10, 20, 50, 100],
+    currentPlayerId: 1,
+    currentBid: 0,
+    tickerVisible: true,
+    teamBalanceVisible: true,
+    allCleared: false,
+    activeDetailTeamId: null,
+    top5Mode: "lower",
+    players: [
+      { id: 1, serial: "231", name: "MARUF BHABE", role: "RIGHT HANDED ALL ROUNDER", age: "24", village: "LOCAL", basePoints: 0, soldPrice: 0, soldToTeamId: null, status: "PENDING", photo: DEFAULT_AVATAR },
+      { id: 2, serial: "232", name: "BHARAT NIRGUDA", role: "ALL ROUNDER", age: "26", village: "MAMDAPURWADI", basePoints: 200, soldPrice: 0, soldToTeamId: null, status: "PENDING", photo: DEFAULT_AVATAR },
+      { id: 3, serial: "233", name: "VICKY BHAGAT", role: "BATSMAN", age: "25", village: "MOHACHIWADI", basePoints: 500, soldPrice: 0, soldToTeamId: null, status: "PENDING", photo: DEFAULT_AVATAR }
+    ],
+    teams: Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1,
+      name: i === 0 ? "SARA XI DAMAT" : `TEAM ${i + 1}`,
+      totalPurse: 10000,
+      color: DEFAULT_TEAM_COLORS[i % DEFAULT_TEAM_COLORS.length],
+      logo: DEFAULT_LOGO
+    }))
+  };
+
+  function convertGoogleDriveUrl(url) {
+    if (!url) return "";
+    url = url.trim();
+    const fileMatch = url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (fileMatch && fileMatch[1]) {
+      return `https://drive.google.com/thumbnail?id=${fileMatch[1]}&sz=w1000`;
+    }
+    return url;
+  }
+
+  function resizeStage() {
+    const container = document.getElementById("broadcastContainer");
+    const stage = document.getElementById("stage1920");
+    if (document.body.classList.contains("obs-mode")) {
+      stage.style.transform = "scale(1)";
+      container.style.height = "1080px";
+      return;
+    }
+    const scale = Math.min(window.innerWidth / 1920, 0.62);
+    stage.style.transform = `scale(${scale})`;
+    container.style.height = `${1080 * scale}px`;
+  }
+  window.addEventListener("resize", resizeStage);
+
+  function toggleObsMode() {
+    document.body.classList.toggle("obs-mode");
+    resizeStage();
+  }
+
+  function replayRightTeamBalanceAnimation() {
+    const sidebar = document.getElementById("rightTeamsSidebar");
+    if (!sidebar || !state.teamBalanceVisible) return;
+    sidebar.style.animation = "none";
+    void sidebar.offsetWidth;
+    sidebar.style.animation = "slideInFromRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) both";
+  }
+
+  function applyRightTeamBalanceVisibility() {
+    const sidebar = document.getElementById("rightTeamsSidebar");
+    const btn = document.getElementById("btnToggleTeamBalance");
+    sidebar.classList.toggle("hidden-sidebar", !state.teamBalanceVisible);
+    btn.className = state.teamBalanceVisible ? "btn btn-gold" : "btn btn-dark";
+  }
+
+  function toggleRightTeamBalance() {
+    state.allCleared = false;
+    applyClearAllState();
+    state.teamBalanceVisible = !state.teamBalanceVisible;
+    applyRightTeamBalanceVisibility();
+    if (state.teamBalanceVisible) {
+      replayRightTeamBalanceAnimation();
+    }
+    saveState();
+  }
+
+  function applyClearAllState() {
+    document.getElementById("stage1920").classList.toggle("all-cleared", Boolean(state.allCleared));
+  }
+
+  function clearAllGraphic() {
+    state.allCleared = !state.allCleared;
+    if (state.allCleared) {
+      document.querySelectorAll("[id^='btnView']").forEach(btn => btn.classList.remove("active-view"));
+    } else {
+      switchView("auction");
+    }
+    applyClearAllState();
+    saveState();
+  }
+
+  function replayProfileAnimation() {
+    const box = document.getElementById("profileLayoutBox");
+    if (!box) return;
+    box.style.display = "none";
+    void box.offsetWidth;
+    box.style.display = "flex";
+  }
+
+  function switchView(viewName) {
+    state.allCleared = false;
+    applyClearAllState();
+
+    document.querySelectorAll(".view-screen").forEach(el => el.classList.remove("active"));
+    document.getElementById(`view-${viewName}`).classList.add("active");
+
+    document.querySelectorAll("[id^='btnView']").forEach(btn => btn.classList.remove("active-view"));
+    const map = { auction: "btnViewAuction", profile: "btnViewProfile", squad: "btnViewSquad", top5: "btnViewTop5" };
+    document.getElementById(map[viewName]).classList.add("active-view");
+
+    if (viewName === "auction") replayRightTeamBalanceAnimation();
+    if (viewName === "profile") replayProfileAnimation();
+    if (viewName === "squad") renderSquadGrid();
+    if (viewName === "top5") renderTop5Leaderboard();
+    saveState();
+  }
+
+  function setTop5Mode(mode) {
+    state.top5Mode = mode;
+    const box = document.getElementById("top5Container");
+    box.classList.remove("mode-lower", "mode-full");
+    box.classList.add(`mode-${mode}`);
+
+    document.getElementById("btnTop5Lower").className = mode === "lower" ? "btn btn-gold" : "btn btn-dark";
+    document.getElementById("btnTop5Full").className = mode === "full" ? "btn btn-gold" : "btn btn-dark";
+
+    renderTop5Leaderboard();
+    saveState();
+  }
+
+  function setSameBasePointsAll() {
+    const val = Number(document.getElementById("sameBaseAllInput").value);
+    if (!val && val !== 0) return;
+
+    state.players.forEach(p => {
+      p.basePoints = val;
+      if (p.status !== "SOLD" && p.id === state.currentPlayerId) {
+        state.currentBid = val;
+      }
+    });
+
+    refreshAllPanels();
+    saveState();
+  }
+
+  function renderCategoryDropdown() {
+    const select = document.getElementById("categoryBetSelect");
+    const prev = select.value;
+    const roles = Array.from(new Set(state.players.map(p => (p.role || "ALL ROUNDER").toUpperCase())));
+    select.innerHTML = roles.map(r => `<option value="${r}">${r}</option>`).join("");
+    if (prev && roles.includes(prev)) select.value = prev;
+  }
+
+  function setCategoryBaseBet() {
+    const role = document.getElementById("categoryBetSelect").value;
+    const bet = Number(document.getElementById("categoryBetValue").value);
+    if (!role || (!bet && bet !== 0)) return;
+
+    state.players.forEach(p => {
+      if ((p.role || "").toUpperCase() === role.toUpperCase()) {
+        p.basePoints = bet;
+        if (p.status !== "SOLD" && p.id === state.currentPlayerId) {
+          state.currentBid = bet;
+        }
+      }
+    });
+
+    refreshAllPanels();
+    saveState();
+  }
+
+  function selectPlayer(id) {
+    const p = state.players.find(x => x.id === id);
+    if (!p) return;
+    state.currentPlayerId = p.id;
+    state.currentBid = p.soldPrice > 0 ? p.soldPrice : p.basePoints;
+    updateStageDisplay();
+    if (document.getElementById("view-profile").classList.contains("active")) {
+      replayProfileAnimation();
+    }
+    renderPlayerList();
+  }
+
+  function replaySoldNameAnimation() {
+    const banner = document.getElementById("nameSoldBanner");
+    if (!banner) return;
+    banner.style.animation = "none";
+    void banner.offsetWidth;
+    banner.style.animation = "soldNamePopIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both";
+  }
+
+  function updateStageDisplay() {
+    const p = state.players.find(x => x.id === state.currentPlayerId) || state.players[0];
+    if (!p) return;
+
+    const imgUrl = p.photo || DEFAULT_AVATAR;
+
+    document.getElementById("stagePlayerImg").src = imgUrl;
+    document.getElementById("profPlayerImg").src = imgUrl;
+
+    document.getElementById("stagePlayerName").textContent = p.name;
+    document.getElementById("stageBasePts").textContent = `${p.basePoints} PTS`;
+    document.getElementById("stageCurrentPts").textContent = `${state.currentBid} PTS`;
+    document.getElementById("stageRole").textContent = p.role;
+    document.getElementById("stageAge").textContent = p.age;
+    document.getElementById("stageVillage").textContent = p.village;
+
+    const banner = document.getElementById("nameSoldBanner");
+    const unsoldTag = document.getElementById("nameUnsoldTag");
+    const boxName = document.getElementById("boxName");
+    const boxCurrent = document.getElementById("boxCurrent");
+
+    banner.className = "name-sold-banner";
+    unsoldTag.className = "name-unsold-tag";
+    boxName.classList.remove("unsold-highlight");
+    boxCurrent.classList.remove("unsold-highlight");
+    boxName.style.background = "";
+    boxName.style.borderTopColor = "#e6c266";
+    boxName.style.borderBottomColor = "#495670";
+    boxName.style.boxShadow = "";
+    boxCurrent.style.borderTopColor = "#8fa3c7";
+    boxCurrent.style.borderBottomColor = "#495670";
+    boxCurrent.style.boxShadow = "";
+
+    if (p.status === "SOLD") {
+      const team = state.teams.find(t => t.id === p.soldToTeamId);
+      const teamName = team ? team.name : "TEAM";
+      const teamColor = (team && team.color) ? team.color : "#16a34a";
+
+      banner.textContent = `SOLD TO ${teamName} • ${p.soldPrice} PTS`;
+      banner.style.backgroundColor = teamColor;
+      banner.classList.add("show");
+      replaySoldNameAnimation();
+
+      boxName.style.background = `linear-gradient(135deg, ${teamColor} 0%, #090d16 145%)`;
+      boxName.style.borderTopColor = "#ffffff";
+      boxName.style.borderBottomColor = teamColor;
+      boxName.style.boxShadow = `0 0 30px ${teamColor}bb`;
+
+      boxCurrent.style.borderTopColor = "#ffffff";
+      boxCurrent.style.borderBottomColor = teamColor;
+      boxCurrent.style.boxShadow = `0 0 22px ${teamColor}88`;
+    } else if (p.status === "UNSOLD") {
+      unsoldTag.classList.add("show");
+      boxName.classList.add("unsold-highlight");
+      boxCurrent.classList.add("unsold-highlight");
+    }
+
+    document.getElementById("profPlayerName").textContent = p.name;
+    document.getElementById("profVillage").textContent = p.village;
+    document.getElementById("profRole").textContent = p.role;
+    document.getElementById("profBase").textContent = p.basePoints;
+    document.getElementById("profCurrent").textContent = state.currentBid;
+  }
+
+  function renderIncrementButtons() {
+    const row = document.getElementById("quickBidButtonsRow");
+    row.innerHTML = "";
+    state.increments.forEach((val, idx) => {
+      document.getElementById(`incVal${idx}`).value = val;
+      const btn = document.createElement("button");
+      btn.className = "bid-btn-large";
+      btn.textContent = `+${val} PTS`;
+      btn.onclick = () => {
+        state.currentBid += Number(val);
+        updateStageDisplay();
+      };
+      row.appendChild(btn);
+    });
+  }
+
+  function saveCustomIncrements() {
+    state.increments = [0, 1, 2, 3].map(i => Number(document.getElementById(`incVal${i}`).value) || 10);
+    renderIncrementButtons();
+    saveState();
+  }
+
+  function resetCurrentBid() {
+    const p = state.players.find(x => x.id === state.currentPlayerId);
+    if (p) {
+      state.currentBid = p.basePoints;
+      updateStageDisplay();
+    }
+  }
+
+  function getTeamStats(teamId) {
+    const team = state.teams.find(t => t.id === teamId);
+    const bought = state.players.filter(p => p.status === "SOLD" && p.soldToTeamId === teamId);
+    const spent = bought.reduce((sum, p) => sum + Number(p.soldPrice || 0), 0);
+    return {
+      totalPurse: team ? Number(team.totalPurse || 0) : 0,
+      spent,
+      remaining: (team ? Number(team.totalPurse

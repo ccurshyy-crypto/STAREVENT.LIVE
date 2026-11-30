@@ -23,13 +23,18 @@
 13. **Zero Deletion / Complete Historical Audit**: `allow delete: if false` preserves every active, redeemed, expired, and revoked code permanently in Firestore.
 14. **Query Isolation (`allow list`)**: Only the verified owner admin can list all codes; verified customers can ONLY list documents where `resource.data.redeemedByUid == request.auth.uid`.
 
+### C. Live Auction Scoreboard Push Sync (`/liveAuctions/{roomId}`)
+15. **Strict Auction Room Ownership**: Every `/liveAuctions/{roomId}` document is bound to its verified Firebase Auth operator via an immutable `ownerUid == request.auth.uid` field.
+16. **Public Exact-Key vMix/OBS Reads Only**: vMix/OBS browser sources subscribe via exact-key `get` (`onSnapshot`) on `/liveAuctions/{roomId}` with zero PII; `allow list: if false` prevents collection scraping.
+17. **Action-Based Bid & Board Updates**: Fast live bid updates (`pushNewBid`) are restricted via `affectedKeys().hasOnly(['currentBid', 'leadingTeam', 'bidFlashNonce', 'revision', 'deviceId', 'updatedAt'])`; full live board updates (player switch, hammer SOLD/UNSOLD, theme, photo) are strictly bounded by `isValidLiveAuctionBoard(incoming())` with strict size caps (`playerPhoto.size() <= 380000`, `currentBid` `0..100000000`) and server timestamp enforcement (`updatedAt == request.time`).
+
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
-1. **Cross-Tenant Score Hijack**: User B attempts to `update` `/liveScoreboards/ROOM_A` owned by User A (`runs: 500`).
-2. **Owner UID Spoofing on Create**: User A attempts to `create` `/liveScoreboards/ROOM_X` with `ownerUid: "USER_B"`.
-3. **Immutable Owner Transfer on Update**: User A attempts to change `ownerUid` on `/liveScoreboards/ROOM_A` to `"USER_B"`.
-4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/liveScoreboards/ROOM_A` or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
-5. **Unauthenticated Write**: Unauthenticated client attempts to `create` or `update` `/liveScoreboards/ROOM_A` or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
-6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards` or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
+1. **Cross-Tenant Score & Auction Bid Hijack**: User B attempts to `update` `/liveScoreboards/ROOM_A` or `/liveAuctions/auction_ROOM_A` owned by User A (`runs: 500` or `currentBid: 999999`).
+2. **Owner UID Spoofing on Create**: User A attempts to `create` `/liveScoreboards/ROOM_X` or `/liveAuctions/auction_X` with `ownerUid: "USER_B"`.
+3. **Immutable Owner Transfer on Update**: User A attempts to change `ownerUid` on `/liveScoreboards/ROOM_A` or `/liveAuctions/auction_ROOM_A` to `"USER_B"`.
+4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/liveScoreboards/ROOM_A`, `/liveAuctions/auction_ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
+5. **Unauthenticated Write**: Unauthenticated client attempts to `create` or `update` `/liveScoreboards/ROOM_A`, `/liveAuctions/auction_ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
+6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards`, `/liveAuctions`, or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
 7. **Unverified Admin Email Spoof**: Authenticated user with `email: "crushyyphotography@gmail.com"` and `email_verified: false` attempts to create or list `/tournamentUnlockCodes`.
 8. **Customer Code Generation Escalation**: Non-admin customer attempts to `create` `/tournamentUnlockCodes/TRN-30D-HACK-9999`.
 9. **Customer Price / Duration / Expiry Tampering**: Customer attempts to `update` `durationDays`, `amount`, or `expiresAt` during redemption.

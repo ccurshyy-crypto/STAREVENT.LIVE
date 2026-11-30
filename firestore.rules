@@ -135,6 +135,54 @@ service cloud.firestore {
         isValidCoreScoreboardFields(data);
     }
 
+    function isValidAuctionStyle(style) {
+      return style is string && style in ['three-plate', 'two-plate', 'compact'];
+    }
+
+    function isValidAuctionPlayerStatus(status) {
+      return status is string && status in ['', 'SOLD', 'UNSOLD'];
+    }
+
+    function isValidLiveAuctionBoard(data) {
+      return data.keys().hasAll([
+          'roomId', 'ownerUid', 'currentBid', 'leadingTeam', 'basePts',
+          'playerName', 'playerRole', 'playerAge', 'playerLoc', 'playerPrev',
+          'playerStatus', 'style', 'boardVisible', 'brandText', 'photoZoom',
+          'activeIdx', 'playerPhoto', 'hammerStrikeNonce', 'bidFlashNonce',
+          'revision', 'deviceId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'ownerUid', 'currentBid', 'leadingTeam', 'basePts',
+          'playerName', 'playerRole', 'playerAge', 'playerLoc', 'playerPrev',
+          'playerStatus', 'style', 'boardVisible', 'brandText', 'photoZoom',
+          'activeIdx', 'playerPhoto', 'hammerStrikeNonce', 'bidFlashNonce',
+          'revision', 'deviceId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.currentBid is int && data.currentBid >= 0 && data.currentBid <= 100000000 &&
+        data.leadingTeam is string && data.leadingTeam.size() <= 120 &&
+        data.basePts is int && data.basePts >= 0 && data.basePts <= 100000000 &&
+        data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 120 &&
+        data.playerRole is string && data.playerRole.size() <= 80 &&
+        data.playerAge is string && data.playerAge.size() <= 16 &&
+        data.playerLoc is string && data.playerLoc.size() <= 80 &&
+        data.playerPrev is string && data.playerPrev.size() <= 80 &&
+        isValidAuctionPlayerStatus(data.playerStatus) &&
+        isValidAuctionStyle(data.style) &&
+        data.boardVisible is bool &&
+        data.brandText is string && data.brandText.size() <= 80 &&
+        data.photoZoom is int && data.photoZoom >= 80 && data.photoZoom <= 155 &&
+        data.activeIdx is int && data.activeIdx >= 0 && data.activeIdx <= 5000 &&
+        data.playerPhoto is string && data.playerPhoto.size() <= 380000 &&
+        data.hammerStrikeNonce is int && data.hammerStrikeNonce >= 0 && data.hammerStrikeNonce <= 100000000 &&
+        data.bidFlashNonce is int && data.bidFlashNonce >= 0 && data.bidFlashNonce <= 100000000 &&
+        data.revision is int && data.revision >= 1 && data.revision <= 100000000 &&
+        data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidUnlockCodeStatus(status) {
       return status is string && status in ['ACTIVE', 'REDEEMED', 'USED', 'EXPIRED', 'REVOKED'];
     }
@@ -261,6 +309,53 @@ service cloud.firestore {
 
       // Permanent historical audit ledger: never delete codes
       allow delete: if false;
+    }
+
+    // ==================== COLLECTION: LIVE AUCTIONS ====================
+    match /liveAuctions/{roomId} {
+      // Public exact-key read for vMix / OBS Browser Source overlays (zero PII, zero listing)
+      allow get: if isValidRoomId(roomId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidLiveAuctionBoard(incoming()) &&
+        incoming().roomId == roomId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidLiveAuctionBoard(incoming()) &&
+        incoming().roomId == existing().roomId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            (
+              // Action 1: Instant bid-only push (currentBid + leadingTeam)
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentBid', 'leadingTeam', 'bidFlashNonce', 'revision', 'deviceId', 'updatedAt'
+              ]) ||
+              // Action 2: Full live board update (player switch, hammer SOLD/UNSOLD, theme, photo)
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentBid', 'leadingTeam', 'basePts',
+                'playerName', 'playerRole', 'playerAge', 'playerLoc', 'playerPrev',
+                'playerStatus', 'style', 'boardVisible', 'brandText', 'photoZoom',
+                'activeIdx', 'playerPhoto', 'hammerStrikeNonce', 'bidFlashNonce',
+                'revision', 'deviceId', 'updatedAt'
+              ])
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     // ==================== COLLECTION: LIVE SCOREBOARDS ====================

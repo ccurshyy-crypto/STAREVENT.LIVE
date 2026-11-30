@@ -150,4 +150,21 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     auth: { uid: 'admin_uid', email: 'crushyyphotography@gmail.com', email_verified: true },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 13,
+    name: 'Cross-Tenant Live Auction Bid Hijack',
+    operation: 'update',
+    path: '/liveAuctions/auction_STAREVENT_ROOM_A',
+    auth: { uid: 'user_attacker_b', email: 'attacker@example.com', email_verified: true },
+    payload: { currentBid: 99999, leadingTeam: 'HACKED XI', revision: 99 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 14,
+    name: 'Live Auction Collection Scraping via List',
+    operation: 'list',
+    path: '/liveAuctions',
+    auth: { uid: 'customer_a', email: 'customer@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

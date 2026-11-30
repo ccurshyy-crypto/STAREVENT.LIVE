@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  pushFullAuctionBoardToFirestore,
+  pushNewBidToFirestore,
+  subscribeLiveAuctionFromFirestore,
+} from '../lib/firestoreAuctionSync';
 import { getSupabaseClient, SUPABASE_SCOREBOARD_TABLE } from '../lib/supabaseClient';
 
 export type AuctionStyleId = 'three-plate' | 'two-plate' | 'compact';
@@ -7,8 +12,13 @@ export type AuctionPlayerStatus = '' | 'SOLD' | 'UNSOLD';
 
 export type AuctionRedFlashMode = 'none' | 'pulse' | 'full-strike';
 
+export type AuctionScreenView = 'auction' | 'profile' | 'squad' | 'top5';
+
+export type AuctionTop5Mode = 'lower' | 'full';
+
 export interface AuctionPlayer {
   id: string;
+  serial?: string;
   name: string;
   basePts: number;
   currPts: number;
@@ -19,12 +29,17 @@ export interface AuctionPlayer {
   photo: string;
   status: AuctionPlayerStatus;
   soldTo: string;
+  soldToTeamId?: string;
 }
 
 export interface AuctionTeam {
   id: string;
   name: string;
   pursePts: number;
+  color: string;
+  logo?: string;
+  pdfFileName?: string;
+  pdfUpdatedAt?: number;
 }
 
 export interface AuctionBoardState {
@@ -34,6 +49,13 @@ export interface AuctionBoardState {
   updatedAt: number;
   lastModifiedByDevice?: string;
   boardVisible: boolean;
+  allCleared: boolean;
+  activeView: AuctionScreenView;
+  teamBalanceVisible: boolean;
+  tickerVisible: boolean;
+  top5Mode: AuctionTop5Mode;
+  selectedSquadTeamId: string;
+  increments: [number, number, number, number];
   style: AuctionStyleId;
   players: AuctionPlayer[];
   teams: AuctionTeam[];
@@ -51,6 +73,29 @@ export interface AuctionBoardState {
     pts: number;
   };
 }
+
+export const DEFAULT_AUCTION_TEAM_COLORS = [
+  '#0284c7',
+  '#ca8a04',
+  '#dc2626',
+  '#0d9488',
+  '#2563eb',
+  '#7c3aed',
+  '#db2777',
+  '#ea580c',
+  '#16a34a',
+  '#475569',
+] as const;
+
+export const DEFAULT_AUCTION_TEAM_LOGO =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100">
+      <rect width="120" height="100" rx="10" fill="#0f172a"/>
+      <rect x="10" y="10" width="100" height="80" rx="8" fill="#1e293b" stroke="#f6d365" stroke-width="4"/>
+      <polygon points="60,22 70,44 94,46 76,62 81,84 60,72 39,84 44,62 26,46 50,44" fill="#f6d365"/>
+    </svg>`
+  );
 
 export const AUCTION_STYLE_THEMES: ReadonlyArray<{
   id: AuctionStyleId;
@@ -124,6 +169,17 @@ export const DEFAULT_AUCTION_PLAYER_PHOTO =
     </svg>`
   );
 
+export function convertGoogleDriveImageUrl(rawUrl: string): string {
+  const url = String(rawUrl || '').trim();
+  if (!url) return '';
+  const match =
+    url.match(/\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (match && match[1]) {
+    return `https://drive.google.com/thumbnail?id=${match[1]}&sz=w1000`;
+  }
+  return url;
+}
+
 const DEVICE_ID = (() => {
   try {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -161,6 +217,7 @@ export function createInitialAuctionState(uid: string): AuctionBoardState {
   const initialPlayers: AuctionPlayer[] = [
     {
       id: 'auc_crushyy_1',
+      serial: '1',
       name: 'CRUSHYY',
       basePts: 100,
       currPts: 100,
@@ -180,6 +237,13 @@ export function createInitialAuctionState(uid: string): AuctionBoardState {
     revision: 1,
     updatedAt: Date.now(),
     boardVisible: true,
+    allCleared: false,
+    activeView: 'auction',
+    teamBalanceVisible: true,
+    tickerVisible: true,
+    top5Mode: 'lower',
+    selectedSquadTeamId: '',
+    increments: [10, 20, 50, 100],
     style: 'three-plate',
     players: initialPlayers,
     teams: [],
@@ -254,6 +318,18 @@ export function compressAuctionPlayerPhoto(file: File): Promise<string> {
   });
 }
 
+function normalizeIncrements(raw: unknown): [number, number, number, number] {
+  if (Array.isArray(raw) && raw.length >= 4) {
+    return [
+      Math.max(1, Number(raw[0]) || 10),
+      Math.max(1, Number(raw[1]) || 20),
+      Math.max(1, Number(raw[2]) || 50),
+      Math.max(1, Number(raw[3]) || 100),
+    ];
+  }
+  return [10, 20, 50, 100];
+}
+
 function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | null {
   if (!raw || typeof raw !== 'object') return null;
   const parsed = raw as Partial<AuctionBoardState>;
@@ -279,9 +355,10 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
 
   const cleanPlayers: AuctionPlayer[] = nonCricketPlayers.map((p, idx) => ({
     id: p.id || `auc_p_${idx + 1}`,
+    serial: p.serial ? String(p.serial) : String(idx + 1),
     name: String(p.name || 'CRUSHYY').toUpperCase(),
-    basePts: Number(p.basePts) || 100,
-    currPts: Number(p.currPts) || 100,
+    basePts: Math.max(0, Number(p.basePts) || 0),
+    currPts: Math.max(0, Number(p.currPts) || 0),
     role: String(p.role || 'ALL-ROUNDER').toUpperCase(),
     age: String(p.age || '--'),
     loc: String(p.loc || 'LOCAL').toUpperCase(),
@@ -289,6 +366,7 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
     photo: p.photo || DEFAULT_AUCTION_PLAYER_PHOTO,
     status: p.status === 'SOLD' || p.status === 'UNSOLD' ? p.status : '',
     soldTo: String(p.soldTo || ''),
+    soldToTeamId: p.soldToTeamId ? String(p.soldToTeamId) : undefined,
   }));
 
   const safeIdx = Math.max(
@@ -304,8 +382,27 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
           id: String(t.id || `auc_team_${idx + 1}`),
           name: String(t.name).trim().toUpperCase(),
           pursePts: Math.max(0, Number(t.pursePts) || 0),
+          color:
+            typeof t.color === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(t.color)
+              ? t.color
+              : DEFAULT_AUCTION_TEAM_COLORS[idx % DEFAULT_AUCTION_TEAM_COLORS.length],
+          logo: typeof t.logo === 'string' && t.logo ? t.logo : undefined,
+          pdfFileName: typeof t.pdfFileName === 'string' ? t.pdfFileName : undefined,
+          pdfUpdatedAt:
+            typeof t.pdfUpdatedAt === 'number' && Number.isFinite(t.pdfUpdatedAt)
+              ? t.pdfUpdatedAt
+              : undefined,
         }))
     : [];
+
+  const activeView: AuctionScreenView =
+    parsed.activeView === 'profile' ||
+    parsed.activeView === 'squad' ||
+    parsed.activeView === 'top5'
+      ? parsed.activeView
+      : 'auction';
+
+  const top5Mode: AuctionTop5Mode = parsed.top5Mode === 'full' ? 'full' : 'lower';
 
   return {
     ...fallback,
@@ -314,10 +411,17 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
     uid: sanitizeAuctionUid(uid),
     revision: Math.max(1, Number(parsed.revision) || 1),
     updatedAt: Number(parsed.updatedAt) || Date.now(),
+    allCleared: Boolean(parsed.allCleared),
+    activeView,
+    teamBalanceVisible: parsed.teamBalanceVisible !== false,
+    tickerVisible: parsed.tickerVisible !== false,
+    top5Mode,
+    selectedSquadTeamId: String(parsed.selectedSquadTeamId || cleanTeams[0]?.id || ''),
+    increments: normalizeIncrements(parsed.increments),
     activeIdx: safeIdx,
     players: cleanPlayers,
     teams: cleanTeams,
-    soldTeamInput: String(parsed.soldTeamInput || 'CRUSHYY XI'),
+    soldTeamInput: String(parsed.soldTeamInput || cleanTeams[0]?.name || 'CRUSHYY XI'),
     brandText: String(parsed.brandText || 'starevent.live'),
     photoZoom: Math.max(80, Math.min(155, Number(parsed.photoZoom) || 115)),
     bannerState: parsed.bannerState ?? {
@@ -375,7 +479,6 @@ function buildRemoteAuctionPayload(state: AuctionBoardState): AuctionBoardState 
     ...state,
     players: state.players.map((p, idx) => {
       if (idx === state.activeIdx) return p;
-      // Keep reasonably sized photos for all players; only trim massive unoptimized ones
       if (p.photo && p.photo.length > 450_000) {
         return { ...p, photo: DEFAULT_AUCTION_PLAYER_PHOTO };
       }
@@ -387,9 +490,10 @@ function buildRemoteAuctionPayload(state: AuctionBoardState): AuctionBoardState 
 /**
  * Real-time synchronized Auction Scoreboard Store.
  * Syncs instantaneously across:
- * 1. Express Real-Time Broadcast Hub (`/api/live-sync/auction_<uid>`) via SSE + POST (~20ms to vMix/OBS)
- * 2. Supabase Cloud `live_scoreboards` (permanent cross-device & vMix persistence + Realtime + safety poll)
- * 3. Same-browser `BroadcastChannel` + `localStorage` (0ms local sync)
+ * 1. Firebase Firestore `liveAuctions/{roomId}` (instant bid-only `pushNewBid` + full `onSnapshot` push)
+ * 2. Express Real-Time Broadcast Hub (`/api/live-sync/auction_<uid>`) via SSE + POST (~20ms to vMix/OBS)
+ * 3. Supabase Cloud `live_scoreboards` (permanent cross-device & vMix persistence + Realtime + safety poll)
+ * 4. Same-browser `BroadcastChannel` + `localStorage` (0ms local sync)
  */
 export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }) {
   const uid = sanitizeAuctionUid(rawUid);
@@ -447,7 +551,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
           { onConflict: 'match_id' }
         );
       } catch {
-        // Offline or Supabase hiccup — Express SSE + local cache remain active
+        // Offline or Supabase hiccup — Firebase + Express SSE remain active
       }
     },
     [readOnly, roomId]
@@ -476,7 +580,57 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       }
     };
 
-    // 1. Hydrate from Express Live Sync Hub (`/latest`) — fastest for vMix/OBS!
+    // 1. Firebase Firestore live onSnapshot listener (instant push updates for vMix / OBS!)
+    const unsubscribeFirestore = subscribeLiveAuctionFromFirestore(uid, (patch) => {
+      if (!active) return;
+      if (patch.deviceId === DEVICE_ID && !readOnly) return;
+      setState((prev) => {
+        if (!readOnly && patch.revision <= prev.revision && patch.updatedAtMs <= prev.updatedAt) {
+          return prev;
+        }
+        const safeIdx = Math.max(0, Math.min(prev.players.length - 1, patch.activeIdx));
+        const nextPlayers = prev.players.map((p, i) => {
+          if (i !== safeIdx) return p;
+          return {
+            ...p,
+            name: patch.playerName || p.name,
+            basePts: patch.basePts,
+            currPts: patch.currentBid,
+            role: patch.playerRole || p.role,
+            age: patch.playerAge || p.age,
+            loc: patch.playerLoc || p.loc,
+            prev: patch.playerPrev || p.prev,
+            status: patch.playerStatus,
+            soldTo: patch.playerStatus === 'SOLD' ? patch.leadingTeam : p.soldTo,
+            photo: patch.playerPhoto || p.photo,
+          };
+        });
+        const merged: AuctionBoardState = {
+          ...prev,
+          revision: Math.max(prev.revision, patch.revision),
+          updatedAt: Math.max(prev.updatedAt, patch.updatedAtMs),
+          activeIdx: safeIdx,
+          players: nextPlayers,
+          soldTeamInput: patch.leadingTeam || prev.soldTeamInput,
+          style: patch.style,
+          boardVisible: patch.boardVisible,
+          brandText: patch.brandText || prev.brandText,
+          photoZoom: patch.photoZoom,
+          hammerStrikeNonce: Math.max(prev.hammerStrikeNonce, patch.hammerStrikeNonce),
+          bidFlashNonce: Math.max(prev.bidFlashNonce, patch.bidFlashNonce),
+          bannerState: {
+            status: patch.playerStatus,
+            team: patch.leadingTeam,
+            playerName: patch.playerName,
+            pts: patch.currentBid,
+          },
+        };
+        saveLocalAuctionState(uid, merged);
+        return merged;
+      });
+    });
+
+    // 2. Hydrate from Express Live Sync Hub (`/latest`) — fastest for vMix/OBS!
     const hydrateFromServerHub = async (): Promise<boolean> => {
       try {
         const res = await fetch(
@@ -495,7 +649,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       }
     };
 
-    // 2. Hydrate from Supabase Cloud (`live_scoreboards`) — survives server restarts
+    // 3. Hydrate from Supabase Cloud (`live_scoreboards`) — survives server restarts
     const hydrateFromCloud = async (): Promise<boolean> => {
       try {
         const supabase = getSupabaseClient();
@@ -517,7 +671,6 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
         hydrateFromServerHub(),
         hydrateFromCloud(),
       ]);
-      // On controller boot, ensure Express SSE hub & cloud immediately hold our latest local roster + photos
       if (active && !readOnly) {
         if (!hubHadData) {
           void pushToServerHub(stateRef.current);
@@ -525,10 +678,11 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
         if (!cloudHadData) {
           void pushToCloud(stateRef.current);
         }
+        void pushFullAuctionBoardToFirestore(uid, stateRef.current, DEVICE_ID);
       }
     })();
 
-    // 3. Express SSE live stream (`/stream`) for sub-100ms push into vMix & OBS
+    // 4. Express SSE live stream (`/stream`) for sub-100ms push into vMix & OBS
     let es: EventSource | null = null;
     if (typeof EventSource !== 'undefined') {
       try {
@@ -548,7 +702,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       }
     }
 
-    // 4. BroadcastChannel for 0ms same-browser tab sync
+    // 5. BroadcastChannel for 0ms same-browser tab sync
     let bc: BroadcastChannel | null = null;
     if ('BroadcastChannel' in window) {
       try {
@@ -562,7 +716,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       }
     }
 
-    // 5. localStorage event fallback
+    // 6. localStorage event fallback
     const storageKey = getAuctionStorageKey(uid);
     const handleStorage = (evt: StorageEvent) => {
       if (evt.key !== storageKey || !evt.newValue) return;
@@ -574,7 +728,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
     };
     window.addEventListener('storage', handleStorage);
 
-    // 6. Supabase Realtime subscription for cross-device / vMix sync
+    // 7. Supabase Realtime subscription for cross-device / vMix sync
     const supabase = getSupabaseClient();
     const realtimeChannel = supabase
       .channel(`auction_live_${roomId}`)
@@ -593,7 +747,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       )
       .subscribe();
 
-    // 7. Safety poll for standalone vMix/OBS overlays (every 2.5s)
+    // 8. Safety poll for standalone vMix/OBS overlays (every 2.5s)
     const pollId = readOnly
       ? window.setInterval(() => {
           void hydrateFromServerHub();
@@ -603,6 +757,7 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
 
     return () => {
       active = false;
+      unsubscribeFirestore();
       window.removeEventListener('storage', handleStorage);
       if (es) {
         try {
@@ -645,17 +800,49 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
           // ignore
         }
 
+        // Fast Firebase Firestore push: bid-only partial update when only bid/leading team changed!
+        const prevActive = prev.players[prev.activeIdx];
+        const nextActive = next.players[next.activeIdx];
+        const isBidOnlyChange =
+          prev.activeIdx === next.activeIdx &&
+          prev.style === next.style &&
+          prev.boardVisible === next.boardVisible &&
+          prev.photoZoom === next.photoZoom &&
+          prev.hammerStrikeNonce === next.hammerStrikeNonce &&
+          prevActive?.id === nextActive?.id &&
+          prevActive?.status === nextActive?.status &&
+          prevActive?.photo === nextActive?.photo &&
+          prevActive?.name === nextActive?.name &&
+          (prevActive?.currPts !== nextActive?.currPts ||
+            prev.soldTeamInput !== next.soldTeamInput);
+
+        if (isBidOnlyChange && nextActive) {
+          void pushNewBidToFirestore(
+            uid,
+            nextActive.currPts,
+            nextActive.soldTo || next.soldTeamInput,
+            {
+              bidFlashNonce: next.bidFlashNonce,
+              revision: next.revision,
+              deviceId: DEVICE_ID,
+              fullStateFallback: next,
+            }
+          );
+        } else {
+          void pushFullAuctionBoardToFirestore(uid, next, DEVICE_ID);
+        }
+
         // Push immediately to Express SSE hub (vMix/OBS instant sync)
         if (serverPushTimerRef.current) window.clearTimeout(serverPushTimerRef.current);
         serverPushTimerRef.current = window.setTimeout(() => {
           void pushToServerHub(next);
-        }, 40);
+        }, 30);
 
         // Persist to Supabase cloud (cross-session / server restart persistence)
         if (cloudPushTimerRef.current) window.clearTimeout(cloudPushTimerRef.current);
         cloudPushTimerRef.current = window.setTimeout(() => {
           void pushToCloud(next);
-        }, 160);
+        }, 140);
 
         return next;
       });

@@ -399,6 +399,152 @@
         "createdBy",
         "updatedAt"
       ]
+    },
+    "LiveAuctionBoard": {
+      "title": "LiveAuctionBoard",
+      "description": "High-speed live player auction scoreboard document synced via Firestore onSnapshot to vMix/OBS Browser Sources with instant bid-only push updates.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Isolated auction room identifier matching the document ID."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Verified Firebase Auth UID of the auction operator owning this room."
+        },
+        "currentBid": {
+          "type": "integer",
+          "description": "Current live bid points (0 to 100000000)."
+        },
+        "leadingTeam": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Current leading or winning auction team name."
+        },
+        "basePts": {
+          "type": "integer",
+          "description": "Active player's base auction points."
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Active player's display name."
+        },
+        "playerRole": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Active player's playing role."
+        },
+        "playerAge": {
+          "type": "string",
+          "maxLength": 16,
+          "description": "Active player's age."
+        },
+        "playerLoc": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Active player's village or location."
+        },
+        "playerPrev": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Active player's category or previous team."
+        },
+        "playerStatus": {
+          "type": "string",
+          "enum": ["", "SOLD", "UNSOLD"],
+          "description": "Current hammer status of the active player."
+        },
+        "style": {
+          "type": "string",
+          "enum": ["three-plate", "two-plate", "compact"],
+          "description": "Selected Auction Scoreboard overlay theme."
+        },
+        "boardVisible": {
+          "type": "boolean",
+          "description": "Whether the auction scoreboard lower-third is visible on air."
+        },
+        "brandText": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Broadcast watermark text."
+        },
+        "photoZoom": {
+          "type": "integer",
+          "description": "Player PNG cutout scale percentage (80 to 155)."
+        },
+        "activeIdx": {
+          "type": "integer",
+          "description": "Index of the currently active player in the operator roster."
+        },
+        "playerPhoto": {
+          "type": "string",
+          "maxLength": 380000,
+          "description": "Optimized PNG/JPG data URI or HTTPS URL for the active player."
+        },
+        "hammerStrikeNonce": {
+          "type": "integer",
+          "description": "Monotonic counter triggered on SOLD/UNSOLD hammer strike."
+        },
+        "bidFlashNonce": {
+          "type": "integer",
+          "description": "Monotonic counter triggered on each bid increment."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonically increasing revision counter."
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Client device identifier that committed this update."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set strictly on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write."
+        }
+      },
+      "required": [
+        "roomId",
+        "ownerUid",
+        "currentBid",
+        "leadingTeam",
+        "basePts",
+        "playerName",
+        "playerRole",
+        "playerAge",
+        "playerLoc",
+        "playerPrev",
+        "playerStatus",
+        "style",
+        "boardVisible",
+        "brandText",
+        "photoZoom",
+        "activeIdx",
+        "playerPhoto",
+        "hammerStrikeNonce",
+        "bidFlashNonce",
+        "revision",
+        "deviceId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -409,6 +555,10 @@
     "/liveScoreboards/{roomId}/matches/{matchId}": {
       "schema": { "$ref": "#/entities/LiveMatchSnapshot" },
       "description": "Per-match real-time scoreboard state bound to its parent room via Master Gate."
+    },
+    "/liveAuctions/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveAuctionBoard" },
+      "description": "Live auction scoreboard real-time push document per room for instant vMix/OBS bid & player updates."
     },
     "/tournamentUnlockCodes/{codeId}": {
       "schema": { "$ref": "#/entities/TournamentUnlockCode" },
