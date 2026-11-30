@@ -21,6 +21,11 @@ export const TOURNAMENT_PRICE_PER_DAY_INR = 99;
 export const MIN_TOURNAMENT_UNLOCK_DAYS = 1;
 export const MAX_TOURNAMENT_UNLOCK_DAYS = 365;
 export const OWNER_ADMIN_EMAIL = 'crushyyphotography@gmail.com';
+export const OWNER_ADMIN_EMAILS = [
+  'crushyyphotography@gmail.com',
+  'ccurshyy@gmail.com',
+] as const;
+export const OWNER_ADMIN_EMAILS_DISPLAY = OWNER_ADMIN_EMAILS.join(' or ');
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -73,7 +78,111 @@ export interface LegacySupabaseCodeRow {
 
 export function isFirebaseOwnerAdminUser(user: User | null | undefined): boolean {
   if (!user || !user.emailVerified || !user.email) return false;
-  return user.email.trim().toLowerCase() === OWNER_ADMIN_EMAIL;
+  const email = user.email.trim().toLowerCase();
+  return (OWNER_ADMIN_EMAILS as readonly string[]).includes(email);
+}
+
+export interface ParsedFirestoreError {
+  code: string;
+  message: string;
+  path?: string | null;
+  operationType?: string;
+}
+
+export function extractFirestoreErrorDetails(error: unknown): ParsedFirestoreError {
+  let code =
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code
+      : '';
+  let message = error instanceof Error ? error.message : String(error ?? 'Unknown error');
+  let path: string | null | undefined;
+  let operationType: string | undefined;
+
+  if (message.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(message) as {
+        code?: string;
+        error?: string;
+        path?: string | null;
+        operationType?: string;
+      };
+      if (parsed.code) code = parsed.code;
+      if (parsed.error) message = parsed.error;
+      if (parsed.path !== undefined) path = parsed.path;
+      if (parsed.operationType) operationType = parsed.operationType;
+    } catch {
+      // Keep original message
+    }
+  }
+
+  if (!code) {
+    const lower = message.toLowerCase();
+    if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+      code = 'permission-denied';
+    } else if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+      code = 'resource-exhausted';
+    } else if (lower.includes('unauthenticated')) {
+      code = 'unauthenticated';
+    } else if (lower.includes('invalid-argument')) {
+      code = 'invalid-argument';
+    } else if (lower.includes('failed-precondition')) {
+      code = 'failed-precondition';
+    } else if (lower.includes('unavailable') || lower.includes('offline')) {
+      code = 'unavailable';
+    } else if (lower.includes('deadline-exceeded')) {
+      code = 'deadline-exceeded';
+    }
+  }
+
+  return {
+    code: code || 'unknown',
+    message,
+    path,
+    operationType,
+  };
+}
+
+export function describeFirestoreUnlockError(
+  error: unknown,
+  fallbackAction = 'save unlock code'
+): string {
+  const details = extractFirestoreErrorDetails(error);
+  const code = details.code.toLowerCase();
+  const msg = details.message;
+  const signedInEmail = auth.currentUser?.email;
+
+  if (code === 'permission-denied') {
+    if (!auth.currentUser) {
+      return `Permission denied: you are not signed in to Firebase. Please sign in with ${OWNER_ADMIN_EMAILS_DISPLAY}.`;
+    }
+    if (!auth.currentUser.emailVerified) {
+      return `Permission denied: your Google account (${signedInEmail || auth.currentUser.uid}) is not email-verified.`;
+    }
+    return `Permission denied (${details.code}): account ${signedInEmail || auth.currentUser.uid} was rejected by Firestore security rules. Make sure you are signed in with ${OWNER_ADMIN_EMAILS_DISPLAY}.`;
+  }
+  if (code === 'unauthenticated') {
+    return `Not signed in (${details.code}): please sign in with your verified Admin Google account (${OWNER_ADMIN_EMAILS_DISPLAY}) and retry.`;
+  }
+  if (code === 'resource-exhausted') {
+    return `Firestore quota or rate limit reached (${details.code}). Please wait a moment and try again.`;
+  }
+  if (code === 'invalid-argument' || code === 'failed-precondition') {
+    return `Invalid unlock code data (${details.code}): ${msg}`;
+  }
+  if (code === 'unavailable' || code === 'deadline-exceeded') {
+    return `Firebase Cloud Firestore is currently unreachable or offline (${details.code}). Check your internet connection and retry.`;
+  }
+
+  if (msg && !msg.trim().startsWith('{')) {
+    return details.code !== 'unknown'
+      ? `Could not ${fallbackAction} (${details.code}): ${msg}`
+      : msg;
+  }
+
+  return `Could not ${fallbackAction} (${details.code}): ${msg || 'Unexpected Firestore error.'}`;
 }
 
 export function normalizeUnlockCode(raw: string): string {
@@ -162,11 +271,15 @@ export function mapDocToUnlockCode(
   const nowIso = new Date(nowMs).toISOString();
   const durationDays = Math.max(
     MIN_TOURNAMENT_UNLOCK_DAYS,
-    Math.min(MAX_TOURNAMENT_UNLOCK_DAYS, Math.floor(Number(data.durationDays) || 1))
+    Math.min(
+      MAX_TOURNAMENT_UNLOCK_DAYS,
+      Math.floor(Number(data.durationDays ?? data.days ?? data.maxDays) || 1)
+    )
   );
+  const rawAmount = data.amount ?? data.price;
   const amount =
-    typeof data.amount === 'number' && Number.isFinite(data.amount)
-      ? Math.floor(data.amount)
+    typeof rawAmount === 'number' && Number.isFinite(rawAmount)
+      ? Math.floor(rawAmount)
       : durationDays * TOURNAMENT_PRICE_PER_DAY_INR;
 
   const createdAtIso = toIsoString(data.originalCreatedAt ?? data.createdAt, nowIso);
@@ -204,8 +317,8 @@ export function mapDocToUnlockCode(
       : 0;
 
   return {
-    id: String(data.id || docId),
-    unlockCode: String(data.unlockCode || docId),
+    id: String(data.id || data.code || docId),
+    unlockCode: String(data.unlockCode || data.code || docId),
     durationDays,
     amount,
     customerNote: typeof data.customerNote === 'string' ? data.customerNote : '',
@@ -235,7 +348,11 @@ export function mapDocToUnlockCode(
       typeof data.tournamentName === 'string' && data.tournamentName.trim()
         ? data.tournamentName.trim()
         : null,
-    createdBy: typeof data.createdBy === 'string' ? data.createdBy : '',
+    createdBy: typeof data.createdBy === 'string'
+      ? data.createdBy
+      : typeof data.createdByUid === 'string'
+        ? data.createdByUid
+        : '',
     updatedAtIso: toIsoString(data.updatedAt, createdAtIso),
     isExpired,
     remainingDays,
@@ -251,13 +368,16 @@ export async function generateTournamentUnlockCodeInFirestore(params: {
   durationDays: number;
   customerNote?: string;
   lockedCustomerId?: string;
+  customCode?: string;
 }): Promise<FirestoreTournamentUnlockCode> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.emailVerified) {
     throw new Error('Please sign in with your verified Admin Google account first.');
   }
   if (!isFirebaseOwnerAdminUser(currentUser)) {
-    throw new Error(`Only the verified Admin account (${OWNER_ADMIN_EMAIL}) can generate unlock codes.`);
+    throw new Error(
+      `Only a verified Admin account (${OWNER_ADMIN_EMAILS_DISPLAY}) can generate unlock codes. Currently signed in as ${currentUser.email || currentUser.uid}.`
+    );
   }
 
   const days = Math.floor(Number(params.durationDays));
@@ -267,32 +387,74 @@ export async function generateTournamentUnlockCodeInFirestore(params: {
     );
   }
 
+  const normalizedCustomCode =
+    params.customCode && params.customCode.trim()
+      ? normalizeUnlockCode(params.customCode)
+      : '';
+  if (params.customCode && params.customCode.trim()) {
+    if (
+      normalizedCustomCode.length < 6 ||
+      normalizedCustomCode.length > 40 ||
+      !/^[A-Z0-9-]+$/.test(normalizedCustomCode)
+    ) {
+      throw new Error(
+        'Unlock code must be 6–40 characters using only uppercase letters (A–Z), numbers (0–9), and hyphens (-).'
+      );
+    }
+  }
+
   const amount = days * TOURNAMENT_PRICE_PER_DAY_INR;
   const customerNote = String(params.customerNote || '').trim().slice(0, 120);
   const lockedCustomerId = sanitizeLockedCustomerId(params.lockedCustomerId);
 
   let lastError: unknown = null;
+  const maxAttempts = normalizedCustomCode ? 1 : 5;
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const unlockCode = buildUnlockCodeString(days);
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const unlockCode = normalizeUnlockCode(
+      normalizedCustomCode || buildUnlockCodeString(days)
+    );
     const codeRef = doc(db, TOURNAMENT_UNLOCK_CODES_COLLECTION, unlockCode);
     const nowMs = Date.now();
     const expiresAtMs = nowMs + days * MS_PER_DAY;
     const expiresAtTs = Timestamp.fromMillis(expiresAtMs);
 
     try {
-      const created = await runTransaction(db, async (tx) => {
+      const outcome = await runTransaction(db, async (tx) => {
         const snap = await tx.get(codeRef);
         if (snap.exists()) {
-          return null;
+          const existingData = snap.data();
+          const mappedExisting = mapDocToUnlockCode(unlockCode, existingData, nowMs);
+          const isUnusedActive =
+            mappedExisting.effectiveStatus === 'ACTIVE' &&
+            !mappedExisting.tournamentId &&
+            existingData.used !== true;
+
+          if (normalizedCustomCode) {
+            if (isUnusedActive) {
+              return { kind: 'reused-existing' as const, record: mappedExisting };
+            }
+            throw new Error(
+              `Unlock code ${unlockCode} already exists and has status ${mappedExisting.effectiveStatus}. Please choose a different code.`
+            );
+          }
+
+          // Random generation collision: retry next attempt with a new random code
+          return { kind: 'collision' as const };
         }
+
         const payload = {
           id: unlockCode,
           unlockCode,
+          code: unlockCode,
           durationDays: days,
+          days,
+          maxDays: days,
           amount,
+          price: amount,
           customerNote,
           lockedCustomerId,
+          used: false,
           status: 'ACTIVE' as const,
           createdAt: serverTimestamp(),
           expiresAt: expiresAtTs,
@@ -302,17 +464,22 @@ export async function generateTournamentUnlockCodeInFirestore(params: {
           tournamentId: null,
           tournamentName: null,
           createdBy: currentUser.uid,
+          createdByUid: currentUser.uid,
           updatedAt: serverTimestamp(),
         };
         tx.set(codeRef, payload);
-        return payload;
+        return { kind: 'created' as const, payload };
       });
 
-      if (created) {
+      if (outcome.kind === 'reused-existing') {
+        return outcome.record;
+      }
+
+      if (outcome.kind === 'created') {
         return mapDocToUnlockCode(
           unlockCode,
           {
-            ...created,
+            ...outcome.payload,
             createdAt: Timestamp.fromMillis(nowMs),
             updatedAt: Timestamp.fromMillis(nowMs),
           },
@@ -321,6 +488,23 @@ export async function generateTournamentUnlockCodeInFirestore(params: {
       }
     } catch (error) {
       lastError = error;
+      const details = extractFirestoreErrorDetails(error);
+      console.error('[TournamentUnlockCodes] Failed to create unlock code:', {
+        code: details.code,
+        message: details.message,
+        unlockCode,
+        uid: currentUser.uid,
+        email: currentUser.email,
+      });
+
+      // Preserve explicit user-facing validation errors without double-wrapping
+      if (
+        error instanceof Error &&
+        error.message.includes('already exists and has status')
+      ) {
+        throw error;
+      }
+
       handleFirestoreError(
         error,
         OperationType.CREATE,
@@ -331,7 +515,7 @@ export async function generateTournamentUnlockCodeInFirestore(params: {
 
   throw lastError instanceof Error
     ? lastError
-    : new Error('Could not generate a unique tournament unlock code in Firestore.');
+    : new Error('Could not generate a unique tournament unlock code in Firestore after 5 attempts.');
 }
 
 /**
@@ -599,6 +783,7 @@ export async function redeemTournamentUnlockCodeInFirestore(params: {
 
       tx.update(ref, {
         status: 'REDEEMED',
+        used: true,
         redeemedAt: serverTimestamp(),
         redeemedBy: redeemedByLabel,
         redeemedByUid: currentUser.uid,
@@ -723,6 +908,7 @@ export async function bindTournamentToUnlockCodeInFirestore(params: {
       tx.update(ref, {
         tournamentId: cleanTourId,
         tournamentName: cleanTourName,
+        used: true,
         updatedAt: serverTimestamp(),
       });
     });
@@ -834,10 +1020,15 @@ export async function migrateLegacySupabaseCodesToFirestore(
         tx.set(ref, {
           id: cleanCode,
           unlockCode: cleanCode,
+          code: cleanCode,
           durationDays,
+          days: durationDays,
+          maxDays: durationDays,
           amount,
+          price: amount,
           customerNote: String(row.customer_label || '').trim().slice(0, 120),
           lockedCustomerId: sanitizeLockedCustomerId(row.assigned_customer_id),
+          used: status === 'REDEEMED',
           status,
           createdAt: serverTimestamp(),
           originalCreatedAt: Timestamp.fromMillis(origCreatedMs),
@@ -853,6 +1044,7 @@ export async function migrateLegacySupabaseCodesToFirestore(
           tournamentId: cleanTourId,
           tournamentName: cleanTourName,
           createdBy: currentUser.uid,
+          createdByUid: currentUser.uid,
           updatedAt: serverTimestamp(),
         });
         return true;

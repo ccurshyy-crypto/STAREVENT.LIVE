@@ -22,15 +22,17 @@ import {
 import {
   auth,
   getGoogleRedirectResult,
-  signInWithGoogleRedirect,
+  signInWithGooglePopup,
   signOutFirebaseAuth,
   subscribeFirebaseAuth,
 } from '../firebase';
 import {
+  describeFirestoreUnlockError,
+  extractFirestoreErrorDetails,
   generateTournamentUnlockCodeInFirestore,
   isFirebaseOwnerAdminUser,
   migrateLegacySupabaseCodesToFirestore,
-  OWNER_ADMIN_EMAIL,
+  OWNER_ADMIN_EMAILS_DISPLAY,
   refreshTournamentUnlockCodesFromServer,
   revokeTournamentUnlockCodeInFirestore,
   subscribeAllTournamentUnlockCodes,
@@ -119,8 +121,8 @@ export function AdminTournamentCodesPanel({
       if (user && !isFirebaseOwnerAdminUser(user)) {
         setErrorMsg(
           !user.emailVerified
-            ? `Signed in as ${user.email || 'unknown account'}, but email verification is required. Firestore Admin access is restricted to verified account ${OWNER_ADMIN_EMAIL}.`
-            : `Signed in as ${user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAIL}.`
+            ? `Signed in as ${user.email || 'unknown account'}, but email verification is required. Firestore Admin access is restricted to verified account ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+            : `Signed in as ${user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAILS_DISPLAY}.`
         );
       } else if (user && isFirebaseOwnerAdminUser(user)) {
         setErrorMsg(null);
@@ -140,8 +142,8 @@ export function AdminTournamentCodesPanel({
         if (!isFirebaseOwnerAdminUser(outcome.user)) {
           setErrorMsg(
             !outcome.user.emailVerified
-              ? `Signed in as ${outcome.user.email || 'unknown account'}, but email verification is required for ${OWNER_ADMIN_EMAIL}.`
-              : `Signed in as ${outcome.user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAIL}.`
+              ? `Signed in as ${outcome.user.email || 'unknown account'}, but email verification is required for ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+              : `Signed in as ${outcome.user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAILS_DISPLAY}.`
           );
         } else {
           setErrorMsg(null);
@@ -180,12 +182,12 @@ export function AdminTournamentCodesPanel({
       },
       onError: (err) => {
         setLoading(false);
-        const detail = err?.message || 'Unknown Firestore error';
-        setErrorMsg(
-          detail.toLowerCase().includes('permission')
-            ? `Firestore permission denied for ${fbUser?.email || 'current account'}. Required verified Admin account: ${OWNER_ADMIN_EMAIL}. Details: ${detail}`
-            : `Could not sync tournament unlock codes from Firebase Firestore: ${detail}`
-        );
+        const details = extractFirestoreErrorDetails(err);
+        console.error('[AdminTournamentCodesPanel] Snapshot sync error:', {
+          code: details.code,
+          message: details.message,
+        });
+        setErrorMsg(describeFirestoreUnlockError(err, 'sync tournament unlock codes'));
       },
     });
 
@@ -231,14 +233,32 @@ export function AdminTournamentCodesPanel({
     setFeedbackMsg(null);
     setSigningInFb(true);
     try {
-      await signInWithGoogleRedirect();
+      const user = await signInWithGooglePopup();
+      setFbUser(user);
+      if (!isFirebaseOwnerAdminUser(user)) {
+        setErrorMsg(
+          !user.emailVerified
+            ? `Signed in as ${user.email || 'unknown account'}, but email verification is required for ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+            : `Signed in as ${user.email || 'unknown account'}, but Firestore Admin access is restricted to ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+        );
+      } else {
+        setFeedbackMsg(`Connected to Firebase Cloud Firestore as ${user.email}.`);
+      }
     } catch (err) {
+      const details = extractFirestoreErrorDetails(err);
+      console.error('[AdminTournamentCodesPanel] Google sign-in error:', {
+        code: details.code,
+        message: details.message,
+      });
+      if (details.code === 'auth/popup-closed-by-user') {
+        setErrorMsg('Google sign-in popup was closed before completing sign-in. Please try again.');
+      } else if (details.code === 'auth/popup-blocked') {
+        setErrorMsg('Google sign-in popup was blocked by your browser. Please allow popups for this site and retry.');
+      } else {
+        setErrorMsg(`Google sign-in failed (${details.code}): ${details.message}`);
+      }
+    } finally {
       setSigningInFb(false);
-      setErrorMsg(
-        err instanceof Error
-          ? `Could not start Google redirect sign-in: ${err.message}`
-          : 'Could not start Google redirect sign-in. Please check your Firebase redirect settings and try again.'
-      );
     }
   };
 
@@ -256,8 +276,13 @@ export function AdminTournamentCodesPanel({
         setAllCodes(reFetched.codes);
         setHasMore(reFetched.hasMore);
       }
-    } catch {
-      setErrorMsg('Could not refresh records from Firebase Firestore. Check your connection.');
+    } catch (err) {
+      const details = extractFirestoreErrorDetails(err);
+      console.error('[AdminTournamentCodesPanel] Refresh error:', {
+        code: details.code,
+        message: details.message,
+      });
+      setErrorMsg(describeFirestoreUnlockError(err, 'refresh unlock codes'));
     } finally {
       setLoading(false);
     }
@@ -308,7 +333,7 @@ export function AdminTournamentCodesPanel({
 
     if (!isFirebaseAdmin) {
       setErrorMsg(
-        `Please sign in with your verified Firebase Admin Google account (${OWNER_ADMIN_EMAIL}) first so codes save permanently in Cloud Firestore.`
+        `Please sign in with your verified Firebase Admin Google account (${OWNER_ADMIN_EMAILS_DISPLAY}) first so codes save permanently in Cloud Firestore.`
       );
       return;
     }
@@ -329,11 +354,12 @@ export function AdminTournamentCodesPanel({
       setCustomerLabel('');
       setAssignedCustomerId('');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && !err.message.startsWith('{')
-          ? err.message
-          : 'Failed to save unlock code to Firebase Cloud Firestore. Please retry.'
-      );
+      const details = extractFirestoreErrorDetails(err);
+      console.error('[AdminTournamentCodesPanel] Save unlock code failed:', {
+        code: details.code,
+        message: details.message,
+      });
+      setErrorMsg(describeFirestoreUnlockError(err, 'save unlock code'));
     } finally {
       setGenerating(false);
     }
@@ -355,11 +381,12 @@ export function AdminTournamentCodesPanel({
         );
       }
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error && !err.message.startsWith('{')
-          ? err.message
-          : 'Could not revoke unlock code in Firebase Firestore.'
-      );
+      const details = extractFirestoreErrorDetails(err);
+      console.error('[AdminTournamentCodesPanel] Revoke unlock code failed:', {
+        code: details.code,
+        message: details.message,
+      });
+      setErrorMsg(describeFirestoreUnlockError(err, 'revoke unlock code'));
     } finally {
       setRevokingCode(null);
     }
@@ -468,7 +495,7 @@ export function AdminTournamentCodesPanel({
                 Connect Firebase Cloud Firestore Admin Account
               </p>
               <p className="text-[11px] text-zinc-300 mt-0.5">
-                Sign in once with <span className="font-mono text-[#FFE600]">{OWNER_ADMIN_EMAIL}</span> to load, generate, and revoke permanent unlock codes in real time across all devices.
+                Sign in once with <span className="font-mono text-[#FFE600]">{OWNER_ADMIN_EMAILS_DISPLAY}</span> to load, generate, and revoke permanent unlock codes in real time across all devices.
               </p>
             </div>
           </div>
@@ -479,7 +506,7 @@ export function AdminTournamentCodesPanel({
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-gold-pro disabled:opacity-60 text-[#070B28] font-display font-black text-xs uppercase tracking-wider shrink-0"
           >
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-            <span>{signingInFb ? 'Redirecting...' : 'Sign in with Google'}</span>
+            <span>{signingInFb ? 'Signing in...' : 'Sign in with Google'}</span>
           </button>
         </div>
       )}
