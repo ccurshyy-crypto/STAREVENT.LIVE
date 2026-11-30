@@ -485,7 +485,9 @@ export function downloadSingleTeamSquadPdf(
 ): string {
   const bytes = buildTeamPdfBytes(teamName, pursePts, players, brandText);
   const fileName = `${safeFileSlug(teamName)}_SQUAD.pdf`;
-  triggerBinaryDownload(bytes, fileName, 'application/pdf');
+  const pdfCopy = new Uint8Array(bytes.byteLength);
+  pdfCopy.set(bytes);
+  triggerBinaryDownload(pdfCopy.buffer, fileName, 'application/pdf');
   return fileName;
 }
 
