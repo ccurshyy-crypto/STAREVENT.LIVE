@@ -76,7 +76,9 @@ export function StandaloneOverlayPage({
     const prevHtmlBg = htmlEl.style.background;
     const prevBodyBg = bodyEl.style.background;
     const prevRootBg = rootEl?.style.background ?? '';
+    const prevHtmlOverflow = htmlEl.style.overflow;
     const prevOverflow = bodyEl.style.overflow;
+    const prevRootOverflow = rootEl?.style.overflow ?? '';
 
     const modeClass =
       bgMode === 'green' ? 'overlay-chroma-green' : 'overlay-transparent';
@@ -86,16 +88,24 @@ export function StandaloneOverlayPage({
     bodyEl.classList.add(modeClass);
     htmlEl.style.background = targetBg;
     bodyEl.style.background = targetBg;
+    htmlEl.style.overflow = 'hidden';
     bodyEl.style.overflow = 'hidden';
-    if (rootEl) rootEl.style.background = targetBg;
+    if (rootEl) {
+      rootEl.style.background = targetBg;
+      rootEl.style.overflow = 'hidden';
+    }
 
     return () => {
       htmlEl.classList.remove('overlay-transparent', 'overlay-chroma-green');
       bodyEl.classList.remove('overlay-transparent', 'overlay-chroma-green');
       htmlEl.style.background = prevHtmlBg;
       bodyEl.style.background = prevBodyBg;
+      htmlEl.style.overflow = prevHtmlOverflow;
       bodyEl.style.overflow = prevOverflow;
-      if (rootEl) rootEl.style.background = prevRootBg;
+      if (rootEl) {
+        rootEl.style.background = prevRootBg;
+        rootEl.style.overflow = prevRootOverflow;
+      }
     };
   }, [bgMode]);
 
@@ -109,7 +119,7 @@ export function StandaloneOverlayPage({
 
   return (
     <div
-      className="fixed inset-0 w-screen h-screen overflow-hidden flex items-center justify-center"
+      className="fixed inset-0 w-full h-full overflow-hidden flex items-center justify-center"
       style={{ background: bgMode === 'green' ? '#00B140' : 'transparent' }}
     >
       <div

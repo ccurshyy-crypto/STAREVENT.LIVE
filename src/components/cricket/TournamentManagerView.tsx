@@ -1,35 +1,22 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
   Camera,
-  Check,
   Edit3,
   FolderPlus,
   Gavel,
-  KeyRound,
   Loader2,
   Lock,
   Play,
   Plus,
   Search,
   ShieldCheck,
-  Ticket,
   Trash2,
   Trophy,
   Users,
   X,
 } from 'lucide-react';
-import { useOverlayAccess } from '../../context/OverlayAccessContext';
-import {
-  consumeCustomerTournamentPass,
-  fetchCustomerTournamentUnlockStatus,
-  formatPassExpiryDate,
-  normalizeUnlockCodeInput,
-  redeemCustomerTournamentCode,
-  TOURNAMENT_PRICE_PER_DAY_INR,
-  type TournamentUnlockCodeRecord,
-} from '../../lib/tournamentUnlock';
 import {
   computePointTableRows,
   expandDateRange,
@@ -125,95 +112,11 @@ export function TournamentManagerView({
   const effectiveTour = state.tournaments.find((t) => t.id === effectiveTourId);
   const isEffectiveTourExpired = isTournamentExpired(effectiveTour);
 
-  const { isOwnerAccount, getPaymentAuthHeaders } = useOverlayAccess();
-
-  // TRN-... Tournament Unlock Pass state
-  const [activePasses, setActivePasses] = useState<TournamentUnlockCodeRecord[]>([]);
-  const [selectedPassCode, setSelectedPassCode] = useState<string>('');
-  const [unlockStatusLoading, setUnlockStatusLoading] = useState(false);
-  const [unlockCodeInput, setUnlockCodeInput] = useState('');
-  const [redeemingCode, setRedeemingCode] = useState(false);
-  const [redeemFeedback, setRedeemFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
   const [savingTournament, setSavingTournament] = useState(false);
-
-  const loadUnlockStatus = useCallback(async () => {
-    if (isOwnerAccount) return;
-    setUnlockStatusLoading(true);
-    try {
-      const authHeaders = await getPaymentAuthHeaders();
-      const res = await fetchCustomerTournamentUnlockStatus(authHeaders);
-      if (res.ok) {
-        setActivePasses(res.activePasses);
-        setSelectedPassCode((prev) => {
-          if (prev && res.activePasses.some((p) => p.code === prev)) return prev;
-          return res.activePasses[0]?.code || '';
-        });
-      }
-    } catch {
-      // Non-fatal; customer can still retry or redeem code
-    } finally {
-      setUnlockStatusLoading(false);
-    }
-  }, [getPaymentAuthHeaders, isOwnerAccount]);
-
-  useEffect(() => {
-    if (mode === 'tournament') {
-      void loadUnlockStatus();
-    }
-  }, [mode, loadUnlockStatus]);
-
-  const handleRedeemUnlockCode = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const cleaned = normalizeUnlockCodeInput(unlockCodeInput);
-    if (!cleaned) {
-      setRedeemFeedback({
-        type: 'error',
-        text: 'Please enter a valid Tournament Unlock Code (e.g. TRN-3D-XXXX-XXXX).',
-      });
-      return;
-    }
-    setRedeemingCode(true);
-    setRedeemFeedback(null);
-    setTFormError(null);
-    try {
-      const authHeaders = await getPaymentAuthHeaders();
-      const res = await redeemCustomerTournamentCode(cleaned, authHeaders);
-      if (!res.ok || !res.pass) {
-        setRedeemFeedback({
-          type: 'error',
-          text: res.error || 'Invalid or expired Tournament Unlock Code.',
-        });
-        return;
-      }
-      const nextActive = Array.isArray(res.activePasses) ? res.activePasses : [res.pass];
-      setActivePasses(nextActive);
-      setSelectedPassCode(res.pass.code);
-      setUnlockCodeInput('');
-      setRedeemFeedback({
-        type: 'success',
-        text: `Pass ${res.pass.code} activated (${res.pass.duration_days} days valid). You can now create tournaments.`,
-      });
-      onToast(`Tournament Unlock Code ${res.pass.code} activated!`);
-    } catch {
-      setRedeemFeedback({
-        type: 'error',
-        text: 'Network error while verifying Tournament Unlock Code.',
-      });
-    } finally {
-      setRedeemingCode(false);
-    }
-  };
-
-  const selectedPass =
-    activePasses.find((p) => p.code === selectedPassCode) ?? activePasses[0] ?? null;
 
   const openCreateTournament = () => {
     setEditingId(null);
     setTFormError(null);
-    setRedeemFeedback(null);
     setTName('');
     setTShort('');
     setTLogoUrl('');
@@ -360,42 +263,6 @@ export function TournamentManagerView({
         const finalDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
         const newId = `tour_${Date.now()}`;
 
-        if (!isOwnerAccount) {
-          if (!selectedPass) {
-            setTFormError(
-              'Tournament creation requires an active TRN-... Tournament Unlock Code. Please redeem your Admin code above.'
-            );
-            return;
-          }
-          if (finalDates.length > selectedPass.duration_days) {
-            setTFormError(
-              `You selected ${finalDates.length} tournament days, but pass ${selectedPass.code} allows up to ${selectedPass.duration_days} day${selectedPass.duration_days === 1 ? '' : 's'}.`
-            );
-            return;
-          }
-
-          const authHeaders = await getPaymentAuthHeaders();
-          const consumeRes = await consumeCustomerTournamentPass(
-            {
-              code: selectedPass.code,
-              tournamentId: newId,
-              tournamentName: cleanName,
-              selectedDates: finalDates,
-            },
-            authHeaders
-          );
-          if (!consumeRes.ok) {
-            setTFormError(
-              consumeRes.error ||
-                'Tournament creation pass could not be verified. Please redeem a valid TRN-... code.'
-            );
-            return;
-          }
-          if (Array.isArray(consumeRes.activePasses)) {
-            setActivePasses(consumeRes.activePasses);
-          }
-        }
-
         const computedStatus: Tournament['status'] =
           firstDate > today ? 'upcoming' : 'active';
         const newTour: Tournament = {
@@ -483,108 +350,26 @@ export function TournamentManagerView({
 
     return (
       <div className="space-y-4">
-        {/* TRN-... Tournament Unlock Pass Banner */}
-        <div className="rounded-xl bg-white border border-orange-200 p-3.5 sm:p-4 shadow-xs space-y-3">
-          {isOwnerAccount ? (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/40 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-4 h-4 text-[#E87500]" aria-hidden="true" />
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                    Owner Admin Access Active
-                  </p>
-                  <p className="text-[11px] text-slate-600">
-                    Unlimited tournament creation unlocked for Owner account.
-                  </p>
-                </div>
+        {/* Free for Limited Time Banner */}
+        <div className="rounded-xl bg-white border border-emerald-200 p-3.5 sm:p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
               </div>
-              <span className="px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-bold">
-                Unlimited Days
-              </span>
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                  Free for Limited Time
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Create tournaments completely free for a limited time — no code required.
+                </p>
+              </div>
             </div>
-          ) : (
-            <>
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/40 flex items-center justify-center shrink-0 mt-0.5">
-                    <Ticket className="w-4 h-4 text-[#E87500]" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                        Tournament Unlock Pass (TRN-…)
-                      </p>
-                      {selectedPass ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase">
-                          <Check className="w-3 h-3" aria-hidden="true" />
-                          Active · {selectedPass.remaining_days ?? selectedPass.duration_days}D Left
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-extrabold uppercase">
-                          <Lock className="w-3 h-3" aria-hidden="true" />
-                          Code Required to Create
-                        </span>
-                      )}
-                    </div>
-                    {selectedPass ? (
-                      <p className="text-[11px] text-slate-600">
-                        Active Code:{' '}
-                        <span className="font-mono font-bold text-slate-900">{selectedPass.code}</span>{' '}
-                        · Up to {selectedPass.duration_days} days per tournament · Expires{' '}
-                        {formatPassExpiryDate(selectedPass.expires_at)}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-slate-600">
-                        {unlockStatusLoading
-                          ? 'Checking active tournament passes...'
-                          : `Enter your Admin TRN-... unlock code (₹${TOURNAMENT_PRICE_PER_DAY_INR}/day) to create new tournaments.`}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={(e) => void handleRedeemUnlockCode(e)}
-                  className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto"
-                >
-                  <div className="relative flex-1 sm:w-56">
-                    <KeyRound className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={unlockCodeInput}
-                      onChange={(e) => setUnlockCodeInput(normalizeUnlockCodeInput(e.target.value))}
-                      placeholder="TRN-3D-XXXX-XXXX"
-                      aria-label="Tournament Unlock Code"
-                      className="w-full pl-8 pr-3 py-2 rounded-lg bg-slate-50 border border-slate-300 focus:border-[#FF8C00] focus:bg-white focus:outline-none text-xs font-mono font-bold text-slate-900 uppercase"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={redeemingCode}
-                    className="px-3.5 py-2 rounded-lg wo-btn-primary disabled:opacity-60 text-xs font-extrabold uppercase tracking-wider whitespace-nowrap inline-flex items-center gap-1.5"
-                  >
-                    {redeemingCode && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    <span>{redeemingCode ? 'Verifying...' : 'Redeem Code'}</span>
-                  </button>
-                </form>
-              </div>
-
-              {redeemFeedback && (
-                <div
-                  role={redeemFeedback.type === 'error' ? 'alert' : 'status'}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold ${
-                    redeemFeedback.type === 'success'
-                      ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
-                      : 'bg-red-50 border border-red-200 text-red-700'
-                  }`}
-                >
-                  {redeemFeedback.text}
-                </div>
-              )}
-            </>
-          )}
+            <span className="px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-extrabold uppercase tracking-wider">
+              Free Access
+            </span>
+          </div>
         </div>
 
         <div className="rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 shadow-xs">
@@ -927,77 +712,15 @@ export function TournamentManagerView({
               </div>
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                {!editingId && !isOwnerAccount && (
-                  <div
-                    className={`rounded-xl border p-3.5 space-y-2.5 ${
-                      selectedPass
-                        ? 'bg-emerald-50/70 border-emerald-200'
-                        : 'bg-amber-50/80 border-amber-300'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-900">
-                        <Ticket className="w-3.5 h-3.5 text-[#E87500]" aria-hidden="true" />
-                        <span>
-                          {selectedPass
-                            ? `Active Pass: ${selectedPass.code}`
-                            : 'Unlock Code Required (TRN-…)'}
-                        </span>
-                      </span>
-                      {selectedPass && (
-                        <span className="text-[11px] font-bold text-emerald-800">
-                          Max {selectedPass.duration_days} days · {selectedPass.remaining_days ?? selectedPass.duration_days}D left
-                        </span>
-                      )}
-                    </div>
-
-                    {selectedPass && activePasses.length > 1 && (
-                      <select
-                        value={selectedPass.code}
-                        onChange={(e) => setSelectedPassCode(e.target.value)}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-emerald-300 text-xs font-mono font-bold text-slate-900"
-                      >
-                        {activePasses.map((p) => (
-                          <option key={p.code} value={p.code}>
-                            {p.code} ({p.duration_days}D pass · {p.remaining_days ?? p.duration_days}D left)
-                          </option>
-                        ))}
-                      </select>
-                    )}
-
-                    {!selectedPass && (
-                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={unlockCodeInput}
-                          onChange={(e) =>
-                            setUnlockCodeInput(normalizeUnlockCodeInput(e.target.value))
-                          }
-                          placeholder="Enter TRN-3D-XXXX-XXXX"
-                          className="flex-1 min-w-[180px] px-3 py-1.5 rounded-lg bg-white border border-amber-300 focus:border-[#FF8C00] focus:outline-none text-xs font-mono font-bold text-slate-900 uppercase"
-                        />
-                        <button
-                          type="button"
-                          disabled={redeemingCode}
-                          onClick={() => void handleRedeemUnlockCode()}
-                          className="px-3 py-1.5 rounded-lg wo-btn-primary disabled:opacity-60 text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
-                        >
-                          {redeemingCode ? 'Verifying...' : 'Redeem Code'}
-                        </button>
-                      </div>
-                    )}
-
-                    {redeemFeedback && (
-                      <p
-                        className={`text-[11px] font-semibold ${
-                          redeemFeedback.type === 'success'
-                            ? 'text-emerald-700'
-                            : 'text-red-700'
-                        }`}
-                      >
-                        {redeemFeedback.text}
-                      </p>
-                    )}
+                {!editingId && (
+                  <div className="rounded-xl border bg-emerald-50/75 border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-emerald-900">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                      <span>Free for Limited Time</span>
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-700">
+                      No code required
+                    </span>
                   </div>
                 )}
 
