@@ -320,17 +320,46 @@ export function CarbonRedScoreboardBar({
     .replace(/!+/g, '')
     .trim()
     .toUpperCase();
+  const displayBowlTeamLabel = (bowlTeamName || bowlTeamCode || 'BOWLING')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
   const resolvedProjected = Math.max(runs, Math.round(projectedScore || 0));
 
-  // Strictly ONLY the 3 requested info lines: Project Score, Toss, Tournament Name
-  const infoSlides = useMemo(
-    () => [
-      {
+  // Rotating info slides rendered inside the center metallic white/silver block
+  const infoSlides = useMemo(() => {
+    const slides: Array<{
+      key: string;
+      label: string;
+      value: string;
+      isNumeric: boolean;
+    }> = [];
+
+    if (target !== null && target > 0) {
+      slides.push({
+        key: 'target',
+        label: 'TARGET',
+        value: String(target),
+        isNumeric: true,
+      });
+      if (needRuns !== null) {
+        slides.push({
+          key: 'need',
+          label: `NEED ${needRuns}`,
+          value: `${needBalls ?? 0} BALLS`,
+          isNumeric: false,
+        });
+      }
+    } else {
+      slides.push({
         key: 'projected',
         label: 'PROJECT SCORE',
         value: String(resolvedProjected),
         isNumeric: true,
-      },
+      });
+    }
+
+    slides.push(
       {
         key: 'toss',
         label: 'TOSS',
@@ -342,10 +371,11 @@ export function CarbonRedScoreboardBar({
         label: 'TOURNAMENT',
         value: cleanTournamentName,
         isNumeric: false,
-      },
-    ],
-    [resolvedProjected, cleanTossText, cleanTournamentName]
-  );
+      }
+    );
+
+    return slides;
+  }, [target, needRuns, needBalls, resolvedProjected, cleanTossText, cleanTournamentName]);
 
   const [infoIdx, setInfoIdx] = useState(0);
   useEffect(() => {
@@ -665,47 +695,34 @@ export function CarbonRedScoreboardBar({
             </div>
           </div>
 
-          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%) */}
+          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%): Project Score / Target · Toss · Tournament */}
           <div
-            className="absolute flex flex-col items-center justify-center text-center px-1"
+            className="absolute flex flex-col items-center justify-center text-center px-1.5"
             style={{ left: '55.35%', width: '7.93%', top: '4%', height: '90%' }}
           >
-            {target !== null && target > 0 ? (
-              <>
-                <span
-                  className="font-black uppercase tracking-wider leading-none"
-                  style={{ fontSize: 10.5, color: '#b91c1c' }}
-                >
-                  TARGET
-                </span>
-                <span
-                  className="font-black tabular-nums leading-tight mt-0.5"
-                  style={{ fontSize: 22, color: '#09090b', letterSpacing: '-0.4px' }}
-                >
-                  {target}
-                </span>
-              </>
-            ) : (
-              <>
-                <span
-                  className="font-black uppercase tracking-wider leading-none"
-                  style={{ fontSize: 9.5, color: '#b91c1c' }}
-                >
-                  PROJECT
-                </span>
-                <span
-                  className="font-black tabular-nums leading-tight mt-0.5"
-                  style={{ fontSize: 22, color: '#09090b', letterSpacing: '-0.4px' }}
-                >
-                  {resolvedProjected}
-                </span>
-              </>
-            )}
+            <span
+              className="font-black uppercase tracking-wide leading-none truncate max-w-full"
+              style={{ fontSize: 9, color: '#b91c1c' }}
+            >
+              {activeInfoSlide.label}
+            </span>
+            <span
+              className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
+                activeInfoSlide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
+              }`}
+              style={{
+                fontSize: activeInfoSlide.isNumeric ? 22 : 10.5,
+                color: '#09090b',
+                letterSpacing: activeInfoSlide.isNumeric ? '-0.4px' : '-0.01em',
+              }}
+            >
+              {activeInfoSlide.value}
+            </span>
           </div>
 
-          {/* 5. DARKENED MIDDLE-RIGHT STATS / INFO BOX (NEED / BALLS OR Strictly Project Score · Toss · Tournament Name) */}
+          {/* 5. DARKENED MIDDLE-RIGHT BOX (63.35% – 72.80%): Bowling Team Name */}
           <div
-            className="absolute flex flex-col items-center justify-center text-center px-1 rounded-sm"
+            className="absolute flex flex-col items-center justify-center text-center px-1.5 rounded-sm"
             style={{
               left: '63.35%',
               width: '9.45%',
@@ -716,40 +733,21 @@ export function CarbonRedScoreboardBar({
               border: '1px solid rgba(255, 255, 255, 0.14)',
             }}
           >
-            {target !== null && needRuns !== null ? (
-              <>
-                <span
-                  className="font-black uppercase tracking-wider text-orange-400 leading-none"
-                  style={{ fontSize: 13 }}
-                >
-                  NEED {needRuns}
-                </span>
-                <span
-                  className="font-black text-white tabular-nums leading-tight mt-1"
-                  style={{ fontSize: 14 }}
-                >
-                  {needBalls ?? 0} BALLS
-                </span>
-              </>
-            ) : (
-              <>
-                <span
-                  className="font-black uppercase tracking-wide text-red-400 leading-none truncate max-w-full"
-                  style={{ fontSize: 11 }}
-                >
-                  {activeInfoSlide.label}
-                </span>
-                <span
-                  className="font-black uppercase text-white leading-tight mt-0.5 line-clamp-2 max-w-full"
-                  style={{
-                    fontSize: activeInfoSlide.isNumeric ? 22 : 13.5,
-                    letterSpacing: '-0.01em',
-                  }}
-                >
-                  {activeInfoSlide.value}
-                </span>
-              </>
-            )}
+            <span
+              className="font-black uppercase text-white leading-tight line-clamp-2 max-w-full"
+              style={{
+                fontSize: displayBowlTeamLabel.length > 14 ? 12.5 : 14.5,
+                letterSpacing: '-0.01em',
+              }}
+            >
+              {displayBowlTeamLabel}
+            </span>
+            <span
+              className="font-extrabold uppercase tracking-[0.14em] text-zinc-400 leading-none mt-1"
+              style={{ fontSize: 9 }}
+            >
+              BOWLING
+            </span>
           </div>
 
           {/* Right Halftone Circle (Bowling Team Emblem directly above right crimson red accent bar) */}
