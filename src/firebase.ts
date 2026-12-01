@@ -14,10 +14,19 @@ import {
   getDocFromServer,
   getFirestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
+
+export const firebaseConfig = {
+  apiKey: 'AIzaSyBpHGBggeriMaXxylMKpNLsPj1NXFPEmdI',
+  authDomain: 'stareventlive-e85fd.firebaseapp.com',
+  projectId: 'stareventlive-e85fd',
+  storageBucket: 'stareventlive-e85fd.firebasestorage.app',
+  messagingSenderId: '382213116965',
+  appId: '1:382213116965:web:08d861da476dac629b5bcc',
+  measurementId: 'G-ESYXFH3LVR',
+} as const;
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();
@@ -97,7 +106,6 @@ export interface GoogleRedirectOutcome {
   error: Error | null;
 }
 
-// Handle Firebase Google redirect sign-in result immediately on page load
 const initialRedirectResultPromise: Promise<GoogleRedirectOutcome> =
   typeof window !== 'undefined'
     ? getRedirectResult(auth)
@@ -134,13 +142,12 @@ export function subscribeFirebaseAuth(
   return onAuthStateChanged(auth, callback);
 }
 
-// Startup connectivity validation required by Firebase SDK setup
 async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error('Please check your Firebase configuration for project stareventlive-e85fd.');
     }
   }
 }

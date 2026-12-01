@@ -25,13 +25,13 @@ import {
   subscribeFirebaseAuth,
 } from '../firebase';
 import {
-  extractFirestoreErrorDetails,
-  isFirebaseOwnerAdminUser,
-  OWNER_ADMIN_EMAILS_DISPLAY,
-} from '../lib/firestoreTournamentCodes';
+  extractFirebaseError,
+  isPinAdminUser,
+  PIN_ADMIN_EMAIL,
+} from '../lib/tournamentPin';
 import { AdminAccessKeysPanel } from './AdminAccessKeysPanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
-import { AdminTournamentCodesPanel } from './AdminTournamentCodesPanel';
+import { AdminTournamentPinsPanel } from './AdminTournamentPinsPanel';
 import { GenerateUserPanel } from './GenerateUserPanel';
 
 interface OwnerAdminPageProps {
@@ -556,7 +556,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isFirebaseAdmin = isFirebaseOwnerAdminUser(fbUser);
+  const isFirebaseAdmin = isPinAdminUser(fbUser);
 
   // 1. Restore server admin session cookie if present (survives Google OAuth redirect reloads)
   useEffect(() => {
@@ -608,13 +608,11 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
     const unsub = subscribeFirebaseAuth((user) => {
       if (!active) return;
       setFbUser(user);
-      if (user && !isFirebaseOwnerAdminUser(user)) {
+      if (user && !isPinAdminUser(user)) {
         setFbAuthError(
-          !user.emailVerified
-            ? `Google account ${user.email || '(no email)'} is not email-verified. Firestore Admin access requires verified account ${OWNER_ADMIN_EMAILS_DISPLAY}.`
-            : `Signed in as ${user.email || 'unknown account'}, which is not authorized for Owner Admin access. Required admin account: ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+          `Signed in as ${user.email || 'unknown account'}, which is not authorized for Admin PIN access. Required admin account: ${PIN_ADMIN_EMAIL}.`
         );
-      } else if (user && isFirebaseOwnerAdminUser(user)) {
+      } else if (user && isPinAdminUser(user)) {
         setFbAuthError(null);
       }
       authInitialized = true;
@@ -629,11 +627,9 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
         );
       } else if (outcome.user) {
         setFbUser(outcome.user);
-        if (!isFirebaseOwnerAdminUser(outcome.user)) {
+        if (!isPinAdminUser(outcome.user)) {
           setFbAuthError(
-            !outcome.user.emailVerified
-              ? `Google account ${outcome.user.email || '(no email)'} is not email-verified. Required admin account: ${OWNER_ADMIN_EMAILS_DISPLAY}.`
-              : `Signed in as ${outcome.user.email || 'unknown account'}, which is not recognized as an Owner Admin. Required admin account: ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+            `Signed in as ${outcome.user.email || 'unknown account'}, which is not recognized as Admin. Required admin account: ${PIN_ADMIN_EMAIL}.`
           );
         } else {
           setFbAuthError(null);
@@ -656,17 +652,15 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
     try {
       const user = await signInWithGooglePopup();
       setFbUser(user);
-      if (!isFirebaseOwnerAdminUser(user)) {
+      if (!isPinAdminUser(user)) {
         setFbAuthError(
-          !user.emailVerified
-            ? `Google account ${user.email || '(no email)'} is not email-verified. Required admin account: ${OWNER_ADMIN_EMAILS_DISPLAY}.`
-            : `Signed in as ${user.email || 'unknown account'}, which is not authorized for Owner Admin access. Required admin account: ${OWNER_ADMIN_EMAILS_DISPLAY}.`
+          `Signed in as ${user.email || 'unknown account'}, which is not authorized for Owner Admin access. Required admin account: ${PIN_ADMIN_EMAIL}.`
         );
       } else {
         setFbAuthError(null);
       }
     } catch (err) {
-      const details = extractFirestoreErrorDetails(err);
+      const details = extractFirebaseError(err);
       console.error('[OwnerAdminPage] Google Admin sign-in error:', {
         code: details.code,
         message: details.message,
@@ -828,7 +822,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                         : 'overlay-home-btn'
                     }`}
                   >
-                    Tournament Codes (₹99/Day)
+                    Tournament PIN Lock (6-Digit)
                   </button>
                   <button
                     type="button"
@@ -877,8 +871,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                 </div>
 
                 {activeTab === 'tournament-codes' ? (
-                  <AdminTournamentCodesPanel
-                    adminToken={adminToken || ''}
+                  <AdminTournamentPinsPanel
                     onLockAdmin={() => void handleLockAdmin()}
                   />
                 ) : !adminToken ? (
@@ -1053,7 +1046,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                 <div className="pt-3 border-t border-white/10 space-y-2.5 text-center">
                   <p className="text-[11px] text-zinc-400">
                     Or sign in directly with Firebase Admin Google account (
-                    <span className="font-mono text-[#FFE600]">{OWNER_ADMIN_EMAILS_DISPLAY}</span>)
+                    <span className="font-mono text-[#FFE600]">{PIN_ADMIN_EMAIL}</span>)
                   </p>
                   <button
                     type="button"

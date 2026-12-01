@@ -1,8 +1,9 @@
 import {
   doc,
   onSnapshot,
-  runTransaction,
   serverTimestamp,
+  setDoc,
+  updateDoc,
   type FieldValue,
   type Timestamp,
 } from 'firebase/firestore';
@@ -260,15 +261,35 @@ export interface TransactionCommitResult {
   skippedNoMatch?: boolean;
 }
 
+const lastSyncedRoomSnapshot = new Map<string, Record<string, unknown>>();
+const lastSyncedRoomRevision = new Map<string, number>();
+
+function computeChangedFields(
+  prev: Record<string, unknown>,
+  next: Record<string, unknown>
+): Record<string, unknown> {
+  const diff: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(next)) {
+    const prevVal = prev[key];
+    if (prevVal === val) continue;
+    if (
+      typeof val === 'object' &&
+      val !== null &&
+      typeof prevVal === 'object' &&
+      prevVal !== null
+    ) {
+      if (JSON.stringify(prevVal) === JSON.stringify(val)) continue;
+    }
+    diff[key] = val;
+  }
+  return diff;
+}
+
 /**
- * Atomically commits the active match scoreboard state to Firestore inside a
- * single `runTransaction` touching both `/liveScoreboards/{roomId}` and
- * `/liveScoreboards/{roomId}/matches/{matchId}`.
- *
- * Prevents:
- * - Duplicate runs from accidental double clicks (`lastActionId` idempotency guard)
- * - Out-of-order overwrites from multiple devices (monotonic `revision`)
- * - Orphaned match docs (atomic parent + child write)
+ * Lightweight live scoreboard writer:
+ * - Zero Firestore reads per ball (avoids `runTransaction` 2-read overhead & quota burn)
+ * - Uses partial `updateDoc` sending ONLY changed fields after the initial room doc is written
+ * - Falls back to single `setDoc` only if the room document does not exist yet
  */
 export async function commitLiveScoreboardTransaction(params: {
   roomId: string;
@@ -277,90 +298,124 @@ export async function commitLiveScoreboardTransaction(params: {
   deviceId: string;
 }): Promise<TransactionCommitResult> {
   const currentUser = auth.currentUser;
-  if (!currentUser || !currentUser.emailVerified) {
+  if (!currentUser) {
     return { ok: false, permissionDenied: true };
   }
 
   const cleanRoomId = sanitizeFirestoreDocId(params.roomId, 64);
+  const prevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
+  const nextRevision = Math.max(prevRev + 1, Math.max(1, params.state.revision || 1));
+
   const built = buildCoreScoreboardPayload(
     params.state,
     cleanRoomId,
     currentUser.uid,
     params.actionId,
     params.deviceId,
-    Math.max(1, params.state.revision || 1)
+    nextRevision
   );
   if (!built) {
     return { ok: true, skippedNoMatch: true };
   }
 
   const roomPath = `liveScoreboards/${cleanRoomId}`;
-  const matchPath = `liveScoreboards/${cleanRoomId}/matches/${built.activeMatchId}`;
   const roomRef = doc(db, 'liveScoreboards', cleanRoomId);
-  const matchRef = doc(db, 'liveScoreboards', cleanRoomId, 'matches', built.activeMatchId);
   const startedAt = performance.now();
 
+  const fullMutableFields: Record<string, unknown> = {
+    ...built.core,
+    activeMatchId: built.activeMatchId,
+    revision: nextRevision,
+  };
+
   try {
-    let deduplicated = false;
-    let committedRevision = built.core.revision;
+    const prevSnapshot = lastSyncedRoomSnapshot.get(cleanRoomId);
 
-    await runTransaction(db, async (tx) => {
-      const [roomSnap, matchSnap] = await Promise.all([tx.get(roomRef), tx.get(matchRef)]);
-
-      if (roomSnap.exists()) {
-        const existingData = roomSnap.data() as Partial<FirestoreLiveScoreboardDoc>;
-        if (existingData.lastActionId === built.core.lastActionId) {
-          deduplicated = true;
-          committedRevision = Number(existingData.revision) || built.core.revision;
-          return;
-        }
-        const existingRev = Number(existingData.revision) || 0;
-        committedRevision = Math.max(existingRev + 1, built.core.revision);
-      } else {
-        committedRevision = Math.max(1, built.core.revision);
+    if (prevSnapshot) {
+      if (prevSnapshot.lastActionId === built.core.lastActionId) {
+        return {
+          ok: true,
+          deduplicated: true,
+          committedRevision: prevRev || nextRevision,
+          latencyMs: 1,
+        };
       }
 
-      const nowStamp = serverTimestamp();
-      const roomCreatedAt =
-        roomSnap.exists() && roomSnap.data()?.createdAt
-          ? roomSnap.data().createdAt
-          : nowStamp;
-      const matchCreatedAt =
-        matchSnap.exists() && matchSnap.data()?.createdAt
-          ? matchSnap.data().createdAt
-          : nowStamp;
+      const changed = computeChangedFields(prevSnapshot, fullMutableFields);
+      // Never touch immutable fields during partial update
+      delete changed.roomId;
+      delete changed.ownerUid;
 
-      const resolvedOwnerUid =
-        roomSnap.exists() && typeof roomSnap.data()?.ownerUid === 'string'
-          ? String(roomSnap.data().ownerUid)
-          : currentUser.uid;
+      if (Object.keys(changed).length === 0) {
+        return {
+          ok: true,
+          deduplicated: true,
+          committedRevision: prevRev || nextRevision,
+          latencyMs: 1,
+        };
+      }
 
-      const roomPayload: FirestoreLiveScoreboardDoc = {
-        ...built.core,
-        ownerUid: resolvedOwnerUid,
-        activeMatchId: built.activeMatchId,
-        revision: committedRevision,
-        createdAt: roomCreatedAt,
-        updatedAt: nowStamp,
+      changed.updatedAt = serverTimestamp();
+
+      try {
+        await updateDoc(roomRef, changed);
+      } catch (updateErr) {
+        const updateMsg =
+          updateErr instanceof Error ? updateErr.message.toLowerCase() : String(updateErr).toLowerCase();
+        const updateCode =
+          typeof updateErr === 'object' && updateErr !== null && 'code' in updateErr
+            ? String((updateErr as { code?: unknown }).code || '')
+            : '';
+
+        if (updateCode === 'not-found' || updateMsg.includes('no document to update')) {
+          const nowStamp = serverTimestamp();
+          await setDoc(roomRef, {
+            ...fullMutableFields,
+            createdAt: nowStamp,
+            updatedAt: nowStamp,
+          });
+        } else {
+          throw updateErr;
+        }
+      }
+    } else {
+      // First write in this session: try lightweight updateDoc first, fall back to setDoc on not-found
+      const updatePayload: Record<string, unknown> = {
+        ...fullMutableFields,
+        updatedAt: serverTimestamp(),
       };
+      delete updatePayload.roomId;
+      delete updatePayload.ownerUid;
 
-      const matchPayload: FirestoreLiveMatchDoc = {
-        ...built.core,
-        ownerUid: resolvedOwnerUid,
-        matchId: built.activeMatchId,
-        revision: committedRevision,
-        createdAt: matchCreatedAt,
-        updatedAt: nowStamp,
-      };
+      try {
+        await updateDoc(roomRef, updatePayload);
+      } catch (firstErr) {
+        const firstMsg =
+          firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
+        const firstCode =
+          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
+            ? String((firstErr as { code?: unknown }).code || '')
+            : '';
+        if (firstCode === 'not-found' || firstMsg.includes('no document to update')) {
+          const nowStamp = serverTimestamp();
+          await setDoc(roomRef, {
+            ...fullMutableFields,
+            createdAt: nowStamp,
+            updatedAt: nowStamp,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
+    }
 
-      tx.set(roomRef, roomPayload);
-      tx.set(matchRef, matchPayload);
-    });
+    lastSyncedRoomSnapshot.set(cleanRoomId, fullMutableFields);
+    lastSyncedRoomRevision.set(cleanRoomId, nextRevision);
 
     return {
       ok: true,
-      deduplicated,
-      committedRevision,
+      deduplicated: false,
+      committedRevision: nextRevision,
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
   } catch (error) {
@@ -375,7 +430,7 @@ export async function commitLiveScoreboardTransaction(params: {
     }
     if (msg.includes('permission') || msg.includes('insufficient')) {
       try {
-        handleFirestoreError(error, OperationType.WRITE, `${roomPath} -> ${matchPath}`);
+        handleFirestoreError(error, OperationType.WRITE, roomPath);
       } catch {
         return { ok: false, permissionDenied: true };
       }

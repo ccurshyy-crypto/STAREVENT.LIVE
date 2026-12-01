@@ -31,17 +31,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isValidUnlockCodeId(id) {
-      return id is string && id.size() >= 6 && id.size() <= 40 && id.matches('^[A-Z0-9\\-]+$');
-    }
-
     function isBootstrappedOwnerAdmin() {
       return isVerifiedUser() &&
         request.auth.token.email is string &&
-        request.auth.token.email.lower() in [
-          'crushyyphotography@gmail.com',
-          'ccurshyy@gmail.com'
-        ];
+        request.auth.token.email.lower() == 'starevent01@gmail.com';
     }
 
     function isAdmin() {
@@ -65,10 +58,53 @@ service cloud.firestore {
       return status is string && status in ['upcoming', 'live', 'completed', 'archived'];
     }
 
+    function isValidTournamentStatus(status) {
+      return status is string && status in ['upcoming', 'active', 'completed'];
+    }
+
+    function isValidSixDigitOrEmptyPin(pin) {
+      return pin is string && (pin == '' || pin.matches('^[0-9]{6}$'));
+    }
+
     function isValidBoundedTeamsList(teams) {
       return teams is list &&
         teams.size() <= 4 &&
         (teams.size() == 0 || teams[0] is map);
+    }
+
+    function isValidTournament(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'shortName', 'location',
+          'tournamentType', 'ballType', 'matchFormat', 'oversPerInnings',
+          'startDate', 'endDate', 'isActive', 'status',
+          'pinCode', 'isPinEnabled', 'isPinLocked', 'failedAttempts',
+          'ownerUid', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'shortName', 'location',
+          'tournamentType', 'ballType', 'matchFormat', 'oversPerInnings',
+          'startDate', 'endDate', 'isActive', 'status',
+          'pinCode', 'isPinEnabled', 'isPinLocked', 'failedAttempts',
+          'ownerUid', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.shortName is string && data.shortName.size() <= 32 &&
+        data.location is string && data.location.size() <= 120 &&
+        data.tournamentType is string && data.tournamentType.size() <= 40 &&
+        data.ballType is string && data.ballType.size() <= 32 &&
+        data.matchFormat is string && data.matchFormat.size() <= 32 &&
+        data.oversPerInnings is int && data.oversPerInnings >= 1 && data.oversPerInnings <= 50 &&
+        data.startDate is string && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() <= 20 &&
+        data.isActive is bool &&
+        isValidTournamentStatus(data.status) &&
+        isValidSixDigitOrEmptyPin(data.pinCode) &&
+        data.isPinEnabled is bool &&
+        data.isPinLocked is bool &&
+        data.failedAttempts is int && data.failedAttempts >= 0 && data.failedAttempts <= 3 &&
+        isValidId(data.ownerUid) &&
+        data.updatedAt is timestamp;
     }
 
     function isValidCoreScoreboardFields(data) {
@@ -194,147 +230,76 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidUnlockCodeStatus(status) {
-      return status is string && status in [
-        'ACTIVE', 'REDEEMED', 'USED', 'EXPIRED', 'REVOKED',
-        'active', 'redeemed', 'used', 'expired', 'revoked'
-      ];
-    }
-
-    function isValidTournamentUnlockCode(data) {
-      return data.keys().hasAll([
-          'id', 'unlockCode', 'durationDays', 'amount', 'customerNote',
-          'lockedCustomerId', 'status', 'createdAt', 'expiresAt',
-          'redeemedAt', 'redeemedBy', 'redeemedByUid',
-          'tournamentId', 'tournamentName', 'createdBy', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'id', 'unlockCode', 'code', 'durationDays', 'days', 'maxDays',
-          'amount', 'price', 'customerNote', 'lockedCustomerId',
-          'used', 'status', 'createdAt', 'expiresAt',
-          'redeemedAt', 'redeemedBy', 'redeemedByUid',
-          'tournamentId', 'tournamentName', 'createdBy', 'createdByUid',
-          'updatedAt', 'originalCreatedAt'
-        ]) &&
-        isValidUnlockCodeId(data.id) &&
-        isValidUnlockCodeId(data.unlockCode) &&
-        data.id == data.unlockCode &&
-        (!('code' in data) || (isValidUnlockCodeId(data.code) && data.code == data.id)) &&
-        data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365 &&
-        (!('days' in data) || (data.days is int && data.days == data.durationDays)) &&
-        (!('maxDays' in data) || (data.maxDays is int && data.maxDays == data.durationDays)) &&
-        data.amount is int && data.amount == data.durationDays * 99 &&
-        (!('price' in data) || (data.price is int && data.price == data.amount)) &&
-        data.customerNote is string && data.customerNote.size() <= 120 &&
-        (data.lockedCustomerId == null || (data.lockedCustomerId is string && data.lockedCustomerId.size() >= 2 && data.lockedCustomerId.size() <= 48 && data.lockedCustomerId.matches('^[A-Z0-9_\\-]+$'))) &&
-        (!('used' in data) || data.used is bool) &&
-        isValidUnlockCodeStatus(data.status) &&
-        data.createdAt is timestamp &&
-        data.expiresAt is timestamp &&
-        (data.redeemedAt == null || data.redeemedAt is timestamp) &&
-        (data.redeemedBy == null || (data.redeemedBy is string && data.redeemedBy.size() >= 1 && data.redeemedBy.size() <= 120)) &&
-        (data.redeemedByUid == null || isValidId(data.redeemedByUid)) &&
-        (data.tournamentId == null || (data.tournamentId is string && data.tournamentId.size() >= 1 && data.tournamentId.size() <= 80 && data.tournamentId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
-        (data.tournamentName == null || (data.tournamentName is string && data.tournamentName.size() >= 1 && data.tournamentName.size() <= 160)) &&
-        isValidId(data.createdBy) &&
-        (!('createdByUid' in data) || (isValidId(data.createdByUid) && data.createdByUid == data.createdBy)) &&
-        data.updatedAt is timestamp &&
-        (!('originalCreatedAt' in data) || data.originalCreatedAt == null || data.originalCreatedAt is timestamp);
-    }
-
-    // ==================== COLLECTION: TOURNAMENT UNLOCK CODES ====================
-    match /tournamentUnlockCodes/{codeId} {
-      // Exact-key read: Admin or verified customer looking up a code they typed in
-      allow get: if isVerifiedUser() && isValidUnlockCodeId(codeId);
+    // ==================== COLLECTION: TOURNAMENTS (6-DIGIT PIN LOCK) ====================
+    match /tournaments/{tournamentId} {
+      allow get: if isVerifiedUser() && isValidId(tournamentId);
 
       // List queries strictly enforced by resource ownership or verified owner admin (zero get/exists in list)
       allow list: if isBootstrappedOwnerAdmin() ||
-        (isVerifiedUser() && resource.data.redeemedByUid == request.auth.uid);
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
 
-      // Only verified Admins can generate (or migrate) tournament unlock codes
+      // Unlimited tournament creation; non-admins start with PIN disabled & 0 attempts, Admin can initialize any valid PIN state
       allow create: if isVerifiedUser() &&
-        isValidUnlockCodeId(codeId) &&
-        isValidTournamentUnlockCode(incoming()) &&
-        incoming().id == codeId &&
-        incoming().unlockCode == codeId &&
-        incoming().createdBy == request.auth.uid &&
-        (!('createdByUid' in incoming()) || incoming().createdByUid == request.auth.uid) &&
-        (!('used' in incoming()) || incoming().used == (incoming().status in ['REDEEMED', 'USED', 'redeemed', 'used'])) &&
-        incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        (!(incoming().status in ['ACTIVE', 'active']) || incoming().expiresAt > request.time) &&
-        isAdmin();
-
-      // Action-based update with strict immutability of pricing, duration, expiry & creator
-      allow update: if isVerifiedUser() &&
-        isValidUnlockCodeId(codeId) &&
-        isValidTournamentUnlockCode(incoming()) &&
-        incoming().id == existing().id &&
-        incoming().unlockCode == existing().unlockCode &&
-        incoming().durationDays == existing().durationDays &&
-        incoming().amount == existing().amount &&
-        incoming().customerNote == existing().customerNote &&
-        incoming().lockedCustomerId == existing().lockedCustomerId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().expiresAt == existing().expiresAt &&
-        incoming().createdBy == existing().createdBy &&
+        isValidId(tournamentId) &&
+        isValidTournament(incoming()) &&
+        incoming().id == tournamentId &&
+        incoming().ownerUid == request.auth.uid &&
         incoming().updatedAt == request.time &&
         (
-          // Action 1: Admin revokes an unrevoked code
+          isAdmin() ||
           (
-            isAdmin() &&
-            existing().status != 'REVOKED' &&
-            existing().status != 'revoked' &&
-            incoming().status == 'REVOKED' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          ) ||
-          // Action 2: Admin marks an expired ACTIVE code as EXPIRED
-          (
-            isAdmin() &&
-            existing().status in ['ACTIVE', 'active'] &&
-            request.time >= existing().expiresAt &&
-            incoming().status == 'EXPIRED' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-          ) ||
-          // Action 3: Verified customer atomically redeems an unexpired ACTIVE code
-          (
-            existing().status in ['ACTIVE', 'active'] &&
-            request.time < existing().expiresAt &&
-            existing().redeemedAt == null &&
-            existing().redeemedBy == null &&
-            existing().redeemedByUid == null &&
-            incoming().status == 'REDEEMED' &&
-            (!('used' in incoming()) || incoming().used == true) &&
-            incoming().redeemedAt == request.time &&
-            incoming().redeemedBy is string &&
-            incoming().redeemedBy.size() >= 1 &&
-            incoming().redeemedBy.size() <= 120 &&
-            incoming().redeemedByUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'used', 'redeemedAt', 'redeemedBy', 'redeemedByUid', 'updatedAt'
-            ])
-          ) ||
-          // Action 4: Redeeming customer binds their single tournamentId ONCE
-          (
-            existing().status in ['REDEEMED', 'redeemed'] &&
-            existing().redeemedByUid == request.auth.uid &&
-            existing().tournamentId == null &&
-            incoming().status == 'REDEEMED' &&
-            (!('used' in incoming()) || incoming().used == true) &&
-            incoming().redeemedAt == existing().redeemedAt &&
-            incoming().redeemedBy == existing().redeemedBy &&
-            incoming().redeemedByUid == existing().redeemedByUid &&
-            incoming().tournamentId is string &&
-            incoming().tournamentId.size() >= 1 &&
-            incoming().tournamentId.size() <= 80 &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'tournamentId', 'tournamentName', 'used', 'updatedAt'
-            ])
+            incoming().pinCode == '' &&
+            incoming().isPinEnabled == false &&
+            incoming().isPinLocked == false &&
+            incoming().failedAttempts == 0
           )
         );
 
-      // Permanent historical audit ledger: never delete codes
-      allow delete: if false;
+      // Action-based update: Admin manages PIN config & unlocks; owner updates metadata; operator records PIN attempts (auto-lock at 3)
+      allow update: if isVerifiedUser() &&
+        isValidId(tournamentId) &&
+        isValidTournament(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().updatedAt == request.time &&
+        (
+          // Action 1: Admin (`starevent01@gmail.com`) manages 6-digit PIN, enable/disable, unlock & reset, or metadata
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'shortName', 'location', 'tournamentType', 'ballType', 'matchFormat',
+              'oversPerInnings', 'startDate', 'endDate', 'isActive', 'status',
+              'pinCode', 'isPinEnabled', 'isPinLocked', 'failedAttempts', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Owner updates tournament metadata (cannot tamper with PIN lock fields)
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'shortName', 'location', 'tournamentType', 'ballType', 'matchFormat',
+              'oversPerInnings', 'startDate', 'endDate', 'isActive', 'status', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Operator 6-digit PIN attempt (reset failedAttempts on match OR increment + auto-lock at 3)
+          (
+            existing().isPinEnabled == true &&
+            existing().isPinLocked == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'failedAttempts', 'isPinLocked', 'updatedAt'
+            ]) &&
+            (
+              (incoming().failedAttempts == 0 && incoming().isPinLocked == false) ||
+              (
+                incoming().failedAttempts == existing().failedAttempts + 1 &&
+                incoming().isPinLocked == (incoming().failedAttempts >= 3)
+              )
+            )
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(tournamentId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     // ==================== COLLECTION: LIVE AUCTIONS ====================

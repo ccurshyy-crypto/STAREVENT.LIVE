@@ -268,20 +268,11 @@ export function getTournamentExpiryDate(
   return null;
 }
 
-/**
- * A tournament remains active through the full local calendar day of its last selected date.
- * Once the local calendar date is strictly past the expiry date (or status === 'expired'),
- * the tournament is expired and cannot be used.
- */
 export function isTournamentExpired(
-  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status'> | null,
-  now: Date = new Date()
+  _tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status'> | null,
+  _now: Date = new Date()
 ): boolean {
-  if (!tournament) return false;
-  if (tournament.status === 'expired') return true;
-  const expiryDate = getTournamentExpiryDate(tournament);
-  if (!expiryDate) return false;
-  return getTodayLocalDateStr(now) > expiryDate;
+  return false;
 }
 
 export function isTournamentUpcoming(

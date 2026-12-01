@@ -30,11 +30,16 @@ import { UnlockedOverlaySession } from '../../context/OverlayAccessContext';
 import {
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
-  isTournamentExpired,
   MATCH_LOCKED_MESSAGE,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { useCricketSuiteStore } from '../../hooks/useCricketSuiteStore';
+import {
+  getTournamentPinState,
+  isPinAdminUser,
+  isTournamentPinUnlockedInSession,
+  type TournamentPinState,
+} from '../../lib/tournamentPin';
 import { SidebarRoute } from '../../types/cricketSuite';
 import { CricketHomeView } from './CricketHomeView';
 import { MatchListView } from './MatchListView';
@@ -42,6 +47,7 @@ import { ScoringDashboardView } from './ScoringDashboardView';
 import { SidebarToolsViews } from './SidebarToolsViews';
 import { TeamManagerView } from './TeamManagerView';
 import { TournamentManagerView } from './TournamentManagerView';
+import { TournamentPinModal } from './TournamentPinModal';
 import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
 import { MatchSummaryStudioView } from './MatchSummaryStudioView';
@@ -88,6 +94,11 @@ export function CricketSuiteApp({
   const [tournamentMenuOpen, setTournamentMenuOpen] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [pendingPinAction, setPendingPinAction] = useState<
+    | { kind: 'route'; route: SidebarRoute; tournamentId: string }
+    | { kind: 'scoring'; matchId: string; tournamentId: string }
+    | null
+  >(null);
   const toastTimerRef = useRef<number | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -134,51 +145,10 @@ export function CricketSuiteApp({
     }
   }, [loadStatus, uid, state.user.userTheme, state.user.customThemeColors?.enabled, updateState]);
 
-  // Automatically deactivate & mark expired tournaments whose selected dates have passed
-  useEffect(() => {
-    if (loadStatus !== 'ready') return;
-    const enforceExpiry = () => {
-      const now = new Date();
-      const hasExpiredToSync = state.tournaments.some(
-        (t) => isTournamentExpired(t, now) && (t.isActive || t.status !== 'expired')
-      );
-      const activeTour = state.tournaments.find((t) => t.id === state.activeTournamentId);
-      const activeTourIsExpired = Boolean(activeTour && isTournamentExpired(activeTour, now));
-      if (!hasExpiredToSync && !activeTourIsExpired) return;
-
-      updateState((prev) => {
-        const nextTours = prev.tournaments.map((t) =>
-          isTournamentExpired(t, now)
-            ? { ...t, isActive: false, status: 'expired' as const }
-            : t
-        );
-        const currentActiveStillValid = nextTours.find(
-          (t) => t.id === prev.activeTournamentId && !isTournamentExpired(t, now)
-        );
-        const fallbackActive =
-          currentActiveStillValid ?? nextTours.find((t) => !isTournamentExpired(t, now));
-        const nextActiveId = fallbackActive?.id || '';
-        return {
-          ...prev,
-          activeTournamentId: nextActiveId,
-          tournaments: nextTours.map((t) => ({
-            ...t,
-            isActive: t.id === nextActiveId && !isTournamentExpired(t, now),
-          })),
-        };
-      });
-    };
-
-    enforceExpiry();
-    const timer = window.setInterval(enforceExpiry, 60_000);
-    return () => window.clearInterval(timer);
-  }, [loadStatus, state.tournaments, state.activeTournamentId, updateState]);
-
   const activeTournament = useMemo(
     () =>
-      state.tournaments.find(
-        (t) => t.id === state.activeTournamentId && !isTournamentExpired(t)
-      ) ?? state.tournaments.find((t) => !isTournamentExpired(t)),
+      state.tournaments.find((t) => t.id === state.activeTournamentId) ??
+      state.tournaments[0],
     [state.tournaments, state.activeTournamentId]
   );
 
@@ -223,17 +193,58 @@ export function CricketSuiteApp({
     [overlayUrl, showToast]
   );
 
-  const navigateTo = useCallback((route: SidebarRoute) => {
-    setActiveRoute(route);
-    setDrawerOpen(false);
-    if (
-      route === 'tournament' ||
-      route === 'tournament-groups' ||
-      route === 'tournament-teams'
-    ) {
-      setTournamentMenuOpen(true);
-    }
-  }, []);
+  const isPinAdmin = isPinAdminUser(firebaseUser, session?.email);
+
+  const tournamentNeedsPinGate = useCallback(
+    (tournamentId?: string) => {
+      if (isPinAdmin || !tournamentId) return false;
+      const tour = state.tournaments.find((t) => t.id === tournamentId);
+      if (!tour) return false;
+      const pin = getTournamentPinState(tour);
+      if (!pin.isPinEnabled) return false;
+      if (pin.isPinLocked) return true;
+      return !isTournamentPinUnlockedInSession(tour.id, pin.pinCode);
+    },
+    [isPinAdmin, state.tournaments]
+  );
+
+  const isTournamentProtectedRoute = (route: SidebarRoute): boolean =>
+    route === 'tournament-groups' ||
+    route === 'tournament-teams' ||
+    route === 'team' ||
+    route === 'match' ||
+    route === 'match-summary' ||
+    route === 'scoring' ||
+    route === 'overlay' ||
+    route === 'point-table';
+
+  const navigateTo = useCallback(
+    (route: SidebarRoute) => {
+      if (
+        isTournamentProtectedRoute(route) &&
+        activeTournament &&
+        tournamentNeedsPinGate(activeTournament.id)
+      ) {
+        setDrawerOpen(false);
+        setPendingPinAction({
+          kind: 'route',
+          route,
+          tournamentId: activeTournament.id,
+        });
+        return;
+      }
+      setActiveRoute(route);
+      setDrawerOpen(false);
+      if (
+        route === 'tournament' ||
+        route === 'tournament-groups' ||
+        route === 'tournament-teams'
+      ) {
+        setTournamentMenuOpen(true);
+      }
+    },
+    [activeTournament, tournamentNeedsPinGate]
+  );
 
   const handleOpenScoring = useCallback(
     (matchId: string) => {
@@ -246,6 +257,16 @@ export function CricketSuiteApp({
         showToast(MATCH_LOCKED_MESSAGE);
         return;
       }
+      const targetTourId = targetMatch?.tournamentId || activeTournament?.id;
+      if (targetTourId && tournamentNeedsPinGate(targetTourId)) {
+        setDrawerOpen(false);
+        setPendingPinAction({
+          kind: 'scoring',
+          matchId,
+          tournamentId: targetTourId,
+        });
+        return;
+      }
       updateState((prev) => ({
         ...prev,
         activeMatchId: matchId,
@@ -253,7 +274,34 @@ export function CricketSuiteApp({
       setActiveRoute('scoring');
       setDrawerOpen(false);
     },
-    [state.matches, state.tournaments, showToast, updateState]
+    [
+      activeTournament?.id,
+      state.matches,
+      state.tournaments,
+      showToast,
+      tournamentNeedsPinGate,
+      updateState,
+    ]
+  );
+
+  const handleApplyPinPatch = useCallback(
+    (tournamentId: string, patch: Partial<TournamentPinState>) => {
+      updateState((prev) => ({
+        ...prev,
+        tournaments: prev.tournaments.map((t) =>
+          t.id === tournamentId ? { ...t, ...patch } : t
+        ),
+      }));
+    },
+    [updateState]
+  );
+
+  const pendingPinTournament = useMemo(
+    () =>
+      pendingPinAction
+        ? state.tournaments.find((t) => t.id === pendingPinAction.tournamentId) ?? null
+        : null,
+    [pendingPinAction, state.tournaments]
   );
 
   const handleOpenMatchSummary = useCallback((matchId?: string) => {
@@ -979,6 +1027,36 @@ export function CricketSuiteApp({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 6-Digit Tournament PIN Modal for Non-Admin Operators */}
+      {pendingPinTournament && (
+        <TournamentPinModal
+          tournament={pendingPinTournament}
+          onClose={() => setPendingPinAction(null)}
+          onPinStateChange={handleApplyPinPatch}
+          onUnlocked={() => {
+            const action = pendingPinAction;
+            setPendingPinAction(null);
+            if (!action) return;
+            if (action.kind === 'scoring') {
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: action.matchId,
+              }));
+              setActiveRoute('scoring');
+            } else {
+              setActiveRoute(action.route);
+              if (
+                action.route === 'tournament-groups' ||
+                action.route === 'tournament-teams'
+              ) {
+                setTournamentMenuOpen(true);
+              }
+            }
+            showToast(`"${pendingPinTournament.name}" unlocked for this session.`);
+          }}
+        />
+      )}
 
       {/* Animated Floating Toast Notification */}
       <AnimatePresence>

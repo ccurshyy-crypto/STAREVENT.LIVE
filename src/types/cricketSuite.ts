@@ -130,8 +130,10 @@ export interface Tournament {
   startDate: string;
   endDate: string;
   tournamentDates?: string[];
-  unlockCode?: string;
-  unlockedDays?: number;
+  pinCode?: string;
+  isPinEnabled?: boolean;
+  isPinLocked?: boolean;
+  failedAttempts?: number;
   isActive: boolean;
   status: 'active' | 'completed' | 'upcoming' | 'expired';
 }

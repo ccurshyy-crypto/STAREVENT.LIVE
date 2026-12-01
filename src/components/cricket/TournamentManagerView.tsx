@@ -1,33 +1,46 @@
-import { ChangeEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, Fragment, useEffect, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
   Calendar,
   Camera,
-  CheckCircle2,
+  Check,
+  Copy,
   Edit3,
   FolderPlus,
   Gavel,
   KeyRound,
   Loader2,
   Lock,
+  MessageCircle,
   Play,
   Plus,
+  RotateCcw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Trophy,
+  Unlock,
   Users,
   X,
 } from 'lucide-react';
+import { auth, subscribeFirebaseAuth } from '../../firebase';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import {
-  consumeTournamentUnlockPass,
-  emitTournamentUnlockRefresh,
-  redeemTournamentUnlockCode,
-  TOURNAMENT_PRICE_PER_DAY_INR,
-  type TournamentUnlockPass,
-  useTournamentUnlockStatus,
-} from '../../lib/tournamentUnlock';
+  buildTournamentPinWhatsAppUrl,
+  clearTournamentPinSessionUnlock,
+  generateSixDigitPin,
+  getTournamentPinState,
+  isPinAdminUser,
+  isTournamentPinUnlockedInSession,
+  isValidSixDigitPin,
+  sanitizeSixDigitPin,
+  saveTournamentToFirestore,
+  updateTournamentPinInFirestore,
+  type TournamentPinState,
+} from '../../lib/tournamentPin';
+import { TournamentPinModal } from './TournamentPinModal';
 import {
   computePointTableRows,
   expandDateRange,
@@ -36,8 +49,6 @@ import {
   formatTournamentDatesDisplay,
   getTodayLocalDateStr,
   getTournamentDatesList,
-  getTournamentExpiryDate,
-  getTournamentRemainingDays,
   isMatchLockedByNewerMatch,
   isTournamentExpired,
   isTournamentUpcoming,
@@ -54,29 +65,6 @@ import {
   TournamentGroup,
   TournamentType,
 } from '../../types/cricketSuite';
-
-function addDaysToIsoDate(isoDate: string, daysToAdd: number): string {
-  const parts = isoDate.split('-').map(Number);
-  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return isoDate;
-  const dt = new Date(parts[0], parts[1] - 1, parts[2] + daysToAdd);
-  const y = dt.getFullYear();
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const d = String(dt.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function formatPassExpiryLabel(iso?: string | null): string {
-  if (!iso) return '';
-  const dt = new Date(iso);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 interface TournamentManagerViewProps {
   mode: 'tournament' | 'tournament-groups' | 'tournament-teams';
@@ -149,27 +137,130 @@ export function TournamentManagerView({
   const isEffectiveTourExpired = isTournamentExpired(effectiveTour);
 
   const { session } = useOverlayAccess();
-  const {
-    status: unlockStatus,
-    refresh: refreshUnlockStatus,
-    signInFirebase,
-  } = useTournamentUnlockStatus();
+  const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
+  useEffect(() => subscribeFirebaseAuth((user) => setFbUser(user)), []);
 
-  // Tournament Unlock Code modal state (Admin-generated code @ ₹99/day)
-  const [unlockModalOpen, setUnlockModalOpen] = useState(false);
-  const [unlockCodeInput, setUnlockCodeInput] = useState('');
-  const [redeemingCode, setRedeemingCode] = useState(false);
-  const [unlockError, setUnlockError] = useState<string | null>(null);
-  const [selectedPassCode, setSelectedPassCode] = useState<string>('');
+  // Admin check: strictly logged in as Admin (`starevent01@gmail.com`)
+  const isPinAdmin = isPinAdminUser(fbUser, session?.email);
+
   const [savingTournament, setSavingTournament] = useState(false);
 
-  const activePass: TournamentUnlockPass | null =
-    unlockStatus.activePasses.find((p) => p.code === selectedPassCode) ??
-    unlockStatus.activePasses[0] ??
-    null;
+  // Admin inline 6-digit PIN manager state
+  const [expandedPinTourId, setExpandedPinTourId] = useState<string | null>(null);
+  const [pinDraftByTourId, setPinDraftByTourId] = useState<Record<string, string>>({});
+  const [copiedPinId, setCopiedPinId] = useState<string | null>(null);
 
-  const openCreateModalWithPass = (pass: TournamentUnlockPass) => {
-    setSelectedPassCode(pass.code);
+  // Non-admin 6-digit PIN verification modal state
+  const [pinPromptState, setPinPromptState] = useState<{
+    tournamentId: string;
+    action: 'activate' | 'edit';
+  } | null>(null);
+
+  const applyTournamentPinPatch = (
+    tournamentId: string,
+    patch: Partial<TournamentPinState>
+  ) => {
+    updateState((prev) => ({
+      ...prev,
+      tournaments: prev.tournaments.map((t) =>
+        t.id === tournamentId
+          ? {
+              ...t,
+              ...patch,
+            }
+          : t
+      ),
+    }));
+  };
+
+  const handleAdminTogglePin = (t: Tournament) => {
+    if (!isPinAdmin) return;
+    const current = getTournamentPinState(t);
+    const nextEnabled = !current.isPinEnabled;
+    const draft = sanitizeSixDigitPin(pinDraftByTourId[t.id] ?? current.pinCode);
+    const nextPin =
+      nextEnabled && !isValidSixDigitPin(draft) ? generateSixDigitPin() : draft;
+
+    const patch: Partial<TournamentPinState> = {
+      isPinEnabled: nextEnabled,
+      pinCode: nextPin,
+      ...(nextEnabled ? {} : { isPinLocked: false, failedAttempts: 0 }),
+    };
+
+    applyTournamentPinPatch(t.id, patch);
+    setPinDraftByTourId((prev) => ({ ...prev, [t.id]: nextPin }));
+    void updateTournamentPinInFirestore(t.id, patch, t);
+    onToast(
+      nextEnabled
+        ? `PIN enabled for "${t.name}" (6-Digit PIN: ${nextPin}).`
+        : `PIN disabled for "${t.name}".`
+    );
+  };
+
+  const handleAdminGeneratePin = (t: Tournament) => {
+    if (!isPinAdmin) return;
+    const freshPin = generateSixDigitPin();
+    const patch: Partial<TournamentPinState> = {
+      pinCode: freshPin,
+      isPinEnabled: true,
+      isPinLocked: false,
+      failedAttempts: 0,
+    };
+    setPinDraftByTourId((prev) => ({ ...prev, [t.id]: freshPin }));
+    clearTournamentPinSessionUnlock(t.id);
+    applyTournamentPinPatch(t.id, patch);
+    void updateTournamentPinInFirestore(t.id, patch, t);
+    onToast(`Generated 6-Digit PIN (${freshPin}) for "${t.name}".`);
+  };
+
+  const handleAdminSaveManualPin = (t: Tournament) => {
+    if (!isPinAdmin) return;
+    const clean = sanitizeSixDigitPin(pinDraftByTourId[t.id] ?? '');
+    if (!isValidSixDigitPin(clean)) {
+      onToast('Enter an exact 6-digit numeric PIN (0–9).');
+      return;
+    }
+    const patch: Partial<TournamentPinState> = {
+      pinCode: clean,
+      isPinLocked: false,
+      failedAttempts: 0,
+    };
+    clearTournamentPinSessionUnlock(t.id);
+    applyTournamentPinPatch(t.id, patch);
+    void updateTournamentPinInFirestore(t.id, patch, t);
+    onToast(`Saved 6-Digit PIN (${clean}) for "${t.name}".`);
+  };
+
+  const handleAdminUnlockResetPin = (t: Tournament) => {
+    if (!isPinAdmin) return;
+    const patch: Partial<TournamentPinState> = {
+      isPinLocked: false,
+      failedAttempts: 0,
+    };
+    applyTournamentPinPatch(t.id, patch);
+    void updateTournamentPinInFirestore(t.id, patch, t);
+    onToast(`Unlocked & reset failed PIN attempts for "${t.name}".`);
+  };
+
+  const handleCopyPin = (t: Tournament, pinValue: string) => {
+    if (!pinValue) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(pinValue);
+      setCopiedPinId(t.id);
+      window.setTimeout(() => setCopiedPinId(null), 1600);
+      onToast(`PIN ${pinValue} copied.`);
+    }
+  };
+
+  const requiresOperatorPinPrompt = (t: Tournament): boolean => {
+    if (isPinAdmin) return false; // Admin bypasses PIN modal completely
+    const pin = getTournamentPinState(t);
+    if (!pin.isPinEnabled) return false;
+    if (pin.isPinLocked) return true;
+    return !isTournamentPinUnlockedInSession(t.id, pin.pinCode);
+  };
+
+  const openCreateTournament = () => {
     setEditingId(null);
     setTFormError(null);
     setTName('');
@@ -181,72 +272,15 @@ export function TournamentManagerView({
     setTBallType('Tennis');
     setTFormat('T10');
     const today = getTodayLocalDateStr();
-    const defaultEnd = addDaysToIsoDate(today, Math.max(0, pass.duration_days - 1));
-    const initialDates = expandDateRange(today, defaultEnd);
     setTStartDate(today);
-    setTEndDate(defaultEnd);
-    setTSelectedDates(initialDates);
-    setTAddDateInput(defaultEnd);
+    setTEndDate(today);
+    setTSelectedDates([today]);
+    setTAddDateInput(today);
     setTStatus('active');
     setModalOpen(true);
   };
 
-  const openCreateTournament = () => {
-    if (activePass) {
-      openCreateModalWithPass(activePass);
-      return;
-    }
-    setUnlockError(null);
-    setUnlockCodeInput('');
-    setUnlockModalOpen(true);
-  };
-
-  const handleRedeemUnlockCode = async (e: FormEvent) => {
-    e.preventDefault();
-    setUnlockError(null);
-    const cleanCode = unlockCodeInput.trim().toUpperCase();
-    if (!cleanCode) {
-      setUnlockError('Please enter the Tournament Unlock Code provided by Admin.');
-      return;
-    }
-    setRedeemingCode(true);
-    try {
-      const customerIds = [
-        session?.accessId || '',
-        session?.email || '',
-        session?.userId || '',
-      ].filter(Boolean);
-      const displayLabel =
-        session?.accessId || session?.label || session?.email || '';
-      const res = await redeemTournamentUnlockCode(
-        cleanCode,
-        customerIds,
-        displayLabel
-      );
-      if (!res.ok || !res.pass) {
-        setUnlockError(res.error || 'Invalid Tournament Unlock Code.');
-        return;
-      }
-      emitTournamentUnlockRefresh();
-      await refreshUnlockStatus();
-      setUnlockModalOpen(false);
-      setUnlockCodeInput('');
-      onToast(
-        `Code ${res.pass.code} redeemed in Firebase for ${res.pass.duration_days} day${res.pass.duration_days === 1 ? '' : 's'} (₹${res.pass.total_price_inr}). Create your tournament now.`
-      );
-      openCreateModalWithPass(res.pass);
-    } catch {
-      setUnlockError('Network error while verifying unlock code in Firebase. Please try again.');
-    } finally {
-      setRedeemingCode(false);
-    }
-  };
-
-  const openEditTournament = (t: Tournament) => {
-    if (isTournamentExpired(t)) {
-      onToast(TOURNAMENT_EXPIRED_MESSAGE);
-      return;
-    }
+  const openEditTournamentDirectly = (t: Tournament) => {
     setEditingId(t.id);
     setTFormError(null);
     setTName(t.name);
@@ -266,16 +300,18 @@ export function TournamentManagerView({
     setModalOpen(true);
   };
 
+  const openEditTournament = (t: Tournament) => {
+    if (requiresOperatorPinPrompt(t)) {
+      setPinPromptState({ tournamentId: t.id, action: 'edit' });
+      return;
+    }
+    openEditTournamentDirectly(t);
+  };
+
   const handleStartDateChange = (nextStart: string) => {
     setTFormError(null);
     setTStartDate(nextStart);
     if (!isValidIsoDateStr(nextStart)) return;
-    if (!editingId && activePass) {
-      const autoEnd = addDaysToIsoDate(nextStart, Math.max(0, activePass.duration_days - 1));
-      setTEndDate(autoEnd);
-      setTSelectedDates(expandDateRange(nextStart, autoEnd));
-      return;
-    }
     const nextEnd = tEndDate && tEndDate < nextStart ? nextStart : tEndDate || nextStart;
     setTEndDate(nextEnd);
     if (isValidIsoDateStr(nextEnd)) {
@@ -289,31 +325,14 @@ export function TournamentManagerView({
     const nextStart = tStartDate && nextEnd && nextEnd < tStartDate ? nextEnd : tStartDate || nextEnd;
     setTStartDate(nextStart);
     if (isValidIsoDateStr(nextStart) && isValidIsoDateStr(nextEnd)) {
-      const range = expandDateRange(nextStart, nextEnd);
-      if (!editingId && activePass && range.length > activePass.duration_days) {
-        setTFormError(
-          `Your unlock code (${activePass.code}) allows up to ${activePass.duration_days} day${activePass.duration_days === 1 ? '' : 's'} (₹${activePass.total_price_inr} @ ₹${TOURNAMENT_PRICE_PER_DAY_INR}/day). You selected ${range.length} days.`
-        );
-      }
-      setTSelectedDates(range);
+      setTSelectedDates(expandDateRange(nextStart, nextEnd));
     }
   };
 
   const handleAddSingleDate = () => {
     setTFormError(null);
     if (!isValidIsoDateStr(tAddDateInput)) return;
-    const today = getTodayLocalDateStr();
-    if (tAddDateInput < today) {
-      setTFormError('Cannot add a past date. Select today or a future date.');
-      return;
-    }
     const merged = normalizeTournamentDates([...tSelectedDates, tAddDateInput]);
-    if (!editingId && activePass && merged.length > activePass.duration_days) {
-      setTFormError(
-        `Your unlock code allows maximum ${activePass.duration_days} day${activePass.duration_days === 1 ? '' : 's'}. Remove a date or use a longer Admin code.`
-      );
-      return;
-    }
     setTSelectedDates(merged);
     if (merged.length > 0) {
       setTStartDate(merged[0]);
@@ -354,86 +373,49 @@ export function TournamentManagerView({
     if (!cleanName) return;
     const overs = Math.max(1, Math.min(50, Number(tOvers) || 6));
 
-    if (editingId) {
-      const existing = state.tournaments.find((t) => t.id === editingId);
-      if (!existing || isTournamentExpired(existing)) {
-        onToast(TOURNAMENT_EXPIRED_MESSAGE);
-        setModalOpen(false);
-        return;
-      }
-      // Dates are strictly immutable after tournament creation to prevent expiry bypass
-      updateState((prev) => ({
-        ...prev,
-        tournaments: prev.tournaments.map((t) =>
-          t.id === editingId
-            ? {
-                ...t,
-                name: cleanName,
-                shortName: tShort.trim() || cleanName.slice(0, 12),
-                logoUrl: tLogoUrl,
-                location: tVenue.trim() || 'Main Ground',
-                tournamentType: tType,
-                oversPerInnings: overs,
-                ballType: tBallType,
-                matchFormat: tFormat,
-                status: tStatus === 'expired' ? 'active' : tStatus,
-              }
-            : t
-        ),
-      }));
-      onToast(`Tournament "${cleanName}" updated.`);
-      setModalOpen(false);
-    } else {
-      if (!activePass) {
-        setModalOpen(false);
-        setUnlockModalOpen(true);
-        return;
-      }
+    const normalizedDates = normalizeTournamentDates(
+      tSelectedDates.length > 0
+        ? tSelectedDates
+        : expandDateRange(tStartDate, tEndDate)
+    );
+    const today = getTodayLocalDateStr();
+    const firstDate = normalizedDates[0] || tStartDate || today;
+    const lastDate = normalizedDates[normalizedDates.length - 1] || tEndDate || firstDate;
 
-      const normalizedDates = normalizeTournamentDates(
-        tSelectedDates.length > 0
-          ? tSelectedDates
-          : expandDateRange(tStartDate, tEndDate)
-      );
-      if (normalizedDates.length === 0) {
-        setTFormError('Please select at least one tournament date.');
-        return;
-      }
-      if (normalizedDates.length > activePass.duration_days) {
-        setTFormError(
-          `Your unlock code (${activePass.code}) allows up to ${activePass.duration_days} day${activePass.duration_days === 1 ? '' : 's'} (₹${activePass.total_price_inr} @ ₹${TOURNAMENT_PRICE_PER_DAY_INR}/day). Reduce dates to ${activePass.duration_days} or fewer.`
-        );
-        return;
-      }
-
-      const today = getTodayLocalDateStr();
-      const firstDate = normalizedDates[0];
-      const lastDate = normalizedDates[normalizedDates.length - 1];
-      if (lastDate < today) {
-        setTFormError(
-          `Selected tournament dates have already passed (${formatSingleDateHuman(lastDate)}). Please select today or future dates.`
-        );
-        return;
-      }
-
-      const newId = `tour_${Date.now()}`;
-      setSavingTournament(true);
-      try {
-        const consumeRes = await consumeTournamentUnlockPass({
-          code: activePass.code,
-          tournamentId: newId,
-          tournamentName: cleanName,
-        });
-        if (!consumeRes.ok) {
-          setTFormError(
-            consumeRes.error || 'Could not verify your Tournament Unlock Code in Firebase.'
-          );
+    setSavingTournament(true);
+    try {
+      if (editingId) {
+        const existing = state.tournaments.find((t) => t.id === editingId);
+        if (!existing) {
+          setModalOpen(false);
           return;
         }
-
-        emitTournamentUnlockRefresh();
-        await refreshUnlockStatus();
-
+        const updatedTour: Tournament = {
+          ...existing,
+          name: cleanName,
+          shortName: tShort.trim() || cleanName.slice(0, 12),
+          logoUrl: tLogoUrl,
+          location: tVenue.trim() || 'Main Ground',
+          tournamentType: tType,
+          oversPerInnings: overs,
+          ballType: tBallType,
+          matchFormat: tFormat,
+          startDate: firstDate,
+          endDate: lastDate,
+          tournamentDates: normalizedDates.length > 0 ? normalizedDates : [firstDate],
+          status: tStatus === 'expired' ? 'active' : tStatus,
+        };
+        updateState((prev) => ({
+          ...prev,
+          tournaments: prev.tournaments.map((t) =>
+            t.id === editingId ? updatedTour : t
+          ),
+        }));
+        void saveTournamentToFirestore(updatedTour);
+        onToast(`Tournament "${cleanName}" updated.`);
+        setModalOpen(false);
+      } else {
+        const newId = `tour_${Date.now()}`;
         const computedStatus: Tournament['status'] =
           firstDate > today ? 'upcoming' : 'active';
         const newTour: Tournament = {
@@ -448,9 +430,11 @@ export function TournamentManagerView({
           matchFormat: tFormat,
           startDate: firstDate,
           endDate: lastDate,
-          tournamentDates: normalizedDates,
-          unlockCode: activePass.code,
-          unlockedDays: activePass.duration_days,
+          tournamentDates: normalizedDates.length > 0 ? normalizedDates : [firstDate],
+          pinCode: '',
+          isPinEnabled: false,
+          isPinLocked: false,
+          failedAttempts: 0,
           isActive: true,
           status: computedStatus,
         };
@@ -462,57 +446,60 @@ export function TournamentManagerView({
             ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
           ],
         }));
+        // Single lightweight Firestore write (zero pre-reads)
+        void saveTournamentToFirestore(newTour);
         setSelectedTourId(newId);
         setModalOpen(false);
-        onToast(
-          `Tournament "${cleanName}" created with code ${activePass.code} (active until ${formatSingleDateHuman(lastDate)}).`
-        );
-      } catch {
-        setTFormError('Network error while verifying your tournament unlock pass. Please retry.');
-      } finally {
-        setSavingTournament(false);
+        onToast(`Tournament "${cleanName}" created.`);
       }
+    } finally {
+      setSavingTournament(false);
     }
   };
 
   const handleDeleteTournament = (id: string) => {
     updateState((prev) => {
       const nextTours = prev.tournaments.filter((t) => t.id !== id);
-      const nextActiveTour = nextTours.find((t) => !isTournamentExpired(t));
       const nextActive =
         prev.activeTournamentId === id
-          ? nextActiveTour?.id || ''
+          ? nextTours[0]?.id || ''
           : prev.activeTournamentId;
       return {
         ...prev,
         activeTournamentId: nextActive,
         tournaments: nextTours.map((t) => ({
           ...t,
-          isActive: t.id === nextActive && !isTournamentExpired(t),
+          isActive: t.id === nextActive,
         })),
         groups: prev.groups.filter((g) => g.tournamentId !== id),
       };
     });
+    clearTournamentPinSessionUnlock(id);
     setDeleteConfirmId(null);
     onToast('Tournament deleted.');
   };
 
-  const handleSetActiveTournament = (id: string) => {
-    const target = state.tournaments.find((t) => t.id === id);
-    if (!target || isTournamentExpired(target)) {
-      onToast(TOURNAMENT_EXPIRED_MESSAGE);
-      return;
-    }
+  const activateTournamentDirectly = (target: Tournament) => {
     updateState((prev) => ({
       ...prev,
-      activeTournamentId: id,
+      activeTournamentId: target.id,
       tournaments: prev.tournaments.map((t) => ({
         ...t,
-        isActive: t.id === id && !isTournamentExpired(t),
+        isActive: t.id === target.id,
       })),
     }));
-    setSelectedTourId(id);
+    setSelectedTourId(target.id);
     onToast(`"${target.name}" is now active.`);
+  };
+
+  const handleSetActiveTournament = (id: string) => {
+    const target = state.tournaments.find((t) => t.id === id);
+    if (!target) return;
+    if (requiresOperatorPinPrompt(target)) {
+      setPinPromptState({ tournamentId: target.id, action: 'activate' });
+      return;
+    }
+    activateTournamentDirectly(target);
   };
 
   // =========================================================================
@@ -529,73 +516,133 @@ export function TournamentManagerView({
       );
     });
 
-    return (
-      <div className="space-y-4">
-        {/* Tournament Unlock Pass Status Banner (₹99 / Day · Admin Code Unlock) */}
-        <div
-          className={`rounded-xl border p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs ${
-            activePass
-              ? 'bg-emerald-50 border-emerald-200'
-              : 'bg-amber-50/90 border-amber-300'
-          }`}
-        >
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div
-              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                activePass
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-[#FF8C00] text-white'
+    const renderAdminPinControls = (t: Tournament) => {
+      if (!isPinAdmin) return null;
+      const pin = getTournamentPinState(t);
+      const draft = pinDraftByTourId[t.id] ?? pin.pinCode;
+      const validPin = isValidSixDigitPin(draft);
+      const badgeLabel = pin.isPinLocked
+        ? 'LOCKED (3 Wrong Attempts)'
+        : pin.isPinEnabled
+          ? 'PIN Active'
+          : 'PIN Disabled';
+      const badgeCls = pin.isPinLocked
+        ? 'bg-red-100 text-red-700 border-red-300'
+        : pin.isPinEnabled
+          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+          : 'bg-slate-100 text-slate-600 border-slate-300';
+
+      return (
+        <div className="rounded-xl bg-slate-900 text-white border border-[#FFD700]/40 p-3 space-y-2.5 mt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4 text-[#FFE600]" aria-hidden="true" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-[#FFE600]">
+                Admin 6-Digit PIN Lock
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold uppercase ${badgeCls}`}
+              >
+                {badgeLabel}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => handleAdminTogglePin(t)}
+              className={`px-3 py-1 rounded-lg text-[11px] font-extrabold uppercase tracking-wider ${
+                pin.isPinEnabled
+                  ? 'bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200'
+                  : 'bg-emerald-600 hover:bg-emerald-500 text-white'
               }`}
             >
-              {activePass ? (
-                <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-              ) : (
-                <KeyRound className="w-5 h-5" aria-hidden="true" />
-              )}
-            </div>
-            <div className="min-w-0">
-              {activePass ? (
-                <>
-                  <p className="text-xs sm:text-sm font-extrabold text-emerald-950">
-                    Tournament Unlocked · {activePass.duration_days} Day
-                    {activePass.duration_days === 1 ? '' : 's'} Pass Ready
-                  </p>
-                  <p className="text-[11px] text-emerald-800 mt-0.5">
-                    Code <span className="font-mono font-bold">{activePass.code}</span> · ₹
-                    {activePass.total_price_inr} (₹{TOURNAMENT_PRICE_PER_DAY_INR}/day) · Select up
-                    to {activePass.duration_days} day{activePass.duration_days === 1 ? '' : 's'}.
-                    Verified via Firebase Firestore.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs sm:text-sm font-extrabold text-slate-900">
-                    Tournament Creation · ₹{TOURNAMENT_PRICE_PER_DAY_INR} / Day (Admin Unlock Code Required)
-                  </p>
-                  <p className="text-[11px] text-slate-700 mt-0.5">
-                    Get a Tournament Unlock Code from Star Event Live Admin for the exact number of
-                    days you need (1 Day = ₹99, 3 Days = ₹297, 5 Days = ₹495). Verified permanently
-                    through Firebase Firestore.
-                  </p>
-                </>
-              )}
-            </div>
+              {pin.isPinEnabled ? 'Disable PIN' : 'Enable PIN'}
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setUnlockError(null);
-              setUnlockCodeInput('');
-              setUnlockModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold uppercase tracking-wider shrink-0"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-[#FFE600]" aria-hidden="true" />
-            <span>{activePass ? 'Enter Another Code' : 'Enter Unlock Code'}</span>
-          </button>
-        </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={draft}
+              onChange={(e) =>
+                setPinDraftByTourId((prev) => ({
+                  ...prev,
+                  [t.id]: sanitizeSixDigitPin(e.target.value),
+                }))
+              }
+              placeholder="6-Digit PIN"
+              aria-label={`6-Digit PIN for ${t.name}`}
+              className="w-32 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-white/20 focus:border-[#FFE600] focus:outline-none font-mono font-black text-sm tracking-[0.28em] text-center text-[#FFE600]"
+            />
 
+            <button
+              type="button"
+              disabled={!validPin || draft === pin.pinCode}
+              onClick={() => handleAdminSaveManualPin(t)}
+              className="px-2.5 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 disabled:opacity-45 text-xs font-bold text-white"
+            >
+              Save PIN
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAdminGeneratePin(t)}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#FFE600] hover:bg-yellow-300 text-slate-950 text-xs font-black uppercase tracking-wide"
+            >
+              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Generate 6-Digit PIN</span>
+            </button>
+
+            {validPin && (
+              <button
+                type="button"
+                onClick={() => handleCopyPin(t, draft)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold text-slate-100"
+              >
+                {copiedPinId === t.id ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-300" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedPinId === t.id ? 'Copied' : 'Copy'}</span>
+              </button>
+            )}
+
+            {validPin && (
+              <a
+                href={buildTournamentPinWhatsAppUrl(t.name, draft)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#20BD5A] text-slate-950 text-xs font-extrabold"
+              >
+                <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>WhatsApp Share</span>
+              </a>
+            )}
+
+            {(pin.isPinLocked || pin.failedAttempts > 0) && (
+              <button
+                type="button"
+                onClick={() => handleAdminUnlockResetPin(t)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-extrabold uppercase tracking-wide"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Unlock &amp; Reset PIN</span>
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    const pinPromptTournament = pinPromptState
+      ? state.tournaments.find((t) => t.id === pinPromptState.tournamentId) ?? null
+      : null;
+
+    return (
+      <div className="space-y-4">
         <div className="rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 shadow-xs">
           <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -625,16 +672,8 @@ export function TournamentManagerView({
               onClick={openCreateTournament}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
             >
-              {activePass ? (
-                <Plus className="w-4 h-4" />
-              ) : (
-                <Lock className="w-4 h-4" aria-hidden="true" />
-              )}
-              <span>
-                {activePass
-                  ? `CREATE TOURNAMENT (${activePass.duration_days}D UNLOCKED)`
-                  : `UNLOCK & CREATE TOURNAMENT (₹${TOURNAMENT_PRICE_PER_DAY_INR}/DAY)`}
-              </span>
+              <Plus className="w-4 h-4" />
+              <span>CREATE TOURNAMENT</span>
             </button>
           </div>
         </div>
@@ -648,7 +687,7 @@ export function TournamentManagerView({
               No Tournaments Created Yet
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              Create your first cricket tournament with venue, dates, overs, format, and ball type.
+              Create unlimited cricket tournaments with venue, dates, overs, format, and ball type.
             </p>
             <button
               type="button"
@@ -664,21 +703,21 @@ export function TournamentManagerView({
             {/* Mobile Tournament Cards */}
             <div className="md:hidden space-y-3">
               {filtered.map((t) => {
-                const expired = isTournamentExpired(t);
                 const upcoming = isTournamentUpcoming(t);
-                const isActive = !expired && t.id === state.activeTournamentId;
-                const remainingDays = getTournamentRemainingDays(t);
+                const isActive = t.id === state.activeTournamentId;
                 const datesLabel = formatTournamentDatesDisplay(t);
                 const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                 const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
+                const pin = getTournamentPinState(t);
+                const sessionUnlocked =
+                  pin.isPinEnabled &&
+                  !pin.isPinLocked &&
+                  isTournamentPinUnlockedInSession(t.id, pin.pinCode);
+
                 return (
                   <div
                     key={`mobile-${t.id}`}
-                    className={`rounded-xl border p-3.5 space-y-3 shadow-xs ${
-                      expired
-                        ? 'bg-slate-50/90 border-red-200/80 opacity-90'
-                        : 'bg-white border-slate-200'
-                    }`}
+                    className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 shadow-xs"
                   >
                     <div className="flex items-start gap-3">
                       {t.logoUrl ? (
@@ -699,22 +738,14 @@ export function TournamentManagerView({
                           </p>
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                              expired
-                                ? 'bg-red-600 text-white'
-                                : isActive
-                                  ? 'bg-emerald-600 text-white'
-                                  : upcoming
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-200 text-slate-700'
+                              isActive
+                                ? 'bg-emerald-600 text-white'
+                                : upcoming
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {expired
-                              ? 'Expired'
-                              : isActive
-                                ? 'Active'
-                                : upcoming
-                                  ? 'Upcoming'
-                                  : 'Inactive'}
+                            {isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 truncate">
@@ -726,12 +757,33 @@ export function TournamentManagerView({
                         <p className="text-[11px] text-slate-700 font-medium mt-1 leading-snug">
                           {datesLabel}
                         </p>
-                        {!expired && (
-                          <p className="text-[10px] font-semibold text-emerald-700 mt-0.5">
-                            {remainingDays === 0
-                              ? 'Expires tonight (last day)'
-                              : `${remainingDays} day${remainingDays === 1 ? '' : 's'} remaining`}
-                          </p>
+                        {pin.isPinEnabled && (
+                          <div className="mt-1">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                pin.isPinLocked
+                                  ? 'bg-red-100 text-red-700'
+                                  : sessionUnlocked
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-900'
+                              }`}
+                            >
+                              {pin.isPinLocked ? (
+                                <Lock className="w-3 h-3" aria-hidden="true" />
+                              ) : sessionUnlocked ? (
+                                <Unlock className="w-3 h-3" aria-hidden="true" />
+                              ) : (
+                                <KeyRound className="w-3 h-3" aria-hidden="true" />
+                              )}
+                              <span>
+                                {pin.isPinLocked
+                                  ? 'LOCKED (3 Wrong Attempts)'
+                                  : sessionUnlocked
+                                    ? 'PIN Unlocked'
+                                    : 'PIN Active'}
+                              </span>
+                            </span>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -741,20 +793,12 @@ export function TournamentManagerView({
                         type="button"
                         role="switch"
                         aria-checked={isActive}
-                        disabled={expired}
                         onClick={() => handleSetActiveTournament(t.id)}
-                        title={expired ? TOURNAMENT_EXPIRED_MESSAGE : 'Activate this tournament'}
-                        className={`inline-flex items-center gap-2 text-xs font-semibold ${
-                          expired ? 'cursor-not-allowed opacity-60 text-slate-400' : 'text-slate-700'
-                        }`}
+                        className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"
                       >
                         <span
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                            isActive
-                              ? 'bg-emerald-500'
-                              : expired
-                                ? 'bg-slate-200'
-                                : 'bg-slate-300'
+                            isActive ? 'bg-emerald-500' : 'bg-slate-300'
                           }`}
                         >
                           <span
@@ -763,26 +807,17 @@ export function TournamentManagerView({
                             }`}
                           />
                         </span>
-                        <span>{expired ? 'Locked' : isActive ? 'Activated' : 'Activate'}</span>
+                        <span>{isActive ? 'Activated' : 'Activate'}</span>
                       </button>
 
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => openEditTournament(t)}
-                          title={expired ? TOURNAMENT_EXPIRED_MESSAGE : 'Edit tournament'}
-                          className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold ${
-                            expired
-                              ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                              : 'bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]'
-                          }`}
+                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]"
                         >
-                          {expired ? (
-                            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                          ) : (
-                            <Edit3 className="w-3.5 h-3.5" />
-                          )}
-                          {expired ? 'Locked' : 'Edit'}
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Edit</span>
                         </button>
                         {deleteConfirmId !== t.id ? (
                           <button
@@ -813,12 +848,14 @@ export function TournamentManagerView({
                         )}
                       </div>
                     </div>
+
+                    {renderAdminPinControls(t)}
                   </div>
                 );
               })}
             </div>
 
-            {/* Desktop Table (Matches Name | Short Name | Place | Tournament Dates | Activate | Status | Action) */}
+            {/* Desktop Table */}
             <div className="hidden md:block rounded-xl bg-white border border-slate-200 overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -828,6 +865,7 @@ export function TournamentManagerView({
                       <th className="px-4 py-3">Short Name</th>
                       <th className="px-4 py-3">Place</th>
                       <th className="px-4 py-3">Tournament Dates</th>
+                      <th className="px-4 py-3 text-center">PIN Status</th>
                       <th className="px-4 py-3 text-center">Activate</th>
                       <th className="px-4 py-3 text-center">Status</th>
                       <th className="px-4 py-3 text-right">Action</th>
@@ -835,160 +873,166 @@ export function TournamentManagerView({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filtered.map((t) => {
-                      const expired = isTournamentExpired(t);
                       const upcoming = isTournamentUpcoming(t);
-                      const isActive = !expired && t.id === state.activeTournamentId;
-                      const remainingDays = getTournamentRemainingDays(t);
+                      const isActive = t.id === state.activeTournamentId;
                       const datesLabel = formatTournamentDatesDisplay(t);
                       const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                       const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
+                      const pin = getTournamentPinState(t);
+                      const pinOpen = expandedPinTourId === t.id;
+                      const pinBadgeText = pin.isPinLocked
+                        ? 'LOCKED (3 Wrong Attempts)'
+                        : pin.isPinEnabled
+                          ? 'PIN Active'
+                          : 'PIN Disabled';
+                      const pinBadgeCls = pin.isPinLocked
+                        ? 'bg-red-100 text-red-700 border-red-300'
+                        : pin.isPinEnabled
+                          ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          : 'bg-slate-100 text-slate-600 border-slate-200';
+
                       return (
-                        <tr
-                          key={t.id}
-                          className={
-                            expired
-                              ? 'bg-slate-50/75 opacity-85 transition-colors'
-                              : 'hover:bg-slate-50/70 transition-colors'
-                          }
-                        >
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-3">
-                              {t.logoUrl ? (
-                                <img
-                                  src={t.logoUrl}
-                                  alt={t.name}
-                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                                />
-                              ) : (
-                                <div className="w-10 h-10 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center font-display font-bold text-xs text-[#FF8C00] shrink-0">
-                                  {t.shortName.slice(0, 3).toUpperCase()}
+                        <Fragment key={t.id}>
+                          <tr
+                            className="hover:bg-slate-50/70 transition-colors"
+                          >
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-3">
+                                {t.logoUrl ? (
+                                  <img
+                                    src={t.logoUrl}
+                                    alt={t.name}
+                                    className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                  />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center font-display font-bold text-xs text-[#FF8C00] shrink-0">
+                                    {t.shortName.slice(0, 3).toUpperCase()}
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="font-semibold text-slate-900">{t.name}</p>
+                                  <p className="text-xs text-slate-500">
+                                    {t.matchFormat} · {t.oversPerInnings} Overs · {teamCount} Teams · {matchCount} Matches
+                                  </p>
                                 </div>
-                              )}
-                              <div>
-                                <p className="font-semibold text-slate-900">{t.name}</p>
-                                <p className="text-xs text-slate-500">
-                                  {t.matchFormat} · {t.oversPerInnings} Overs · {teamCount} Teams · {matchCount} Matches
-                                </p>
                               </div>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-xs font-semibold text-slate-700">
-                            {t.shortName}
-                          </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">{t.location}</td>
-                          <td className="px-4 py-3 text-xs text-slate-700 max-w-[260px]">
-                            <p className="leading-snug font-medium">{datesLabel}</p>
-                            {!expired && (
-                              <p className="text-[11px] font-semibold text-emerald-700 mt-0.5">
-                                {remainingDays === 0
-                                  ? 'Last day — expires tonight'
-                                  : `Valid · ${remainingDays} day${remainingDays === 1 ? '' : 's'} left`}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={isActive}
-                              aria-label={`Activate ${t.name}`}
-                              onClick={() => handleSetActiveTournament(t.id)}
-                              title={
-                                expired
-                                  ? TOURNAMENT_EXPIRED_MESSAGE
-                                  : isActive
-                                    ? 'Currently active tournament'
-                                    : 'Set as active tournament'
-                              }
-                              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors ${
-                                isActive
-                                  ? 'bg-emerald-500'
-                                  : expired
-                                    ? 'bg-slate-200 cursor-not-allowed opacity-60'
-                                    : 'bg-slate-300 hover:bg-slate-400 cursor-pointer'
-                              }`}
-                            >
+                            </td>
+                            <td className="px-4 py-3 text-xs font-semibold text-slate-700">
+                              {t.shortName}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-slate-700">{t.location}</td>
+                            <td className="px-4 py-3 text-xs text-slate-700 max-w-[220px]">
+                              <p className="leading-snug font-medium">{datesLabel}</p>
+                            </td>
+                            <td className="px-4 py-3 text-center">
                               <span
-                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                                  isActive ? 'translate-x-5' : 'translate-x-0.5'
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${pinBadgeCls}`}
+                              >
+                                {pin.isPinLocked ? (
+                                  <Lock className="w-3 h-3" aria-hidden="true" />
+                                ) : pin.isPinEnabled ? (
+                                  <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                                ) : (
+                                  <Unlock className="w-3 h-3" aria-hidden="true" />
+                                )}
+                                <span>{pinBadgeText}</span>
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <button
+                                type="button"
+                                role="switch"
+                                aria-checked={isActive}
+                                aria-label={`Activate ${t.name}`}
+                                onClick={() => handleSetActiveTournament(t.id)}
+                                className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors cursor-pointer ${
+                                  isActive
+                                    ? 'bg-emerald-500'
+                                    : 'bg-slate-300 hover:bg-slate-400'
                                 }`}
-                              />
-                            </button>
-                          </td>
-                          <td className="px-4 py-3 text-center">
-                            <span
-                              className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold ${
-                                expired
-                                  ? 'bg-red-600 text-white'
-                                  : isActive
+                              >
+                                <span
+                                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                                    isActive ? 'translate-x-5' : 'translate-x-0.5'
+                                  }`}
+                                />
+                              </button>
+                            </td>
+                            <td className="px-4 py-3 text-center">
+                              <span
+                                className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold ${
+                                  isActive
                                     ? 'bg-emerald-600 text-white'
                                     : upcoming
                                       ? 'bg-amber-100 text-amber-800'
                                       : 'bg-slate-200 text-slate-700'
-                              }`}
-                            >
-                              {expired
-                                ? 'Expired'
-                                : isActive
-                                  ? 'Active'
-                                  : upcoming
-                                    ? 'Upcoming'
-                                    : 'Inactive'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditTournament(t)}
-                                title={
-                                  expired
-                                    ? TOURNAMENT_EXPIRED_MESSAGE
-                                    : 'Edit tournament details'
-                                }
-                                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold ${
-                                  expired
-                                    ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
-                                    : 'bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]'
                                 }`}
                               >
-                                {expired ? (
-                                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                                ) : (
-                                  <Edit3 className="w-3.5 h-3.5" />
+                                {isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {isPinAdmin && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedPinTourId((prev) =>
+                                        prev === t.id ? null : t.id
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-[#FFE600] text-xs font-bold"
+                                  >
+                                    <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>PIN</span>
+                                  </button>
                                 )}
-                                {expired ? 'Locked' : 'Edit'}
-                              </button>
-                              {deleteConfirmId !== t.id ? (
                                 <button
                                   type="button"
-                                  onClick={() => setDeleteConfirmId(t.id)}
-                                  className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600"
-                                  aria-label={`Delete ${t.name}`}
+                                  onClick={() => openEditTournament(t)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]"
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
                                 </button>
-                              ) : (
-                                <div className="inline-flex items-center gap-1">
+                                {deleteConfirmId !== t.id ? (
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteTournament(t.id)}
-                                    className="px-2 py-1 rounded bg-red-600 text-white text-xs font-semibold"
+                                    onClick={() => setDeleteConfirmId(t.id)}
+                                    className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600"
+                                    aria-label={`Delete ${t.name}`}
                                   >
-                                    Confirm
+                                    <Trash2 className="w-4 h-4" />
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setDeleteConfirmId(null)}
-                                    className="px-2 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold"
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
+                                ) : (
+                                  <div className="inline-flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteTournament(t.id)}
+                                      className="px-2 py-1 rounded bg-red-600 text-white text-xs font-semibold"
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteConfirmId(null)}
+                                      className="px-2 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                          {isPinAdmin && pinOpen && (
+                            <tr className="bg-slate-50/70">
+                              <td colSpan={8} className="px-4 pb-3 pt-1">
+                                {renderAdminPinControls(t)}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -1075,162 +1119,81 @@ export function TournamentManagerView({
                     </div>
                   )}
 
-                  {/* Active Unlock Pass Summary when Creating */}
-                  {!editingId && activePass && (
-                    <div className="sm:col-span-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                        <span>
-                          Verified Pass:{' '}
-                          <span className="font-mono">{activePass.code}</span> · Max{' '}
-                          <strong>
-                            {activePass.duration_days} Day{activePass.duration_days === 1 ? '' : 's'}
-                          </strong>{' '}
-                          (₹{activePass.total_price_inr} @ ₹{TOURNAMENT_PRICE_PER_DAY_INR}/day
-                          {activePass.expires_at
-                            ? ` · Expires ${formatPassExpiryLabel(activePass.expires_at)}`
-                            : ''}
-                          )
-                        </span>
-                      </div>
-                      {unlockStatus.activePasses.length > 1 && (
-                        <select
-                          value={activePass.code}
-                          onChange={(e) => {
-                            const nextPass = unlockStatus.activePasses.find(
-                              (p) => p.code === e.target.value
-                            );
-                            if (nextPass) openCreateModalWithPass(nextPass);
-                          }}
-                          aria-label="Choose unlocked tournament pass"
-                          className="px-2 py-1 rounded-md bg-white border border-emerald-300 text-[11px] font-bold text-emerald-950"
-                        >
-                          {unlockStatus.activePasses.map((p) => (
-                            <option key={p.code} value={p.code}>
-                              {p.code} ({p.duration_days}d · ₹{p.total_price_inr})
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Tournament Dates Section — Selectable on Create (capped at pass days), Strictly Locked After Creation */}
+                  {/* Tournament Dates Section */}
                   <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
                     <div className="flex items-center justify-between gap-2">
                       <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">
                         <Calendar className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
-                        <span>
-                          Tournament Dates *
-                          {!editingId && activePass
-                            ? ` (${tSelectedDates.length} / ${activePass.duration_days} Days)`
-                            : ''}
-                        </span>
+                        <span>Tournament Dates ({tSelectedDates.length} Days)</span>
                       </label>
-                      {editingId && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase">
-                          <Lock className="w-3 h-3" aria-hidden="true" />
-                          Locked after creation
-                        </span>
-                      )}
                     </div>
 
-                    {editingId ? (
-                      <div className="space-y-1.5">
-                        <p className="text-xs font-semibold text-slate-800">
-                          {tSelectedDates.map(formatSingleDateHuman).join(', ') || `${tStartDate} – ${tEndDate}`}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Tournament dates cannot be changed after creation. This tournament automatically expires after{' '}
-                          <strong>
-                            {formatSingleDateHuman(
-                              tSelectedDates[tSelectedDates.length - 1] || tEndDate
-                            )}
-                          </strong>
-                          .
-                        </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          Start Date
+                        </label>
+                        <input
+                          type="date"
+                          value={tStartDate}
+                          onChange={(e) => handleStartDateChange(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
+                        />
                       </div>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-semibold text-slate-600">
-                              Start Date
-                            </label>
-                            <input
-                              type="date"
-                              min={getTodayLocalDateStr()}
-                              value={tStartDate}
-                              onChange={(e) => handleStartDateChange(e.target.value)}
-                              className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
-                            />
-                          </div>
 
-                          <div className="space-y-1">
-                            <label className="block text-[11px] font-semibold text-slate-600">
-                              End Date (Expires after this date)
-                            </label>
-                            <input
-                              type="date"
-                              min={tStartDate || getTodayLocalDateStr()}
-                              value={tEndDate}
-                              onChange={(e) => handleEndDateChange(e.target.value)}
-                              className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
-                            />
-                          </div>
-                        </div>
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          End Date
+                        </label>
+                        <input
+                          type="date"
+                          min={tStartDate || undefined}
+                          value={tEndDate}
+                          onChange={(e) => handleEndDateChange(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
+                        />
+                      </div>
+                    </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <input
-                            type="date"
-                            min={getTodayLocalDateStr()}
-                            value={tAddDateInput}
-                            onChange={(e) => setTAddDateInput(e.target.value)}
-                            aria-label="Add individual tournament date"
-                            className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-xs"
-                          />
-                          <button
-                            type="button"
-                            onClick={handleAddSingleDate}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-[#FFF3E0] border border-[#FF8C00]/50 text-[#E87500] text-xs font-bold"
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <input
+                        type="date"
+                        value={tAddDateInput}
+                        onChange={(e) => setTAddDateInput(e.target.value)}
+                        aria-label="Add individual tournament date"
+                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddSingleDate}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-[#FFF3E0] border border-[#FF8C00]/50 text-[#E87500] text-xs font-bold"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add Specific Date
+                      </button>
+                    </div>
+
+                    {tSelectedDates.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {tSelectedDates.map((d) => (
+                          <span
+                            key={d}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-300 text-xs font-semibold text-slate-800"
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            Add Specific Date
-                          </button>
-                        </div>
-
-                        {tSelectedDates.length > 0 && (
-                          <div className="space-y-1.5">
-                            <div className="flex flex-wrap gap-1.5">
-                              {tSelectedDates.map((d) => (
-                                <span
-                                  key={d}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-300 text-xs font-semibold text-slate-800"
-                                >
-                                  <span>{formatSingleDateHuman(d)}</span>
-                                  {tSelectedDates.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveSingleDate(d)}
-                                      aria-label={`Remove ${formatSingleDateHuman(d)}`}
-                                      className="text-slate-400 hover:text-red-600"
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  )}
-                                </span>
-                              ))}
-                            </div>
-                            <p className="text-[11px] font-semibold text-emerald-700">
-                              Valid for {tSelectedDates.length} day{tSelectedDates.length === 1 ? '' : 's'} — will automatically expire after{' '}
-                              <span className="underline">
-                                {formatSingleDateHuman(tSelectedDates[tSelectedDates.length - 1])}
-                              </span>
-                              . Expired tournaments stop working automatically.
-                            </p>
-                          </div>
-                        )}
-                      </>
+                            <span>{formatSingleDateHuman(d)}</span>
+                            {tSelectedDates.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSingleDate(d)}
+                                aria-label={`Remove ${formatSingleDateHuman(d)}`}
+                                className="text-slate-400 hover:text-red-600"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </span>
+                        ))}
+                      </div>
                     )}
                   </div>
 
@@ -1354,18 +1317,13 @@ export function TournamentManagerView({
                 </button>
                 <button
                   type="submit"
-                  disabled={
-                    savingTournament ||
-                    (!editingId &&
-                      Boolean(activePass) &&
-                      tSelectedDates.length > (activePass?.duration_days ?? 0))
-                  }
+                  disabled={savingTournament}
                   className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-55 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
                 >
                   {savingTournament && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
                     {savingTournament
-                      ? 'Creating...'
+                      ? 'Saving...'
                       : editingId
                         ? 'Save Changes'
                         : 'Save Tournament'}
@@ -1376,147 +1334,22 @@ export function TournamentManagerView({
           </div>
         )}
 
-        {/* Admin Tournament Unlock Code Modal (₹99 / Day) */}
-        {unlockModalOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs overflow-y-auto"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tournament-unlock-modal-title"
-          >
-            <form
-              onSubmit={handleRedeemUnlockCode}
-              className="w-full max-w-md rounded-2xl bg-white border-2 border-[#FF8C00] shadow-2xl overflow-hidden my-auto"
-            >
-              <div className="px-5 py-4 wo-header text-white flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-orange-100">
-                    <KeyRound className="w-3.5 h-3.5 text-[#FFE600]" aria-hidden="true" />
-                    <span>Admin Code Verification</span>
-                  </div>
-                  <h3
-                    id="tournament-unlock-modal-title"
-                    className="font-display font-black text-lg text-white leading-tight"
-                  >
-                    Unlock Tournament Creation
-                  </h3>
-                  <p className="text-xs text-orange-50 font-medium">
-                    Tournament Price: ₹{TOURNAMENT_PRICE_PER_DAY_INR} / Day · All Scoreboards Free
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setUnlockModalOpen(false)}
-                  aria-label="Close unlock code modal"
-                  className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4">
-                {/* Transparent ₹99/day Pricing Breakdown */}
-                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 space-y-2">
-                  <p className="text-xs font-extrabold text-slate-900">
-                    Tournament Day Pricing (₹{TOURNAMENT_PRICE_PER_DAY_INR} per Day)
-                  </p>
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    {[1, 3, 5].map((days) => (
-                      <div
-                        key={days}
-                        className="rounded-lg bg-white border border-amber-200 px-2 py-1.5"
-                      >
-                        <p className="text-[11px] font-bold text-slate-700">
-                          {days} Day{days === 1 ? '' : 's'}
-                        </p>
-                        <p className="font-mono font-black text-sm text-[#E87500] tabular-nums">
-                          ₹{days * TOURNAMENT_PRICE_PER_DAY_INR}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">
-                    Contact Star Event Live Admin (<strong>9890175727</strong>) to pay for your
-                    required tournament days and receive your unique single-use unlock code.
-                  </p>
-                </div>
-
-                {!unlockStatus.firebaseReady && (
-                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-semibold text-slate-700">
-                      Google verification is required to securely redeem your code in Firebase.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        setUnlockError(null);
-                        const res = await signInFirebase();
-                        if (!res.ok && res.error) setUnlockError(res.error);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold shrink-0"
-                    >
-                      Sign in Google
-                    </button>
-                  </div>
-                )}
-
-                {unlockError && (
-                  <div
-                    role="alert"
-                    className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-start gap-2"
-                  >
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <span>{unlockError}</span>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="tournament-unlock-code-input"
-                    className="block text-xs font-bold text-slate-800"
-                  >
-                    Enter Admin Tournament Unlock Code *
-                  </label>
-                  <input
-                    id="tournament-unlock-code-input"
-                    type="text"
-                    required
-                    autoFocus
-                    value={unlockCodeInput}
-                    onChange={(e) => setUnlockCodeInput(e.target.value.toUpperCase())}
-                    placeholder="e.g. TRN-3D-XXXX-XXXX"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-300 focus:border-[#FF8C00] focus:bg-white focus:outline-none font-mono font-bold text-sm tracking-widest uppercase text-slate-900"
-                  />
-                  <p className="text-[11px] text-slate-500">
-                    One code unlocks one tournament for the exact number of days set by Admin.
-                    Verified atomically against Firebase Cloud Firestore.
-                  </p>
-                </div>
-              </div>
-
-              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUnlockModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={redeemingCode}
-                  className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-60 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
-                >
-                  {redeemingCode ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                  )}
-                  <span>{redeemingCode ? 'Verifying...' : 'Verify & Unlock'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
+        {/* Operator 6-Digit PIN Prompt & 3-Attempt Lockout Modal */}
+        {pinPromptState && pinPromptTournament && (
+          <TournamentPinModal
+            tournament={pinPromptTournament}
+            onClose={() => setPinPromptState(null)}
+            onPinStateChange={(tourId, patch) => applyTournamentPinPatch(tourId, patch)}
+            onUnlocked={(unlockedTour) => {
+              const action = pinPromptState.action;
+              setPinPromptState(null);
+              if (action === 'edit') {
+                openEditTournamentDirectly(unlockedTour);
+              } else {
+                activateTournamentDirectly(unlockedTour);
+              }
+            }}
+          />
         )}
       </div>
     );
@@ -1654,20 +1487,6 @@ export function TournamentManagerView({
             <span>CREATE GROUP</span>
           </button>
         </div>
-
-        {isEffectiveTourExpired && effectiveTour && (
-          <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-xs text-red-800">
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
-            <div>
-              <p className="font-bold text-red-900">
-                Tournament Expired ({formatSingleDateHuman(getTournamentExpiryDate(effectiveTour) || effectiveTour.endDate)})
-              </p>
-              <p className="mt-0.5">
-                {TOURNAMENT_EXPIRED_MESSAGE}
-              </p>
-            </div>
-          </div>
-        )}
 
         {!effectiveTourId ? (
           <div className="rounded-xl bg-white border border-slate-200 p-10 text-center text-sm text-slate-500">
@@ -2025,18 +1844,6 @@ export function TournamentManagerView({
           </div>
         </div>
       </div>
-
-      {isEffectiveTourExpired && effectiveTour && (
-        <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 flex items-start gap-2.5 text-xs text-red-800">
-          <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            <p className="font-bold text-red-900">
-              Tournament Expired ({formatSingleDateHuman(getTournamentExpiryDate(effectiveTour) || effectiveTour.endDate)})
-            </p>
-            <p className="mt-0.5">{TOURNAMENT_EXPIRED_MESSAGE}</p>
-          </div>
-        </div>
-      )}
 
       {!effectiveTourId || tourTeams.length === 0 ? (
         <div className="rounded-xl bg-white border border-slate-200 p-10 text-center space-y-2 shadow-xs">

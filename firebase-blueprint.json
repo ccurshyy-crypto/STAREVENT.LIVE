@@ -285,148 +285,121 @@
       },
       "required": ["uid", "role"]
     },
-    "TournamentUnlockCode": {
-      "title": "TournamentUnlockCode",
-      "description": "Permanent Firestore record for admin-generated Star Event Live tournament unlock codes (₹99/day) with server-validated expiry and atomic single-use redemption.",
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Lightweight cricket tournament record storing direct 6-digit PIN lock controls (pinCode, isPinEnabled, isPinLocked, failedAttempts) with zero extra collections.",
       "type": "object",
       "properties": {
         "id": {
           "type": "string",
-          "minLength": 6,
-          "maxLength": 40,
-          "pattern": "^[A-Z0-9\\-]+$",
-          "description": "Unique document ID matching unlockCode."
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique tournament identifier matching document ID."
         },
-        "unlockCode": {
+        "name": {
           "type": "string",
-          "minLength": 6,
-          "maxLength": 40,
-          "pattern": "^[A-Z0-9\\-]+$",
-          "description": "Unique uppercase tournament unlock code (e.g. TRN-3D-XXXX-XXXX)."
+          "minLength": 1,
+          "maxLength": 140,
+          "description": "Tournament display name."
         },
-        "durationDays": {
-          "type": "integer",
-          "description": "Unlocked tournament duration in days (1 to 365)."
+        "shortName": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Short tournament code or abbreviation."
         },
-        "amount": {
-          "type": "integer",
-          "description": "Total INR amount (durationDays * 99)."
-        },
-        "customerNote": {
+        "location": {
           "type": "string",
           "maxLength": 120,
-          "description": "Optional customer or tournament label entered by Admin."
+          "description": "Ground or city venue."
         },
-        "lockedCustomerId": {
+        "tournamentType": {
           "type": "string",
-          "maxLength": 48,
-          "description": "Optional customer ID this code is locked to (or null for any customer)."
+          "maxLength": 40,
+          "description": "Format structure (e.g. League + Knockout)."
+        },
+        "ballType": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Ball type (Tennis, Leather, etc.)."
+        },
+        "matchFormat": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Match format (T10, T20, Limited Overs, etc.)."
+        },
+        "oversPerInnings": {
+          "type": "integer",
+          "description": "Overs per innings (1 to 50)."
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "Start date (YYYY-MM-DD)."
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 20,
+          "description": "End date (YYYY-MM-DD)."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this tournament is currently selected as active."
         },
         "status": {
           "type": "string",
-          "enum": ["ACTIVE", "REDEEMED", "USED", "EXPIRED", "REVOKED"],
-          "description": "Lifecycle state of the unlock code."
+          "enum": ["upcoming", "active", "completed"],
+          "description": "Tournament status."
         },
-        "createdAt": {
+        "pinCode": {
           "type": "string",
-          "format": "date-time",
-          "description": "Firestore server timestamp recorded strictly on creation."
+          "maxLength": 6,
+          "pattern": "^(|[0-9]{6})$",
+          "description": "Optional 6-digit numeric PIN configured by Admin."
         },
-        "expiresAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Expiry timestamp calculated from creation time plus durationDays."
+        "isPinEnabled": {
+          "type": "boolean",
+          "description": "Whether the 6-digit PIN gate is enabled for non-admin operators."
         },
-        "redeemedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Firestore server timestamp recorded on customer redemption (or null)."
+        "isPinLocked": {
+          "type": "boolean",
+          "description": "Automatically set to true after 3 wrong PIN attempts until Admin unlocks."
         },
-        "redeemedBy": {
-          "type": "string",
-          "maxLength": 120,
-          "description": "Customer ID or display label of the account that redeemed this code (or null)."
+        "failedAttempts": {
+          "type": "integer",
+          "description": "Number of consecutive wrong PIN attempts (0 to 3)."
         },
-        "redeemedByUid": {
-          "type": "string",
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Verified Firebase Auth UID of the customer who redeemed this code (or null)."
-        },
-        "tournamentId": {
-          "type": "string",
-          "maxLength": 80,
-          "description": "Created tournament identifier bound once to this redeemed code (or null)."
-        },
-        "tournamentName": {
-          "type": "string",
-          "maxLength": 160,
-          "description": "Created tournament display name bound to this redeemed code (or null)."
-        },
-        "createdBy": {
+        "ownerUid": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the admin who generated or migrated this code."
+          "description": "Firebase Auth UID of the tournament creator."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
           "description": "Firestore server timestamp updated on every write."
-        },
-        "code": {
-          "type": "string",
-          "minLength": 6,
-          "maxLength": 40,
-          "pattern": "^[A-Z0-9\\-]+$",
-          "description": "Canonical normalized uppercase unlock code matching document ID."
-        },
-        "days": {
-          "type": "integer",
-          "description": "Unlocked duration in days (1 to 365)."
-        },
-        "maxDays": {
-          "type": "integer",
-          "description": "Maximum allowed tournament duration in days (1 to 365)."
-        },
-        "price": {
-          "type": "integer",
-          "description": "Total INR price (days * 99)."
-        },
-        "used": {
-          "type": "boolean",
-          "description": "Whether this unlock code has been redeemed or bound to a tournament."
-        },
-        "createdByUid": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the verified admin who created this code."
-        },
-        "originalCreatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Optional original creation timestamp preserved for migrated legacy Supabase records."
         }
       },
       "required": [
         "id",
-        "unlockCode",
-        "durationDays",
-        "amount",
-        "customerNote",
-        "lockedCustomerId",
+        "name",
+        "shortName",
+        "location",
+        "tournamentType",
+        "ballType",
+        "matchFormat",
+        "oversPerInnings",
+        "startDate",
+        "endDate",
+        "isActive",
         "status",
-        "createdAt",
-        "expiresAt",
-        "redeemedAt",
-        "redeemedBy",
-        "redeemedByUid",
-        "tournamentId",
-        "tournamentName",
-        "createdBy",
+        "pinCode",
+        "isPinEnabled",
+        "isPinLocked",
+        "failedAttempts",
+        "ownerUid",
         "updatedAt"
       ]
     },
@@ -590,9 +563,9 @@
       "schema": { "$ref": "#/entities/LiveAuctionBoard" },
       "description": "Live auction scoreboard real-time push document per room for instant vMix/OBS bid & player updates."
     },
-    "/tournamentUnlockCodes/{codeId}": {
-      "schema": { "$ref": "#/entities/TournamentUnlockCode" },
-      "description": "Permanent Firestore registry of admin-generated tournament unlock codes with server-enforced expiry and atomic redemption."
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Tournament records with direct 6-digit PIN protection fields (pinCode, isPinEnabled, isPinLocked, failedAttempts)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
