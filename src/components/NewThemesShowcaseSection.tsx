@@ -9,15 +9,17 @@ import {
   X,
 } from 'lucide-react';
 import { Language, STUDIO_CONTACT } from '../data/content';
+import { CarbonRedScoreboardBar } from './cricket/CarbonRedScoreboardBar';
 
 interface HighlightedThemeItem {
-  id: 'worldcup' | 'lightning-pro';
+  id: 'carbon-red-pro' | 'lightning-pro';
   indexLabel: string;
   name: string;
   editionLabel: Record<Language, string>;
   imagePath: string;
   imageAlt: string;
-  stageStyle: 'silver-studio' | 'electric-stadium';
+  renderLiveCarbonRed?: boolean;
+  stageStyle: 'carbon-studio' | 'electric-stadium';
   accentColor: string;
   tagline: Record<Language, string>;
   highlights: Record<Language, string[]>;
@@ -26,50 +28,51 @@ interface HighlightedThemeItem {
 
 const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
   {
-    id: 'worldcup',
+    id: 'carbon-red-pro',
     indexLabel: '01',
-    name: 'WorldCup Broadcast Theme',
+    name: 'Carbon Red Pro Theme',
     editionLabel: {
-      en: 'New Broadcast Edition · Metallic Silver & Royal Blue',
-      mr: 'नवीन ब्रॉडकास्ट एडिशन · मेटॅलिक सिल्व्हर व रॉयल ब्लू',
-      hi: 'नया ब्रॉडकास्ट एडिशन · मैटेलिक सिल्वर और रॉयल ब्लू',
-      gu: 'નવું બ્રોડકાસ્ટ એડિશન · મેટાલિક સિલ્વર અને રોયલ બ્લુ',
+      en: 'New Broadcast Edition · Glossy Carbon Black, Silver & Crimson Red',
+      mr: 'नवीन ब्रॉडकास्ट एडिशन · ग्लॉसी कार्बन ब्लॅक, सिल्व्हर व क्रिमसन रेड',
+      hi: 'नया ब्रॉडकास्ट एडिशन · ग्लॉसी कार्बन ब्लैक, सिल्वर और क्रिमसन रेड',
+      gu: 'નવું બ્રોડકાસ્ટ એડિશન · ગ્લોસી કાર્બન બ્લેક, સિલ્વર અને ક્રિમસન રેડ',
     },
-    imagePath: '/assets/aistudio/image_10123d5d.png',
+    imagePath: '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png',
     imageAlt:
-      'WorldCup Live Cricket Scoreboard Theme — Metallic Silver & Royal Blue Broadcast Patti with Run Rate, Chase Need & Event Stingers',
-    stageStyle: 'silver-studio',
-    accentColor: '#38BDF8',
+      'Carbon Red Pro Live Cricket Scoreboard Theme — Glossy Carbon Black, Metallic Silver Center Hub & Crimson Red Broadcast Patti',
+    renderLiveCarbonRed: true,
+    stageStyle: 'carbon-studio',
+    accentColor: '#EF4444',
     tagline: {
-      en: 'International tournament lower-third scoreboard with dual team flags, metallic silver score plate, live ball-by-ball ticker, and instant OUT / 4 / 6 animations.',
-      mr: 'आंतरराष्ट्रीय टूर्नामेंट स्टाईल स्कोअरबोर्ड पट्टी — टीम फ्लॅग्स, मेटॅलिक सिल्व्हर स्कोअर प्लेट, लाईव्ह बॉल-बाय-बॉल टिकर आणि त्वरित OUT / 4 / 6 अ‍ॅनिमेशनसह.',
-      hi: 'इंटरनेशनल टूर्नामेंट स्टाइल स्कोरबोर्ड पट्टी — टीम फ्लैग्स, मैटेलिक सिल्वर स्कोर प्लेट, लाइव बॉल-बाय-बॉल टिकर और इंस्टेंट OUT / 4 / 6 एनीमेशन के साथ।',
-      gu: 'ઇન્ટરનેશનલ ટુર્નામેન્ટ સ્ટાઇલ સ્કોરબોર્ડ પટ્ટી — ટીમ ફ્લેગ્સ, મેટાલિક સિલ્વર સ્કોર પ્લેટ, લાઇવ બોલ-બાય-બોલ ટિકર અને ઇન્સ્ટન્ટ OUT / 4 / 6 એનિમેશન સાથે.',
+      en: 'Glossy carbon-black lower-third scoreboard with metallic silver center hub, crimson red accents, live ball-by-ball tiles, and matching Match Summary, Batting Card, Versus & Playing XI graphics.',
+      mr: 'ग्लॉसी कार्बन-ब्लॅक स्कोअरबोर्ड पट्टी — मेटॅलिक सिल्व्हर सेंटर हब, क्रिमसन रेड अ‍ॅक्सेंट, लाईव्ह बॉल-बाय-बॉल टाईल्स आणि मॅच समरी, बॅटिंग कार्ड, व्हर्सेस व प्लेइंग XI ग्राफिक्ससह.',
+      hi: 'ग्लॉसी कार्बन-ब्लैक स्कोरबोर्ड पट्टी — मैटेलिक सिल्वर सेंटर हब, क्रिमसन रेड एक्सेंट, लाइव बॉल-बाय-बॉल टाइल्स और मैच समरी, बैटिंग कार्ड, वर्सेस व प्लेइंग XI ग्राफिक्स के साथ।',
+      gu: 'ગ્લોસી કાર્બન-બ્લેક સ્કોરબોર્ડ પટ્ટી — મેટાલિક સિલ્વર સેન્ટર હબ, ક્રિમસન રેડ એક્સેન્ટ, લાઇવ બોલ-બાય-બોલ ટાઇલ્સ અને મેચ સમરી, બેટિંગ કાર્ડ, વર્સિસ અને પ્લેઇંગ XI ગ્રાફિક્સ સાથે.',
     },
     highlights: {
       en: [
-        '1st & 2nd Innings Run Rate / Chase Need Strip',
-        'Crisp Ball-by-Ball Over Tracker & OUT Banner',
+        'Glossy Carbon Black Patti with Metallic Silver Rotating Info Hub',
+        'Matching Match Summary, Batting Card, Versus & Playing XI Pack',
         'OBS Studio & vMix 16:9 Full HD Transparent Ready',
       ],
       mr: [
-        'पहिली व दुसरी इनिंग रन रेट / टार्गेट चेस स्ट्रिप',
-        'लाईव्ह बॉल-बाय-बॉल ओव्हर ट्रॅकर आणि OUT बॅनर',
+        'ग्लॉसी कार्बन ब्लॅक पट्टी आणि मेटॅलिक सिल्व्हर रोटेटिंग इन्फो हब',
+        'मॅच समरी, बॅटिंग कार्ड, व्हर्सेस आणि प्लेइंग XI ग्राफिक्स पॅक',
         'OBS Studio व vMix 16:9 Full HD ट्रान्सपरंट रेडी',
       ],
       hi: [
-        'पहली और दूसरी इनिंग रन रेट / टारगेट चेज़ स्ट्रिप',
-        'लाइव बॉल-बाय-बॉल ओवर ट्रैकर और OUT बैनर',
+        'ग्लॉसी कार्बन ब्लैक पट्टी और मैटेलिक सिल्वर रोटेटिंग इन्फो हब',
+        'मैच समरी, बैटिंग कार्ड, वर्सेस और प्लेइंग XI ग्राफिक्स पैक',
         'OBS Studio व vMix 16:9 Full HD ट्रांसपेरेंट रेडी',
       ],
       gu: [
-        'પ્રથમ અને બીજી ઇનિંગ્સ રન રેટ / ટાર્ગેટ ચેઝ સ્ટ્રિપ',
-        'લાઇવ બોલ-બાય-બોલ ઓવર ટ્રેકર અને OUT બેનર',
+        'ગ્લોસી કાર્બન બ્લેક પટ્ટી અને મેટાલિક સિલ્વર રોટેટિંગ ઇન્ફો હબ',
+        'મેચ સમરી, બેટિંગ કાર્ડ, વર્સિસ અને પ્લેઇંગ XI ગ્રાફિક્સ પેક',
         'OBS Studio અને vMix 16:9 Full HD ટ્રાન્સપરન્ટ રેડી',
       ],
     },
     whatsappText:
-      'Hello Star Event Live, I saw the new WorldCup Broadcast Scoreboard Theme on your home page and want to use it for my live cricket broadcast.',
+      'Hello Star Event Live, I saw the new Carbon Red Pro Broadcast Scoreboard Theme on your home page and want to use it for my live cricket broadcast.',
   },
   {
     id: 'lightning-pro',
@@ -119,6 +122,84 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
   },
 ];
 
+function CarbonRedShowcasePreview() {
+  return (
+    <div className="w-full space-y-3 pointer-events-none select-none">
+      <CarbonRedScoreboardBar
+        batTeamName="SARA XI"
+        batTeamCode="SXI"
+        bowlTeamName="NERAL ROYALS"
+        bowlTeamCode="NER"
+        runs={58}
+        wickets={1}
+        oversText="4.5"
+        maxOvers={6}
+        inningsNumber={1}
+        projectedScore={72}
+        crr="12.00"
+        batter1Name="PAPYA"
+        batter1Runs={34}
+        batter1Balls={18}
+        batter2Name="SURAJ"
+        batter2Runs={21}
+        batter2Balls={11}
+        strikerIndex={1}
+        bowlerName="CRUSHYY"
+        bowlerFigs="1-16"
+        bowlerOvers="1.5"
+        balls={[
+          { id: 'home-cr1-1', label: '1' },
+          { id: 'home-cr1-2', label: '4', isBoundary4: true },
+          { id: 'home-cr1-3', label: 'WD', isExtra: true },
+          { id: 'home-cr1-4', label: '6', isBoundary6: true },
+          { id: 'home-cr1-5', label: 'W', isWicket: true },
+          { id: 'home-cr1-6', label: '0' },
+        ]}
+        tickerTitle="STAR PREMIER LEAGUE"
+        tournamentName="STAR PREMIER LEAGUE"
+        tossText="SARA XI WON (BAT)"
+        brandTitle="STAR EVENT LIVE"
+        compact
+      />
+      <CarbonRedScoreboardBar
+        batTeamName="NERAL ROYALS"
+        batTeamCode="NER"
+        bowlTeamName="SARA XI"
+        bowlTeamCode="SXI"
+        runs={44}
+        wickets={2}
+        oversText="4.2"
+        maxOvers={6}
+        inningsNumber={2}
+        target={59}
+        needRuns={15}
+        needBalls={10}
+        crr="10.15"
+        rrr="9.00"
+        batter1Name="ROHIT"
+        batter1Runs={26}
+        batter1Balls={13}
+        batter2Name="AJAY"
+        batter2Runs={14}
+        batter2Balls={9}
+        strikerIndex={1}
+        bowlerName="VIKAS"
+        bowlerFigs="1-12"
+        bowlerOvers="1.2"
+        balls={[
+          { id: 'home-cr2-1', label: '4', isBoundary4: true },
+          { id: 'home-cr2-2', label: '1' },
+        ]}
+        tickerTitle="NEED 15 RUNS IN 10 BALLS"
+        tournamentName="STAR PREMIER LEAGUE"
+        tossText="TARGET 59"
+        brandTitle="STAR EVENT LIVE"
+        compact
+      />
+    </div>
+  );
+}
+
 interface NewThemesShowcaseSectionProps {
   lang: Language;
   onOpenOverlays: () => void;
@@ -160,12 +241,12 @@ export function NewThemesShowcaseSection({
 
   const subcopyText =
     lang === 'mr'
-      ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेअरमध्ये नवीन जोडलेल्या WorldCup आणि Lightning Premier ब्रॉडकास्ट स्कोअरबोर्ड थीम्सची थेट झलक पहा.'
+      ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेअरमध्ये नवीन जोडलेल्या Carbon Red Pro आणि Lightning Premier ब्रॉडकास्ट स्कोअरबोर्ड थीम्सची थेट झलक पहा.'
       : lang === 'hi'
-        ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेयर में नई जोड़ी गई WorldCup और Lightning Premier ब्रॉडकास्ट स्कोरबोर्ड थीम्स का HD प्रीव्यू देखें।'
+        ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेयर में नई जोड़ी गई Carbon Red Pro और Lightning Premier ब्रॉडकास्ट स्कोरबोर्ड थीम्स का HD प्रीव्यू देखें।'
         : lang === 'gu'
-          ? 'STAR EVENT LIVE ક્રિકેટ સોફ્ટવેરમાં નવી ઉમેરાયેલી WorldCup અને Lightning Premier બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સનો HD પ્રીવ્યૂ જુઓ.'
-          : 'Explore the 2 newly added international-grade broadcast scoreboard themes inside Star Event Live — ready for instant OBS Studio and vMix live streaming.';
+          ? 'STAR EVENT LIVE ક્રિકેટ સોફ્ટવેરમાં નવી ઉમેરાયેલી Carbon Red Pro અને Lightning Premier બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સનો HD પ્રીવ્યૂ જુઓ.'
+          : 'Explore the 2 newly added broadcast scoreboard themes — Carbon Red Pro and Lightning Premier — inside Star Event Live, ready for instant OBS Studio and vMix live streaming.';
 
   const openStudioLabel =
     lang === 'mr'
@@ -239,7 +320,7 @@ export function NewThemesShowcaseSection({
             const whatsappHref = `https://wa.me/${STUDIO_CONTACT.whatsappNumber}?text=${encodeURIComponent(
               theme.whatsappText
             )}`;
-            const isSilver = theme.stageStyle === 'silver-studio';
+            const isCarbonStudio = theme.stageStyle === 'carbon-studio';
 
             return (
               <article
@@ -269,8 +350,8 @@ export function NewThemesShowcaseSection({
                       onClick={() => setActiveZoom(theme)}
                       aria-label={`View ${theme.name} full screen preview`}
                       className={`relative w-full rounded-xl overflow-hidden border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600] block text-left ${
-                        isSilver
-                          ? 'bg-gradient-to-br from-[#F8FAFC] via-[#EEF2F6] to-[#DBE4F0] border-white/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_rgba(0,0,0,0.45)]'
+                        isCarbonStudio
+                          ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-white/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_12px_32px_rgba(0,0,0,0.45)]'
                           : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-[#F472B6]/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_36px_rgba(0,0,0,0.6)]'
                       }`}
                     >
@@ -284,7 +365,11 @@ export function NewThemesShowcaseSection({
                       />
 
                       <div className="relative px-3 py-6 sm:px-5 sm:py-8 min-h-[168px] sm:min-h-[210px] flex items-center justify-center">
-                        {!failedImages[theme.id] ? (
+                        {theme.renderLiveCarbonRed ? (
+                          <div className="w-full transition-transform duration-300 group-hover:scale-[1.015]">
+                            <CarbonRedShowcasePreview />
+                          </div>
+                        ) : !failedImages[theme.id] ? (
                           <img
                             src={theme.imagePath}
                             alt={theme.imageAlt}
@@ -311,7 +396,7 @@ export function NewThemesShowcaseSection({
                         <span
                           aria-hidden="true"
                           className={`absolute top-2.5 right-2.5 inline-flex items-center justify-center w-8 h-8 rounded-lg border transition-opacity ${
-                            isSilver
+                            isCarbonStudio
                               ? 'bg-[#070B28]/85 border-slate-300/60 text-[#FFE600]'
                               : 'bg-black/75 border-white/25 text-[#FFE600]'
                           }`}
@@ -391,7 +476,7 @@ export function NewThemesShowcaseSection({
             <span aria-hidden="true" className="text-[#FFE600]/60">
               ·
             </span>
-            <span>WorldCup &amp; Lightning Premier + TATA IPL 2022 Included Free</span>
+            <span>Carbon Red Pro &amp; Lightning Premier + WorldCup &amp; TATA IPL 2022 Included Free</span>
           </div>
 
           <button
@@ -444,17 +529,23 @@ export function NewThemesShowcaseSection({
 
             <div
               className={`w-full rounded-xl p-4 sm:p-8 flex items-center justify-center overflow-hidden border ${
-                activeZoom.stageStyle === 'silver-studio'
-                  ? 'bg-gradient-to-br from-[#F8FAFC] via-[#EEF2F6] to-[#DBE4F0] border-white/60'
+                activeZoom.stageStyle === 'carbon-studio'
+                  ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-white/70'
                   : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-[#F472B6]/45'
               }`}
             >
-              <img
-                src={activeZoom.imagePath}
-                alt={activeZoom.imageAlt}
-                referrerPolicy="no-referrer"
-                className="w-full h-auto max-h-[65vh] object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
-              />
+              {activeZoom.renderLiveCarbonRed ? (
+                <div className="w-full py-2 sm:py-4">
+                  <CarbonRedShowcasePreview />
+                </div>
+              ) : (
+                <img
+                  src={activeZoom.imagePath}
+                  alt={activeZoom.imageAlt}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-auto max-h-[65vh] object-contain drop-shadow-[0_18px_36px_rgba(0,0,0,0.45)]"
+                />
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
