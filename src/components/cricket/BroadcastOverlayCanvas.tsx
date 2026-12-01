@@ -9,7 +9,6 @@ import {
   computeOversBreakdown,
   computePointTableRows,
   computeTournamentStats,
-  DEFAULT_TOURNAMENT_BANNER_TITLE,
   formatOvers,
   getBallPillLabel,
   getTeamColorHex,
@@ -41,19 +40,6 @@ import {
   CarbonRedVersusWithLogoOverlay,
 } from './CarbonRedThemeOverlays';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
-import {
-  BottomCornerMiniPod,
-  CenterHeadToHeadContent,
-  CenterTransitionWipe,
-  ChannelWatermark,
-  computePlayerAgainstTeams,
-  getPlayerMatchSummary,
-  Last15BallsStrip,
-  LowerThirdNamePlate,
-  RunsMapChart,
-  RunsWagonWheelChart,
-  SidePlayerProfileCard,
-} from './BroadcastZonedOverlays';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
 interface BroadcastOverlayCanvasProps {
@@ -565,51 +551,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const dayMatches = state.matches.filter(
         (m) => m.dayLabel.toLowerCase() === card.day.toLowerCase()
       );
-      const dayRuns = dayMatches.reduce(
-        (sum, m) => sum + m.innings[0].runs + m.innings[1].runs,
-        0
-      );
-      const dayWkts = dayMatches.reduce(
-        (sum, m) => sum + m.innings[0].wickets + m.innings[1].wickets,
-        0
-      );
-      const daySixes = dayMatches.reduce(
-        (sum, m) =>
-          sum +
-          m.innings[0].balls.filter((b) => b.isBoundary6).length +
-          m.innings[1].balls.filter((b) => b.isBoundary6).length,
-        0
-      );
-      const dayFours = dayMatches.reduce(
-        (sum, m) =>
-          sum +
-          m.innings[0].balls.filter((b) => b.isBoundary4).length +
-          m.innings[1].balls.filter((b) => b.isBoundary4).length,
-        0
-      );
       return (
         <CardShell title={`DAYWISE STATS — ${card.day}`} subtitle={tournament?.name}>
-          <div className="space-y-3">
-            <div className="grid grid-cols-4 gap-2 text-center">
-              {[
-                { label: 'MATCHES', val: dayMatches.length },
-                { label: 'TOTAL RUNS', val: dayRuns },
-                { label: 'WICKETS', val: dayWkts },
-                { label: '4s / 6s', val: `${dayFours} / ${daySixes}` },
-              ].map((s) => (
-                <div key={s.label} className="rounded-xl bg-white/10 py-2 px-2">
-                  <p className="text-[10px] font-bold text-white/65">{s.label}</p>
-                  <p
-                    className="font-display font-black text-xl tabular-nums"
-                    style={{ color: theme.accent }}
-                  >
-                    {s.val}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <div className="space-y-2.5">
             {dayMatches.length === 0 ? (
-              <p className="text-center py-5 text-white/70">
+              <p className="text-center py-6 text-white/70">
                 No matches scheduled under {card.day}.
               </p>
             ) : (
@@ -645,85 +591,52 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (card.kind === 'PLAYER_OF_MATCH') {
-      const potmMatch =
-        (card.matchId ? state.matches.find((m) => m.id === card.matchId) : undefined) ?? match;
-      const targetPid = card.playerId || potmMatch?.playerOfMatchId || '';
+      const targetPid = card.playerId || match?.playerOfMatchId || '';
       const { player, team } = findPlayerById(targetPid);
-      const { batRow, bowlRow, tourStat } = getPlayerMatchSummary(
-        potmMatch,
-        targetPid,
-        teamMap,
-        state,
-        tournament
+      const tourStat = computeTournamentStats(state, tournament?.id).find(
+        (s) => s.playerId === targetPid
       );
-
-      // ID 99: POTM Name -> Lower-Third Banner (Zone A)
-      if (card.display === 'Name') {
-        const statParts: string[] = [];
-        if (batRow && batRow.balls > 0) {
-          statParts.push(`${batRow.runs} (${batRow.balls}b)`);
-        }
-        if (bowlRow && bowlRow.legalBalls > 0) {
-          statParts.push(`${bowlRow.wickets}/${bowlRow.runs} (${bowlRow.overs} ov)`);
-        }
-        return (
-          <LowerThirdNamePlate
-            badge="PLAYER OF THE MATCH"
-            name={player?.name || 'SELECT PLAYER OF THE MATCH'}
-            subtitle={`${team?.name || 'TOURNAMENT SQUAD'} · ${potmMatch?.matchLabel || tournament?.name || 'LIVE'}`}
-            statLine={statParts.join(' & ') || undefined}
-            jerseyNo={player?.jerseyNo}
-            photoUrl={player?.photoUrl}
-            showPhoto={overlay.showPlayerPhoto}
-            team={team}
-            showTeamLogo={overlay.showTeamLogo}
-            theme={theme}
-            centered
-          />
-        );
-      }
-
-      const potmTourSr =
-        tourStat && tourStat.ballsFaced > 0
-          ? ((tourStat.runs * 100) / tourStat.ballsFaced).toFixed(1)
-          : '0.0';
-
-      // ID 95: POTM Stats -> Right Vertical Side Performance Card (Zone C)
       return (
-        <SidePlayerProfileCard
-          side="right"
-          badge="PLAYER OF THE MATCH"
-          modeLabel="POTM STATS"
-          player={player}
-          team={team}
-          showPhoto={overlay.showPlayerPhoto}
-          theme={theme}
-          metrics={[
-            {
-              label: 'MATCH RUNS',
-              value: batRow ? `${batRow.runs} (${batRow.balls})` : `${tourStat?.runs ?? 0}`,
-              highlight: true,
-            },
-            {
-              label: 'BOUNDARIES',
-              value: batRow
-                ? `${batRow.fours}x4 · ${batRow.sixes}x6`
-                : `${tourStat?.fours ?? 0}x4 · ${tourStat?.sixes ?? 0}x6`,
-            },
-            {
-              label: 'BOWLING',
-              value: bowlRow
-                ? `${bowlRow.wickets}/${bowlRow.runs}`
-                : `${tourStat?.wickets ?? 0} WKTS`,
-              highlight: Boolean(bowlRow && bowlRow.wickets > 0),
-            },
-            {
-              label: 'STRIKE RATE',
-              value: batRow ? batRow.sr : potmTourSr,
-            },
-          ]}
-          footerNote={`${potmMatch?.matchLabel || 'Match'} · ${potmMatch?.resultText || tournament?.name || ''}`}
-        />
+        <CardShell
+          title="PLAYER OF THE MATCH"
+          subtitle={match?.matchLabel || tournament?.name}
+          wide={false}
+        >
+          <div className="flex items-center gap-5 py-3">
+            {overlay.showPlayerPhoto && player?.photoUrl ? (
+              <img
+                src={player.photoUrl}
+                alt={player.name}
+                referrerPolicy="no-referrer"
+                className="w-24 h-24 rounded-2xl object-cover border-2 border-white/60"
+              />
+            ) : (
+              <div
+                className="w-24 h-24 rounded-2xl flex items-center justify-center font-display font-black text-3xl text-slate-950"
+                style={{ background: theme.accent }}
+              >
+                {(player?.name || 'P').slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="space-y-1">
+              <p className="text-2xl font-display font-black text-white">
+                {player?.name || 'Select Player of the Match'}
+              </p>
+              <p className="text-sm font-bold" style={{ color: theme.accent }}>
+                {team?.name || 'Tournament Squad'}
+              </p>
+              {card.display === 'Stats' && tourStat && (
+                <p className="text-sm text-white/90 pt-1">
+                  Runs: <strong>{tourStat.runs}</strong> · 4s/6s:{' '}
+                  <strong>
+                    {tourStat.fours}/{tourStat.sixes}
+                  </strong>{' '}
+                  · Wickets: <strong>{tourStat.wickets}</strong>
+                </p>
+              )}
+            </div>
+          </div>
+        </CardShell>
       );
     }
 
@@ -734,310 +647,74 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     ) {
       const pid = card.playerId;
       const { player, team } = findPlayerById(pid);
-      const { batRow, bowlRow, tourStat } = getPlayerMatchSummary(
-        match,
-        pid,
-        teamMap,
-        state,
-        tournament
+      const agg = computeTournamentStats(state, tournament?.id).find(
+        (s) => s.playerId === pid
       );
+      const modeTitle =
+        card.kind === 'TEAM_PLAYER_STATS'
+          ? `${card.category.toUpperCase()} · ${card.mode}`
+          : card.mode.toUpperCase();
 
-      // ID 97: Batsman Name -> Lower-Third Name Plate (Zone A)
-      if (card.kind === 'BATSMAN_STATS' && card.mode === 'Name') {
-        return (
-          <LowerThirdNamePlate
-            badge="BATSMAN"
-            name={player?.name || 'BATSMAN'}
-            subtitle={`${team?.name || batTeam?.name || 'BATTING TEAM'} · ${player?.battingStyle || player?.role || 'Batter'}`}
-            statLine={
-              batRow
-                ? `${batRow.runs} (${batRow.balls}b) · 4s: ${batRow.fours} · 6s: ${batRow.sixes} · SR ${batRow.sr}`
-                : undefined
-            }
-            jerseyNo={player?.jerseyNo}
-            photoUrl={player?.photoUrl}
-            showPhoto={overlay.showPlayerPhoto}
-            team={team ?? batTeam}
-            showTeamLogo={overlay.showTeamLogo}
-            theme={theme}
-          />
-        );
-      }
-
-      // ID 98: Bowler Name -> Lower-Third Name Plate (Zone A)
-      if (card.kind === 'BOWLER_STATS' && card.mode === 'Name') {
-        return (
-          <LowerThirdNamePlate
-            badge="BOWLER"
-            name={player?.name || 'BOWLER'}
-            subtitle={`${team?.name || bowlTeam?.name || 'BOWLING TEAM'} · ${player?.bowlingStyle || player?.role || 'Bowler'}`}
-            statLine={
-              bowlRow
-                ? `${bowlRow.overs}-${bowlRow.maidens}-${bowlRow.runs}-${bowlRow.wickets} · ECON ${bowlRow.economy}`
-                : undefined
-            }
-            jerseyNo={player?.jerseyNo}
-            photoUrl={player?.photoUrl}
-            showPhoto={overlay.showPlayerPhoto}
-            team={team ?? bowlTeam}
-            showTeamLogo={overlay.showTeamLogo}
-            theme={theme}
-          />
-        );
-      }
-
-      // ID 29 & 30: Batsman Wagon Wheel & Tournament Wagon Wheel (Zone E)
       if (
         card.kind === 'BATSMAN_STATS' &&
         (card.mode === 'Wagon Wheel' || card.mode === 'Tournament Wagon Wheel')
       ) {
-        const isTourWheel = card.mode === 'Tournament Wagon Wheel';
-        const playerBalls = isTourWheel
-          ? state.matches
-              .filter((m) => !tournament || m.tournamentId === tournament.id)
-              .flatMap((m) => m.innings.flatMap((inn) => inn.balls))
-              .filter((b) => b.strikerId === pid)
-          : (match?.innings.flatMap((inn) => inn.balls) ?? []).filter(
-              (b) => b.strikerId === pid
-            );
+        const playerBalls = (activeInn?.balls ?? []).filter((b) => b.strikerId === pid);
         return (
           <CardShell
-            title={`${player?.name || 'Batsman'} — ${card.mode.toUpperCase()}`}
-            subtitle={`${team?.name || batTeam?.name || ''} · ${isTourWheel ? 'All Tournament Matches' : match?.matchLabel || 'Current Match'}`}
+            title={`${player?.name || 'Batsman'} — ${card.mode}`}
+            subtitle={team?.name}
+            wide={false}
           >
-            <RunsWagonWheelChart
-              balls={playerBalls}
-              title={isTourWheel ? 'TOURNAMENT SHOT MAP' : 'MATCH SHOT MAP'}
-              theme={theme}
-            />
+            {renderWagonWheelSvg(playerBalls, `${player?.name || 'Batsman'} Shot Map`)}
           </CardShell>
         );
       }
-
-      // IDs 61, 62, 66 (Batsman Head-to-Head) & IDs 64, 65 (Bowler Head-to-Head) -> Zone D Centered Panel
-      if (
-        (card.kind === 'BATSMAN_STATS' &&
-          (card.mode === 'Head Batsman Curr.' ||
-            card.mode === 'Head Batsman Tour.' ||
-            card.mode === 'Head Last Ball')) ||
-        (card.kind === 'BOWLER_STATS' &&
-          (card.mode === 'Head Bowler Curr.' || card.mode === 'Head Bowler Tour.'))
-      ) {
-        const isBatsmanCard = card.kind === 'BATSMAN_STATS';
-        const isTourScope =
-          card.mode === 'Head Batsman Tour.' || card.mode === 'Head Bowler Tour.';
-        const batterId = isBatsmanCard ? pid : activeInn?.strikerId || '';
-        const bowlerId = isBatsmanCard ? activeInn?.bowlerId || '' : pid;
-        const batterInfo = findPlayerById(batterId);
-        const bowlerInfo = findPlayerById(bowlerId);
-        const scopeBalls = isTourScope
-          ? state.matches
-              .filter((m) => !tournament || m.tournamentId === tournament.id)
-              .flatMap((m) => m.innings.flatMap((inn) => inn.balls))
-          : match?.innings.flatMap((inn) => inn.balls) ?? [];
-        const h2hBalls = scopeBalls.filter(
-          (b) => b.strikerId === batterId && b.bowlerId === bowlerId
-        );
-        const fallbackBalls =
-          h2hBalls.length > 0
-            ? h2hBalls
-            : scopeBalls.filter((b) =>
-                isBatsmanCard ? b.strikerId === batterId : b.bowlerId === bowlerId
-              );
-        const hRuns = fallbackBalls.reduce((s, b) => s + b.runsOffBat, 0);
-        const hLegal = fallbackBalls.filter((b) => b.extraType !== 'WD').length;
-        const hDots = fallbackBalls.filter((b) => b.totalRuns === 0 && b.isLegal).length;
-        const h4s = fallbackBalls.filter((b) => b.isBoundary4).length;
-        const h6s = fallbackBalls.filter((b) => b.isBoundary6).length;
-        const hWkts = fallbackBalls.filter((b) => b.isWicket).length;
-        const lastDelivery =
-          card.mode === 'Head Last Ball'
-            ? activeInn?.balls[activeInn.balls.length - 1]
-            : undefined;
-        return (
-          <CardShell
-            title={
-              card.mode === 'Head Last Ball'
-                ? 'HEAD TO HEAD — LAST BALL DUEL'
-                : `${isBatsmanCard ? 'BATSMAN' : 'BOWLER'} HEAD TO HEAD (${isTourScope ? 'TOURNAMENT' : 'CURRENT MATCH'})`
-            }
-            subtitle={tournament?.name || match?.matchLabel}
-          >
-            <CenterHeadToHeadContent
-              titleLabel={isTourScope ? 'TOURNAMENT' : 'HEAD TO HEAD'}
-              leftName={batterInfo.player?.name || striker?.playerName || 'STRIKER'}
-              leftSub={batterInfo.team?.name || batTeam?.name || 'Batting Team'}
-              rightName={bowlerInfo.player?.name || bowler?.playerName || 'BOWLER'}
-              rightSub={bowlerInfo.team?.name || bowlTeam?.name || 'Bowling Team'}
-              lastBall={lastDelivery}
-              theme={theme}
-              stats={[
-                { label: 'BALLS', value: hLegal },
-                { label: 'RUNS', value: hRuns },
-                { label: 'DOTS', value: hDots },
-                { label: '4s / 6s', value: `${h4s}/${h6s}` },
-                { label: 'DISMISSALS', value: hWkts },
-              ]}
-            />
-          </CardShell>
-        );
-      }
-
-      // ID 63: Bowler Head Last Ball -> Left Side Callout Card (Zone C)
-      if (card.kind === 'BOWLER_STATS' && card.mode === 'Head Last Ball') {
-        const lastB = activeInn?.balls[activeInn.balls.length - 1];
-        const facedBy = lastB ? findPlayerById(lastB.strikerId).player?.name : striker?.playerName;
-        return (
-          <SidePlayerProfileCard
-            side="left"
-            badge="HEAD LAST BALL"
-            modeLabel={lastB ? `OV ${lastB.over}.${lastB.ballInOver}` : 'LIVE'}
-            player={player}
-            team={team ?? bowlTeam}
-            showPhoto={overlay.showPlayerPhoto}
-            theme={theme}
-            metrics={[
-              {
-                label: 'LAST BALL',
-                value: lastB ? getBallPillLabel(lastB) : '-',
-                highlight: true,
-              },
-              {
-                label: 'VS BATTER',
-                value: (facedBy || 'Striker').split(' ')[0],
-              },
-              {
-                label: 'BOWLER FIGS',
-                value: bowlRow ? `${bowlRow.wickets}/${bowlRow.runs}` : '0/0',
-                highlight: true,
-              },
-              {
-                label: 'ECONOMY',
-                value: bowlRow?.economy || '0.00',
-              },
-            ]}
-            recentBalls={(activeInn?.balls ?? []).filter((b) => b.bowlerId === pid)}
-            footerNote={
-              lastB
-                ? lastB.isWicket
-                  ? `Wicket! ${lastB.wicketType || 'Out'} off ${player?.name || 'Bowler'}`
-                  : `${lastB.totalRuns} run(s) off last delivery`
-                : 'Awaiting next delivery'
-            }
-          />
-        );
-      }
-
-      // Zone C: Vertical Side Cards for Batsman (right: 36px), Bowler (left: 36px), Teamwise
-      const isBowlerSide =
-        card.kind === 'BOWLER_STATS' ||
-        (card.kind === 'TEAM_PLAYER_STATS' && card.category === 'bowling');
-      const cardMode = card.mode;
-      const againstRows =
-        cardMode === 'Against Teams'
-          ? computePlayerAgainstTeams(
-              state,
-              pid,
-              isBowlerSide ? 'bowling' : 'batting',
-              tournament?.id
-            )
-          : undefined;
-      const recentPlayerBalls =
-        cardMode === 'Highlight'
-          ? (activeInn?.balls ?? []).filter((b) =>
-              isBowlerSide ? b.bowlerId === pid : b.strikerId === pid
-            )
-          : undefined;
-
-      const tourSr =
-        tourStat && tourStat.ballsFaced > 0
-          ? ((tourStat.runs * 100) / tourStat.ballsFaced).toFixed(1)
-          : '0.0';
-      const tourEcon =
-        tourStat && tourStat.oversBowledBalls > 0
-          ? ((tourStat.runsConceded * 6) / tourStat.oversBowledBalls).toFixed(2)
-          : '0.00';
-
-      const metrics = isBowlerSide
-        ? cardMode === 'bowler'
-          ? [
-              { label: 'OVERS', value: bowlRow?.overs ?? '0.0' },
-              { label: 'MAIDENS', value: bowlRow?.maidens ?? 0 },
-              { label: 'RUNS', value: bowlRow?.runs ?? 0 },
-              { label: 'WICKETS', value: bowlRow?.wickets ?? 0, highlight: true },
-              { label: 'ECONOMY', value: bowlRow?.economy ?? '0.00', highlight: true },
-              {
-                label: 'DOT BALLS',
-                value: (activeInn?.balls ?? []).filter(
-                  (b) => b.bowlerId === pid && b.isLegal && b.totalRuns === 0
-                ).length,
-              },
-            ]
-          : cardMode === 'profile'
-            ? [
-                { label: 'MATCHES', value: tourStat?.matches ?? 0 },
-                { label: 'TOUR. WKTS', value: tourStat?.wickets ?? 0, highlight: true },
-                { label: 'ECONOMY', value: tourEcon },
-                { label: 'STYLE', value: (player?.bowlingStyle || 'Pace').split(' ')[0] },
-              ]
-            : [
-                { label: 'MATCHES', value: tourStat?.matches ?? 0 },
-                { label: 'WICKETS', value: tourStat?.wickets ?? 0, highlight: true },
-                { label: 'RUNS CONC.', value: tourStat?.runsConceded ?? 0 },
-                { label: 'ECONOMY', value: tourEcon, highlight: true },
-              ]
-        : cardMode === 'batsman'
-          ? [
-              { label: 'RUNS', value: batRow?.runs ?? 0, highlight: true },
-              { label: 'BALLS', value: batRow?.balls ?? 0 },
-              { label: 'FOURS', value: batRow?.fours ?? 0 },
-              { label: 'SIXES', value: batRow?.sixes ?? 0, highlight: true },
-              { label: 'STRIKE RATE', value: batRow?.sr ?? '0.0', highlight: true },
-              { label: 'STATUS', value: batRow?.isOut ? 'OUT' : 'NOT OUT' },
-            ]
-          : cardMode === 'profile'
-            ? [
-                { label: 'MATCHES', value: tourStat?.matches ?? 0 },
-                { label: 'TOUR. RUNS', value: tourStat?.runs ?? 0, highlight: true },
-                { label: 'HIGH SCORE', value: `${tourStat?.highestScore ?? 0}*` },
-                { label: 'STRIKE RATE', value: tourSr },
-              ]
-            : [
-                { label: 'MATCHES', value: tourStat?.matches ?? 0 },
-                { label: 'RUNS', value: tourStat?.runs ?? 0, highlight: true },
-                { label: 'HIGH SCORE', value: `${tourStat?.highestScore ?? 0}*` },
-                {
-                  label: '4s / 6s',
-                  value: `${tourStat?.fours ?? 0} / ${tourStat?.sixes ?? 0}`,
-                  highlight: true,
-                },
-              ];
-
-      const modeBadge =
-        cardMode === 'batsman'
-          ? 'MATCH STATS'
-          : cardMode === 'bowler'
-            ? 'MATCH STATS'
-            : cardMode.toUpperCase();
 
       return (
-        <SidePlayerProfileCard
-          side={isBowlerSide ? 'left' : 'right'}
-          badge={isBowlerSide ? 'BOWLER CARD' : 'BATSMAN CARD'}
-          modeLabel={modeBadge}
-          player={player}
-          team={team ?? (isBowlerSide ? bowlTeam : batTeam)}
-          showPhoto={overlay.showPlayerPhoto}
-          theme={theme}
-          metrics={metrics}
-          againstRows={againstRows}
-          recentBalls={recentPlayerBalls}
-          footerNote={
-            cardMode === 'batsman' && batRow
-              ? batRow.dismissalText
-              : `${tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE'}`
-          }
-        />
+        <CardShell
+          title={`${player?.name || 'Player'} — ${modeTitle}`}
+          subtitle={team?.name || tournament?.name}
+          wide={false}
+        >
+          <div className="flex items-center gap-5">
+            {overlay.showPlayerPhoto && player?.photoUrl ? (
+              <img
+                src={player.photoUrl}
+                alt={player.name}
+                referrerPolicy="no-referrer"
+                className="w-20 h-20 rounded-xl object-cover border-2 border-white/50 shrink-0"
+              />
+            ) : (
+              <div
+                className="w-20 h-20 rounded-xl flex items-center justify-center font-display font-black text-2xl text-slate-950 shrink-0"
+                style={{ background: theme.accent }}
+              >
+                #{player?.jerseyNo ?? 1}
+              </div>
+            )}
+            <div className="grid grid-cols-4 gap-3 flex-1 text-center">
+              <div className="rounded-lg bg-white/10 p-2.5">
+                <p className="text-[11px] text-white/70">MATCHES</p>
+                <p className="text-xl font-black tabular-nums">{agg?.matches ?? 0}</p>
+              </div>
+              <div className="rounded-lg bg-white/10 p-2.5">
+                <p className="text-[11px] text-white/70">RUNS</p>
+                <p className="text-xl font-black tabular-nums">{agg?.runs ?? 0}</p>
+              </div>
+              <div className="rounded-lg bg-white/10 p-2.5">
+                <p className="text-[11px] text-white/70">WICKETS</p>
+                <p className="text-xl font-black tabular-nums">{agg?.wickets ?? 0}</p>
+              </div>
+              <div className="rounded-lg bg-white/10 p-2.5">
+                <p className="text-[11px] text-white/70">4s / 6s</p>
+                <p className="text-xl font-black tabular-nums">
+                  {agg?.fours ?? 0}/{agg?.sixes ?? 0}
+                </p>
+              </div>
+            </div>
+          </div>
+        </CardShell>
       );
     }
 
@@ -1055,24 +732,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         match.innings[0].runs,
         match.innings[1].runs
       );
-      const inn1Code = teamMap.get(match.innings[0].battingTeamId)?.shortName || 'Inn 1';
-      const inn2Code = teamMap.get(match.innings[1].battingTeamId)?.shortName || 'Inn 2';
 
       return (
         <CardShell
           title={card.mode === 'manhatt' ? 'MANHATTAN RUNS PER OVER' : 'WORM RUN PROGRESSION'}
-          subtitle={`${inn1Code} (${match.innings[0].runs}/${match.innings[0].wickets}) vs ${inn2Code} (${match.innings[1].runs}/${match.innings[1].wickets})`}
+          subtitle={`${teamMap.get(match.innings[0].battingTeamId)?.shortName || 'Inn 1'} vs ${teamMap.get(match.innings[1].battingTeamId)?.shortName || 'Inn 2'}`}
         >
-          <div className="flex items-center justify-end gap-5 text-xs font-bold mb-2">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs inline-block" style={{ background: theme.accent }} />
-              {inn1Code} (1st Inn)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-xs inline-block" style={{ background: theme.secondary }} />
-              {inn2Code} (2nd Inn)
-            </span>
-          </div>
           {card.mode === 'manhatt' ? (
             <div className="h-52 flex items-end gap-2 pt-4 pb-2 px-2">
               {Array.from({ length: maxOv }).map((_, idx) => {
@@ -1082,14 +747,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   <div key={idx} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
                     <div className="w-full flex items-end justify-center gap-1 flex-1">
                       <div
-                        className="w-3.5 rounded-t"
+                        className="w-3 rounded-t"
                         style={{
                           height: `${Math.max(4, (r1 / maxBar) * 100)}%`,
                           background: theme.accent,
                         }}
                       />
                       <div
-                        className="w-3.5 rounded-t"
+                        className="w-3 rounded-t"
                         style={{
                           height: `${Math.max(4, (r2 / maxBar) * 100)}%`,
                           background: theme.secondary,
@@ -1135,32 +800,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   ].join(' ')}
                 />
               )}
-              {ov1.map((o) =>
-                o.wicketsInOver > 0 ? (
-                  <circle
-                    key={`w1-${o.overNumber}`}
-                    cx={40 + (o.overNumber / maxOv) * 530}
-                    cy={190 - (o.cumulativeRuns / maxCum) * 160}
-                    r="5"
-                    fill="#DC2626"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.5"
-                  />
-                ) : null
-              )}
-              {ov2.map((o) =>
-                o.wicketsInOver > 0 ? (
-                  <circle
-                    key={`w2-${o.overNumber}`}
-                    cx={40 + (o.overNumber / maxOv) * 530}
-                    cy={190 - (o.cumulativeRuns / maxCum) * 160}
-                    r="5"
-                    fill="#DC2626"
-                    stroke="#FFFFFF"
-                    strokeWidth="1.5"
-                  />
-                ) : null
-              )}
             </svg>
           )}
         </CardShell>
@@ -1170,7 +809,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (card.kind === 'HIGHLIGHTS' && match) {
       const targetInn = card.mode.startsWith('2nd') ? match.innings[1] : match.innings[0];
       const targetTeam = teamMap.get(targetInn.battingTeamId);
-      const oppTeam = teamMap.get(targetInn.bowlingTeamId);
       if (card.mode === 'CR Partnership') {
         return (
           <CardShell title="CURRENT PARTNERSHIP" subtitle={batTeam?.name} wide={false}>
@@ -1212,42 +850,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const keyBalls = targetInn.balls.filter(
         (b) => b.isBoundary4 || b.isBoundary6 || b.isWicket
       );
-      const topBat = [...computeBattingCard(targetInn, targetTeam)].sort((a, b) => b.runs - a.runs)[0];
-      const topBowl = [...computeBowlingCard(targetInn, oppTeam)].sort(
-        (a, b) => b.wickets - a.wickets || a.runs - b.runs
-      )[0];
       return (
-        <CardShell
-          title={`HIGHLIGHTS — ${card.mode.toUpperCase()}`}
-          subtitle={`${targetTeam?.name || 'Team'} · ${targetInn.runs}/${targetInn.wickets} (${formatOvers(targetInn.legalBalls)} ov)`}
-        >
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-white/10 p-3">
-                <p className="text-[10px] font-bold uppercase text-amber-300">TOP BATTER</p>
-                <p className="font-display font-black text-lg truncate">
-                  {topBat ? `${topBat.playerName} — ${topBat.runs} (${topBat.balls})` : 'N/A'}
-                </p>
-              </div>
-              <div className="rounded-xl bg-white/10 p-3">
-                <p className="text-[10px] font-bold uppercase text-amber-300">TOP BOWLER</p>
-                <p className="font-display font-black text-lg truncate">
-                  {topBowl ? `${topBowl.playerName} — ${topBowl.wickets}/${topBowl.runs} (${topBowl.overs})` : 'N/A'}
-                </p>
-              </div>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-white/70 mb-2">
-                KEY MOMENTS (4s · 6s · WICKETS)
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {keyBalls.length === 0 ? (
-                  <p className="text-white/70">No boundaries or wickets recorded yet.</p>
-                ) : (
-                  keyBalls.slice(-18).map(renderBallDot)
-                )}
-              </div>
-            </div>
+        <CardShell title={`HIGHLIGHTS — ${card.mode.toUpperCase()}`} subtitle={targetTeam?.name}>
+          <div className="flex flex-wrap gap-2 py-2">
+            {keyBalls.length === 0 ? (
+              <p className="text-white/70">No boundaries or wickets recorded yet.</p>
+            ) : (
+              keyBalls.slice(-18).map(renderBallDot)
+            )}
           </div>
         </CardShell>
       );
@@ -1255,33 +865,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
     if (card.kind === 'MATCH_STATS' && match) {
       const mMode = card.mode;
-      if (mMode.includes('Runs Map')) {
-        const useInn2 = mMode.startsWith('2nd');
-        const targetInn = useInn2 ? match.innings[1] : match.innings[0];
-        return (
-          <CardShell
-            title={mMode.toUpperCase()}
-            subtitle={teamMap.get(targetInn.battingTeamId)?.name}
-          >
-            <RunsMapChart balls={targetInn.balls} title={mMode.toUpperCase()} theme={theme} />
-          </CardShell>
-        );
-      }
-
-      if (mMode.includes('Runs Wagonwheel')) {
-        const useInn2 = mMode.startsWith('2nd');
-        const targetInn = useInn2 ? match.innings[1] : match.innings[0];
-        return (
-          <CardShell
-            title={mMode.toUpperCase()}
-            subtitle={teamMap.get(targetInn.battingTeamId)?.name}
-          >
-            <RunsWagonWheelChart balls={targetInn.balls} title={mMode.toUpperCase()} theme={theme} />
-          </CardShell>
-        );
-      }
-
-      if (mMode.includes('Wagonwheel')) {
+      if (mMode.includes('Wagonwheel') || mMode.includes('Runs Map')) {
         const useInn2 = mMode.startsWith('2nd');
         const targetInn = useInn2 ? match.innings[1] : match.innings[0];
         return (
@@ -1428,46 +1012,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       if (mMode === 'Match Comparison') {
         return (
-          <CardShell title={mMode.toUpperCase()} subtitle={match.resultText || match.matchLabel}>
+          <CardShell title={mMode.toUpperCase()} subtitle={match.resultText}>
             <div className="grid grid-cols-2 gap-4">
               {([0, 1] as const).map((i) => {
                 const inn = match.innings[i];
                 const t = teamMap.get(inn.battingTeamId);
-                const fours = inn.balls.filter((b) => b.isBoundary4).length;
-                const sixes = inn.balls.filter((b) => b.isBoundary6).length;
-                const extrasTotal =
-                  inn.extras.wd + inn.extras.nb + inn.extras.bye + inn.extras.lb + inn.extras.penalty;
                 return (
-                  <div key={i} className="rounded-xl bg-white/10 border border-white/15 p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {renderTeamBadge(t, 'w-8 h-8')}
-                        <span className="font-display font-bold text-base truncate">
-                          {t?.name || `Team ${i + 1}`}
-                        </span>
-                      </div>
-                      <span className="font-display font-black text-2xl tabular-nums" style={{ color: theme.accent }}>
+                  <div key={i} className="rounded-xl bg-white/10 p-4 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-display font-bold text-base">{t?.name || `Team ${i + 1}`}</span>
+                      <span className="font-display font-black text-2xl" style={{ color: theme.accent }}>
                         {inn.runs}/{inn.wickets}
                       </span>
                     </div>
-                    <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                      <div className="rounded-lg bg-black/30 py-1.5">
-                        <p className="text-[10px] text-white/60">OVERS</p>
-                        <p className="font-black tabular-nums">{formatOvers(inn.legalBalls)}</p>
-                      </div>
-                      <div className="rounded-lg bg-black/30 py-1.5">
-                        <p className="text-[10px] text-white/60">RR</p>
-                        <p className="font-black tabular-nums">{calcRunRate(inn.runs, inn.legalBalls)}</p>
-                      </div>
-                      <div className="rounded-lg bg-black/30 py-1.5">
-                        <p className="text-[10px] text-white/60">4s / 6s</p>
-                        <p className="font-black tabular-nums">{fours}/{sixes}</p>
-                      </div>
-                      <div className="rounded-lg bg-black/30 py-1.5">
-                        <p className="text-[10px] text-white/60">EXTRAS</p>
-                        <p className="font-black tabular-nums">{extrasTotal}</p>
-                      </div>
-                    </div>
+                    <p className="text-xs text-white/75">
+                      Overs: {formatOvers(inn.legalBalls)}/{inn.maxOvers} · RR:{' '}
+                      {calcRunRate(inn.runs, inn.legalBalls)}
+                    </p>
                   </div>
                 );
               })}
@@ -1598,20 +1159,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       overlay.mainCard.kind === 'CUSTOM_MESSAGE'
         ? {
             kind: overlay.mainCard.tab === 'OTHER' ? 'HIGHLIGHT' : 'MESSAGE',
-            badge:
-              overlay.mainCard.tab === 'TITLE'
-                ? 'TITLE BANNER'
-                : overlay.mainCard.tab === 'OTHER'
-                  ? 'HIGHLIGHT'
-                  : 'CUSTOM MSG',
+            badge: overlay.mainCard.tab === 'OTHER' ? 'HIGHLIGHT' : 'CUSTOM MSG',
             headline: (
               overlay.mainCard.heading ||
               overlay.mainCard.description ||
-              (overlay.mainCard.tab === 'TITLE'
-                ? 'TITLE BANNER'
-                : overlay.mainCard.tab === 'OTHER'
-                  ? 'MATCH HIGHLIGHT'
-                  : 'LIVE UPDATE')
+              (overlay.mainCard.tab === 'OTHER' ? 'MATCH HIGHLIGHT' : 'LIVE UPDATE')
             )
               .replace(/!+/g, '')
               .toUpperCase(),
@@ -1626,46 +1178,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : null;
 
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
-
-    // Zone B: Compact Bottom-Right Corner Mini Pods (IDs 56, 57, 51)
-    if (
-      !customMsgPatiBanner &&
-      !liveActiveEvent &&
-      (mode === 'Mini Curr. Partnership' ||
-        mode === 'Mini Match Comparison' ||
-        mode === 'Mini Player Position')
-    ) {
-      return (
-        <BottomCornerMiniPod
-          mode={mode}
-          theme={theme}
-          partnership={partnership}
-          strikerName={striker?.playerName || 'Striker'}
-          nonStrikerName={nonStriker?.playerName || 'Non-Striker'}
-          strikerRuns={striker?.runs ?? 0}
-          nonStrikerRuns={nonStriker?.runs ?? 0}
-          inn1={inn1}
-          inn2={inn2}
-          team1={inn1 ? teamMap.get(inn1.battingTeamId) : team1}
-          team2={inn2 ? teamMap.get(inn2.battingTeamId) : team2}
-          bowlTeam={bowlTeam}
-          fieldPositions={state.fieldPositions}
-        />
-      );
-    }
-
-    // Zone A: Dedicated Last 15 Balls Strip (ID 36)
-    if (!customMsgPatiBanner && !liveActiveEvent && mode === 'Last 15 Balls' && activeInn) {
-      return (
-        <Last15BallsStrip
-          balls={last15Balls}
-          batTeamShort={batTeam?.shortName || 'BAT'}
-          scoreText={`${activeInn.runs}-${activeInn.wickets}`}
-          oversText={formatOvers(activeInn.legalBalls)}
-          theme={theme}
-        />
-      );
-    }
 
     if (!match || !activeInn) {
       if (useStarNavyOrangePatti) {
@@ -1942,10 +1454,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         patiBanner = {
           kind: 'TOURNAMENT',
           badge: (match.stageBadge || 'TOURNAMENT').toUpperCase(),
-          headline: (
-            tournament?.name ||
-            DEFAULT_TOURNAMENT_BANNER_TITLE
-          ).toUpperCase(),
+          headline: (tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase(),
           subline: `${(team1?.name || 'TEAM 1').toUpperCase()} VS ${(team2?.name || 'TEAM 2').toUpperCase()}${match.venue ? ` • ${match.venue.toUpperCase()}` : ''}`,
         };
       }
@@ -1953,12 +1462,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
     const displayLeftTeam = isMatchupMode ? team1 ?? batTeam : batTeam;
     const displayRightTeam = isMatchupMode ? team2 ?? bowlTeam : bowlTeam;
-    const displayShowLogo =
-      mode === 'Versus'
-        ? false
-        : mode === 'Versus With Logo'
-          ? true
-          : overlay.showTeamLogo;
+    const displayShowLogo = mode === 'Versus With Logo' ? true : overlay.showTeamLogo;
 
     const bottomNeedInfo: ScoreboardBottomNeedInfo | null =
       mode === 'Bottom Need' && !patiBanner
@@ -2641,28 +2145,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       style={bgStyle}
       aria-label="Live Cricket Broadcast Overlay"
     >
-      {/* Top-Right Broadcaster Watermark (User Channel Logo toggle) */}
-      {overlay.showChannelLogo && (
-        <ChannelWatermark
-          logoUrl={state.user.channelLogoUrl}
-          channelTitle={state.user.channelTitle}
-        />
-      )}
-
-      {/* Main Graphic Card (Zones A Name Plates, C Side Cards, D Center Panels, E Charts) */}
+      {/* Main Graphic Card */}
       {renderMainCard()}
 
-      {/* Bottom Broadcast Scorebug & Zone B Corner Mini Pods */}
+      {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
-
-      {/* Zone F: Full-Screen / Center Event Transition Wipe (Six, Four, Wicket, Wide, Noball, Free Hit, Fair Delivery) */}
-      {showTransition && activeTransition && (
-        <CenterTransitionWipe
-          type={activeTransition.type}
-          eventId={activeTransition.id}
-          channelTitle={state.user.channelTitle}
-        />
-      )}
     </div>
   );
 });
