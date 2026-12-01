@@ -2838,7 +2838,7 @@ export function createApiApp(): express.Express {
 async function startServer() {
   const app = createApiApp();
 
-  // Allow SPA route /owner-admin to load cleanly (including after Firebase Google signInWithRedirect);
+  // Allow SPA route /owner-admin to load cleanly;
   // all /api/admin/* endpoints remain strictly protected by requireOwnerAdmin on the server.
   app.get(/^\/(owner-admin|admin)(\/.*)?$/i, (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');

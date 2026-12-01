@@ -1,7 +1,5 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
-import type { User } from 'firebase/auth';
 import {
-  AlertTriangle,
   ArrowLeft,
   Check,
   Copy,
@@ -17,21 +15,9 @@ import {
   Tv,
   X,
 } from 'lucide-react';
-import {
-  auth,
-  getGoogleRedirectResult,
-  signInWithGooglePopup,
-  signOutFirebaseAuth,
-  subscribeFirebaseAuth,
-} from '../firebase';
-import {
-  extractFirebaseError,
-  isPinAdminUser,
-  PIN_ADMIN_EMAIL,
-} from '../lib/tournamentPin';
 import { AdminAccessKeysPanel } from './AdminAccessKeysPanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
-import { AdminTournamentPinsPanel } from './AdminTournamentPinsPanel';
+import { AdminTournamentCodesPanel } from './AdminTournamentCodesPanel';
 import { GenerateUserPanel } from './GenerateUserPanel';
 
 interface OwnerAdminPageProps {
@@ -540,10 +526,6 @@ function OverlayAccountsManager({
 export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPageProps) {
   const [sessionChecking, setSessionChecking] = useState(true);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
-  const [fbAuthReady, setFbAuthReady] = useState(false);
-  const [fbAuthError, setFbAuthError] = useState<string | null>(null);
-  const [signingInGoogle, setSigningInGoogle] = useState(false);
 
   const [activeTab, setActiveTab] = useState<
     'tournament-codes' | 'access-keys' | 'overlay-accounts' | 'generate-users' | 'payments'
@@ -556,9 +538,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const isFirebaseAdmin = isPinAdminUser(fbUser);
-
-  // 1. Restore server admin session cookie if present (survives Google OAuth redirect reloads)
+  // Restore server admin session cookie if present
   useEffect(() => {
     let active = true;
     const restoreAdminSession = async () => {
@@ -582,7 +562,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
           setAdminToken(data.token);
         }
       } catch {
-        // Non-fatal: user can stay signed in via Firebase Admin or verify owner credentials inline
+        // Non-fatal: owner can verify credentials inline
       } finally {
         if (active) setSessionChecking(false);
       }
@@ -592,90 +572,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
       active = false;
     };
   }, [ownerGateToken]);
-
-  // 2. Listen to Firebase Auth state & redirect result without ever silently kicking out
-  useEffect(() => {
-    let active = true;
-    let authInitialized = false;
-    let redirectSettled = false;
-
-    const finishReady = () => {
-      if (active && authInitialized && redirectSettled) {
-        setFbAuthReady(true);
-      }
-    };
-
-    const unsub = subscribeFirebaseAuth((user) => {
-      if (!active) return;
-      setFbUser(user);
-      if (user && !isPinAdminUser(user)) {
-        setFbAuthError(
-          `Signed in as ${user.email || 'unknown account'}, which is not authorized for Admin PIN access. Required admin account: ${PIN_ADMIN_EMAIL}.`
-        );
-      } else if (user && isPinAdminUser(user)) {
-        setFbAuthError(null);
-      }
-      authInitialized = true;
-      finishReady();
-    });
-
-    void getGoogleRedirectResult().then((outcome) => {
-      if (!active) return;
-      if (outcome.error) {
-        setFbAuthError(
-          `Google Sign-In redirect failed: ${outcome.error.message || 'Unknown authentication error'}.`
-        );
-      } else if (outcome.user) {
-        setFbUser(outcome.user);
-        if (!isPinAdminUser(outcome.user)) {
-          setFbAuthError(
-            `Signed in as ${outcome.user.email || 'unknown account'}, which is not recognized as Admin. Required admin account: ${PIN_ADMIN_EMAIL}.`
-          );
-        } else {
-          setFbAuthError(null);
-        }
-      }
-      redirectSettled = true;
-      setSigningInGoogle(false);
-      finishReady();
-    });
-
-    return () => {
-      active = false;
-      unsub();
-    };
-  }, []);
-
-  const handleGoogleAdminSignIn = async () => {
-    setFbAuthError(null);
-    setSigningInGoogle(true);
-    try {
-      const user = await signInWithGooglePopup();
-      setFbUser(user);
-      if (!isPinAdminUser(user)) {
-        setFbAuthError(
-          `Signed in as ${user.email || 'unknown account'}, which is not authorized for Owner Admin access. Required admin account: ${PIN_ADMIN_EMAIL}.`
-        );
-      } else {
-        setFbAuthError(null);
-      }
-    } catch (err) {
-      const details = extractFirebaseError(err);
-      console.error('[OwnerAdminPage] Google Admin sign-in error:', {
-        code: details.code,
-        message: details.message,
-      });
-      if (details.code === 'auth/popup-closed-by-user') {
-        setFbAuthError('Google Sign-In popup was closed before completing sign-in. Please retry.');
-      } else if (details.code === 'auth/popup-blocked') {
-        setFbAuthError('Google Sign-In popup was blocked by your browser. Please allow popups and try again.');
-      } else {
-        setFbAuthError(`Google Sign-In failed (${details.code}): ${details.message}`);
-      }
-    } finally {
-      setSigningInGoogle(false);
-    }
-  };
 
   const handleOwnerLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -745,8 +641,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
     }
   };
 
-  const hasPanelAccess = Boolean(adminToken || isFirebaseAdmin);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#3B0207] via-[#1C030C] to-[#070B28] text-[#F4F4F5] py-8 sm:py-14 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-5">
@@ -769,48 +663,14 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
           <div className="h-1 w-full bg-gradient-to-r from-[#EF1A1A] via-[#FFE600] to-[#EF1A1A]" />
 
           <div className="p-5 sm:p-8 space-y-5">
-            {fbAuthError && (
-              <div
-                role="alert"
-                className="rounded-xl bg-red-950/85 border border-red-400/60 px-4 py-3 text-xs sm:text-sm text-red-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 text-red-300 shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <p className="font-bold text-white">Google Admin Verification Issue</p>
-                    <p className="text-red-100/90 mt-0.5">{fbAuthError}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {fbUser && !isFirebaseAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => void signOutFirebaseAuth()}
-                      className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-bold text-white whitespace-nowrap"
-                    >
-                      Sign Out Wrong Account
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={signingInGoogle}
-                    onClick={() => void handleGoogleAdminSignIn()}
-                    className="px-3 py-1.5 rounded-lg bg-[#FFE600] hover:bg-yellow-300 text-[#070B28] text-xs font-black whitespace-nowrap disabled:opacity-60"
-                  >
-                    {signingInGoogle ? 'Signing in...' : 'Switch Google Account'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {sessionChecking && !fbAuthReady ? (
+            {sessionChecking ? (
               <div className="py-12 text-center space-y-2">
                 <RefreshCw className="w-6 h-6 text-[#FFE600] animate-spin mx-auto" aria-hidden="true" />
                 <p className="text-xs sm:text-sm text-zinc-300 font-semibold">
                   Restoring Owner Admin session...
                 </p>
               </div>
-            ) : hasPanelAccess ? (
+            ) : adminToken ? (
               <div className="space-y-5">
                 <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#0B0618]/80 border border-[#FACC15]/25">
                   <button
@@ -822,7 +682,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                         : 'overlay-home-btn'
                     }`}
                   >
-                    Tournament PIN Lock (6-Digit)
+                    Tournament Codes
                   </button>
                   <button
                     type="button"
@@ -871,58 +731,10 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                 </div>
 
                 {activeTab === 'tournament-codes' ? (
-                  <AdminTournamentPinsPanel
+                  <AdminTournamentCodesPanel
+                    adminToken={adminToken}
                     onLockAdmin={() => void handleLockAdmin()}
                   />
-                ) : !adminToken ? (
-                  <div className="max-w-md mx-auto py-4 space-y-4">
-                    <div className="rounded-xl bg-amber-950/60 border border-amber-400/50 px-4 py-3 text-xs text-amber-100">
-                      You are signed into Firebase Admin as{' '}
-                      <strong className="text-[#FFE600]">{fbUser?.email}</strong>. To manage server-side accounts or payments in this tab, unlock the Owner Server Session below (Tournament Codes tab is already unlocked).
-                    </div>
-                    {errorMsg && (
-                      <div
-                        role="alert"
-                        className="rounded-xl bg-red-950/75 border border-red-500/50 px-4 py-2.5 text-xs font-semibold text-red-100 text-center"
-                      >
-                        {errorMsg}
-                      </div>
-                    )}
-                    <form onSubmit={handleOwnerLogin} className="space-y-3">
-                      <input
-                        type="text"
-                        autoComplete="organization"
-                        value={clientInput}
-                        onChange={(e) => setClientInput(e.target.value)}
-                        placeholder="Owner Client Name"
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm font-mono uppercase text-white placeholder:text-zinc-500"
-                      />
-                      <input
-                        type="text"
-                        autoComplete="username"
-                        value={accessIdInput}
-                        onChange={(e) => setAccessIdInput(e.target.value)}
-                        placeholder="Owner Access ID"
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm font-mono uppercase text-white placeholder:text-zinc-500"
-                      />
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Owner Admin Password"
-                        className="w-full px-4 py-2.5 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm text-white placeholder:text-zinc-500"
-                      />
-                      <button
-                        type="submit"
-                        disabled={submitting}
-                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl btn-gold-pro disabled:opacity-60 text-[#070B28] font-display font-black text-xs uppercase tracking-wide"
-                      >
-                        <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>{submitting ? 'Verifying...' : 'Unlock Server Tabs'}</span>
-                      </button>
-                    </form>
-                  </div>
                 ) : activeTab === 'access-keys' ? (
                   <AdminAccessKeysPanel onLockAdmin={() => void handleLockAdmin()} />
                 ) : activeTab === 'overlay-accounts' ? (
@@ -1042,22 +854,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                     <span>{submitting ? 'Verifying...' : 'Open Admin Panel'}</span>
                   </button>
                 </form>
-
-                <div className="pt-3 border-t border-white/10 space-y-2.5 text-center">
-                  <p className="text-[11px] text-zinc-400">
-                    Or sign in directly with Firebase Admin Google account (
-                    <span className="font-mono text-[#FFE600]">{PIN_ADMIN_EMAIL}</span>)
-                  </p>
-                  <button
-                    type="button"
-                    disabled={signingInGoogle}
-                    onClick={() => void handleGoogleAdminSignIn()}
-                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-[#FFE600]/40 text-xs sm:text-sm font-extrabold text-white transition-colors disabled:opacity-60"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-[#FFE600] shrink-0" aria-hidden="true" />
-                    <span>{signingInGoogle ? 'Signing in with Google...' : 'Sign in with Google Admin'}</span>
-                  </button>
-                </div>
               </div>
             )}
           </div>

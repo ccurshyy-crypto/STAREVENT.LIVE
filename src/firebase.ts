@@ -1,11 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
-  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -14,19 +12,21 @@ import {
   getDocFromServer,
   getFirestore,
 } from 'firebase/firestore';
+import firebaseAppletConfig from '../firebase-applet-config.json';
 
 export const firebaseConfig = {
-  apiKey: 'AIzaSyBpHGBggeriMaXxylMKpNLsPj1NXFPEmdI',
-  authDomain: 'stareventlive-e85fd.firebaseapp.com',
-  projectId: 'stareventlive-e85fd',
-  storageBucket: 'stareventlive-e85fd.firebasestorage.app',
-  messagingSenderId: '382213116965',
-  appId: '1:382213116965:web:08d861da476dac629b5bcc',
-  measurementId: 'G-ESYXFH3LVR',
+  apiKey: 'AIzaSyB5iHMkKRXMrDqM1cKOw-uluamqXDW9p6Y',
+  authDomain: 'quirky-pride-xf900.firebaseapp.com',
+  projectId: 'quirky-pride-xf900',
+  storageBucket: 'quirky-pride-xf900.firebasestorage.app',
+  messagingSenderId: '592849354856',
+  appId: '1:592849354856:web:7a38dbd8d08506d60efbdd',
 } as const;
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app);
+export const db = firebaseAppletConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseAppletConfig.firestoreDatabaseId)
+  : getFirestore(app);
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();
@@ -91,40 +91,8 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error:', {
-    code: rawCode || 'unknown',
-    message: rawMessage,
-    operationType,
-    path,
-    details: errInfo,
-  });
+  console.error('Firestore Error:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
-}
-
-export interface GoogleRedirectOutcome {
-  user: User | null;
-  error: Error | null;
-}
-
-const initialRedirectResultPromise: Promise<GoogleRedirectOutcome> =
-  typeof window !== 'undefined'
-    ? getRedirectResult(auth)
-        .then((result) => ({
-          user: result?.user ?? null,
-          error: null,
-        }))
-        .catch((err: unknown) => ({
-          user: null,
-          error: err instanceof Error ? err : new Error(String(err)),
-        }))
-    : Promise.resolve({ user: null, error: null });
-
-export function getGoogleRedirectResult(): Promise<GoogleRedirectOutcome> {
-  return initialRedirectResultPromise;
-}
-
-export async function signInWithGoogleRedirect(): Promise<void> {
-  await signInWithRedirect(auth, googleProvider);
 }
 
 export async function signInWithGooglePopup(): Promise<User> {
@@ -147,7 +115,7 @@ async function testConnection() {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration for project stareventlive-e85fd.');
+      console.error('Please check your Firebase configuration for project quirky-pride-xf900.');
     }
   }
 }
