@@ -1,6 +1,8 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Columns2,
+  Database,
   Eye,
   EyeOff,
   LogOut,
@@ -20,19 +22,15 @@ import {
   HIGHLIGHT_MODES,
   MainOverlayCard,
   MATCH_STATS_MODES,
-  OverlayThemeId,
   TOURNAMENT_STAT_MODES,
   TRANSITION_OVERLAYS,
   TransitionOverlayType,
 } from '../../types/cricketSuite';
 import {
-  BROADCAST_THEMES,
+  createSampleOverlayBundle,
   formatSingleDateHuman,
   getTournamentExpiryDate,
-  isMatchLockedByNewerMatch,
-  isMatchTournamentExpired,
   isTournamentExpired,
-  MATCH_LOCKED_MESSAGE,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
@@ -40,11 +38,105 @@ import { ObsVmixLinkPanel } from './ObsVmixLinkPanel';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import {
   getPaidThemeConfig,
-  isPaidThemeId,
-  isThemeUnlockedInStatus,
   type PaidThemeId,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
+
+const BOTTOM_MODE_IDS: Record<(typeof BOTTOM_SCORE_MODES)[number], number> = {
+  EMPTY: 1,
+  Score: 2,
+  'Bottom Need': 35,
+  'Last 15 Balls': 36,
+  Toss: 45,
+  Need: 18,
+  Versus: 10,
+  'Versus With Logo': 11,
+  'Current Partnership': 26,
+  Result: 46,
+  'Projected Score': 55,
+  "6's": 19,
+  "4's": 20,
+  'Tournament Name': 96,
+  'Last Wicket': 13,
+  'Last Bowler': 16,
+  'Mini Curr. Partnership': 56,
+  'Mini Match Comparison': 57,
+  'Mini Player Position': 51,
+};
+
+const MATCH_STAT_IDS: Record<(typeof MATCH_STATS_MODES)[number], number> = {
+  'Batting card': 3,
+  'Mini Batting card': 4,
+  'Bowling card': 5,
+  'Mini Bowling card': 6,
+  '1st inn Batting card': 7,
+  '1st inn Bowling card': 8,
+  'Batting Playing XI': 58,
+  'Bowling Playing XI': 59,
+  'Both Playing XI': 60,
+  'Match Summary': 9,
+  'Match Comparison': 52,
+  '1st Inn Wagonwheel': 48,
+  '2nd Inn Wagonwheel': 49,
+  'Player Position': 47,
+  '1st Inn Runs Map': 88,
+  '2nd Inn Runs Map': 89,
+  '1st Inn Runs Wagonwheel': 90,
+  '2nd Inn Runs Wagonwheel': 91,
+};
+
+const BATSMAN_STAT_IDS: Record<(typeof BATSMAN_STATS_MODES)[number], number> = {
+  profile: 12,
+  batsman: 13,
+  tournament: 14,
+  'Against Teams': 50,
+  'Wagon Wheel': 29,
+  'Tournament Wagon Wheel': 30,
+  'Head Batsman Curr.': 61,
+  'Head Batsman Tour.': 62,
+  'Head Last Ball': 66,
+  Highlight: 67,
+  Name: 97,
+};
+
+const BOWLER_STAT_IDS: Record<(typeof BOWLER_STATS_MODES)[number], number> = {
+  profile: 15,
+  bowler: 16,
+  tournament: 17,
+  'Against Teams': 53,
+  'Head Bowler Curr.': 64,
+  'Head Bowler Tour.': 65,
+  'Head Last Ball': 63,
+  Highlight: 68,
+  Name: 98,
+};
+
+const TRANSITION_IDS: Record<TransitionOverlayType, number> = {
+  Six: 38,
+  Four: 39,
+  Wicket: 40,
+  Wide: 41,
+  Noball: 42,
+  'Free Hit': 43,
+  'Fair Delivery': 78,
+};
+
+const HIGHLIGHT_IDS: Record<(typeof HIGHLIGHT_MODES)[number], number> = {
+  '1st inning': 69,
+  '2nd inning': 70,
+  '1st inn FOW': 71,
+  '2nd inn FOW': 72,
+  'CR Partnership': 73,
+};
+
+const TOURNAMENT_STAT_IDS: Record<(typeof TOURNAMENT_STAT_MODES)[number], number> = {
+  'T10 batsman': 21,
+  'T10 wickets': 22,
+  'T10 6s': 23,
+  'T10 4s': 24,
+  'T10 Highest Scorer': 25,
+  'T10 Valuable Player': 37,
+};
 
 interface TvOverlayControllerViewProps {
   state: CricketSuiteState;
@@ -77,12 +169,12 @@ export function TvOverlayControllerView({
 
   // Controller UI State
   const [worldCupPayModalOpen, setWorldCupPayModalOpen] = useState(false);
-  const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
+  const [payModalThemeId] = useState<PaidThemeId>('worldcup');
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
     useWorldCupServerUnlock();
-  const [showPreviewMonitor, setShowPreviewMonitor] = useState(true);
-  const [previewGreenBg, setPreviewGreenBg] = useState(false);
-  const [previewScale, setPreviewScale] = useState(0.5);
+  const [previewLayout, setPreviewLayout] = useState<'side' | 'top' | 'hidden'>('side');
+  const [previewBg, setPreviewBg] = useState<'transparent' | 'dark' | 'green'>('transparent');
+  const [previewScale, setPreviewScale] = useState(0.4);
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [autoHideSeconds, setAutoHideSeconds] = useState<number>(0);
   const [autoHideRemaining, setAutoHideRemaining] = useState<number | null>(null);
@@ -153,7 +245,7 @@ export function TvOverlayControllerView({
 
   useEffect(() => {
     const el = previewContainerRef.current;
-    if (!el || !showPreviewMonitor) return;
+    if (!el || previewLayout === 'hidden') return;
     const updateScale = () => {
       const w = el.clientWidth;
       if (w > 0) setPreviewScale(w / 1280);
@@ -166,7 +258,7 @@ export function TvOverlayControllerView({
     }
     window.addEventListener('resize', updateScale);
     return () => window.removeEventListener('resize', updateScale);
-  }, [showPreviewMonitor]);
+  }, [previewLayout]);
 
   const activeMatch = useMemo(
     () =>
@@ -216,6 +308,53 @@ export function TvOverlayControllerView({
       state.teams[0],
     [state.teams, state.overlay.selectedTeamForStatsId]
   );
+
+  const selectedPomMatch = useMemo(
+    () =>
+      state.matches.find((m) => m.id === state.overlay.selectedPomMatchId) ??
+      activeMatch,
+    [state.matches, state.overlay.selectedPomMatchId, activeMatch]
+  );
+
+  const pomMatchPlayers = useMemo(() => {
+    if (!selectedPomMatch) return allMatchPlayers;
+    const t1 = teamMap.get(selectedPomMatch.team1Id)?.players ?? [];
+    const t2 = teamMap.get(selectedPomMatch.team2Id)?.players ?? [];
+    return [...t1, ...t2];
+  }, [selectedPomMatch, teamMap, allMatchPlayers]);
+
+  const handleLoadSampleMatch = () => {
+    const bundle = createSampleOverlayBundle();
+    const sampleMatch = bundle.matches[0];
+    updateState((prev) => {
+      const hasTour = prev.tournaments.some((t) => t.id === bundle.tournament.id);
+      const hasGroup = prev.groups.some((g) => g.id === bundle.group.id);
+      const existingTeamIds = new Set(prev.teams.map((t) => t.id));
+      const newTeams = bundle.teams.filter((t) => !existingTeamIds.has(t.id));
+      const hasMatch = prev.matches.some((m) => m.id === sampleMatch.id);
+      return {
+        ...prev,
+        tournaments: hasTour ? prev.tournaments : [bundle.tournament, ...prev.tournaments],
+        groups: hasGroup ? prev.groups : [bundle.group, ...prev.groups],
+        teams: [...newTeams, ...prev.teams],
+        matches: hasMatch ? prev.matches : [sampleMatch, ...prev.matches],
+        activeTournamentId: bundle.tournament.id,
+        activeMatchId: sampleMatch.id,
+        overlay: {
+          ...prev.overlay,
+          bottomScoreMode: 'Score',
+          mainCard: { kind: 'NONE' },
+          selectedBatsmanId: sampleMatch.innings[1].strikerId,
+          selectedBowlerId: sampleMatch.innings[1].bowlerId,
+          selectedTeamForStatsId: bundle.teams[0].id,
+          selectedTeamPlayerId: bundle.teams[0].players[0].id,
+          selectedPomMatchId: sampleMatch.id,
+          selectedPomPlayerId: sampleMatch.playerOfMatchId || bundle.teams[0].players[0].id,
+        },
+      };
+    });
+    onToast('Loaded live sample match data for all overlays!');
+  };
 
   const handleOverlayLoginSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -378,6 +517,23 @@ export function TvOverlayControllerView({
       return;
     }
 
+    const isSideCard =
+      (card.kind === 'BATSMAN_STATS' &&
+        (card.mode === 'profile' ||
+          card.mode === 'batsman' ||
+          card.mode === 'tournament' ||
+          card.mode === 'Against Teams' ||
+          card.mode === 'Highlight')) ||
+      (card.kind === 'BOWLER_STATS' &&
+        (card.mode === 'profile' ||
+          card.mode === 'bowler' ||
+          card.mode === 'tournament' ||
+          card.mode === 'Against Teams' ||
+          card.mode === 'Highlight' ||
+          card.mode === 'Head Last Ball')) ||
+      (card.kind === 'PLAYER_OF_MATCH' && card.display === 'Stats') ||
+      card.kind === 'TEAM_PLAYER_STATS';
+
     updateState((prev) => ({
       ...prev,
       overlay: {
@@ -387,7 +543,9 @@ export function TvOverlayControllerView({
             ? prev.overlay.bottomScoreMode === 'EMPTY'
               ? 'Score'
               : prev.overlay.bottomScoreMode
-            : 'EMPTY',
+            : isSideCard
+              ? prev.overlay.bottomScoreMode
+              : 'EMPTY',
         mainCard: card,
         activeTransition: null,
       },
@@ -514,6 +672,96 @@ export function TvOverlayControllerView({
   const homeInputClass =
     'w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00]';
 
+  const renderPreviewPanel = () => (
+    <div className="rounded-xl wo-card overflow-hidden">
+      <div className="px-4 py-2.5 wo-header text-white flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="font-display font-bold tracking-wider text-white">
+          LIVE 16:9 OBS / vMix PREVIEW
+        </span>
+        <div className="flex items-center gap-1.5 text-[10px] font-extrabold">
+          {(
+            [
+              { id: 'transparent', label: 'Transparent' },
+              { id: 'dark', label: 'Dark Field' },
+              { id: 'green', label: 'Chroma' },
+            ] as const
+          ).map((bg) => (
+            <button
+              key={bg.id}
+              type="button"
+              onClick={() => setPreviewBg(bg.id)}
+              className={`px-2 py-0.5 rounded transition-colors ${
+                previewBg === bg.id
+                  ? 'bg-white text-[#E87500]'
+                  : 'bg-white/15 text-white hover:bg-white/25'
+              }`}
+            >
+              {bg.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div
+        ref={previewContainerRef}
+        className="w-full aspect-video relative overflow-hidden"
+        style={
+          previewBg === 'green'
+            ? { background: '#00B140' }
+            : previewBg === 'dark'
+              ? { background: 'radial-gradient(circle at center, #3A040C 0%, #070B28 100%)' }
+              : {
+                  backgroundColor: '#0F172A',
+                  backgroundImage:
+                    'linear-gradient(45deg, #1E293B 25%, transparent 25%), linear-gradient(-45deg, #1E293B 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1E293B 75%), linear-gradient(-45deg, transparent 75%, #1E293B 75%)',
+                  backgroundSize: '20px 20px',
+                  backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0',
+                }
+        }
+      >
+        <div
+          className="relative overflow-hidden"
+          style={{
+            width: '1280px',
+            height: '720px',
+            transform: `scale(${previewScale})`,
+            transformOrigin: 'top left',
+          }}
+        >
+          <BroadcastOverlayCanvas
+            state={state}
+            matchId={activeMatch?.id}
+            bgMode={previewBg === 'green' ? 'green' : 'transparent'}
+            worldCupUnlocked={worldCupStatus.unlocked}
+            unlockedThemes={worldCupStatus.unlockedThemes}
+          />
+        </div>
+      </div>
+      <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] font-semibold text-slate-600">
+        <span>
+          Active:{' '}
+          <strong className="text-slate-900">
+            {activeTransitionType
+              ? `Transition: ${activeTransitionType}`
+              : overlay.mainCard.kind !== 'NONE'
+                ? `${overlay.mainCard.kind}${
+                    'mode' in overlay.mainCard
+                      ? ` · ${overlay.mainCard.mode}`
+                      : 'day' in overlay.mainCard
+                        ? ` · ${overlay.mainCard.day}`
+                        : 'display' in overlay.mainCard
+                          ? ` · ${overlay.mainCard.display}`
+                          : 'tab' in overlay.mainCard
+                            ? ` · ${overlay.mainCard.tab}`
+                            : ''
+                  }`
+                : `Bottom · ${overlay.bottomScoreMode}`}
+          </strong>
+        </span>
+        <span className="text-[10px] font-mono text-slate-400">rgba(0,0,0,0)</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="space-y-4">
       {activeMatchTourExpired && activeMatchTour && (
@@ -537,7 +785,7 @@ export function TvOverlayControllerView({
         </div>
       )}
 
-      {/* Top Bar: VMix Link, Toggles, Match Switcher, Lock */}
+      {/* Top Bar: VMix Link, Toggles, Sample Data, Preview Layout, Lock */}
       <div className="rounded-xl wo-card p-4 space-y-3 text-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -557,11 +805,34 @@ export function TvOverlayControllerView({
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
-              onClick={() => setShowPreviewMonitor((p) => !p)}
+              onClick={handleLoadSampleMatch}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg wo-btn-secondary text-xs font-extrabold"
+            >
+              <Database className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
+              <span>Load Sample Match</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setPreviewLayout((cur) =>
+                  cur === 'side' ? 'top' : cur === 'top' ? 'hidden' : 'side'
+                )
+              }
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg wo-btn-soft text-xs font-extrabold"
             >
-              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{showPreviewMonitor ? 'Hide Monitor' : 'Live Monitor'}</span>
+              {previewLayout === 'side' ? (
+                <Columns2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {previewLayout === 'side'
+                  ? 'Preview: Side'
+                  : previewLayout === 'top'
+                    ? 'Preview: Top'
+                    : 'Show Preview'}
+              </span>
             </button>
 
             <button
@@ -597,10 +868,10 @@ export function TvOverlayControllerView({
           <div className="flex flex-wrap items-center gap-4">
             {(
               [
-                { key: 'showPlayerPhoto', label: 'Player Photo' },
-                { key: 'showTeamLogo', label: 'Team Logo' },
-                { key: 'showChannelLogo', label: 'User Channel Logo' },
-                { key: 'autoTransition', label: 'Auto Transition' },
+                { key: 'showPlayerPhoto', label: 'Player Photo', attr: 'theme_with_photo' },
+                { key: 'showTeamLogo', label: 'Team Logo', attr: 'score_with_logo_1' },
+                { key: 'showChannelLogo', label: 'User Channel Logo', attr: 'score_with_logo_2' },
+                { key: 'autoTransition', label: 'Auto Transition', attr: 'transition_auto' },
               ] as const
             ).map((item) => (
               <label
@@ -609,6 +880,7 @@ export function TvOverlayControllerView({
               >
                 <input
                   type="checkbox"
+                  data-switch={item.attr}
                   checked={overlay[item.key]}
                   onChange={(e) =>
                     updateState((prev) => ({
@@ -661,60 +933,27 @@ export function TvOverlayControllerView({
         </div>
       </div>
 
-      {/* Collapsible Live 16:9 Broadcast Preview Monitor */}
-      {showPreviewMonitor && (
-        <div className="rounded-xl wo-card overflow-hidden">
-          <div className="px-4 py-2.5 wo-header text-white flex items-center justify-between text-xs">
-            <span className="font-display font-bold tracking-wider text-white">
-              LIVE 16:9 OBS / vMix PREVIEW MONITOR
-            </span>
-            <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-white">
-              <input
-                type="checkbox"
-                checked={previewGreenBg}
-                onChange={(e) => setPreviewGreenBg(e.target.checked)}
-                className="accent-white"
-              />
-              <span>Chroma Green Screen</span>
-            </label>
-          </div>
-          <div
-            ref={previewContainerRef}
-            className="w-full aspect-video relative overflow-hidden"
-            style={{
-              background: previewGreenBg
-                ? '#00B140'
-                : 'radial-gradient(circle at center, #3A040C 0%, #070B28 100%)',
-            }}
-          >
-            <div
-              className="relative overflow-hidden"
-              style={{
-                width: '1280px',
-                height: '720px',
-                transform: `scale(${previewScale})`,
-                transformOrigin: 'top left',
-              }}
-            >
-              <BroadcastOverlayCanvas
-                state={state}
-                matchId={activeMatch?.id}
-                bgMode={previewGreenBg ? 'green' : 'transparent'}
-                worldCupUnlocked={worldCupStatus.unlocked}
-                unlockedThemes={worldCupStatus.unlockedThemes}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Top Preview Layout */}
+      {previewLayout === 'top' && renderPreviewPanel()}
 
-      {/* 1. BOTTOM SCORE (All 19 Modes) */}
+      {/* Main Split Container (Controller + Side-by-Side Sticky Live Preview) */}
+      <div
+        className={
+          previewLayout === 'side'
+            ? 'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_480px] gap-4 items-start'
+            : 'space-y-4'
+        }
+      >
+        <div className="space-y-4 min-w-0">
+
+      {/* 1. BOTTOM SCORE (All 19 Modes with exact IDs) */}
       <section className="rounded-xl wo-card overflow-hidden">
         <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase">
-          BOTTOM SCORE
+          BOTTOM SCORE &amp; LOWER-THIRD STRIPS
         </div>
-        <div className="p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2">
+        <div className="p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
           {BOTTOM_SCORE_MODES.map((mode) => {
+            const oid = BOTTOM_MODE_IDS[mode];
             const isActive =
               mode === 'EMPTY'
                 ? overlay.bottomScoreMode === 'EMPTY' &&
@@ -727,9 +966,11 @@ export function TvOverlayControllerView({
               <button
                 key={mode}
                 type="button"
+                data-overlay-id={oid}
                 onClick={() => handleSelectBottomMode(mode)}
                 className={chipBtn(isActive)}
               >
+                <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                 {mode}
               </button>
             );
@@ -737,10 +978,10 @@ export function TvOverlayControllerView({
         </div>
       </section>
 
-      {/* 2. MATCH STATS (All 18 Modes) */}
+      {/* 2. MATCH STATS (All 18 Modes with exact IDs) */}
       <section className="rounded-xl wo-card overflow-hidden">
         <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase flex items-center justify-between">
-          <span>MATCH STATS</span>
+          <span>MATCH STATS &amp; FIELD CANVASES</span>
           {overlay.mainCard.kind !== 'NONE' && (
             <button
               type="button"
@@ -751,8 +992,9 @@ export function TvOverlayControllerView({
             </button>
           )}
         </div>
-        <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
           {MATCH_STATS_MODES.map((mode) => {
+            const oid = MATCH_STAT_IDS[mode];
             const active =
               overlay.mainCard.kind === 'MATCH_STATS' &&
               overlay.mainCard.mode === mode;
@@ -760,11 +1002,13 @@ export function TvOverlayControllerView({
               <button
                 key={mode}
                 type="button"
+                data-overlay-id={oid}
                 onClick={() =>
                   toggleMainCard({ kind: 'MATCH_STATS', mode }, active, mode)
                 }
                 className={chipBtn(active)}
               >
+                <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                 {mode}
               </button>
             );
@@ -772,7 +1016,7 @@ export function TvOverlayControllerView({
         </div>
       </section>
 
-      {/* 3 & 4. BATSMAN STATS & BOWLER STATS */}
+      {/* 3 & 4. BATSMAN STATS (#batsmen) & BOWLER STATS (#bowler) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-xl wo-card overflow-hidden">
           <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase">
@@ -780,6 +1024,7 @@ export function TvOverlayControllerView({
           </div>
           <div className="p-4 space-y-3">
             <select
+              id="batsmen"
               value={overlay.selectedBatsmanId || allMatchBatters[0]?.id || ''}
               onChange={(e) =>
                 updateState((prev) => ({
@@ -801,6 +1046,7 @@ export function TvOverlayControllerView({
             </select>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {BATSMAN_STATS_MODES.map((mode) => {
+                const oid = BATSMAN_STAT_IDS[mode];
                 const pid = overlay.selectedBatsmanId || allMatchBatters[0]?.id || '';
                 const active =
                   overlay.mainCard.kind === 'BATSMAN_STATS' &&
@@ -809,6 +1055,7 @@ export function TvOverlayControllerView({
                   <button
                     key={mode}
                     type="button"
+                    data-overlay-id={oid}
                     onClick={() =>
                       toggleMainCard(
                         { kind: 'BATSMAN_STATS', mode, playerId: pid },
@@ -818,6 +1065,7 @@ export function TvOverlayControllerView({
                     }
                     className={chipBtn(active)}
                   >
+                    <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                     {mode}
                   </button>
                 );
@@ -832,6 +1080,7 @@ export function TvOverlayControllerView({
           </div>
           <div className="p-4 space-y-3">
             <select
+              id="bowler"
               value={overlay.selectedBowlerId || allMatchBowlers[0]?.id || ''}
               onChange={(e) =>
                 updateState((prev) => ({
@@ -853,6 +1102,7 @@ export function TvOverlayControllerView({
             </select>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {BOWLER_STATS_MODES.map((mode) => {
+                const oid = BOWLER_STAT_IDS[mode];
                 const pid = overlay.selectedBowlerId || allMatchBowlers[0]?.id || '';
                 const active =
                   overlay.mainCard.kind === 'BOWLER_STATS' &&
@@ -861,6 +1111,7 @@ export function TvOverlayControllerView({
                   <button
                     key={mode}
                     type="button"
+                    data-overlay-id={oid}
                     onClick={() =>
                       toggleMainCard(
                         { kind: 'BOWLER_STATS', mode, playerId: pid },
@@ -870,6 +1121,7 @@ export function TvOverlayControllerView({
                     }
                     className={chipBtn(active)}
                   >
+                    <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                     {mode}
                   </button>
                 );
@@ -904,16 +1156,19 @@ export function TvOverlayControllerView({
           </div>
           <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
             {TRANSITION_OVERLAYS.map((t) => {
+              const oid = TRANSITION_IDS[t];
               const isTransActive = activeTransitionType === t;
               return (
                 <button
                   key={t}
                   type="button"
+                  data-overlay-id={oid}
                   onClick={() => triggerTransition(t)}
                   className={`px-3 py-2.5 rounded-lg text-xs font-extrabold tracking-wide transition-all ${
                     isTransActive ? 'wo-trans-btn-active' : 'wo-trans-btn'
                   }`}
                 >
+                  <span className="opacity-70 font-mono text-[10px] mr-1">#{oid}</span>
                   {t}
                 </button>
               );
@@ -928,8 +1183,8 @@ export function TvOverlayControllerView({
           <div className="p-4 grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'manhatt', label: 'Manhattan' },
-                { id: 'worm', label: 'Worm' },
+                { id: 'manhatt', label: 'Manhattan', oid: 33 },
+                { id: 'worm', label: 'Worm', oid: 34 },
               ] as const
             ).map((g) => {
               const active =
@@ -939,6 +1194,7 @@ export function TvOverlayControllerView({
                 <button
                   key={g.id}
                   type="button"
+                  data-overlay-id={g.oid}
                   onClick={() =>
                     toggleMainCard(
                       { kind: 'GRAPHS', mode: g.id },
@@ -948,6 +1204,7 @@ export function TvOverlayControllerView({
                   }
                   className={chipBtn(active)}
                 >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#{g.oid}</span>
                   {g.label}
                 </button>
               );
@@ -1019,6 +1276,7 @@ export function TvOverlayControllerView({
           </div>
           <div className="p-4 grid grid-cols-2 gap-2">
             {HIGHLIGHT_MODES.map((mode) => {
+              const oid = HIGHLIGHT_IDS[mode];
               const active =
                 overlay.mainCard.kind === 'HIGHLIGHTS' &&
                 overlay.mainCard.mode === mode;
@@ -1026,11 +1284,13 @@ export function TvOverlayControllerView({
                 <button
                   key={mode}
                   type="button"
+                  data-overlay-id={oid}
                   onClick={() =>
                     toggleMainCard({ kind: 'HIGHLIGHTS', mode }, active, mode)
                   }
                   className={chipBtn(active)}
                 >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                   {mode}
                 </button>
               );
@@ -1040,10 +1300,10 @@ export function TvOverlayControllerView({
 
         <section className="rounded-xl wo-card overflow-hidden">
           <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase">
-            DAYWISE STATS
+            DAYWISE STATS (#27)
           </div>
           <div className="p-4 grid grid-cols-2 gap-2">
-            {['Day 1', 'Day 2', 'Day 3', 'Day 4'].map((day) => {
+            {['Day 1', 'Day 2', 'Day 3', 'Day 4'].map((day, idx) => {
               const active =
                 overlay.mainCard.kind === 'DAY_WISE' &&
                 overlay.mainCard.day === day;
@@ -1051,11 +1311,14 @@ export function TvOverlayControllerView({
                 <button
                   key={day}
                   type="button"
+                  data-overlay-id={27}
+                  data-tour-day-number={idx + 1}
                   onClick={() =>
                     toggleMainCard({ kind: 'DAY_WISE', day }, active, day)
                   }
                   className={chipBtn(active)}
                 >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#27</span>
                   {day}
                 </button>
               );
@@ -1064,65 +1327,163 @@ export function TvOverlayControllerView({
         </section>
       </div>
 
-      {/* 10. CUSTOM MESSAGE + 11. TOURNAMENT STATS */}
+      {/* 10. CUSTOM MESSAGE (#44) + HIGHLIGHT/TITLE BANNERS (#74 & #94) + 11. TOURNAMENT STATS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-xl wo-card overflow-hidden">
           <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase">
-            CUSTOM MESSAGE
+            CUSTOM MESSAGE, HIGHLIGHT &amp; TITLE BANNERS
           </div>
-          <div className="p-4 space-y-2.5">
-            <input
-              type="text"
-              value={overlay.customMsgHeading}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  overlay: { ...prev.overlay, customMsgHeading: e.target.value },
-                }))
-              }
-              placeholder="Message Heading (e.g., SPONSOR ANNOUNCEMENT)"
-              className={homeInputClass}
-            />
-            <textarea
-              rows={2}
-              value={overlay.customMsgDescription}
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  overlay: { ...prev.overlay, customMsgDescription: e.target.value },
-                }))
-              }
-              placeholder="Message description text..."
-              className={homeInputClass}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              {(['CUSTOM MSG', 'OTHER'] as const).map((tab) => {
-                const displayLabel = tab === 'OTHER' ? 'HIGHLIGHT' : 'CUSTOM MSG';
-                const active =
+          <div className="p-4 space-y-3">
+            <div className="space-y-2">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                Custom Message (#44)
+              </p>
+              <input
+                id="message_heading"
+                type="text"
+                value={overlay.customMsgHeading}
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, customMsgHeading: e.target.value },
+                  }))
+                }
+                placeholder="Message Heading (e.g., SPONSOR ANNOUNCEMENT)"
+                className={homeInputClass}
+              />
+              <textarea
+                id="message_description"
+                rows={2}
+                value={overlay.customMsgDescription}
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, customMsgDescription: e.target.value },
+                  }))
+                }
+                placeholder="Message description text..."
+                className={homeInputClass}
+              />
+              <button
+                type="button"
+                data-overlay-id={44}
+                onClick={() => {
+                  const active =
+                    overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+                    overlay.mainCard.tab === 'CUSTOM MSG';
+                  toggleMainCard(
+                    {
+                      kind: 'CUSTOM_MESSAGE',
+                      tab: 'CUSTOM MSG',
+                      heading: overlay.customMsgHeading || 'CUSTOM MESSAGE',
+                      description: overlay.customMsgDescription,
+                    },
+                    active,
+                    'Custom Message'
+                  );
+                }}
+                className={`w-full ${chipBtn(
                   overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
-                  overlay.mainCard.tab === tab;
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() =>
-                      toggleMainCard(
-                        {
-                          kind: 'CUSTOM_MESSAGE',
-                          tab,
-                          heading: overlay.customMsgHeading || displayLabel,
-                          description: overlay.customMsgDescription,
-                        },
-                        active,
-                        displayLabel
-                      )
-                    }
-                    className={chipBtn(active)}
-                  >
-                    {displayLabel}
-                  </button>
-                );
-              })}
+                    overlay.mainCard.tab === 'CUSTOM MSG'
+                )}`}
+              >
+                <span className="opacity-60 font-mono text-[10px] mr-1">#44</span>
+                Custom Message
+              </button>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-200">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                Highlight Banner (#74) &amp; Title Banner (#94)
+              </p>
+              <input
+                id="highlight_message_heading"
+                type="text"
+                value={overlay.highlightMsgHeading ?? ''}
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, highlightMsgHeading: e.target.value },
+                  }))
+                }
+                placeholder="Highlight / Title Heading (e.g., GRAND FINALE LIVE)"
+                className={homeInputClass}
+              />
+              <input
+                id="highlight_message_description"
+                type="text"
+                value={overlay.highlightMsgDescription ?? ''}
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, highlightMsgDescription: e.target.value },
+                  }))
+                }
+                placeholder="Highlight / Title Subline..."
+                className={homeInputClass}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-overlay-id={74}
+                  onClick={() => {
+                    const active =
+                      overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+                      overlay.mainCard.tab === 'OTHER';
+                    toggleMainCard(
+                      {
+                        kind: 'CUSTOM_MESSAGE',
+                        tab: 'OTHER',
+                        heading:
+                          overlay.highlightMsgHeading ||
+                          overlay.customMsgHeading ||
+                          'MATCH HIGHLIGHT',
+                        description:
+                          overlay.highlightMsgDescription || overlay.customMsgDescription,
+                      },
+                      active,
+                      'Highlight Banner'
+                    );
+                  }}
+                  className={chipBtn(
+                    overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+                      overlay.mainCard.tab === 'OTHER'
+                  )}
+                >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#74</span>
+                  Highlight Banner
+                </button>
+                <button
+                  type="button"
+                  data-overlay-id={94}
+                  onClick={() => {
+                    const active =
+                      overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+                      overlay.mainCard.tab === 'TITLE';
+                    toggleMainCard(
+                      {
+                        kind: 'CUSTOM_MESSAGE',
+                        tab: 'TITLE',
+                        heading:
+                          overlay.highlightMsgHeading ||
+                          overlay.customMsgHeading ||
+                          'TITLE BANNER',
+                        description:
+                          overlay.highlightMsgDescription || overlay.customMsgDescription,
+                      },
+                      active,
+                      'Title Banner'
+                    );
+                  }}
+                  className={chipBtn(
+                    overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+                      overlay.mainCard.tab === 'TITLE'
+                  )}
+                >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#94</span>
+                  Title Banner
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -1133,6 +1494,7 @@ export function TvOverlayControllerView({
           </div>
           <div className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
             {TOURNAMENT_STAT_MODES.map((mode) => {
+              const oid = TOURNAMENT_STAT_IDS[mode];
               const active =
                 overlay.mainCard.kind === 'TOURNAMENT_STATS' &&
                 overlay.mainCard.mode === mode;
@@ -1140,11 +1502,13 @@ export function TvOverlayControllerView({
                 <button
                   key={mode}
                   type="button"
+                  data-overlay-id={oid}
                   onClick={() =>
                     toggleMainCard({ kind: 'TOURNAMENT_STATS', mode }, active, mode)
                   }
                   className={chipBtn(active)}
                 >
+                  <span className="opacity-60 font-mono text-[10px] mr-1">#{oid}</span>
                   {mode}
                 </button>
               );
@@ -1153,7 +1517,7 @@ export function TvOverlayControllerView({
         </section>
       </div>
 
-      {/* 12. TEAMWISE PLAYER STATS + 13. PLAYER OF THE MATCH */}
+      {/* 12. TEAMWISE PLAYER STATS (#tour_team, #tour_player) + 13. PLAYER OF THE MATCH (#tour_match, #99, #95) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-xl wo-card overflow-hidden">
           <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase">
@@ -1162,6 +1526,7 @@ export function TvOverlayControllerView({
           <div className="p-4 space-y-2.5">
             <div className="grid grid-cols-2 gap-2">
               <select
+                id="tour_team"
                 value={selectedTeamForStats?.id || ''}
                 onChange={(e) =>
                   updateState((prev) => ({
@@ -1186,6 +1551,7 @@ export function TvOverlayControllerView({
                 )}
               </select>
               <select
+                id="tour_player"
                 value={
                   overlay.selectedTeamPlayerId ||
                   selectedTeamForStats?.players[0]?.id ||
@@ -1256,61 +1622,110 @@ export function TvOverlayControllerView({
             PLAYER OF THE MATCH
           </div>
           <div className="p-4 space-y-2.5">
-            <select
-              value={
-                overlay.selectedPomPlayerId ||
-                activeMatch?.playerOfMatchId ||
-                allMatchPlayers[0]?.id ||
-                ''
-              }
-              onChange={(e) =>
-                updateState((prev) => ({
-                  ...prev,
-                  overlay: { ...prev.overlay, selectedPomPlayerId: e.target.value },
-                }))
-              }
-              className={`w-full ${homeSelectClass}`}
-            >
-              {allMatchPlayers.length === 0 ? (
-                <option value="">No players in active match</option>
-              ) : (
-                allMatchPlayers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))
-              )}
-            </select>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select
+                id="tour_match"
+                value={selectedPomMatch?.id || ''}
+                onChange={(e) => {
+                  const nextMatch = state.matches.find((m) => m.id === e.target.value);
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: {
+                      ...prev.overlay,
+                      selectedPomMatchId: e.target.value,
+                      selectedPomPlayerId: nextMatch?.playerOfMatchId || '',
+                    },
+                  }));
+                }}
+                className={homeSelectClass}
+              >
+                {state.matches.length === 0 ? (
+                  <option value="">No matches yet</option>
+                ) : (
+                  state.matches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.matchLabel}: {teamMap.get(m.team1Id)?.shortName || 'T1'} vs{' '}
+                      {teamMap.get(m.team2Id)?.shortName || 'T2'}
+                    </option>
+                  ))
+                )}
+              </select>
+
+              <select
+                value={
+                  overlay.selectedPomPlayerId ||
+                  selectedPomMatch?.playerOfMatchId ||
+                  pomMatchPlayers[0]?.id ||
+                  ''
+                }
+                onChange={(e) =>
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, selectedPomPlayerId: e.target.value },
+                  }))
+                }
+                className={homeSelectClass}
+              >
+                {pomMatchPlayers.length === 0 ? (
+                  <option value="">No players in match</option>
+                ) : (
+                  pomMatchPlayers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              {(['Name', 'Stats'] as const).map((display) => {
+              {(
+                [
+                  { display: 'Name', oid: 99, label: 'POTM Name' },
+                  { display: 'Stats', oid: 95, label: 'POTM Stats' },
+                ] as const
+              ).map((item) => {
                 const pid =
                   overlay.selectedPomPlayerId ||
-                  activeMatch?.playerOfMatchId ||
-                  allMatchPlayers[0]?.id ||
+                  selectedPomMatch?.playerOfMatchId ||
+                  pomMatchPlayers[0]?.id ||
                   '';
                 const active =
                   overlay.mainCard.kind === 'PLAYER_OF_MATCH' &&
-                  overlay.mainCard.display === display;
+                  overlay.mainCard.display === item.display;
                 return (
                   <button
-                    key={display}
+                    key={item.display}
                     type="button"
+                    data-overlay-id={item.oid}
                     onClick={() =>
                       toggleMainCard(
-                        { kind: 'PLAYER_OF_MATCH', playerId: pid, display },
+                        {
+                          kind: 'PLAYER_OF_MATCH',
+                          playerId: pid,
+                          matchId: selectedPomMatch?.id,
+                          display: item.display,
+                        },
                         active,
-                        `Player of Match (${display})`
+                        item.label
                       )
                     }
                     className={chipBtn(active)}
                   >
-                    POM {display}
+                    <span className="opacity-60 font-mono text-[10px] mr-1">#{item.oid}</span>
+                    {item.label}
                   </button>
                 );
               })}
             </div>
           </div>
         </section>
+      </div>
+        </div>
+
+        {/* Sticky Side-by-Side Live Preview Column */}
+        {previewLayout === 'side' && (
+          <div className="xl:sticky xl:top-4 space-y-3">{renderPreviewPanel()}</div>
+        )}
       </div>
 
       <WorldCupUnlockModal

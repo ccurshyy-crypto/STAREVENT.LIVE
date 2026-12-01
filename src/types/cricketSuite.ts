@@ -396,7 +396,7 @@ export type MainOverlayCard =
   | { kind: 'GRAPHS'; mode: 'manhatt' | 'worm' }
   | { kind: 'POINTS_TABLE'; groupId: string | 'ALL' }
   | { kind: 'DAY_WISE'; day: string }
-  | { kind: 'CUSTOM_MESSAGE'; tab: 'CUSTOM MSG' | 'OTHER'; heading: string; description: string }
+  | { kind: 'CUSTOM_MESSAGE'; tab: 'CUSTOM MSG' | 'OTHER' | 'TITLE'; heading: string; description: string }
   | { kind: 'TOURNAMENT_STATS'; mode: TournamentStatMode }
   | {
       kind: 'TEAM_PLAYER_STATS';
@@ -405,7 +405,7 @@ export type MainOverlayCard =
       category: 'batting' | 'bowling';
       mode: string;
     }
-  | { kind: 'PLAYER_OF_MATCH'; playerId: string; display: 'Name' | 'Stats' };
+  | { kind: 'PLAYER_OF_MATCH'; playerId: string; display: 'Name' | 'Stats'; matchId?: string };
 
 export interface OverlayControlState {
   showPlayerPhoto: boolean;
@@ -423,9 +423,12 @@ export interface OverlayControlState {
   selectedTeamForStatsId: string;
   selectedTeamPlayerId: string;
   selectedPomPlayerId: string;
-  customMsgTab: 'CUSTOM MSG' | 'OTHER';
+  selectedPomMatchId?: string;
+  customMsgTab: 'CUSTOM MSG' | 'OTHER' | 'TITLE';
   customMsgHeading: string;
   customMsgDescription: string;
+  highlightMsgHeading?: string;
+  highlightMsgDescription?: string;
 }
 
 export interface CricketSuiteState {
