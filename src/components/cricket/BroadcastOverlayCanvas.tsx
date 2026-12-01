@@ -33,6 +33,12 @@ import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import {
+  CarbonRedBattingCardOverlay,
+  CarbonRedMatchSummaryOverlay,
+  CarbonRedPlayingXIOverlay,
+  CarbonRedVersusWithLogoOverlay,
+} from './CarbonRedThemeOverlays';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
@@ -133,6 +139,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     match &&
       overlay.mainCard.kind === 'MATCH_STATS' &&
       overlay.mainCard.mode === 'Match Summary'
+  );
+  const isCarbonRedFullScreenCardActive = Boolean(
+    useCarbonRedProPatti &&
+      match &&
+      overlay.mainCard.kind === 'MATCH_STATS' &&
+      (overlay.mainCard.mode === 'Match Summary' ||
+        overlay.mainCard.mode === '1st inn Batting card' ||
+        overlay.mainCard.mode === 'Batting card' ||
+        overlay.mainCard.mode === 'Both Playing XI' ||
+        overlay.mainCard.mode === 'Batting Playing XI' ||
+        overlay.mainCard.mode === 'Bowling Playing XI')
+  );
+  const isCarbonRedVersusWithLogoActive = Boolean(
+    useCarbonRedProPatti &&
+      overlay.bottomScoreMode === 'Versus With Logo' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
   );
 
   const isCompletelyEmpty =
@@ -892,6 +915,29 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode.includes('Playing XI')) {
+        if (useCarbonRedProPatti) {
+          const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
+            mMode === 'Batting Playing XI'
+              ? 'Batting Playing XI'
+              : mMode === 'Bowling Playing XI'
+                ? 'Bowling Playing XI'
+                : 'Both Playing XI';
+          const leftXiTeam =
+            xiMode === 'Both Playing XI' ? team1 ?? batTeam : batTeam ?? team1;
+          const rightXiTeam =
+            xiMode === 'Both Playing XI' ? team2 ?? bowlTeam : bowlTeam ?? team2;
+          return (
+            <CarbonRedPlayingXIOverlay
+              mode={xiMode}
+              match={match}
+              leftTeam={leftXiTeam}
+              rightTeam={rightXiTeam}
+              tournament={activeMatchTournament ?? tournament}
+              tossWinnerTeam={teamMap.get(match.tossWinnerId)}
+              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+            />
+          );
+        }
         const showBat = mMode === 'Batting Playing XI' || mMode === 'Both Playing XI';
         const showBowl = mMode === 'Bowling Playing XI' || mMode === 'Both Playing XI';
         return (
@@ -935,6 +981,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Summary') {
+        if (useCarbonRedProPatti) {
+          return (
+            <CarbonRedMatchSummaryOverlay
+              match={match}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+            />
+          );
+        }
         const matchGroup = match.groupId
           ? state.groups.find((g) => g.id === match.groupId)
           : undefined;
@@ -1016,6 +1072,28 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       // Default Match Stats: Batting card / Mini Batting card / 1st inn Batting card
+      if (
+        useCarbonRedProPatti &&
+        (mMode === '1st inn Batting card' || mMode === 'Batting card')
+      ) {
+        const useFirstInn =
+          mMode === '1st inn Batting card' || match.currentInningsIndex === 0;
+        const targetInn = useFirstInn
+          ? match.innings[0]
+          : activeInn ?? match.innings[0];
+        return (
+          <CarbonRedBattingCardOverlay
+            match={match}
+            innings={targetInn}
+            inningsLabel={
+              useFirstInn ? '1st Innings Batting Card' : '2nd Innings Batting Card'
+            }
+            tournament={activeMatchTournament ?? tournament}
+            teamMap={teamMap}
+            channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+          />
+        );
+      }
       const rows = mMode.startsWith('1st') ? inn1BatCard : battingCard;
       const limit = mMode.includes('Mini') ? 5 : 9;
       return (
@@ -1057,7 +1135,19 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   };
 
   const renderBottomBar = () => {
-    if (isMatchSummaryActive) return null;
+    if (isMatchSummaryActive || isCarbonRedFullScreenCardActive) return null;
+
+    if (isCarbonRedVersusWithLogoActive) {
+      return (
+        <CarbonRedVersusWithLogoOverlay
+          team1={team1 ?? batTeam}
+          team2={team2 ?? bowlTeam}
+          tournament={activeMatchTournament ?? tournament}
+          match={match}
+          channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+        />
+      );
+    }
 
     const mode = overlay.bottomScoreMode;
     const liveActiveEvent =
