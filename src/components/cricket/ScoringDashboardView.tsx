@@ -255,6 +255,7 @@ export function ScoringDashboardView({
 
   const triggerScoringTeamLogoUpload = (teamId: string | undefined) => {
     if (!teamId) return;
+    if (match && (match.status === 'completed' || match.innings[1]?.completed)) return;
     quickLogoTargetTeamIdRef.current = teamId;
     quickTeamLogoInputRef.current?.click();
   };
@@ -355,6 +356,9 @@ export function ScoringDashboardView({
   const secondInningsSetupPromptKey =
     needsSecondInningsSetupSafe && match ? `${match.id}:inn2setup` : '';
 
+  const isSecondInningEndedSafe = Boolean(
+    match && (match.status === 'completed' || match.innings[1]?.completed)
+  );
   const isMatchCompletedPendingConfirmSafe = Boolean(
     match && match.status === 'completed' && !match.matchCompletedConfirmed
   );
@@ -367,8 +371,25 @@ export function ScoringDashboardView({
     if (match) {
       setScorecardInningsTab(match.currentInningsIndex);
       setOversInningsTab(match.currentInningsIndex);
+      setKeypadPanel('main');
     }
   }, [match?.id, match?.currentInningsIndex]);
+
+  useEffect(() => {
+    if (!isSecondInningEndedSafe) return;
+    setKeypadPanel('main');
+    setSlotMenuOpen(null);
+    setEditScoreModalOpen(false);
+    setWicketModalOpen(false);
+    setPlayerPickerSlot(null);
+    setOverCompleteModalOpen(false);
+    setNewBatterModalOpen(false);
+    setChangeTargetModalOpen(false);
+    setChangeOverModalOpen(false);
+    setMatchSettingModalOpen(false);
+    setWalkOverModalOpen(false);
+    setEditPlayerModal(null);
+  }, [isSecondInningEndedSafe]);
 
   useEffect(() => {
     if (newBatterPromptKey) {
@@ -616,9 +637,12 @@ export function ScoringDashboardView({
     match.status !== 'completed' &&
     (!activeInn.strikerId || !activeInn.nonStrikerId || !activeInn.bowlerId);
   const isTournamentExpiredFlag = isTournamentExpired(tournament);
+  const isSecondInningEnded = Boolean(
+    match.status === 'completed' || match.innings[1]?.completed
+  );
   const isScoringLocked =
     isTournamentExpiredFlag ||
-    match.status === 'completed' ||
+    isSecondInningEnded ||
     activeInn.completed ||
     isPendingNewBatter ||
     isPendingBowlerChange ||
@@ -655,6 +679,7 @@ export function ScoringDashboardView({
   };
 
   const recordDelivery = (input: DeliveryInput, label?: string) => {
+    if (isSecondInningEnded) return;
     const nowTs = performance.now();
     if (nowTs - lastScoringActionTsRef.current < 180) {
       return;
@@ -690,7 +715,7 @@ export function ScoringDashboardView({
       onToast(
         match.status === 'innings_break'
           ? '1st Innings finished. Click "End Innings & Switch to 2nd Innings" to continue.'
-          : 'Match is completed. Use UNDO if you need to correct the last ball.'
+          : 'Match is completed.'
       );
       return;
     }
@@ -718,6 +743,7 @@ export function ScoringDashboardView({
   };
 
   const handleSwapBatsmen = () => {
+    if (isSecondInningEnded) return;
     if (!activeInn.strikerId && !activeInn.nonStrikerId) return;
     updateCurrentMatch(
       (m) => {
@@ -738,6 +764,7 @@ export function ScoringDashboardView({
   };
 
   const handleUndo = () => {
+    if (isSecondInningEnded) return;
     const nowTs = performance.now();
     if (nowTs - lastUndoActionTsRef.current < 180) {
       return;
@@ -867,6 +894,7 @@ export function ScoringDashboardView({
   };
 
   const handleCompleteInningsOrMatch = () => {
+    if (isSecondInningEnded) return;
     updateCurrentMatch((m) => {
       const nextInnings = [
         structuredClone(m.innings[0]),
@@ -986,6 +1014,7 @@ export function ScoringDashboardView({
   };
 
   const openWicketModal = () => {
+    if (isSecondInningEnded) return;
     setWicketStep('types');
     setWicketType('Bowled');
     setWicketDismissedId(activeInn.strikerId);
@@ -1176,6 +1205,7 @@ export function ScoringDashboardView({
   };
 
   const openEditPlayerModal = (slot: 'striker' | 'nonStriker' | 'bowler') => {
+    if (isSecondInningEnded) return;
     setSlotMenuOpen(null);
     if (slot === 'striker') {
       if (!activeInn.strikerId || !battingTeam) return;
@@ -1489,6 +1519,7 @@ export function ScoringDashboardView({
   };
 
   const openEditScoreModal = (idx: 0 | 1) => {
+    if (isSecondInningEnded) return;
     const targetInn = match.innings[idx];
     setEditInningsIdx(idx);
     setEditRuns(String(targetInn.runs));
@@ -1851,9 +1882,13 @@ export function ScoringDashboardView({
                       {batTeam && (
                         <button
                           type="button"
+                          disabled={isSecondInningEnded}
+                          aria-disabled={isSecondInningEnded ? 'true' : undefined}
                           onClick={() => triggerScoringTeamLogoUpload(batTeam.id)}
                           title={batTeam.logoUrl ? 'Change team logo' : 'Add team logo'}
-                          className="relative w-10 h-10 rounded-lg border border-orange-200 bg-orange-50/70 flex items-center justify-center overflow-hidden shrink-0 hover:border-[#FF8C00] transition-colors"
+                          className={`relative w-10 h-10 rounded-lg border border-orange-200 bg-orange-50/70 flex items-center justify-center overflow-hidden shrink-0 hover:border-[#FF8C00] transition-colors ${
+                            isSecondInningEnded ? 'opacity-45 pointer-events-none cursor-not-allowed' : ''
+                          }`}
                         >
                           {batTeam.logoUrl ? (
                             <img
@@ -1897,9 +1932,11 @@ export function ScoringDashboardView({
                       {batTeam && (
                         <button
                           type="button"
+                          disabled={isSecondInningEnded}
+                          aria-disabled={isSecondInningEnded ? 'true' : undefined}
                           onClick={() => triggerScoringTeamLogoUpload(batTeam.id)}
                           title={batTeam.logoUrl ? 'Change team logo' : 'Upload team logo'}
-                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg wo-btn-secondary text-xs font-bold"
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-bold"
                         >
                           <Camera className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
                           <span>Logo</span>
@@ -1907,8 +1944,10 @@ export function ScoringDashboardView({
                       )}
                       <button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         onClick={() => openEditScoreModal(idx)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg wo-btn-secondary text-xs font-bold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-bold"
                       >
                         <Edit3 className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
                         <span>Edit</span>
@@ -1982,8 +2021,10 @@ export function ScoringDashboardView({
               {isFirstInningsEnded && (
                 <button
                   type="button"
+                  disabled={isSecondInningEnded}
+                  aria-disabled={isSecondInningEnded ? 'true' : undefined}
                   onClick={openInningsSwitchModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary text-white text-xs font-black animate-pulse"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white text-xs font-black animate-pulse"
                 >
                   <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>CONFIRM &amp; SWITCH TO 2ND INNINGS</span>
@@ -1993,8 +2034,13 @@ export function ScoringDashboardView({
               {match.status === 'completed' && !match.matchCompletedConfirmed && (
                 <button
                   type="button"
-                  onClick={() => setMatchCompleteModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary text-white text-xs font-black tracking-wide animate-pulse"
+                  disabled={isSecondInningEnded}
+                  aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                  onClick={() => {
+                    if (isSecondInningEnded) return;
+                    setMatchCompleteModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed disabled:animate-none text-white text-xs font-black tracking-wide animate-pulse"
                 >
                   <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>CONFIRM MATCH COMPLETED</span>
@@ -2003,8 +2049,13 @@ export function ScoringDashboardView({
 
               <button
                 type="button"
-                onClick={() => setMatchSummaryModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg wo-btn-soft text-xs font-extrabold transition-colors whitespace-nowrap"
+                disabled={isSecondInningEnded}
+                aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                onClick={() => {
+                  if (isSecondInningEnded) return;
+                  setMatchSummaryModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-extrabold transition-colors whitespace-nowrap"
               >
                 <Trophy className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
                 <span>View Match Summary</span>
@@ -2013,11 +2064,14 @@ export function ScoringDashboardView({
               {match.status === 'completed' && (
                 <button
                   type="button"
+                  disabled={isSecondInningEnded}
+                  aria-disabled={isSecondInningEnded ? 'true' : undefined}
                   onClick={() => {
+                    if (isSecondInningEnded) return;
                     setSelectedPomId(match.playerOfMatchId || '');
                     setPomModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg wo-btn-soft text-xs font-extrabold"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-extrabold"
                 >
                   <Award className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Set Player of the Match</span>
@@ -2050,7 +2104,10 @@ export function ScoringDashboardView({
                     <div className="relative" data-slot-menu="true">
                       <button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         onClick={() => {
+                          if (isSecondInningEnded) return;
                           if (needsStriker) {
                             if (isPendingNewBatter) setNewBatterModalOpen(true);
                             else setPlayerPickerSlot('striker');
@@ -2060,14 +2117,14 @@ export function ScoringDashboardView({
                         }}
                         aria-label="Edit or Replace Striker"
                         aria-expanded={slotMenuOpen === 'striker'}
-                        className="p-1 rounded-md text-white hover:bg-white/20 inline-flex items-center gap-1 transition-colors"
+                        className="p-1 rounded-md text-white hover:bg-white/20 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
                       >
                         <UserPen className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  {slotMenuOpen === 'striker' && !needsStriker && (
+                  {slotMenuOpen === 'striker' && !needsStriker && !isSecondInningEnded && (
                     <div
                       data-slot-menu="true"
                       className="absolute right-2.5 top-[44px] z-50 w-48 rounded-lg bg-white border border-orange-200 overflow-hidden text-left shadow-2xl"
@@ -2098,17 +2155,19 @@ export function ScoringDashboardView({
                     <div className="p-2.5 flex-1 flex">
                       <motion.button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         initial={{ opacity: 0, scale: 0.96 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        whileHover={{ scale: 1.015 }}
-                        whileTap={{ scale: 0.96 }}
+                        whileHover={isSecondInningEnded ? undefined : { scale: 1.015 }}
+                        whileTap={isSecondInningEnded ? undefined : { scale: 0.96 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        onClick={() =>
-                          isPendingNewBatter
-                            ? setNewBatterModalOpen(true)
-                            : setPlayerPickerSlot('striker')
-                        }
-                        className="w-full min-h-[88px] rounded-lg wo-btn-primary text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
+                        onClick={() => {
+                          if (isSecondInningEnded) return;
+                          if (isPendingNewBatter) setNewBatterModalOpen(true);
+                          else setPlayerPickerSlot('striker');
+                        }}
+                        className="w-full min-h-[88px] rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
                       >
                         Select Batsman
                       </motion.button>
@@ -2170,9 +2229,11 @@ export function ScoringDashboardView({
             <div className="flex items-center justify-center">
               <button
                 type="button"
+                disabled={isSecondInningEnded}
+                aria-disabled={isSecondInningEnded ? 'true' : undefined}
                 onClick={handleSwapBatsmen}
                 title="Swap Batsmen"
-                className="w-full md:w-12 md:h-12 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 md:p-0 rounded-xl wo-btn-primary text-white text-xs font-black"
+                className="w-full md:w-12 md:h-12 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 md:p-0 rounded-xl wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white text-xs font-black"
               >
                 <ArrowLeftRight className="w-5 h-5" aria-hidden="true" />
                 <span className="md:hidden">SWAP BATSMEN</span>
@@ -2200,7 +2261,10 @@ export function ScoringDashboardView({
                     <div className="relative" data-slot-menu="true">
                       <button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         onClick={() => {
+                          if (isSecondInningEnded) return;
                           if (needsNonStriker) {
                             if (isPendingNewBatter) setNewBatterModalOpen(true);
                             else setPlayerPickerSlot('nonStriker');
@@ -2212,14 +2276,14 @@ export function ScoringDashboardView({
                         }}
                         aria-label="Edit or Replace Non-Striker"
                         aria-expanded={slotMenuOpen === 'nonStriker'}
-                        className="p-1 rounded-md text-white hover:bg-white/20 inline-flex items-center gap-1 transition-colors"
+                        className="p-1 rounded-md text-white hover:bg-white/20 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
                       >
                         <UserPen className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  {slotMenuOpen === 'nonStriker' && !needsNonStriker && (
+                  {slotMenuOpen === 'nonStriker' && !needsNonStriker && !isSecondInningEnded && (
                     <div
                       data-slot-menu="true"
                       className="absolute right-2.5 top-[44px] z-50 w-48 rounded-lg bg-white border border-orange-200 overflow-hidden text-left shadow-2xl"
@@ -2250,17 +2314,19 @@ export function ScoringDashboardView({
                     <div className="p-2.5 flex-1 flex">
                       <motion.button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         initial={{ opacity: 0, scale: 0.96 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        whileHover={{ scale: 1.015 }}
-                        whileTap={{ scale: 0.96 }}
+                        whileHover={isSecondInningEnded ? undefined : { scale: 1.015 }}
+                        whileTap={isSecondInningEnded ? undefined : { scale: 0.96 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        onClick={() =>
-                          isPendingNewBatter
-                            ? setNewBatterModalOpen(true)
-                            : setPlayerPickerSlot('nonStriker')
-                        }
-                        className="w-full min-h-[88px] rounded-lg wo-btn-primary text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
+                        onClick={() => {
+                          if (isSecondInningEnded) return;
+                          if (isPendingNewBatter) setNewBatterModalOpen(true);
+                          else setPlayerPickerSlot('nonStriker');
+                        }}
+                        className="w-full min-h-[88px] rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
                       >
                         Select Batsman
                       </motion.button>
@@ -2316,6 +2382,7 @@ export function ScoringDashboardView({
                 (isPendingBowlerChange || !activeInn.bowlerId) &&
                 !activeInn.completed &&
                 match.status !== 'completed';
+              const showSelectBowlerButton = needsNewBowler || !activeInn.bowlerId;
               return (
                 <div
                   className={`relative rounded-xl wo-card transition-all flex flex-col text-slate-900 ${
@@ -2340,7 +2407,10 @@ export function ScoringDashboardView({
                     <div className="relative" data-slot-menu="true">
                       <button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         onClick={() => {
+                          if (isSecondInningEnded) return;
                           if (needsNewBowler) {
                             if (isPendingBowlerChange) setOverCompleteModalOpen(true);
                             else setPlayerPickerSlot('bowler');
@@ -2350,14 +2420,14 @@ export function ScoringDashboardView({
                         }}
                         aria-label="Edit or Replace Bowler"
                         aria-expanded={slotMenuOpen === 'bowler'}
-                        className="p-1 rounded-md text-white hover:bg-white/20 inline-flex items-center gap-1 transition-colors"
+                        className="p-1 rounded-md text-white hover:bg-white/20 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center gap-1 transition-colors"
                       >
                         <UserPen className="w-4 h-4" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  {slotMenuOpen === 'bowler' && !needsNewBowler && (
+                  {slotMenuOpen === 'bowler' && !showSelectBowlerButton && !isSecondInningEnded && (
                     <div
                       data-slot-menu="true"
                       className="absolute right-2.5 top-[44px] z-50 w-48 rounded-lg bg-white border border-orange-200 overflow-hidden text-left shadow-2xl"
@@ -2385,21 +2455,23 @@ export function ScoringDashboardView({
                     </div>
                   )}
 
-                  {needsNewBowler ? (
+                  {showSelectBowlerButton ? (
                     <div className="p-2.5 flex-1 flex">
                       <motion.button
                         type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         initial={{ opacity: 0, scale: 0.96 }}
                         animate={{ opacity: 1, scale: 1 }}
-                        whileHover={{ scale: 1.015 }}
-                        whileTap={{ scale: 0.96 }}
+                        whileHover={isSecondInningEnded ? undefined : { scale: 1.015 }}
+                        whileTap={isSecondInningEnded ? undefined : { scale: 0.96 }}
                         transition={{ type: 'spring', stiffness: 420, damping: 24 }}
-                        onClick={() =>
-                          isPendingBowlerChange
-                            ? setOverCompleteModalOpen(true)
-                            : setPlayerPickerSlot('bowler')
-                        }
-                        className="w-full min-h-[88px] rounded-lg wo-btn-primary text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
+                        onClick={() => {
+                          if (isSecondInningEnded) return;
+                          if (isPendingBowlerChange) setOverCompleteModalOpen(true);
+                          else setPlayerPickerSlot('bowler');
+                        }}
+                        className="w-full min-h-[88px] rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-base sm:text-lg tracking-wide flex items-center justify-center"
                       >
                         Select Bowler
                       </motion.button>
@@ -2518,8 +2590,10 @@ export function ScoringDashboardView({
                   {match.undoStack.length > 0 && (
                     <button
                       type="button"
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
                       onClick={handleUndo}
-                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/35 text-white text-xs font-bold"
+                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/35 text-white disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-bold"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>UNDO</span>
@@ -2527,8 +2601,13 @@ export function ScoringDashboardView({
                   )}
                   <button
                     type="button"
-                    onClick={() => setMatchCompleteModalOpen(true)}
-                    className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFF3E0] text-[#E87500] font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors inline-flex items-center gap-1.5"
+                    disabled={isSecondInningEnded}
+                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                    onClick={() => {
+                      if (isSecondInningEnded) return;
+                      setMatchCompleteModalOpen(true);
+                    }}
+                    className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFF3E0] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-[#E87500] font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors inline-flex items-center gap-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                     <span>CONFIRM MATCH COMPLETED</span>
@@ -2561,18 +2640,26 @@ export function ScoringDashboardView({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => setMatchSummaryModalOpen(true)}
-                    className="px-4 py-2 rounded-lg wo-btn-primary text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
+                    disabled={isSecondInningEnded}
+                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                    onClick={() => {
+                      if (isSecondInningEnded) return;
+                      setMatchSummaryModalOpen(true);
+                    }}
+                    className="px-4 py-2 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
                   >
                     VIEW MATCH SUMMARY
                   </button>
                   <button
                     type="button"
+                    disabled={isSecondInningEnded}
+                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
                     onClick={() => {
+                      if (isSecondInningEnded) return;
                       setOversInningsTab(inn2.balls.length > 0 ? 1 : 0);
                       setActiveTab('overs');
                     }}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
+                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
                   >
                     OVERS &amp; FULL SUMMARY
                   </button>
@@ -2689,11 +2776,12 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 0 })}
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       0
                     </motion.button>
@@ -2702,11 +2790,15 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-                      onClick={() => setKeypadPanel('DCL')}
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-xs sm:text-sm tracking-wide"
+                      onClick={() => {
+                        if (isScoringLocked) return;
+                        setKeypadPanel('DCL');
+                      }}
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-xs sm:text-sm tracking-wide"
                     >
                       DCL
                     </motion.button>
@@ -2717,11 +2809,12 @@ export function ScoringDashboardView({
                         key={`run-${r}`}
                         type="button"
                         disabled={isScoringLocked}
+                        aria-disabled={isScoringLocked ? 'true' : undefined}
                         whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                         whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => recordDelivery({ runsOffBat: r })}
-                        className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                        className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                       >
                         {r}
                       </motion.button>
@@ -2731,6 +2824,7 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 4 (Triggers FOUR Overlay)"
                       whileHover={isScoringLocked ? undefined : { scale: 1.07, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
@@ -2741,7 +2835,7 @@ export function ScoringDashboardView({
                           'FOUR +4 Runs'
                         )
                       }
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#EAB308] hover:from-[#FEF08A] hover:to-[#CA8A04] border border-[#CA8A04] shadow-sm disabled:opacity-45 text-slate-950 font-display font-black text-sm sm:text-base transition-colors"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#EAB308] hover:from-[#FEF08A] hover:to-[#CA8A04] border border-[#CA8A04] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-slate-950 font-display font-black text-sm sm:text-base transition-colors"
                     >
                       4
                     </motion.button>
@@ -2750,6 +2844,7 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 6 (Triggers SIXER Overlay)"
                       whileHover={isScoringLocked ? undefined : { scale: 1.07, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
@@ -2760,7 +2855,7 @@ export function ScoringDashboardView({
                           'SIX +6 Runs'
                         )
                       }
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FF8C00] via-[#EA580C] to-[#C2410C] hover:from-[#FFA02E] hover:to-[#9A3412] border border-[#9A3412] shadow-sm disabled:opacity-45 text-white font-display font-black text-sm sm:text-base transition-colors"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FF8C00] via-[#EA580C] to-[#C2410C] hover:from-[#FFA02E] hover:to-[#9A3412] border border-[#9A3412] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-sm sm:text-base transition-colors"
                     >
                       6
                     </motion.button>
@@ -2772,6 +2867,7 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="4 Runs (Counted in runs only — no boundary overlay)"
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
@@ -2782,7 +2878,7 @@ export function ScoringDashboardView({
                           '+4 Runs'
                         )
                       }
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       4
                     </motion.button>
@@ -2791,11 +2887,12 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 5 }, '+5 Runs')}
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       5
                     </motion.button>
@@ -2804,6 +2901,7 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="6 Runs (Counted in runs only — no boundary overlay)"
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
@@ -2814,7 +2912,7 @@ export function ScoringDashboardView({
                           '+6 Runs'
                         )
                       }
-                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                      className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       6
                     </motion.button>
@@ -2825,11 +2923,15 @@ export function ScoringDashboardView({
                         key={ex}
                         type="button"
                         disabled={isScoringLocked}
+                        aria-disabled={isScoringLocked ? 'true' : undefined}
                         whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                         whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-                        onClick={() => setKeypadPanel(ex)}
-                        className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-xs sm:text-sm tracking-wide"
+                        onClick={() => {
+                          if (isScoringLocked) return;
+                          setKeypadPanel(ex);
+                        }}
+                        className="w-full sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-xs sm:text-sm tracking-wide"
                       >
                         {ex}
                       </motion.button>
@@ -2842,11 +2944,12 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={openWicketModal}
-                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-[#DC2626] hover:bg-[#B91C1C] shadow-sm disabled:opacity-45 text-white font-display font-black text-xs sm:text-sm tracking-wide transition-colors"
+                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] bg-[#DC2626] hover:bg-[#B91C1C] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-xs sm:text-sm tracking-wide transition-colors"
                     >
                       OUT
                     </motion.button>
@@ -2854,11 +2957,16 @@ export function ScoringDashboardView({
                     {/* More */}
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.06, y: -2 }}
-                      whileTap={{ scale: 0.92 }}
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.06, y: -2 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.92 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-                      onClick={() => setKeypadPanel('MORE')}
-                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft font-display font-extrabold text-xs sm:text-sm transition-colors"
+                      onClick={() => {
+                        if (isSecondInningEnded) return;
+                        setKeypadPanel('MORE');
+                      }}
+                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-xs sm:text-sm transition-colors"
                     >
                       More
                     </motion.button>
@@ -2867,11 +2975,15 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -2 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-                      onClick={() => setKeypadPanel('MORE_RUNS')}
-                      className="flex-[1.6] sm:flex-none h-[44px] sm:h-[48px] px-2.5 sm:px-4 rounded-[11px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-xs sm:text-sm tracking-wide whitespace-nowrap"
+                      onClick={() => {
+                        if (isScoringLocked) return;
+                        setKeypadPanel('MORE_RUNS');
+                      }}
+                      className="flex-[1.6] sm:flex-none h-[44px] sm:h-[48px] px-2.5 sm:px-4 rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm tracking-wide whitespace-nowrap"
                     >
                       7 8 9 10..
                     </motion.button>
@@ -2879,13 +2991,15 @@ export function ScoringDashboardView({
                     {/* Edit Score (Pencil) */}
                     <motion.button
                       type="button"
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
                       title="Edit Score"
                       aria-label="Edit Score"
-                      whileHover={{ scale: 1.05, y: -2 }}
-                      whileTap={{ scale: 0.94 }}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.05, y: -2 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => openEditScoreModal(innIdx)}
-                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft inline-flex items-center justify-center"
+                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center"
                     >
                       <Pencil className="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true" />
                     </motion.button>
@@ -2895,26 +3009,29 @@ export function ScoringDashboardView({
                       type="button"
                       title="Undo Last Ball"
                       aria-label="Undo Last Ball"
-                      disabled={!match.undoStack.length}
-                      whileHover={!match.undoStack.length ? undefined : { scale: 1.05, y: -2 }}
-                      whileTap={!match.undoStack.length ? undefined : { scale: 0.94 }}
+                      disabled={!match.undoStack.length || isSecondInningEnded}
+                      aria-disabled={!match.undoStack.length || isSecondInningEnded ? 'true' : undefined}
+                      whileHover={!match.undoStack.length || isSecondInningEnded ? undefined : { scale: 1.05, y: -2 }}
+                      whileTap={!match.undoStack.length || isSecondInningEnded ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={handleUndo}
-                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 inline-flex items-center justify-center"
+                      className="flex-1 sm:flex-none sm:w-[58px] h-[44px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center"
                     >
                       <Undo2 className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.6]" aria-hidden="true" />
                     </motion.button>
 
-                    {/* Overlay Button right inside Number Keypad (Orange & White Theme) */}
+                    {/* Overlay Button right inside Number Keypad — ALWAYS active & clickable even after 2nd inning ends */}
                     <motion.button
                       type="button"
+                      disabled={false}
+                      aria-disabled="false"
                       title="Open Quick Overlay Controls"
                       aria-label="Open Quick Overlay Controls"
                       whileHover={{ scale: 1.04, y: -2 }}
                       whileTap={{ scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => setQuickOverlaySheetOpen(true)}
-                      className="flex-[1.8] sm:flex-none sm:min-w-[116px] h-[44px] sm:h-[48px] px-3 sm:px-5 rounded-[11px] wo-btn-active text-white shadow-sm font-display font-extrabold text-xs sm:text-sm tracking-wide whitespace-nowrap transition-colors"
+                      className="flex-[1.8] sm:flex-none sm:min-w-[116px] h-[44px] sm:h-[48px] px-3 sm:px-5 rounded-[11px] wo-btn-active text-white shadow-sm font-display font-extrabold text-xs sm:text-sm tracking-wide whitespace-nowrap transition-colors pointer-events-auto cursor-pointer opacity-100"
                     >
                       overlay
                     </motion.button>
@@ -3385,19 +3502,24 @@ export function ScoringDashboardView({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.03, y: -1 }}
-                      whileTap={{ scale: 0.95 }}
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={handleCompleteInningsOrMatch}
-                      className="h-12 rounded-[10px] wo-btn-secondary font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       Complete
                     </motion.button>
 
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.03, y: -1 }}
-                      whileTap={{ scale: 0.95 }}
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
+                        if (isSecondInningEnded) return;
                         setQuickTargetValue(
                           String(
                             match.innings[1].target !== null
@@ -3407,20 +3529,23 @@ export function ScoringDashboardView({
                         );
                         setChangeTargetModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       Change Target
                     </motion.button>
 
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.03, y: -1 }}
-                      whileTap={{ scale: 0.95 }}
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
+                        if (isSecondInningEnded) return;
                         setQuickOverValue(String(activeInn.maxOvers || match.oversPerInnings));
                         setChangeOverModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       Change Over
                     </motion.button>
@@ -3428,10 +3553,14 @@ export function ScoringDashboardView({
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
+                      aria-disabled={isScoringLocked ? 'true' : undefined}
                       whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
-                      onClick={() => setKeypadPanel('PENALTY')}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-sm sm:text-base"
+                      onClick={() => {
+                        if (isScoringLocked) return;
+                        setKeypadPanel('PENALTY');
+                      }}
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       Penalty
                     </motion.button>
@@ -3441,23 +3570,31 @@ export function ScoringDashboardView({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.03, y: -1 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={() => setMatchSettingModalOpen(true)}
-                      className="h-12 rounded-[10px] wo-btn-secondary font-display font-bold text-sm sm:text-base"
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
+                      onClick={() => {
+                        if (isSecondInningEnded) return;
+                        setMatchSettingModalOpen(true);
+                      }}
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
                       Setting
                     </motion.button>
 
                     <motion.button
                       type="button"
-                      whileHover={{ scale: 1.03, y: -1 }}
-                      whileTap={{ scale: 0.95 }}
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
+                        if (isSecondInningEnded) return;
                         setWalkOverWinnerId(match.team1Id);
                         setWalkOverModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] bg-[#DC2626] hover:bg-[#B91C1C] shadow-sm text-white font-display font-bold text-sm sm:text-base transition-colors"
+                      className="h-12 rounded-[10px] bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base transition-colors"
                     >
                       Walk Over
                     </motion.button>
@@ -6167,11 +6304,14 @@ export function ScoringDashboardView({
                   {match.undoStack.length > 0 && (
                     <button
                       type="button"
+                      disabled={isSecondInningEnded}
+                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
                       onClick={() => {
+                        if (isSecondInningEnded) return;
                         setMatchCompleteModalOpen(false);
                         handleUndo();
                       }}
-                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-orange-100 hover:bg-orange-200 text-[#E87500] text-xs font-bold"
+                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-orange-100 hover:bg-orange-200 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-[#E87500] text-xs font-bold"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>UNDO</span>

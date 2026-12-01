@@ -866,16 +866,56 @@ export function CarbonRedVersusWithLogoOverlay({
   match,
   channelTitle = 'STAR EVENT LIVE',
 }: CarbonRedVersusWithLogoOverlayProps) {
-  const bottomStripText = [
-    (tournament?.name || channelTitle).toUpperCase(),
-    match?.matchLabel ? match.matchLabel.toUpperCase() : '',
-    match?.stageBadge ? match.stageBadge.toUpperCase() : '',
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  const tournamentTitle = (tournament?.name || channelTitle).trim().toUpperCase();
+  const titleFontSize =
+    tournamentTitle.length <= 28
+      ? 26
+      : tournamentTitle.length <= 44
+        ? 22
+        : tournamentTitle.length <= 66
+          ? 18.5
+          : 16;
+
+  const matchMetaParts = [
+    match?.matchLabel ? match.matchLabel.trim().toUpperCase() : '',
+    match?.stageBadge ? match.stageBadge.trim().toUpperCase() : '',
+    match?.venue ? match.venue.trim().toUpperCase() : '',
+  ].filter(Boolean);
+
+  const bottomStripText =
+    matchMetaParts.length > 0
+      ? matchMetaParts.join(' • ')
+      : `${(team1?.shortName || team1?.name || 'T1').toUpperCase()} VS ${(team2?.shortName || team2?.name || 'T2').toUpperCase()} • ${channelTitle.toUpperCase()}`;
 
   return (
     <CarbonRedOverlayStage bgSrc={VERSUS_LOGO_BG} alt="Versus With Logo Broadcast Overlay">
+      {/* Tournament Name Header centered directly above the team logos & versus banner */}
+      <div
+        className="absolute flex items-center justify-center px-6"
+        style={{ left: '4%', top: '8.2%', width: '92%', height: '12.6%' }}
+      >
+        <div
+          className="inline-flex max-w-full items-center justify-center rounded-lg px-7 py-2.5"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(30, 30, 34, 0.96) 0%, rgba(10, 10, 12, 0.98) 100%)',
+            border: '1.5px solid rgba(228, 228, 231, 0.72)',
+            boxShadow:
+              '0 10px 28px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25)',
+          }}
+        >
+          <span
+            className="font-black uppercase tracking-[0.06em] text-white text-center leading-snug line-clamp-2"
+            style={{
+              fontSize: titleFontSize,
+              textShadow: '0 2px 10px rgba(0, 0, 0, 0.9)',
+            }}
+          >
+            {tournamentTitle}
+          </span>
+        </div>
+      </div>
+
       {/* Left Halftone Circle Logo (center X=26.29%, Y=45.6%) */}
       <div
         className="absolute flex items-center justify-center"
