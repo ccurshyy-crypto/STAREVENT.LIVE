@@ -17,6 +17,7 @@ import {
   Radio,
   RotateCcw,
   Send,
+  Trash2,
   Trophy,
   Tv,
   Undo2,
@@ -235,6 +236,9 @@ export function ScoringDashboardView({
 
   // 1st Innings End & Switch to 2nd Innings + 2nd Innings Player/Bowler Setup state
   const [inningsSwitchModalOpen, setInningsSwitchModalOpen] = useState(false);
+  const [endInningAllOut, setEndInningAllOut] = useState(false);
+  const [inlineEditPlayerId, setInlineEditPlayerId] = useState<string | null>(null);
+  const [inlineEditPlayerName, setInlineEditPlayerName] = useState('');
   const [secondInningsSetupModalOpen, setSecondInningsSetupModalOpen] = useState(false);
   const [inn2StrikerId, setInn2StrikerId] = useState('');
   const [inn2NonStrikerId, setInn2NonStrikerId] = useState('');
@@ -426,6 +430,7 @@ export function ScoringDashboardView({
     if (inningsBreakPromptKey && match) {
       if (lastPromptedInningsBreakKeyRef.current !== inningsBreakPromptKey) {
         lastPromptedInningsBreakKeyRef.current = inningsBreakPromptKey;
+        setEndInningAllOut(match.innings[0].wickets >= 10);
         setInningsSwitchModalOpen(true);
       }
     } else {
@@ -475,6 +480,7 @@ export function ScoringDashboardView({
       if (lastPromptedMatchCompleteKeyRef.current !== matchCompletePromptKey) {
         lastPromptedMatchCompleteKeyRef.current = matchCompletePromptKey;
         setMatchCompleteModalOpen(true);
+        onToast('Match Completed');
       }
     } else {
       lastPromptedMatchCompleteKeyRef.current = '';
@@ -482,7 +488,7 @@ export function ScoringDashboardView({
         setMatchCompleteModalOpen(false);
       }
     }
-  }, [matchCompletePromptKey, match]);
+  }, [matchCompletePromptKey, match, onToast]);
 
   useEffect(() => {
     return () => {
@@ -733,13 +739,19 @@ export function ScoringDashboardView({
     }
 
     if (isPendingNewBatter) {
-      setNewBatterModalOpen(true);
+      setQuickPlayerName('');
+      setInlineEditPlayerId(null);
+      setPlayerPickerSlot(
+        activeInn.pendingBatterSlot || (!activeInn.strikerId ? 'striker' : 'nonStriker')
+      );
       onToast('Player OUT! Please select or add the next batter before scoring.');
       return;
     }
 
     if (needsOpeningSetup) {
       onToast('Please select Striker, Non-Striker, and Bowler before scoring.');
+      setQuickPlayerName('');
+      setInlineEditPlayerId(null);
       if (!activeInn.strikerId) setPlayerPickerSlot('striker');
       else if (!activeInn.nonStrikerId) setPlayerPickerSlot('nonStriker');
       else setPlayerPickerSlot('bowler');
@@ -747,7 +759,9 @@ export function ScoringDashboardView({
     }
 
     if (isPendingBowlerChange) {
-      setOverCompleteModalOpen(true);
+      setQuickPlayerName('');
+      setInlineEditPlayerId(null);
+      setPlayerPickerSlot('bowler');
       onToast('OVER COMPLETED! Please select a new bowler before scoring the next ball.');
       return;
     }
@@ -829,16 +843,20 @@ export function ScoringDashboardView({
 
   const openInningsSwitchModal = () => {
     setOverCompleteModalOpen(false);
+    setEndInningAllOut(inn1.wickets >= 10);
     setInningsSwitchModalOpen(true);
   };
 
-  const handleStartSecondInnings = () => {
+  const handleStartSecondInnings = (markAllOut?: boolean) => {
     updateCurrentMatch((m) => {
       const nextInnings = [
         structuredClone(m.innings[0]),
         structuredClone(m.innings[1]),
       ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
       nextInnings[0].completed = true;
+      if (markAllOut && nextInnings[0].wickets < 10) {
+        nextInnings[0].wickets = 10;
+      }
       nextInnings[0].pendingBowlerChange = false;
       nextInnings[0].pendingNewBatter = false;
       nextInnings[0].pendingBatterSlot = undefined;
@@ -863,18 +881,19 @@ export function ScoringDashboardView({
         ...m,
         currentInningsIndex: 1,
         status: 'live',
-        resultText: `${secondBatTeam?.shortName || 'Team 2'} need ${targetRuns} runs in ${nextInnings[1].maxOvers * 6} balls`,
+        resultText: `${secondBatTeam?.name || secondBatTeam?.shortName || 'Team 2'} Need ${targetRuns} Runs off ${nextInnings[1].maxOvers * 6}`,
         innings: nextInnings,
       };
     });
     setInningsSwitchModalOpen(false);
+    setEndInningAllOut(false);
     setOverCompleteModalOpen(false);
     setInn2StrikerId('');
     setInn2NonStrikerId('');
     setInn2BowlerId('');
     setQuickPlayerName('');
     setQuickBowlPlayerName('');
-    onToast('Switched to 2nd Innings! Tap Select Batsman & Select Bowler to start scoring.');
+    onToast('2nd Inning Started');
   };
 
   const handleConfirmSecondInningsSetup = () => {
@@ -917,9 +936,7 @@ export function ScoringDashboardView({
       matchCompletedConfirmed: true,
     }));
     setMatchCompleteModalOpen(false);
-    setOversInningsTab(inn2.balls.length > 0 ? 1 : 0);
-    setActiveTab('overs');
-    onToast('Match confirmed completed! Match Summary & Overs opened.');
+    onToast('Match Completed');
   };
 
   const handleShowSummaryOnOverlay = () => {
@@ -994,7 +1011,7 @@ export function ScoringDashboardView({
         innings: nextInnings,
         resultText:
           m.currentInningsIndex === 1 && !nextInnings[1].completed
-            ? `${secondBatTeam?.shortName || 'Team 2'} need ${need} runs in ${remBalls} balls`
+            ? `${secondBatTeam?.name || secondBatTeam?.shortName || 'Team 2'} Need ${need} Runs off ${remBalls}`
             : m.resultText,
       };
     });
@@ -1013,13 +1030,40 @@ export function ScoringDashboardView({
       ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
       nextInnings[0].maxOvers = ovVal;
       nextInnings[1].maxOvers = ovVal;
+      let nextStatus = m.status;
+      let nextResultText = m.resultText;
+      // If 1st innings had just ended due to overs completion and overs were increased, resume 1st innings cleanly
+      if (
+        m.currentInningsIndex === 0 &&
+        (m.status === 'innings_break' || nextInnings[0].completed) &&
+        nextInnings[0].legalBalls < ovVal * 6 &&
+        nextInnings[0].wickets < 10
+      ) {
+        nextInnings[0].completed = false;
+        if (nextInnings[0].legalBalls > 0 && nextInnings[0].legalBalls % 6 === 0) {
+          nextInnings[0].pendingBowlerChange = true;
+          nextInnings[0].lastCompletedOverNumber = Math.floor(nextInnings[0].legalBalls / 6);
+        }
+        nextStatus = 'live';
+        const batTeam = teamMap.get(nextInnings[0].battingTeamId);
+        nextResultText = `1st Innings Live · ${batTeam?.shortName || 'Team 1'} ${nextInnings[0].runs}/${nextInnings[0].wickets} (${formatOvers(nextInnings[0].legalBalls)})`;
+      } else if (m.currentInningsIndex === 1 && m.status !== 'completed') {
+        const targetRuns = nextInnings[1].target ?? nextInnings[0].runs + 1;
+        const need = Math.max(0, targetRuns - nextInnings[1].runs);
+        const remBalls = Math.max(0, ovVal * 6 - nextInnings[1].legalBalls);
+        const batTeam = teamMap.get(nextInnings[1].battingTeamId);
+        nextResultText = `${batTeam?.name || batTeam?.shortName || 'Team 2'} Need ${need} Runs off ${remBalls}`;
+      }
       return {
         ...m,
+        status: nextStatus,
+        resultText: nextResultText,
         oversPerInnings: ovVal,
         innings: nextInnings,
       };
     });
     setChangeOverModalOpen(false);
+    setInningsSwitchModalOpen(false);
     setKeypadPanel('main');
     onToast(`Match overs updated to ${ovVal} overs.`);
   };
@@ -1567,6 +1611,76 @@ export function ScoringDashboardView({
     onToast(`Player "${clean}" added to ${teamObj.shortName}.`);
   };
 
+  const handleInlineRenamePlayer = (teamId: string, playerId: string, rawName: string) => {
+    const clean = rawName.trim();
+    if (!clean) {
+      onToast('Player name cannot be empty.');
+      return;
+    }
+    const teamObj = teamMap.get(teamId);
+    if (!teamObj) return;
+    const duplicate = teamObj.players.some(
+      (p) => p.id !== playerId && p.name.trim().toLowerCase() === clean.toLowerCase()
+    );
+    if (duplicate) {
+      onToast(`Player "${clean}" already exists in ${teamObj.shortName}.`);
+      return;
+    }
+    updateState((prev) => ({
+      ...prev,
+      teams: prev.teams.map((t) =>
+        t.id === teamId
+          ? {
+              ...t,
+              players: t.players.map((p) =>
+                p.id === playerId ? { ...p, name: clean } : p
+              ),
+            }
+          : t
+      ),
+    }));
+    setInlineEditPlayerId(null);
+    setInlineEditPlayerName('');
+    onToast(`Player renamed to "${clean}".`);
+  };
+
+  const handleInlineDeletePlayer = (teamId: string, playerId: string) => {
+    const isUsedInMatch = match.innings.some(
+      (inn) =>
+        inn.strikerId === playerId ||
+        inn.nonStrikerId === playerId ||
+        inn.bowlerId === playerId ||
+        inn.battingOrder.includes(playerId) ||
+        inn.balls.some(
+          (b) =>
+            b.strikerId === playerId ||
+            b.nonStrikerId === playerId ||
+            b.bowlerId === playerId ||
+            b.dismissedPlayerId === playerId
+        )
+    );
+    if (isUsedInMatch) {
+      onToast('Active or scored player cannot be deleted from this match.');
+      return;
+    }
+    updateState((prev) => ({
+      ...prev,
+      teams: prev.teams.map((t) =>
+        t.id === teamId
+          ? {
+              ...t,
+              players: t.players.filter((p) => p.id !== playerId),
+            }
+          : t
+      ),
+    }));
+    if (inlineEditPlayerId === playerId) {
+      setInlineEditPlayerId(null);
+      setInlineEditPlayerName('');
+    }
+    onToast('Player removed.');
+  };
+
   const openEditScoreModal = (idx: 0 | 1) => {
     if (isSecondInningEnded) return;
     const targetInn = match.innings[idx];
@@ -2022,62 +2136,19 @@ export function ScoringDashboardView({
               <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
                 {match.resultText}
               </p>
-              {target !== null && match.status !== 'completed' && (
-                <p className="text-[10px] sm:text-xs font-bold text-[#E87500] tabular-nums mt-0.5">
-                  Target {target} · Need {runsRequired} off {remainingBalls}b · RRR {rrr} · P&apos;ship{' '}
-                  {partnership.runs}({partnership.balls})
-                </p>
-              )}
             </div>
 
-            {/* Conditional Action Strip (Innings Switch / Match Completed / POTM) */}
-            {(isFirstInningsEnded || match.status === 'completed') && (
+            {/* Compact Fallback Action Strip when 1st Inning Ended and user dismissed END INNING */}
+            {isFirstInningsEnded && !inningsSwitchModalOpen && (
               <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex flex-wrap items-center justify-center gap-2">
-                {isFirstInningsEnded && (
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={openInningsSwitchModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white text-xs font-black animate-pulse"
-                  >
-                    <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>CONFIRM &amp; SWITCH TO 2ND INNINGS</span>
-                  </button>
-                )}
-
-                {match.status === 'completed' && !match.matchCompletedConfirmed && (
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={() => {
-                      if (isSecondInningEnded) return;
-                      setMatchCompleteModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed disabled:animate-none text-white text-xs font-black tracking-wide animate-pulse"
-                  >
-                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>CONFIRM MATCH COMPLETED</span>
-                  </button>
-                )}
-
-                {match.status === 'completed' && (
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={() => {
-                      if (isSecondInningEnded) return;
-                      setSelectedPomId(match.playerOfMatchId || '');
-                      setPomModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-extrabold"
-                  >
-                    <Award className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Set Player of the Match</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={openInningsSwitchModal}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg wo-btn-primary text-white text-xs font-black"
+                >
+                  <Play className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>END 1ST INNING / START 2ND INNING</span>
+                </button>
               </div>
             )}
           </div>
@@ -2108,8 +2179,9 @@ export function ScoringDashboardView({
                           onClick={() => {
                             if (isSecondInningEnded) return;
                             if (needsStriker) {
-                              if (isPendingNewBatter) setNewBatterModalOpen(true);
-                              else setPlayerPickerSlot('striker');
+                              setQuickPlayerName('');
+                              setInlineEditPlayerId(null);
+                              setPlayerPickerSlot('striker');
                             } else {
                               setSlotMenuOpen((prev) => (prev === 'striker' ? null : 'striker'));
                             }
@@ -2140,6 +2212,8 @@ export function ScoringDashboardView({
                           type="button"
                           onClick={() => {
                             setSlotMenuOpen(null);
+                            setQuickPlayerName('');
+                            setInlineEditPlayerId(null);
                             setPlayerPickerSlot('striker');
                           }}
                           className="w-full px-3 py-2 text-left text-xs sm:text-sm font-bold text-slate-800 hover:bg-[#FFF3E0] hover:text-[#E87500] transition-colors flex items-center gap-2"
@@ -2158,8 +2232,9 @@ export function ScoringDashboardView({
                         whileTap={isSecondInningEnded ? undefined : { scale: 0.98 }}
                         onClick={() => {
                           if (isSecondInningEnded) return;
-                          if (isPendingNewBatter) setNewBatterModalOpen(true);
-                          else setPlayerPickerSlot('striker');
+                          setQuickPlayerName('');
+                          setInlineEditPlayerId(null);
+                          setPlayerPickerSlot('striker');
                         }}
                         className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
                       >
@@ -2220,8 +2295,9 @@ export function ScoringDashboardView({
                           onClick={() => {
                             if (isSecondInningEnded) return;
                             if (needsNonStriker) {
-                              if (isPendingNewBatter) setNewBatterModalOpen(true);
-                              else setPlayerPickerSlot('nonStriker');
+                              setQuickPlayerName('');
+                              setInlineEditPlayerId(null);
+                              setPlayerPickerSlot('nonStriker');
                             } else {
                               setSlotMenuOpen((prev) =>
                                 prev === 'nonStriker' ? null : 'nonStriker'
@@ -2254,6 +2330,8 @@ export function ScoringDashboardView({
                           type="button"
                           onClick={() => {
                             setSlotMenuOpen(null);
+                            setQuickPlayerName('');
+                            setInlineEditPlayerId(null);
                             setPlayerPickerSlot('nonStriker');
                           }}
                           className="w-full px-3 py-2 text-left text-xs sm:text-sm font-bold text-slate-800 hover:bg-[#FFF3E0] hover:text-[#E87500] transition-colors flex items-center gap-2"
@@ -2272,8 +2350,9 @@ export function ScoringDashboardView({
                         whileTap={isSecondInningEnded ? undefined : { scale: 0.98 }}
                         onClick={() => {
                           if (isSecondInningEnded) return;
-                          if (isPendingNewBatter) setNewBatterModalOpen(true);
-                          else setPlayerPickerSlot('nonStriker');
+                          setQuickPlayerName('');
+                          setInlineEditPlayerId(null);
+                          setPlayerPickerSlot('nonStriker');
                         }}
                         className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
                       >
@@ -2332,8 +2411,9 @@ export function ScoringDashboardView({
                           onClick={() => {
                             if (isSecondInningEnded) return;
                             if (needsNewBowler) {
-                              if (isPendingBowlerChange) setOverCompleteModalOpen(true);
-                              else setPlayerPickerSlot('bowler');
+                              setQuickPlayerName('');
+                              setInlineEditPlayerId(null);
+                              setPlayerPickerSlot('bowler');
                             } else {
                               setSlotMenuOpen((prev) => (prev === 'bowler' ? null : 'bowler'));
                             }
@@ -2373,8 +2453,9 @@ export function ScoringDashboardView({
                         type="button"
                         onClick={() => {
                           setSlotMenuOpen(null);
-                          if (isPendingBowlerChange) setOverCompleteModalOpen(true);
-                          else setPlayerPickerSlot('bowler');
+                          setQuickPlayerName('');
+                          setInlineEditPlayerId(null);
+                          setPlayerPickerSlot('bowler');
                         }}
                         className="w-full px-3 py-2 text-left text-xs sm:text-sm font-bold text-slate-800 hover:bg-[#FFF3E0] hover:text-[#E87500] transition-colors flex items-center gap-2"
                       >
@@ -2392,8 +2473,9 @@ export function ScoringDashboardView({
                       whileTap={isSecondInningEnded ? undefined : { scale: 0.99 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
-                        if (isPendingBowlerChange) setOverCompleteModalOpen(true);
-                        else setPlayerPickerSlot('bowler');
+                        setQuickPlayerName('');
+                        setInlineEditPlayerId(null);
+                        setPlayerPickerSlot('bowler');
                       }}
                       className="w-full min-h-[38px] sm:min-h-[44px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
                     >
@@ -2436,170 +2518,8 @@ export function ScoringDashboardView({
             </div>
           </div>
 
-          {/* Animated Match Complete / Innings End / Over Completion Pause Banner & New Bowler Confirmed Banner */}
+          {/* Animated Bowler Confirmed Toast Banner (Match Complete & 1st Inning End use crisp modals) */}
           <AnimatePresence mode="wait">
-            {match.status === 'completed' && !match.matchCompletedConfirmed && (
-              <motion.div
-                key={`match-completed-pending-${inn2.runs}-${inn2.legalBalls}`}
-                initial={{ opacity: 0, y: -12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                className="rounded-xl bg-gradient-to-r from-[#FF8C00] via-[#E87500] to-[#D97706] text-white p-4 shadow-md border border-amber-500 flex flex-wrap items-center justify-between gap-3"
-                role="alert"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <motion.div
-                    animate={{ scale: [1, 1.12, 1], rotate: [0, -6, 6, 0] }}
-                    transition={{ duration: 1.4, repeat: Infinity }}
-                    className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0 border border-white/30"
-                  >
-                    <Trophy className="w-6 h-6 text-white" aria-hidden="true" />
-                  </motion.div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display font-black text-base sm:text-lg tracking-wide uppercase">
-                        MATCH COMPLETED
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-white/20 text-[10px] font-bold uppercase tracking-wider">
-                        CONFIRM TO OPEN SUMMARY
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm font-bold text-amber-50">
-                      {match.resultText}
-                    </p>
-                    <p className="text-[11px] text-orange-100 mt-0.5 tabular-nums">
-                      {inn1Team?.shortName || 'T1'}: {inn1.runs}/{inn1.wickets} ({formatOvers(inn1.legalBalls)}) ·{' '}
-                      {inn2Team?.shortName || 'T2'}: {inn2.runs}/{inn2.wickets} ({formatOvers(inn2.legalBalls)})
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {match.undoStack.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={isSecondInningEnded}
-                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      onClick={handleUndo}
-                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/35 text-white disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-xs font-bold"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>UNDO</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={() => {
-                      if (isSecondInningEnded) return;
-                      setMatchCompleteModalOpen(true);
-                    }}
-                    className="px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFF3E0] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-[#E87500] font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors inline-flex items-center gap-1.5"
-                  >
-                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                    <span>CONFIRM MATCH COMPLETED</span>
-                  </button>
-                </div>
-              </motion.div>
-            )}
-
-            {match.status === 'completed' && match.matchCompletedConfirmed && (
-              <motion.div
-                key={`match-completed-confirmed-${match.id}`}
-                initial={{ opacity: 0, y: -10, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                className="rounded-xl bg-emerald-50 border-2 border-emerald-400 px-4 py-3.5 shadow-xs flex flex-wrap items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                    <Trophy className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="font-display font-black text-sm text-emerald-950 uppercase tracking-wide">
-                      MATCH OVER — CONFIRMED
-                    </p>
-                    <p className="text-xs font-bold text-emerald-800 truncate">
-                      {match.resultText}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={() => {
-                      if (isSecondInningEnded) return;
-                      setMatchSummaryModalOpen(true);
-                    }}
-                    className="px-4 py-2 rounded-lg wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
-                  >
-                    VIEW MATCH SUMMARY
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSecondInningEnded}
-                    aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                    onClick={() => {
-                      if (isSecondInningEnded) return;
-                      setOversInningsTab(inn2.balls.length > 0 ? 1 : 0);
-                      setActiveTab('overs');
-                    }}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs tracking-wide shadow-xs shrink-0"
-                  >
-                    OVERS &amp; FULL SUMMARY
-                  </button>
-                </div>
-              </motion.div>
-            )}
-
-            {isFirstInningsEnded && (
-              <motion.div
-                key={`innings-ended-${inn1.runs}-${inn1.legalBalls}`}
-                initial={{ opacity: 0, y: -12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.98 }}
-                transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-                className="rounded-xl bg-gradient-to-r from-[#16A34A] via-[#15803D] to-[#16A34A] text-white p-4 shadow-md border border-emerald-700 flex flex-wrap items-center justify-between gap-3"
-                role="alert"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <motion.div
-                    animate={{ scale: [1, 1.1, 1] }}
-                    transition={{ duration: 1.2, repeat: Infinity }}
-                    className="w-11 h-11 rounded-xl bg-white/20 flex items-center justify-center shrink-0 border border-white/30"
-                  >
-                    <Play className="w-6 h-6 text-white" aria-hidden="true" />
-                  </motion.div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display font-black text-base sm:text-lg tracking-wide uppercase">
-                        1ST INNINGS COMPLETED
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-white/20 text-[10px] font-bold uppercase tracking-wider">
-                        TARGET {inn1.runs + 1} RUNS
-                      </span>
-                    </div>
-                    <p className="text-xs sm:text-sm font-bold text-emerald-50">
-                      {inn1Team?.name || 'Team 1'} finished at {inn1.runs}/{inn1.wickets} ({formatOvers(inn1.legalBalls)} / {inn1.maxOvers} ov).
-                    </p>
-                    <p className="text-[11px] text-emerald-100 mt-0.5">
-                      Click the button to end 1st innings and switch to 2nd innings ({inn2Team?.name || 'Team 2'} batting).
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={openInningsSwitchModal}
-                  className="px-4 py-2.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors shrink-0 inline-flex items-center gap-1.5"
-                >
-                  <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
-                  <span>CONFIRM &amp; SWITCH TO 2ND INNINGS</span>
-                </button>
-              </motion.div>
-            )}
 
             {!isPendingBowlerChange && bowlerConfirmedBanner && (
               <motion.div
@@ -4513,164 +4433,302 @@ export function ScoringDashboardView({
         )}
       </AnimatePresence>
 
-      {/* ================= MODAL: PICK STRIKER / NON-STRIKER / BOWLER ================= */}
-      {playerPickerSlot && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col">
-            <div className="wo-header text-white px-4 py-3 flex items-center justify-between">
-              <h3 className="font-display font-black text-sm text-white uppercase tracking-wide">
-                Select{' '}
-                {playerPickerSlot === 'striker'
-                  ? 'Striker'
-                  : playerPickerSlot === 'nonStriker'
-                    ? 'Non-Striker'
-                    : 'Bowler'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setPlayerPickerSlot(null)}
-                className="p-1 rounded text-white/90 hover:text-white"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="p-4 space-y-3 overflow-y-auto">
-              {(() => {
-                const targetTeam =
-                  playerPickerSlot === 'bowler' ? bowlingTeam : battingTeam;
-                const players =
-                  playerPickerSlot === 'bowler'
-                    ? getEligibleBowlersForTeam(targetTeam, activeInn, otherInn)
-                    : (targetTeam?.players ?? []).filter(
-                        (p) => p.id !== activeInn.bowlerId
-                      );
-                return (
-                  <>
-                    <div className="space-y-1.5 max-h-60 overflow-y-auto">
-                      {players.length === 0 ? (
-                        <p className="text-xs text-slate-500 py-4 text-center">
-                          {playerPickerSlot === 'bowler'
-                            ? `No bowlers in ${targetTeam?.name || 'this team'} yet. Add a bowler below!`
-                            : `No players in ${targetTeam?.name || 'this team'} yet. Add one below!`}
-                        </p>
-                      ) : (
-                        players.map((p) => {
-                          const isSelected =
-                            (playerPickerSlot === 'striker' &&
-                              activeInn.strikerId === p.id) ||
-                            (playerPickerSlot === 'nonStriker' &&
-                              activeInn.nonStrikerId === p.id) ||
-                            (playerPickerSlot === 'bowler' &&
-                              activeInn.bowlerId === p.id);
-                          const isDisabledPrevBowler =
-                            playerPickerSlot === 'bowler' &&
-                            blockPreviousBowler &&
-                            Boolean(previousOverBowlerId) &&
-                            p.id === previousOverBowlerId;
-                          const isAlreadyOutBatter =
-                            (playerPickerSlot === 'striker' ||
-                              playerPickerSlot === 'nonStriker') &&
-                            activeInn.fallOfWickets.some((f) => f.playerId === p.id);
-                          const isOptionDisabled = isDisabledPrevBowler || isAlreadyOutBatter;
-                          const bStats =
-                            playerPickerSlot === 'bowler'
-                              ? bowlingStatsByPlayerId.get(p.id)
-                              : undefined;
-                          return (
-                            <button
-                              key={p.id}
-                              type="button"
-                              disabled={isOptionDisabled}
-                              onClick={() => handleAssignPlayerSlot(p.id)}
-                              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg border text-left transition-colors ${
-                                isOptionDisabled
-                                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70'
-                                  : isSelected
-                                    ? 'bg-[#FFF3E0] border-[#FF8C00] text-[#FF8C00]'
-                                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-                              }`}
-                            >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                {p.photoUrl ? (
-                                  <img
-                                    src={p.photoUrl}
-                                    alt={p.name}
-                                    className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-8 h-8 rounded-full bg-[#FFF3E0] text-[#E87500] font-bold text-[11px] flex items-center justify-center shrink-0 border border-[#FF8C00]/25">
-                                    {getPlayerInitials(p.name)}
-                                  </div>
-                                )}
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold truncate">
-                                    #{p.jerseyNo} {p.name}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500">
-                                    {p.role}
-                                    {bStats
-                                      ? ` · ${bStats.overs}-${bStats.maidens}-${bStats.runs}-${bStats.wickets}`
-                                      : ''}
-                                  </p>
-                                </div>
-                              </div>
-                              {isDisabledPrevBowler ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase shrink-0">
-                                  <Ban className="w-3 h-3" aria-hidden="true" />
-                                  Last Over
-                                </span>
-                              ) : isAlreadyOutBatter ? (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold uppercase shrink-0">
-                                  OUT
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-slate-500 shrink-0">
-                                  {isSelected ? 'Active' : ''}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
+      {/* ================= MODAL: TABLE-STYLE PICK / REPLACE STRIKER, NON-STRIKER, BOWLER ================= */}
+      <AnimatePresence>
+        {playerPickerSlot && (
+          <motion.div
+            key="player-picker-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="player-picker-modal-title"
+          >
+            <motion.div
+              key="player-picker-card"
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              className="w-full max-w-md rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[86vh] flex flex-col"
+            >
+              {/* Centered Orange Header */}
+              <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
+                <h3
+                  id="player-picker-modal-title"
+                  className="font-display font-bold text-base sm:text-lg text-white uppercase tracking-wide"
+                >
+                  {playerPickerSlot === 'striker'
+                    ? 'REPLACE STRIKER'
+                    : playerPickerSlot === 'nonStriker'
+                      ? 'REPLACE NON STRIKER'
+                      : 'ADD NEW BOWLER'}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlayerPickerSlot(null);
+                    setQuickPlayerName('');
+                    setInlineEditPlayerId(null);
+                  }}
+                  aria-label="Close player picker"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white"
+                >
+                  <X className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
 
-                    {targetTeam && (
-                      <div className="pt-3 border-t border-slate-200 space-y-2">
-                        <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
-                          Quick Add Player to {targetTeam.name}
-                        </p>
-                        <div>
+              {/* Search/Add Bar + Table */}
+              <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                {(() => {
+                  const targetTeam =
+                    playerPickerSlot === 'bowler' ? bowlingTeam : battingTeam;
+                  const basePlayers =
+                    playerPickerSlot === 'bowler'
+                      ? getEligibleBowlersForTeam(targetTeam, activeInn, otherInn)
+                      : (targetTeam?.players ?? []).filter(
+                          (p) => p.id !== activeInn.bowlerId
+                        );
+                  const searchQuery = quickPlayerName.trim().toLowerCase();
+                  const filteredPlayers = searchQuery
+                    ? basePlayers.filter((p) =>
+                        p.name.toLowerCase().includes(searchQuery)
+                      )
+                    : basePlayers;
+
+                  return (
+                    <>
+                      {/* Single Search / Add Row */}
+                      {targetTeam && (
+                        <div className="flex items-center gap-2">
                           <input
                             type="text"
+                            autoFocus
                             value={quickPlayerName}
                             onChange={(e) => setQuickPlayerName(e.target.value)}
-                            placeholder="Enter player name"
-                            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleQuickAddPlayer(targetTeam.id, playerPickerSlot);
+                              }
+                            }}
+                            placeholder="search or add player"
+                            className="flex-1 px-2.5 py-2 border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
                           />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleQuickAddPlayer(targetTeam.id, playerPickerSlot)
+                            }
+                            className="px-3.5 py-2 rounded wo-btn-primary text-white text-xs sm:text-sm font-bold tracking-wide shrink-0 shadow-xs"
+                          >
+                            Add Player
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleQuickAddPlayer(targetTeam.id, playerPickerSlot)
-                          }
-                          className="w-full py-2 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider"
-                        >
-                          + Add &amp; Assign Player
-                        </button>
+                      )}
+
+                      {/* Compact Bordered Table: No. | Player Name | Action */}
+                      <div className="border border-slate-200 rounded overflow-hidden">
+                        <div className="max-h-64 overflow-y-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead className="bg-slate-50 border-b border-slate-200 sticky top-0 z-10">
+                              <tr className="text-xs font-bold text-slate-700">
+                                <th className="py-2 px-2.5 w-12 text-center border-r border-slate-200">
+                                  No.
+                                </th>
+                                <th className="py-2 px-3 border-r border-slate-200">
+                                  Player Name
+                                </th>
+                                <th className="py-2 px-2.5 w-24 text-center">
+                                  Action
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200 text-sm">
+                              {filteredPlayers.length === 0 ? (
+                                <tr>
+                                  <td
+                                    colSpan={3}
+                                    className="py-5 px-3 text-center text-xs text-slate-500"
+                                  >
+                                    {searchQuery
+                                      ? `No matching player found. Tap "Add Player" to add "${quickPlayerName.trim()}".`
+                                      : playerPickerSlot === 'bowler'
+                                        ? `No bowlers in ${targetTeam?.name || 'this team'} yet. Type name and tap "Add Player".`
+                                        : `No players in ${targetTeam?.name || 'this team'} yet. Type name and tap "Add Player".`}
+                                  </td>
+                                </tr>
+                              ) : (
+                                filteredPlayers.map((p, idx) => {
+                                  const isSelected =
+                                    (playerPickerSlot === 'striker' &&
+                                      activeInn.strikerId === p.id) ||
+                                    (playerPickerSlot === 'nonStriker' &&
+                                      activeInn.nonStrikerId === p.id) ||
+                                    (playerPickerSlot === 'bowler' &&
+                                      activeInn.bowlerId === p.id);
+                                  const isDisabledPrevBowler =
+                                    playerPickerSlot === 'bowler' &&
+                                    blockPreviousBowler &&
+                                    Boolean(previousOverBowlerId) &&
+                                    p.id === previousOverBowlerId;
+                                  const isAlreadyOutBatter =
+                                    (playerPickerSlot === 'striker' ||
+                                      playerPickerSlot === 'nonStriker') &&
+                                    activeInn.fallOfWickets.some(
+                                      (f) => f.playerId === p.id
+                                    );
+                                  const isOptionDisabled =
+                                    isDisabledPrevBowler || isAlreadyOutBatter;
+                                  const isEditingRow = inlineEditPlayerId === p.id;
+                                  const bStats =
+                                    playerPickerSlot === 'bowler'
+                                      ? bowlingStatsByPlayerId.get(p.id)
+                                      : undefined;
+
+                                  return (
+                                    <tr
+                                      key={p.id}
+                                      className={`transition-colors ${
+                                        isOptionDisabled
+                                          ? 'bg-slate-50 text-slate-400'
+                                          : isSelected
+                                            ? 'bg-[#FFF3E0]/80'
+                                            : 'bg-white hover:bg-orange-50/40'
+                                      }`}
+                                    >
+                                      <td className="py-2 px-2.5 text-center text-xs font-semibold text-slate-600 border-r border-slate-200 tabular-nums">
+                                        {idx + 1}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 border-r border-slate-200">
+                                        {isEditingRow && targetTeam ? (
+                                          <div className="flex items-center gap-1">
+                                            <input
+                                              type="text"
+                                              autoFocus
+                                              value={inlineEditPlayerName}
+                                              onChange={(e) =>
+                                                setInlineEditPlayerName(e.target.value)
+                                              }
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                  e.preventDefault();
+                                                  handleInlineRenamePlayer(
+                                                    targetTeam.id,
+                                                    p.id,
+                                                    inlineEditPlayerName
+                                                  );
+                                                } else if (e.key === 'Escape') {
+                                                  setInlineEditPlayerId(null);
+                                                }
+                                              }}
+                                              className="w-full px-2 py-1 text-xs rounded border border-[#FF8C00] bg-white text-slate-900 focus:outline-none"
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleInlineRenamePlayer(
+                                                  targetTeam.id,
+                                                  p.id,
+                                                  inlineEditPlayerName
+                                                )
+                                              }
+                                              aria-label="Save player name"
+                                              className="w-6 h-6 rounded bg-[#10B981] text-white inline-flex items-center justify-center shrink-0"
+                                            >
+                                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setInlineEditPlayerId(null)}
+                                              aria-label="Cancel rename"
+                                              className="w-6 h-6 rounded bg-slate-200 text-slate-700 inline-flex items-center justify-center shrink-0"
+                                            >
+                                              <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            disabled={isOptionDisabled}
+                                            onClick={() => handleAssignPlayerSlot(p.id)}
+                                            className={`w-full text-left py-0.5 flex items-center justify-between gap-2 ${
+                                              isOptionDisabled
+                                                ? 'cursor-not-allowed text-slate-400'
+                                                : 'cursor-pointer text-slate-800 hover:text-[#E87500]'
+                                            }`}
+                                          >
+                                            <span className="font-medium text-sm truncate">
+                                              {p.name}
+                                            </span>
+                                            {isDisabledPrevBowler ? (
+                                              <span className="px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase shrink-0">
+                                                Last Over
+                                              </span>
+                                            ) : isAlreadyOutBatter ? (
+                                              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold uppercase shrink-0">
+                                                OUT
+                                              </span>
+                                            ) : isSelected ? (
+                                              <span className="px-1.5 py-0.5 rounded bg-[#FF8C00]/15 text-[#E87500] text-[10px] font-bold uppercase shrink-0">
+                                                Active
+                                              </span>
+                                            ) : bStats ? (
+                                              <span className="text-[10px] font-semibold text-slate-500 tabular-nums shrink-0">
+                                                {bStats.overs}-{bStats.runs}-{bStats.wickets}
+                                              </span>
+                                            ) : null}
+                                          </button>
+                                        )}
+                                      </td>
+                                      <td className="py-1.5 px-2 text-center">
+                                        {targetTeam && (
+                                          <div className="inline-flex items-center justify-center gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setInlineEditPlayerId(p.id);
+                                                setInlineEditPlayerName(p.name);
+                                              }}
+                                              title="Edit Player Name"
+                                              aria-label={`Edit ${p.name}`}
+                                              className="w-7 h-7 rounded bg-[#10B981] hover:bg-[#059669] text-white inline-flex items-center justify-center shadow-xs transition-colors"
+                                            >
+                                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleInlineDeletePlayer(targetTeam.id, p.id)
+                                              }
+                                              title="Delete Player"
+                                              aria-label={`Delete ${p.name}`}
+                                              className="w-7 h-7 rounded bg-[#EF4444] hover:bg-[#DC2626] text-white inline-flex items-center justify-center shadow-xs transition-colors"
+                                            >
+                                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                            </button>
+                                          </div>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
-                    )}
-                  </>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
-      )}
+                    </>
+                  );
+                })()}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* ================= MODAL: EDIT 1ST / 2ND INN SCORE ================= */}
       <AnimatePresence>
@@ -5690,7 +5748,7 @@ export function ScoringDashboardView({
         )}
       </AnimatePresence>
 
-      {/* ================= MODAL: END 1ST INNINGS & SWITCH TO 2ND INNINGS ================= */}
+      {/* ================= MODAL: END INNING (1ST INNINGS COMPLETED) ================= */}
       <AnimatePresence>
         {inningsSwitchModalOpen && innIdx === 0 && (
           <motion.div
@@ -5698,125 +5756,86 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-[2px]"
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="innings-switch-title"
           >
             <motion.div
               key="innings-switch-card"
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 14 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden"
             >
-              {/* Header */}
-              <div className="wo-header text-white px-5 py-4 flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-xl bg-white/20 border border-white/35 flex items-center justify-center shrink-0">
-                    <ArrowLeftRight className="w-6 h-6 text-white" aria-hidden="true" />
-                  </div>
-                  <div>
-                    <h3
-                      id="innings-switch-title"
-                      className="font-display font-black text-base sm:text-lg tracking-wide text-white uppercase"
-                    >
-                      {isFirstInningsEnded
-                        ? '1ST INNINGS COMPLETED'
-                        : 'END 1ST INNINGS & SWITCH'}
-                    </h3>
-                    <p className="text-xs font-bold text-orange-100 mt-0.5">
-                      End 1st innings and switch live scoring to 2nd innings
-                    </p>
-                  </div>
-                </div>
+              {/* Centered Orange Header */}
+              <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
+                <h3
+                  id="innings-switch-title"
+                  className="font-display font-bold text-base sm:text-lg tracking-wide text-white uppercase"
+                >
+                  END INNING
+                </h3>
                 <button
                   type="button"
                   onClick={() => setInningsSwitchModalOpen(false)}
-                  aria-label="Close innings switch popup"
-                  className="p-1.5 rounded-lg text-white/90 hover:text-white transition-colors"
+                  aria-label="Close end inning popup"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white transition-colors"
                 >
-                  <X className="w-4 h-4" aria-hidden="true" />
+                  <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
 
               {/* Body */}
-              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-                {/* Score & Target Summary */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#E87500]">
-                      1st Innings Score
-                    </p>
-                    <p className="font-display font-bold text-sm text-slate-900 truncate mt-0.5">
-                      {inn1Team?.name || 'Team 1'}
-                    </p>
-                    <p className="font-display font-black text-2xl text-[#FF8C00] tabular-nums mt-1">
-                      {inn1.runs}/{inn1.wickets}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                      Overs: {formatOvers(inn1.legalBalls)} / {inn1.maxOvers}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      2nd Innings Target
-                    </p>
-                    <p className="font-display font-bold text-sm text-slate-900 truncate mt-0.5">
-                      {inn2Team?.name || 'Team 2'}
-                    </p>
-                    <p className="font-display font-black text-2xl text-emerald-700 tabular-nums mt-1">
-                      {inn1.runs + 1} Runs
-                    </p>
-                    <p className="text-[11px] font-semibold text-emerald-800 tabular-nums">
-                      In {inn2.maxOvers} Overs ({inn2.maxOvers * 6} balls)
-                    </p>
-                  </div>
+              <div className="p-5 space-y-3.5">
+                <div className="space-y-1">
+                  <p className="text-sm sm:text-base font-medium text-slate-800">
+                    {inn1.wickets >= 10
+                      ? '1st Inning All Out'
+                      : "1st Inning's Overs Completed"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInningsSwitchModalOpen(false);
+                      setQuickOverValue(String(inn1.maxOvers));
+                      setChangeOverModalOpen(true);
+                    }}
+                    className="text-xs sm:text-sm font-medium text-[#FF8C00] hover:text-[#E87500] hover:underline cursor-pointer"
+                  >
+                    For Increase Over click here
+                  </button>
                 </div>
 
-                <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-3 text-xs text-slate-700 leading-relaxed">
-                  After switching to 2nd Innings, a popup will open to <strong>select or add</strong>{' '}
-                  {inn2Team?.name || 'Team 2'} opening batters and {inn1Team?.name || 'Team 1'}{' '}
-                  opening bowler before scoring starts.
-                </div>
-              </div>
+                <label className="flex items-center gap-2.5 text-sm text-slate-700 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={endInningAllOut}
+                    onChange={(e) => setEndInningAllOut(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-400 accent-[#FF8C00] cursor-pointer"
+                  />
+                  <span>Check if team all out</span>
+                </label>
 
-              {/* Footer Actions */}
-              <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
+                {/* Bottom-Right YES / NO Buttons */}
+                <div className="pt-2 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleStartSecondInnings(endInningAllOut)}
+                    className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                  >
+                    YES
+                  </button>
                   <button
                     type="button"
                     onClick={() => setInningsSwitchModalOpen(false)}
-                    className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
+                    className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
                   >
-                    CANCEL
+                    NO
                   </button>
-                  {isFirstInningsEnded && match.undoStack.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInningsSwitchModalOpen(false);
-                        handleUndo();
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-orange-100 hover:bg-orange-200 text-[#E87500] text-xs font-bold"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>UNDO</span>
-                    </button>
-                  )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleStartSecondInnings}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors"
-                >
-                  <Play className="w-4 h-4" aria-hidden="true" />
-                  <span>CONFIRM &amp; SWITCH TO 2ND INNINGS</span>
-                </button>
               </div>
             </motion.div>
           </motion.div>
@@ -6098,7 +6117,7 @@ export function ScoringDashboardView({
         )}
       </AnimatePresence>
 
-      {/* ================= MODAL: MATCH COMPLETED — CONFIRM MATCH OVER ================= */}
+      {/* ================= MODAL: ARE YOU SURE! (MATCH COMPLETED) ================= */}
       <AnimatePresence>
         {matchCompleteModalOpen && match.status === 'completed' && (
           <motion.div
@@ -6106,138 +6125,66 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-[2px]"
+            transition={{ duration: 0.16 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="match-complete-title"
           >
             <motion.div
               key="match-complete-card"
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
+              initial={{ opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 14 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+              exit={{ opacity: 0, scale: 0.95, y: 8 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+              className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden"
             >
-              {/* Header */}
-              <div className="wo-header text-white px-5 py-4 flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <motion.div
-                    animate={{ scale: [1, 1.12, 1], rotate: [0, -6, 6, 0] }}
-                    transition={{ duration: 1.4, repeat: Infinity }}
-                    className="w-11 h-11 rounded-xl bg-white/20 border border-white/35 flex items-center justify-center shrink-0"
-                  >
-                    <Trophy className="w-6 h-6 text-white" aria-hidden="true" />
-                  </motion.div>
-                  <div>
-                    <h3
-                      id="match-complete-title"
-                      className="font-display font-black text-base sm:text-lg tracking-wide text-white uppercase"
-                    >
-                      MATCH COMPLETED
-                    </h3>
-                    <p className="text-xs font-bold text-orange-100 mt-0.5">
-                      Confirm match over to open complete Match Summary &amp; Overs
-                    </p>
-                  </div>
-                </div>
+              {/* Centered Orange Header */}
+              <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
+                <h3
+                  id="match-complete-title"
+                  className="font-display font-bold text-base sm:text-lg tracking-wide text-white uppercase"
+                >
+                  ARE YOU SURE!
+                </h3>
                 <button
                   type="button"
                   onClick={() => setMatchCompleteModalOpen(false)}
                   aria-label="Close match completed popup"
-                  className="p-1.5 rounded-lg text-white/90 hover:text-white transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white transition-colors"
                 >
-                  <X className="w-4 h-4" aria-hidden="true" />
+                  <X className="w-5 h-5" aria-hidden="true" />
                 </button>
               </div>
 
               {/* Body */}
-              <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-                {/* Winner / Result Highlight */}
-                <div className="rounded-xl bg-emerald-50 border-2 border-emerald-300 px-4 py-3 text-center">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700">
-                    OFFICIAL MATCH RESULT
+              <div className="p-5 space-y-4">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium text-slate-600">
+                    Match Completed
                   </p>
-                  <p className="font-display font-black text-lg sm:text-xl text-emerald-950 mt-0.5">
+                  <p className="font-display font-bold text-base sm:text-lg text-slate-900">
                     {match.resultText}
                   </p>
                 </div>
 
-                {/* 1st & 2nd Innings Final Score Comparison */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-[#E87500]">
-                      1st Innings
-                    </p>
-                    <p className="font-display font-bold text-sm text-slate-900 truncate mt-0.5">
-                      {inn1Team?.name || 'Team 1'}
-                    </p>
-                    <p className="font-display font-black text-2xl text-[#FF8C00] tabular-nums mt-1">
-                      {inn1.runs}/{inn1.wickets}
-                    </p>
-                    <p className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                      Overs: {formatOvers(inn1.legalBalls)} / {inn1.maxOvers}
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      2nd Innings
-                    </p>
-                    <p className="font-display font-bold text-sm text-slate-900 truncate mt-0.5">
-                      {inn2Team?.name || 'Team 2'}
-                    </p>
-                    <p className="font-display font-black text-2xl text-emerald-700 tabular-nums mt-1">
-                      {inn2.runs}/{inn2.wickets}
-                    </p>
-                    <p className="text-[11px] font-semibold text-emerald-800 tabular-nums">
-                      Overs: {formatOvers(inn2.legalBalls)} / {inn2.maxOvers}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="text-xs text-slate-600 text-center">
-                  Confirm karne ke baad <strong>Overs &amp; Match Summary</strong> open ho jayega jisme dono innings ke scores, top batters, top bowlers, Player of the Match aur over-by-over history dikhegi.
-                </p>
-              </div>
-
-              {/* Footer Actions */}
-              <div className="px-4 sm:px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2">
+                {/* Bottom-Right YES / NO Buttons */}
+                <div className="pt-1 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleConfirmMatchCompleted}
+                    className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                  >
+                    YES
+                  </button>
                   <button
                     type="button"
                     onClick={() => setMatchCompleteModalOpen(false)}
-                    className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-xs font-bold text-slate-700"
+                    className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
                   >
-                    CANCEL
+                    NO
                   </button>
-                  {match.undoStack.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={isSecondInningEnded}
-                      aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      onClick={() => {
-                        if (isSecondInningEnded) return;
-                        setMatchCompleteModalOpen(false);
-                        handleUndo();
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-2.5 rounded-xl bg-orange-100 hover:bg-orange-200 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-[#E87500] text-xs font-bold"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>UNDO</span>
-                    </button>
-                  )}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={handleConfirmMatchCompleted}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803D] text-white font-display font-black text-xs sm:text-sm tracking-wide shadow-sm transition-colors"
-                >
-                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                  <span>CONFIRM MATCH OVER &amp; OPEN SUMMARY</span>
-                </button>
               </div>
             </motion.div>
           </motion.div>

@@ -1149,7 +1149,7 @@ export function applyDeliveryToMatch(
     } else {
       const need = Math.max(0, target - inn.runs);
       const remBalls = Math.max(0, maxBalls - inn.legalBalls);
-      nextMatch.resultText = `${battingTeamObj?.shortName || 'Team 2'} need ${need} runs in ${remBalls} balls`;
+      nextMatch.resultText = `${battingTeamObj?.name || battingTeamObj?.shortName || 'Team 2'} Need ${need} Runs off ${remBalls}`;
     }
   }
 
