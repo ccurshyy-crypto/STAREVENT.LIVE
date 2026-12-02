@@ -2,19 +2,14 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Coins,
-  Edit3,
   Lock,
-  Play,
-  Plus,
+  Pencil,
   Radio,
-  Search,
   SendHorizontal,
   Trash2,
-  Trophy,
   X,
 } from 'lucide-react';
 import {
-  formatOvers,
   getTodayLocalDateStr,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
@@ -185,19 +180,48 @@ function parseTrailingNumber(text: string | undefined, fallback: number): string
   return m ? m[1] : String(fallback);
 }
 
-function formatStatusLabel(status: CricketMatch['status']): string {
-  switch (status) {
-    case 'not_started':
-      return 'Not Started';
-    case 'live':
-      return 'Live';
-    case 'innings_break':
-      return 'Innings Break';
-    case 'completed':
-      return 'Completed';
-    default:
-      return status;
+function getCurrentTime12h(): string {
+  return new Date().toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+function formatMatchCardDate(dateStr: string | undefined): string {
+  if (!dateStr) return '---';
+  const clean = dateStr.trim();
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  let parsed: Date | null = null;
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    parsed = new Date(Number(y), Number(m) - 1, Number(d));
+  } else {
+    const tryDate = new Date(clean);
+    if (!Number.isNaN(tryDate.getTime())) {
+      parsed = tryDate;
+    }
   }
+  if (!parsed || Number.isNaN(parsed.getTime())) {
+    return clean;
+  }
+  const weekday = parsed.toLocaleDateString('en-US', { weekday: 'short' });
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const month = parsed.toLocaleDateString('en-US', { month: 'long' });
+  return `${weekday}, ${day} ${month}`;
+}
+
+function formatMatchCardTime(timeStr: string | undefined): string {
+  if (!timeStr || !timeStr.trim()) return '---';
+  const clean = timeStr.trim();
+  if (/am|pm/i.test(clean)) return clean;
+  const hhmm = clean.match(/^(\d{1,2}):(\d{2})/);
+  if (!hhmm) return clean;
+  let h = Number(hhmm[1]);
+  const mins = hhmm[2];
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${h}:${mins} ${suffix}`;
 }
 
 export function MatchListView({
@@ -207,6 +231,7 @@ export function MatchListView({
   onOpenSummary,
   onToast,
 }: MatchListViewProps) {
+  void onOpenSummary;
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2>(1);
@@ -228,7 +253,7 @@ export function MatchListView({
   const [matchName, setMatchName] = useState('');
   const [stageBadge, setStageBadge] = useState<MatchStageBadge | ''>('');
   const [matchDate, setMatchDate] = useState(() => getTodayLocalDateStr());
-  const [matchTime, setMatchTime] = useState('16:00');
+  const [matchTime, setMatchTime] = useState(() => getCurrentTime12h());
   const [venue, setVenue] = useState('');
   const [totalOvers, setTotalOvers] = useState('6');
   const [ballType, setBallType] = useState<BallType>('Tennis');
@@ -287,7 +312,7 @@ export function MatchListView({
     setMatchName(`MATCH ${nextMatchNumber}`);
     setStageBadge('');
     setMatchDate(getTodayLocalDateStr());
-    setMatchTime('16:00');
+    setMatchTime(getCurrentTime12h());
     setVenue(defaultTour?.location || '');
     setTotalOvers(String(defaultTour?.oversPerInnings || state.user.defaultOvers || 6));
     setBallType(defaultTour?.ballType || 'Tennis');
@@ -648,6 +673,8 @@ export function MatchListView({
       t1.includes(q) ||
       t2.includes(q) ||
       tr.includes(q) ||
+      m.dayLabel.toLowerCase().includes(q) ||
+      m.stageBadge.toLowerCase().includes(q) ||
       m.matchLabel.toLowerCase().includes(q)
     );
   });
@@ -658,35 +685,35 @@ export function MatchListView({
   void effectiveMatchLabel;
 
   return (
-    <div className="space-y-4">
-      {/* Search + CREATE MATCH Toolbar */}
-      <div className="rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 shadow-xs">
-        <div className="relative w-full sm:flex-1 sm:min-w-[220px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search match by tournament, team name, or match name..."
-            className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-50 border border-slate-300 focus:border-[#FF8C00] focus:bg-white focus:outline-none text-sm"
-          />
-        </div>
+    <div className="max-w-3xl mx-auto space-y-4 pb-6">
+      {/* Minimal Underline Search Input */}
+      <div className="px-1">
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="search match by team name, or day"
+          className="w-full py-2.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm sm:text-base text-slate-800 placeholder:text-slate-400 transition-colors"
+        />
+      </div>
 
+      {/* Centered CREATE MATCH Button */}
+      <div className="flex justify-center pt-1 pb-1">
         <button
           type="button"
           onClick={openCreateMatch}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-[4px] wo-btn-primary text-white font-display font-bold text-xs sm:text-sm uppercase tracking-wider shadow-md cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
           <span>CREATE MATCH</span>
+          <SendHorizontal className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Clean Blank Match List or Table */}
+      {/* Match Cards Stack (Exact Screenshot Layout in Orange & White) */}
       {filteredMatches.length === 0 ? (
-        <div className="rounded-xl bg-white border border-slate-200 p-12 text-center space-y-3 shadow-xs">
+        <div className="rounded-lg bg-white border border-orange-200/80 p-10 text-center space-y-3 shadow-sm">
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center">
-            <Radio className="w-6 h-6 text-[#FF8C00]" />
+            <Radio className="w-6 h-6 text-[#FF8C00]" aria-hidden="true" />
           </div>
           <h2 className="font-display font-bold text-base text-slate-900">
             No Matches Created Yet
@@ -694,371 +721,192 @@ export function MatchListView({
           <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
             Create a match between two teams in your tournament. Select teams, set Toss Won &amp; Decision, and the Scoring Dashboard opens automatically.
           </p>
-          <button
-            type="button"
-            onClick={openCreateMatch}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider"
-          >
-            <Plus className="w-4 h-4" />
-            <span>CREATE MATCH</span>
-          </button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {/* Mobile Card List (fits phone screens cleanly with zero horizontal scroll) */}
-          <div className="md:hidden space-y-3">
-            {filteredMatches.map((m) => {
-              const t1 = teamMap.get(m.team1Id);
-              const t2 = teamMap.get(m.team2Id);
-              const tour = tourMap.get(m.tournamentId);
-              const inn1 = m.innings[0];
-              const inn2 = m.innings[1];
-              const isTourExpired = isTournamentExpired(tour);
-              const isLocked = isMatchLockedByNewerMatch(m, state.matches);
-              const isBlocked = isTourExpired || isLocked;
-              const lockMsg = isTourExpired
-                ? TOURNAMENT_EXPIRED_MESSAGE
-                : MATCH_LOCKED_MESSAGE;
-              return (
+        <div className="space-y-4">
+          {filteredMatches.map((m, idx) => {
+            const t1 = teamMap.get(m.team1Id);
+            const t2 = teamMap.get(m.team2Id);
+            const tour = tourMap.get(m.tournamentId);
+            const isTourExpired = isTournamentExpired(tour);
+            const isLocked = isMatchLockedByNewerMatch(m, state.matches);
+            const isBlocked = isTourExpired || isLocked;
+            const lockMsg = isTourExpired
+              ? TOURNAMENT_EXPIRED_MESSAGE
+              : MATCH_LOCKED_MESSAGE;
+
+            const isCompleted = m.status === 'completed';
+            const isLatestHighlight = idx === 0 && !isBlocked;
+            const bottomBannerText = isCompleted
+              ? m.resultText || 'Match Completed'
+              : 'Match is going on';
+
+            const handleOpenCard = () => {
+              if (isBlocked) {
+                onToast(lockMsg);
+                return;
+              }
+              onOpenScoring(m.id);
+            };
+
+            return (
+              <div
+                key={m.id}
+                className={`rounded-[5px] bg-white border shadow-md overflow-hidden transition-shadow hover:shadow-lg ${
+                  isBlocked
+                    ? 'border-orange-200/70 opacity-90'
+                    : 'border-orange-200/90'
+                }`}
+              >
+                {/* Row 1: Segmented Orange Header Strip + Edit + Delete */}
+                <div className="grid grid-cols-[1fr_1fr_1fr_46px_46px] sm:grid-cols-[1fr_1fr_1fr_52px_52px] items-stretch min-h-[44px]">
+                  <div
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white border-r border-white/25 ${
+                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                    }`}
+                  >
+                    <span className="truncate">{m.stageBadge}</span>
+                  </div>
+                  <div
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white border-r border-white/25 ${
+                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                    }`}
+                  >
+                    <span className="truncate">{m.dayLabel}</span>
+                  </div>
+                  <div
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white ${
+                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                    }`}
+                  >
+                    <span className="truncate">{m.matchLabel}</span>
+                  </div>
+
+                  {/* Edit Button */}
+                  <button
+                    type="button"
+                    onClick={() => openEditMatch(m)}
+                    title={isBlocked ? lockMsg : `Edit ${m.matchLabel}`}
+                    aria-label={`Edit ${m.matchLabel}`}
+                    className={`flex items-center justify-center transition-colors ${
+                      isBlocked
+                        ? 'bg-[#F59E0B]/60 text-white/80 cursor-not-allowed'
+                        : 'bg-[#F59E0B] hover:bg-[#D97706] text-white cursor-pointer'
+                    }`}
+                  >
+                    <Pencil className="w-4 h-4" aria-hidden="true" />
+                  </button>
+
+                  {/* Delete Button */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeleteConfirmId((prev) => (prev === m.id ? null : m.id))
+                    }
+                    title={`Delete ${m.matchLabel}`}
+                    aria-label={`Delete ${m.matchLabel}`}
+                    className="flex items-center justify-center bg-[#EF4444] hover:bg-[#DC2626] text-white transition-colors cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Row 2: White Center Body (Teams | Date | Starts / Ends) */}
                 <div
-                  key={`mobile-${m.id}`}
-                  className={`rounded-xl bg-white border p-3.5 space-y-3 shadow-xs ${
-                    isTourExpired
-                      ? 'border-red-200/80 bg-slate-50/90 opacity-90'
-                      : isLocked
-                        ? 'border-slate-200 bg-slate-50/90 opacity-90'
-                        : 'border-slate-200'
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleOpenCard}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleOpenCard();
+                    }
+                  }}
+                  className={`px-3 py-3 space-y-1.5 bg-white transition-colors ${
+                    isBlocked
+                      ? 'cursor-not-allowed'
+                      : 'cursor-pointer hover:bg-orange-50/40'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className="font-display font-bold text-sm text-slate-900">
-                          {m.matchLabel} · {m.stageBadge}
-                        </p>
-                        {isTourExpired ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold uppercase tracking-wide">
-                            <Lock className="w-3 h-3" aria-hidden="true" />
-                            Expired
-                          </span>
-                        ) : (
-                          isLocked && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide">
-                              <Lock className="w-3 h-3" aria-hidden="true" />
-                              Locked
-                            </span>
-                          )
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {tour?.name || 'Tournament'} · {m.dateLabel} {m.startsAt}
-                      </p>
-                    </div>
+                  {/* Line 1: Team I | Team II */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+                    <p className="font-bold text-sm sm:text-[15px] text-slate-900 text-center truncate px-2">
+                      {t1?.name || 'Team 1'}
+                    </p>
                     <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded shrink-0 ${
-                        isTourExpired
-                          ? 'bg-red-100 text-red-700'
-                          : m.status === 'live'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : m.status === 'completed'
-                              ? 'bg-[#FFF3E0] text-[#E87500]'
-                              : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {isTourExpired ? 'Expired' : formatStatusLabel(m.status)}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1">
-                    <p className="font-display font-bold text-sm text-slate-900">
-                      {t1?.name || 'Team A'} <span className="text-slate-400">vs</span>{' '}
-                      {t2?.name || 'Team B'}
+                      className="w-[1.5px] h-5 bg-slate-700 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <p className="font-bold text-sm sm:text-[15px] text-slate-900 text-center truncate px-2">
+                      {t2?.name || 'Team 2'}
                     </p>
-                    <p className="text-[11px] text-slate-500">
-                      {m.oversPerInnings} Overs · {m.ballType} · {m.venue || 'Ground'}
+                  </div>
+
+                  {/* Line 2: Date in Orange */}
+                  <p className="text-xs sm:text-[13px] font-semibold text-[#FF8C00] text-center">
+                    Date - {formatMatchCardDate(m.dateLabel)}
+                  </p>
+
+                  {/* Line 3: Starts | Ends */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center">
+                    <p className="text-xs sm:text-[13px] text-slate-600 text-center px-2 tabular-nums">
+                      Starts : {formatMatchCardTime(m.startsAt)}
                     </p>
-                    {m.tossCompleted && m.tossWinnerId && (
-                      <p className="text-[11px] font-semibold text-[#E87500]">
-                        Toss: {teamMap.get(m.tossWinnerId)?.shortName || 'Team'} won &amp; chose {m.tossDecision}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums text-slate-800">
-                    <span>
-                      1st: <strong>{inn1.runs}/{inn1.wickets}</strong> ({formatOvers(inn1.legalBalls)})
-                    </span>
-                    {(m.currentInningsIndex === 1 || inn2.balls.length > 0) && (
-                      <span>
-                        2nd: <strong>{inn2.runs}/{inn2.wickets}</strong> ({formatOvers(inn2.legalBalls)})
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {isBlocked ? (
-                      <button
-                        type="button"
-                        onClick={() => onToast(lockMsg)}
-                        title={lockMsg}
-                        className={`flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-bold cursor-not-allowed ${
-                          isTourExpired
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-slate-200 text-slate-500'
-                        }`}
-                      >
-                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                        {isTourExpired ? 'EXPIRED' : 'LOCKED'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onOpenScoring(m.id)}
-                        className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg wo-btn-primary text-xs font-bold"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        OPEN SCORING
-                      </button>
-                    )}
-                    {onOpenSummary && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenSummary(m.id)}
-                        className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg wo-btn-soft text-xs font-bold whitespace-nowrap"
-                      >
-                        <Trophy className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
-                        SUMMARY
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => openEditMatch(m)}
-                      className={`inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg text-xs font-bold ${
-                        isBlocked
-                          ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                          : 'wo-btn-soft'
-                      }`}
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      EDIT
-                    </button>
-                    {deleteConfirmId !== m.id ? (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteConfirmId(m.id)}
-                        className="p-2 rounded-lg bg-red-50 hover:bg-red-100 text-red-600"
-                        aria-label={`Delete ${m.matchLabel}`}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    ) : (
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteMatch(m.id)}
-                          className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold"
-                        >
-                          Delete
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirmId(null)}
-                          className="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-700 text-xs font-semibold"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    )}
+                    <span
+                      className="w-[1.5px] h-5 bg-slate-700 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <p className="text-xs sm:text-[13px] text-slate-600 text-center px-2 tabular-nums">
+                      Ends : {m.endsAt ? formatMatchCardTime(m.endsAt) : '---'}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
-          </div>
 
-          {/* Desktop Table */}
-          <div className="hidden md:block rounded-xl bg-white border border-slate-200 overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
-                  <tr>
-                    <th className="px-4 py-3">Match &amp; Tournament</th>
-                    <th className="px-4 py-3">Team A vs Team B</th>
-                    <th className="px-4 py-3">Date &amp; Time</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Score</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredMatches.map((m) => {
-                    const t1 = teamMap.get(m.team1Id);
-                    const t2 = teamMap.get(m.team2Id);
-                    const tour = tourMap.get(m.tournamentId);
-                    const inn1 = m.innings[0];
-                    const inn2 = m.innings[1];
-                    const isTourExpired = isTournamentExpired(tour);
-                    const isLocked = isMatchLockedByNewerMatch(m, state.matches);
-                    const isBlocked = isTourExpired || isLocked;
-                    const lockMsg = isTourExpired
-                      ? TOURNAMENT_EXPIRED_MESSAGE
-                      : MATCH_LOCKED_MESSAGE;
-                    return (
-                      <tr
-                        key={m.id}
-                        className={
-                          isBlocked
-                            ? 'bg-slate-50/80 opacity-85 transition-colors'
-                            : 'hover:bg-slate-50/70 transition-colors'
-                        }
+                {/* Row 3: Full-Width Bottom Result / Status Bar */}
+                {deleteConfirmId === m.id ? (
+                  <div className="px-4 py-2.5 bg-red-50 border-t border-red-200 flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-red-700">
+                      Delete {m.matchLabel}?
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMatch(m.id)}
+                        className="px-3.5 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wide"
                       >
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-semibold text-slate-900">
-                              {m.matchLabel} · {m.stageBadge}
-                            </p>
-                            {isTourExpired ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold uppercase tracking-wide">
-                                <Lock className="w-3 h-3" aria-hidden="true" />
-                                Expired
-                              </span>
-                            ) : (
-                              isLocked && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold uppercase tracking-wide">
-                                  <Lock className="w-3 h-3" aria-hidden="true" />
-                                  Locked
-                                </span>
-                              )
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-500">{tour?.name || 'Tournament'}</p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-800">
-                            {t1?.name || 'Team A'} <span className="text-slate-400">vs</span>{' '}
-                            {t2?.name || 'Team B'}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {m.oversPerInnings} Overs · {m.ballType} · {m.venue || 'Ground'}
-                          </p>
-                          {m.tossCompleted && m.tossWinnerId && (
-                            <p className="text-[11px] font-semibold text-[#E87500] mt-0.5">
-                              Toss: {teamMap.get(m.tossWinnerId)?.shortName || 'Team'} won &amp; chose {m.tossDecision}
-                            </p>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600 tabular-nums">
-                          <div>{m.dateLabel}</div>
-                          <div className="text-slate-400">{m.startsAt}</div>
-                        </td>
-                        <td className="px-4 py-3 text-xs">
-                          <span
-                            className={`font-semibold ${
-                              isTourExpired
-                                ? 'text-red-600'
-                                : m.status === 'live'
-                                  ? 'text-emerald-700'
-                                  : m.status === 'completed'
-                                    ? 'text-[#E87500]'
-                                    : 'text-slate-600'
-                            }`}
-                          >
-                            {isTourExpired ? 'Expired' : formatStatusLabel(m.status)}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-xs font-mono tabular-nums text-slate-800">
-                          <div>
-                            1st: {inn1.runs}/{inn1.wickets} ({formatOvers(inn1.legalBalls)})
-                          </div>
-                          {(m.currentInningsIndex === 1 || inn2.balls.length > 0) && (
-                            <div>
-                              2nd: {inn2.runs}/{inn2.wickets} ({formatOvers(inn2.legalBalls)})
-                            </div>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {isBlocked ? (
-                              <button
-                                type="button"
-                                onClick={() => onToast(lockMsg)}
-                                title={lockMsg}
-                                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap cursor-not-allowed ${
-                                  isTourExpired
-                                    ? 'bg-red-100 text-red-700'
-                                    : 'bg-slate-200 text-slate-500'
-                                }`}
-                              >
-                                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                                {isTourExpired ? 'EXPIRED' : 'LOCKED'}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => onOpenScoring(m.id)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md wo-btn-primary text-xs font-bold whitespace-nowrap"
-                              >
-                                <Play className="w-3.5 h-3.5" />
-                                OPEN SCORING
-                              </button>
-                            )}
-                            {onOpenSummary && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenSummary(m.id)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md wo-btn-soft text-xs font-bold whitespace-nowrap"
-                              >
-                                <Trophy className="w-3.5 h-3.5 text-[#EA580C]" aria-hidden="true" />
-                                SUMMARY
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => openEditMatch(m)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold ${
-                                isBlocked
-                                  ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                                  : 'wo-btn-soft'
-                              }`}
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              EDIT
-                            </button>
-                            {deleteConfirmId !== m.id ? (
-                              <button
-                                type="button"
-                                onClick={() => setDeleteConfirmId(m.id)}
-                                className="p-1.5 rounded-md bg-red-50 hover:bg-red-100 text-red-600"
-                                aria-label={`Delete ${m.matchLabel}`}
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            ) : (
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteMatch(m.id)}
-                                  className="px-2 py-1 rounded bg-red-600 text-white text-xs font-semibold"
-                                >
-                                  Delete
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteConfirmId(null)}
-                                  className="px-2 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+                        Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmId(null)}
+                        className="px-3.5 py-1.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wide"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleOpenCard}
+                    title={isBlocked ? lockMsg : 'Open Scoring Dashboard'}
+                    className={`w-full py-3 px-4 text-center font-display font-bold text-sm sm:text-[15px] text-white flex items-center justify-center gap-2 transition-colors ${
+                      isBlocked
+                        ? 'bg-[#9A3412]/80 cursor-not-allowed'
+                        : isCompleted
+                          ? 'bg-[#C2410C] hover:bg-[#9A3412] cursor-pointer'
+                          : 'bg-[#EA580C] hover:bg-[#C2410C] cursor-pointer'
+                    }`}
+                  >
+                    {isBlocked && (
+                      <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{bottomBannerText}</span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 

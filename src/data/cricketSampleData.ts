@@ -1129,14 +1129,21 @@ export function applyDeliveryToMatch(
     }
   } else {
     const target = inn.target ?? nextMatch.innings[0].runs + 1;
+    const nowEndTime = new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
     if (inn.runs >= target) {
       inn.completed = true;
       nextMatch.status = 'completed';
+      nextMatch.endsAt = nextMatch.endsAt || nowEndTime;
       const wktsLeft = Math.max(1, maxWickets - inn.wickets);
       nextMatch.resultText = `${battingTeamObj?.name || 'Team 2'} won by ${wktsLeft} wickets`;
     } else if (inn.legalBalls >= maxBalls || inn.wickets >= maxWickets) {
       inn.completed = true;
       nextMatch.status = 'completed';
+      nextMatch.endsAt = nextMatch.endsAt || nowEndTime;
       const diff = nextMatch.innings[0].runs - inn.runs;
       if (diff > 0) {
         nextMatch.resultText = `${bowlingTeamObj?.name || 'Team 1'} won by ${diff} runs`;
