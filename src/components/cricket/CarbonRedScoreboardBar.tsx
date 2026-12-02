@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import type {
@@ -391,12 +392,9 @@ export function CarbonRedScoreboardBar({
 
   const activeInfoSlide = infoSlides[infoIdx % infoSlides.length] ?? infoSlides[0];
 
-  // Show the most recent 6 balls inside bigger, prominent boxes
-  const sixBallSlots = useMemo(() => {
-    const recent = balls.length > 6 ? balls.slice(-6) : balls;
-    const slots: Array<ProScoreboardBallDot | null> = [...recent];
-    while (slots.length < 6) slots.push(null);
-    return slots;
+  // Only render balls that have actually been bowled (no static empty white boxes)
+  const recentBalls = useMemo(() => {
+    return balls.length > 6 ? balls.slice(-6) : balls;
   }, [balls]);
 
   const strikerName = (strikerIndex === 2 ? batter2Name : batter1Name) || 'BATTER';
@@ -454,107 +452,134 @@ export function CarbonRedScoreboardBar({
         }}
       />
 
-      {/* ================= FULL-BAR EVENT BANNER (FOUR / SIX / WICKET / NB / WD / FREE HIT) ================= */}
-      {eventPreset ? (
-        <div
-          className="absolute inset-0 z-20 flex items-center justify-between px-8"
-          style={{
-            background: eventPreset.bg,
-            borderTop: '1px solid rgba(255,255,255,0.22)',
-            borderBottom: '3px solid #ef4444',
-          }}
-        >
-          <TeamCircleEmblem
-            code={batTeamCode}
-            name={batTeamName}
-            logo={batTeamLogo}
-            showTeamLogo={showTeamLogo}
-          />
-          <div className="flex items-center justify-center gap-5 min-w-0 px-4">
-            <span
-              className="px-3 py-1 rounded font-black uppercase tracking-wider shrink-0"
-              style={{
-                fontSize: 12,
-                background: eventPreset.badgeBg,
-                color: eventPreset.badgeText,
-              }}
-            >
-              {eventPreset.badge}
-            </span>
-            <span
-              className="font-black uppercase tracking-wide text-white truncate"
-              style={{
-                fontSize: 32,
-                textShadow: '0 2px 10px rgba(0,0,0,0.65)',
-              }}
-            >
-              {eventPreset.label}
-            </span>
-            <span
-              className="font-extrabold uppercase tracking-wider text-zinc-100 truncate max-w-[300px]"
-              style={{ fontSize: 13 }}
-            >
-              {eventPreset.caption}
-            </span>
-          </div>
-          <TeamCircleEmblem
-            code={bowlTeamCode}
-            name={bowlTeamName}
-            logo={bowlTeamLogo}
-            showTeamLogo={showTeamLogo}
-          />
-        </div>
-      ) : activeBanner ? (
-        /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
-        <div
-          className="absolute inset-0 z-20 flex items-center justify-between px-8"
-          style={{
-            background:
-              'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
-            borderTop: '1px solid rgba(255,255,255,0.2)',
-            borderBottom: '3px solid #ef4444',
-          }}
-        >
-          <TeamCircleEmblem
-            code={batTeamCode}
-            name={activeBanner.leftTeamName || batTeamName}
-            logo={batTeamLogo}
-            showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
-          />
-          <div className="flex flex-col items-center justify-center text-center min-w-0 px-4">
-            <div className="flex items-center gap-2.5 max-w-full">
-              <span
-                className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
-                style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
+      {/* ================= FULL-BAR EVENT BANNER / PATI BANNER / LIVE SCORE SLOTS ================= */}
+      <AnimatePresence mode="wait">
+        {eventPreset ? (
+          <motion.div
+            key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
+            initial={{ opacity: 0, y: 14, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -12, scale: 0.98 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            className="absolute inset-0 z-20 flex items-center justify-between px-8"
+            style={{
+              background: eventPreset.bg,
+              borderTop: '1px solid rgba(255,255,255,0.22)',
+              borderBottom: '3px solid #ef4444',
+            }}
+          >
+            <TeamCircleEmblem
+              code={batTeamCode}
+              name={batTeamName}
+              logo={batTeamLogo}
+              showTeamLogo={showTeamLogo}
+            />
+            <div className="flex items-center justify-center gap-5 min-w-0 px-4">
+              <motion.span
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.05, duration: 0.22 }}
+                className="px-3 py-1 rounded font-black uppercase tracking-wider shrink-0"
+                style={{
+                  fontSize: 12,
+                  background: eventPreset.badgeBg,
+                  color: eventPreset.badgeText,
+                }}
               >
-                {activeBanner.badge}
-              </span>
-              <span
+                {eventPreset.badge}
+              </motion.span>
+              <motion.span
+                initial={{ opacity: 0, scale: 0.84 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                 className="font-black uppercase tracking-wide text-white truncate"
-                style={{ fontSize: 22 }}
+                style={{
+                  fontSize: 32,
+                  textShadow: '0 2px 10px rgba(0,0,0,0.65)',
+                }}
               >
-                {activeBanner.headline}
-              </span>
+                {eventPreset.label}
+              </motion.span>
+              <motion.span
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.08, duration: 0.22 }}
+                className="font-extrabold uppercase tracking-wider text-zinc-100 truncate max-w-[300px]"
+                style={{ fontSize: 13 }}
+              >
+                {eventPreset.caption}
+              </motion.span>
             </div>
-            {activeBanner.subline && (
-              <p
-                className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
-                style={{ fontSize: 12.5 }}
-              >
-                {activeBanner.subline}
-              </p>
-            )}
-          </div>
-          <TeamCircleEmblem
-            code={bowlTeamCode}
-            name={activeBanner.rightTeamName || bowlTeamName}
-            logo={bowlTeamLogo}
-            showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
-          />
-        </div>
-      ) : (
-        /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
-        <div className="absolute inset-0 z-10">
+            <TeamCircleEmblem
+              code={bowlTeamCode}
+              name={bowlTeamName}
+              logo={bowlTeamLogo}
+              showTeamLogo={showTeamLogo}
+            />
+          </motion.div>
+        ) : activeBanner ? (
+          /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
+          <motion.div
+            key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="absolute inset-0 z-20 flex items-center justify-between px-8"
+            style={{
+              background:
+                'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
+              borderTop: '1px solid rgba(255,255,255,0.2)',
+              borderBottom: '3px solid #ef4444',
+            }}
+          >
+            <TeamCircleEmblem
+              code={batTeamCode}
+              name={activeBanner.leftTeamName || batTeamName}
+              logo={batTeamLogo}
+              showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
+            />
+            <div className="flex flex-col items-center justify-center text-center min-w-0 px-4">
+              <div className="flex items-center gap-2.5 max-w-full">
+                <span
+                  className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
+                  style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
+                >
+                  {activeBanner.badge}
+                </span>
+                <span
+                  className="font-black uppercase tracking-wide text-white truncate"
+                  style={{ fontSize: 22 }}
+                >
+                  {activeBanner.headline}
+                </span>
+              </div>
+              {activeBanner.subline && (
+                <p
+                  className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
+                  style={{ fontSize: 12.5 }}
+                >
+                  {activeBanner.subline}
+                </p>
+              )}
+            </div>
+            <TeamCircleEmblem
+              code={bowlTeamCode}
+              name={activeBanner.rightTeamName || bowlTeamName}
+              logo={bowlTeamLogo}
+              showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
+            />
+          </motion.div>
+        ) : (
+          /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
+          <motion.div
+            key="cr-live-score-slots"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.22 }}
+            className="absolute inset-0 z-10"
+          >
           {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left crimson red accent bar) */}
           <div
             className="absolute flex items-center justify-center"
@@ -650,9 +675,11 @@ export function CarbonRedScoreboardBar({
                 className="font-black text-white"
                 style={{ fontSize: 15 }}
               />
-              <span className="font-bold text-zinc-300" style={{ fontSize: 11.5 }}>
-                ({batter1Balls === '' ? 0 : batter1Balls})
-              </span>
+              <RollingScoreText
+                value={`(${batter1Balls === '' ? 0 : batter1Balls})`}
+                className="font-bold text-zinc-300"
+                style={{ fontSize: 11.5 }}
+              />
             </div>
           </div>
 
@@ -689,35 +716,48 @@ export function CarbonRedScoreboardBar({
                 className="font-black text-white"
                 style={{ fontSize: 15 }}
               />
-              <span className="font-bold text-zinc-300" style={{ fontSize: 11.5 }}>
-                ({batter2Balls === '' ? 0 : batter2Balls})
-              </span>
+              <RollingScoreText
+                value={`(${batter2Balls === '' ? 0 : batter2Balls})`}
+                className="font-bold text-zinc-300"
+                style={{ fontSize: 11.5 }}
+              />
             </div>
           </div>
 
-          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%): Project Score / Target · Toss · Tournament */}
+          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%): Animated Project Score / Target · Toss · Tournament */}
           <div
-            className="absolute flex flex-col items-center justify-center text-center px-1.5"
+            className="absolute flex flex-col items-center justify-center text-center px-1.5 overflow-hidden"
             style={{ left: '55.35%', width: '7.93%', top: '4%', height: '90%' }}
           >
-            <span
-              className="font-black uppercase tracking-wide leading-none truncate max-w-full"
-              style={{ fontSize: 9, color: '#b91c1c' }}
-            >
-              {activeInfoSlide.label}
-            </span>
-            <span
-              className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
-                activeInfoSlide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
-              }`}
-              style={{
-                fontSize: activeInfoSlide.isNumeric ? 22 : 10.5,
-                color: '#09090b',
-                letterSpacing: activeInfoSlide.isNumeric ? '-0.4px' : '-0.01em',
-              }}
-            >
-              {activeInfoSlide.value}
-            </span>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={`cr-info-${activeInfoSlide.key}-${activeInfoSlide.value}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+                className="w-full flex flex-col items-center justify-center"
+              >
+                <span
+                  className="font-black uppercase tracking-wide leading-none truncate max-w-full"
+                  style={{ fontSize: 9, color: '#b91c1c' }}
+                >
+                  {activeInfoSlide.label}
+                </span>
+                <span
+                  className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
+                    activeInfoSlide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
+                  }`}
+                  style={{
+                    fontSize: activeInfoSlide.isNumeric ? 22 : 10.5,
+                    color: '#09090b',
+                    letterSpacing: activeInfoSlide.isNumeric ? '-0.4px' : '-0.01em',
+                  }}
+                >
+                  {activeInfoSlide.value}
+                </span>
+              </motion.div>
+            </AnimatePresence>
           </div>
 
           {/* 5. DARKENED MIDDLE-RIGHT BOX (63.35% – 72.80%): Bowling Team Name */}
@@ -814,10 +854,10 @@ export function CarbonRedScoreboardBar({
                 top: '4%',
                 height: '90%',
                 background:
-                  'linear-gradient(180deg, rgba(2, 2, 4, 0.92) 0%, rgba(0, 0, 0, 0.95) 100%)',
+                  'linear-gradient(180deg, #060608 0%, #000000 100%)',
               }}
             >
-              {/* Bowler Name + Figures & Overs in Parentheses */}
+              {/* Bowler Name + Animated Figures & Overs in Parentheses */}
               <div className="flex items-center justify-between gap-1.5 border-b border-white/25 pb-[3px]">
                 <span
                   className="font-black uppercase text-white truncate leading-none"
@@ -826,44 +866,53 @@ export function CarbonRedScoreboardBar({
                   {bowlerName}
                 </span>
                 <span
-                  className="font-black text-zinc-100 tabular-nums shrink-0 leading-none"
+                  className="font-black text-zinc-100 tabular-nums shrink-0 leading-none inline-flex items-baseline gap-1"
                   style={{ fontSize: 12.5 }}
                 >
-                  {bowlerFigs}{' '}
-                  <span className="text-zinc-300 font-bold" style={{ fontSize: 11.5 }}>
-                    {formattedBowlerOversParens}
-                  </span>
+                  <RollingScoreText value={bowlerFigs} />
+                  <RollingScoreText
+                    value={formattedBowlerOversParens}
+                    className="text-zinc-300 font-bold"
+                    style={{ fontSize: 11.5 }}
+                  />
                 </span>
               </div>
 
-              {/* 6 Bigger, Prominent Ball-by-Ball Boxes with Exact Color Coding */}
-              <div className="flex items-center justify-between gap-[4px] pt-[2px]">
-                {sixBallSlots.map((ball, idx) => {
-                  const boxStyle = getBallBoxStyle(ball);
-                  const label = ball ? ball.label : '';
-                  return (
-                    <div
-                      key={ball ? ball.id : `cr-empty-${idx}`}
-                      className="flex-1 flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
-                      style={{
-                        height: 30,
-                        minWidth: 26,
-                        background: boxStyle.bg,
-                        color: boxStyle.color,
-                        border: `1.5px solid ${boxStyle.border}`,
-                        fontSize:
-                          label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
-                      }}
-                    >
-                      {label}
-                    </div>
-                  );
-                })}
+              {/* Animated Ball-by-Ball Boxes: Hidden Until Run/Ball Is Updated */}
+              <div className="grid grid-cols-6 gap-[4px] pt-[2px] h-[32px] items-center">
+                <AnimatePresence mode="popLayout">
+                  {recentBalls.map((ball) => {
+                    const boxStyle = getBallBoxStyle(ball);
+                    const label = ball.label;
+                    return (
+                      <motion.div
+                        key={ball.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.35, y: 12 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.4, y: -8 }}
+                        transition={{ type: 'spring', stiffness: 460, damping: 24 }}
+                        className="w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
+                        style={{
+                          height: 30,
+                          background: boxStyle.bg,
+                          color: boxStyle.color,
+                          border: `1.5px solid ${boxStyle.border}`,
+                          fontSize:
+                            label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
+                        }}
+                      >
+                        {label}
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             </div>
           )}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 

@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   calcRunRate,
   computeBattingCard,
@@ -86,12 +87,14 @@ function CarbonRedOverlayStage({
       ref={containerRef}
       className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden pointer-events-none select-none"
     >
-      <div
+      <motion.div
+        initial={{ opacity: 0, scale: Math.max(0.1, scale * 0.94), y: 12 }}
+        animate={{ opacity: 1, scale, y: 0 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
         className="relative shrink-0 overflow-hidden"
         style={{
           width: STAGE_WIDTH,
           height: STAGE_HEIGHT,
-          transform: `scale(${scale})`,
           transformOrigin: 'center center',
           fontFamily: "'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif",
         }}
@@ -103,7 +106,7 @@ function CarbonRedOverlayStage({
           className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
         />
         <div className="absolute inset-0 z-10">{children}</div>
-      </div>
+      </motion.div>
     </div>
   );
 }

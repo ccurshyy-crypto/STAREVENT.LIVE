@@ -1,5 +1,5 @@
-import { memo, useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import {
   calcRunRate,
@@ -48,6 +48,56 @@ interface BroadcastOverlayCanvasProps {
   bgMode?: 'transparent' | 'green';
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
+}
+
+const SUMMARY_STAGE_WIDTH = 1280;
+const SUMMARY_STAGE_HEIGHT = 720;
+
+function CenteredMatchSummaryStage({ children }: { children: ReactNode }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateScale = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setScale(Math.min(w / SUMMARY_STAGE_WIDTH, h / SUMMARY_STAGE_HEIGHT));
+      }
+    };
+    updateScale();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateScale);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, []);
+
+  return (
+    <div
+      ref={containerRef}
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden pointer-events-none select-none"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: Math.max(0.1, scale * 0.94), y: 12 }}
+        animate={{ opacity: 1, scale, y: 0 }}
+        exit={{ opacity: 0, scale: Math.max(0.1, scale * 0.96), y: -8 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        className="relative shrink-0 flex items-center justify-center"
+        style={{
+          width: SUMMARY_STAGE_WIDTH,
+          height: SUMMARY_STAGE_HEIGHT,
+          transformOrigin: 'center center',
+        }}
+      >
+        <div className="w-[980px] max-w-[92%]">{children}</div>
+      </motion.div>
+    </div>
+  );
 }
 
 export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
@@ -995,18 +1045,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           ? state.groups.find((g) => g.id === match.groupId)
           : undefined;
         return (
-          <div className="absolute inset-0 z-20 flex items-center justify-center p-6 pointer-events-none">
-            <div className="w-[min(1040px,92%)] max-h-[94%] overflow-hidden">
-              <BroadcastMatchSummaryCard
-                match={match}
-                tournament={activeMatchTournament}
-                group={matchGroup}
-                teamMap={teamMap}
-                channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
-                compact
-              />
-            </div>
-          </div>
+          <CenteredMatchSummaryStage>
+            <BroadcastMatchSummaryCard
+              match={match}
+              tournament={activeMatchTournament}
+              group={matchGroup}
+              teamMap={teamMap}
+              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+              compact
+              disableAnimation
+            />
+          </CenteredMatchSummaryStage>
         );
       }
 
@@ -1501,13 +1550,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     } else if (mode === "4's") {
       const fours = activeInn.balls.filter((b) => b.isBoundary4).length;
       infoStrip = `INNINGS FOURS: ${fours}`;
-    } else if (mode === 'Last Wicket') {
-      const lastW = activeInn.fallOfWickets[activeInn.fallOfWickets.length - 1];
-      infoStrip = lastW
-        ? `LAST WICKET: ${lastW.playerName} (${lastW.wicketType}) AT ${lastW.scoreAtFall}/${lastW.wicketNumber}`
-        : 'NO WICKETS FALLEN YET';
-    } else if (mode === 'Last Bowler') {
-      infoStrip = `BOWLER: ${bowler?.playerName || 'Bowler'} ${bowler?.overs || '0.0'}-${bowler?.maidens || 0}-${bowler?.runs || 0}-${bowler?.wickets || 0}`;
+    } else if (mode === 'Last Wicket' || mode === 'Last Bowler') {
+      // Rendered in dedicated compact strip slightly left of center across all scoreboards
+      infoStrip = `CRR ${crr}`;
     } else if (mode === 'Mini Match Comparison') {
       infoStrip = `${teamMap.get(inn1!.battingTeamId)?.shortName}: ${inn1!.runs}/${inn1!.wickets} vs ${teamMap.get(inn2!.battingTeamId)?.shortName}: ${inn2!.runs}/${inn2!.wickets}`;
     } else if (mode === 'Mini Player Position') {
@@ -2139,14 +2184,194 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   };
 
+  const renderCompactLeftCenterPatti = () => {
+    if (
+      !match ||
+      !activeInn ||
+      isMatchSummaryActive ||
+      isCarbonRedFullScreenCardActive ||
+      isCarbonRedVersusWithLogoActive
+    ) {
+      return null;
+    }
+
+    const mode = overlay.bottomScoreMode;
+    if (mode !== 'Last Wicket' && mode !== 'Last Bowler') {
+      return null;
+    }
+
+    const isWicketMode = mode === 'Last Wicket';
+    const lastW = activeInn.fallOfWickets[activeInn.fallOfWickets.length - 1];
+    const lastWicketBatterStats = lastW
+      ? battingCard.find((b) => b.playerId === lastW.playerId)
+      : undefined;
+    const lastWicketPlayer = lastW ? findPlayerById(lastW.playerId).player : undefined;
+
+    const resolvedLastBowlerId =
+      activeInn.previousOverBowlerId ||
+      activeInn.bowlerId ||
+      bowlingCard[bowlingCard.length - 1]?.playerId ||
+      '';
+    const lastBowlerStats =
+      bowlingCard.find((b) => b.playerId === resolvedLastBowlerId) ||
+      bowler ||
+      bowlingCard[bowlingCard.length - 1];
+    const lastBowlerPlayer = lastBowlerStats
+      ? findPlayerById(lastBowlerStats.playerId).player
+      : undefined;
+
+    const badgeBg = useCarbonRedProPatti
+      ? isWicketMode
+        ? '#DC2626'
+        : '#EA580C'
+      : useTataIplPatti
+        ? isWicketMode
+          ? '#DC2626'
+          : '#FFE600'
+        : isWicketMode
+          ? '#DC2626'
+          : theme.accent;
+    const badgeColor =
+      useTataIplPatti && !isWicketMode
+        ? '#070B28'
+        : isWicketMode || useCarbonRedProPatti
+          ? '#FFFFFF'
+          : '#09090B';
+    const shellBg = useCarbonRedProPatti
+      ? 'linear-gradient(95deg, #060609 0%, #16161c 58%, #09090d 100%)'
+      : useTataIplPatti
+        ? 'linear-gradient(95deg, #07123a 0%, #12286e 60%, #07123a 100%)'
+        : `linear-gradient(95deg, ${theme.surface}F5 0%, ${theme.primary}EE 65%, ${theme.surface}F5 100%)`;
+    const borderAccent = useCarbonRedProPatti
+      ? '#EF4444'
+      : useTataIplPatti
+        ? '#FFE600'
+        : theme.accent;
+
+    const activePhotoUrl = isWicketMode
+      ? overlay.showPlayerPhoto
+        ? lastWicketPlayer?.photoUrl
+        : undefined
+      : overlay.showPlayerPhoto
+        ? lastBowlerPlayer?.photoUrl
+        : undefined;
+
+    return (
+      <div
+        className="absolute z-25 pointer-events-none select-none"
+        style={{
+          left: '41%',
+          bottom: '16.5%',
+          transform: 'translateX(-50%)',
+          maxWidth: 'min(480px, 78%)',
+        }}
+      >
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`compact-patti-${mode}-${isWicketMode ? lastW?.wicketNumber ?? 'none' : lastBowlerStats?.playerId ?? 'none'}`}
+            initial={{ opacity: 0, x: -34, scale: 0.94 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: -24, scale: 0.95 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+            className="flex items-center gap-2.5 rounded-lg overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.6)] pr-3.5"
+            style={{
+              background: shellBg,
+              border: `1.5px solid ${borderAccent}`,
+              borderLeftWidth: 4,
+            }}
+          >
+            {/* Compact Label Pill */}
+            <div
+              className="self-stretch px-2.5 py-2 flex flex-col items-center justify-center shrink-0 leading-none"
+              style={{ background: badgeBg, color: badgeColor }}
+            >
+              <span className="font-display font-black text-[10px] sm:text-[11px] uppercase tracking-wider whitespace-nowrap">
+                {isWicketMode ? 'LAST WKT' : 'LAST BOWLER'}
+              </span>
+            </div>
+
+            {activePhotoUrl && (
+              <img
+                src={activePhotoUrl}
+                alt={
+                  isWicketMode
+                    ? lastW?.playerName || 'Batter'
+                    : lastBowlerStats?.playerName || 'Bowler'
+                }
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full object-cover border border-white/60 shrink-0"
+              />
+            )}
+
+            {/* Compact Single-Strip Info */}
+            {isWicketMode ? (
+              lastW ? (
+                <div className="py-1.5 min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className="font-display font-black text-xs sm:text-sm uppercase tracking-wide text-white truncate">
+                      {lastW.playerName}
+                    </span>
+                    <span
+                      className="font-display font-black text-xs sm:text-sm tabular-nums shrink-0"
+                      style={{ color: borderAccent }}
+                    >
+                      {lastWicketBatterStats
+                        ? `${lastWicketBatterStats.runs} (${lastWicketBatterStats.balls})`
+                        : `${lastW.scoreAtFall}/${lastW.wicketNumber}`}
+                    </span>
+                  </div>
+                  <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 truncate mt-0.5 tabular-nums">
+                    {lastW.wicketType} · FOW {lastW.scoreAtFall}/{lastW.wicketNumber} ({lastW.oversAtFall} ov)
+                    {lastWicketBatterStats
+                      ? ` · 4s:${lastWicketBatterStats.fours} 6s:${lastWicketBatterStats.sixes}`
+                      : ''}
+                  </p>
+                </div>
+              ) : (
+                <div className="py-2 pr-1">
+                  <span className="font-display font-bold text-xs uppercase tracking-wider text-white/85 whitespace-nowrap">
+                    NO WICKETS FALLEN YET
+                  </span>
+                </div>
+              )
+            ) : (
+              <div className="py-1.5 min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-display font-black text-xs sm:text-sm uppercase tracking-wide text-white truncate">
+                    {lastBowlerStats?.playerName || 'BOWLER'}
+                  </span>
+                  <span
+                    className="font-display font-black text-xs sm:text-sm tabular-nums shrink-0"
+                    style={{ color: borderAccent }}
+                  >
+                    {lastBowlerStats?.wickets ?? 0}-{lastBowlerStats?.runs ?? 0} (
+                    {lastBowlerStats?.overs ?? '0.0'})
+                  </span>
+                </div>
+                <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 truncate mt-0.5 tabular-nums">
+                  O: {lastBowlerStats?.overs ?? '0.0'} · M: {lastBowlerStats?.maidens ?? 0} · R:{' '}
+                  {lastBowlerStats?.runs ?? 0} · W: {lastBowlerStats?.wickets ?? 0} · ECO:{' '}
+                  {lastBowlerStats?.economy ?? '0.00'}
+                </p>
+              </div>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    );
+  };
+
   return (
     <div
       className="relative w-full h-full select-none overflow-hidden font-sans"
       style={bgStyle}
       aria-label="Live Cricket Broadcast Overlay"
     >
-      {/* Main Graphic Card */}
+      {/* Main Graphic Card (Match Summary centered on all scoreboards, stats cards, etc.) */}
       {renderMainCard()}
+
+      {/* Compact Chota Pati slightly left of center for Last Wicket & Last Bowler across all scoreboards */}
+      {renderCompactLeftCenterPatti()}
 
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}

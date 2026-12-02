@@ -57,8 +57,10 @@ import {
   BallEvent,
   CricketMatch,
   CricketSuiteState,
+  InningsState,
   OverlayThemeId,
   Player,
+  Team,
   TransitionOverlayType,
   WicketType,
 } from '../../types/cricketSuite';
@@ -543,6 +545,45 @@ export function ScoringDashboardView({
   const strikerStats = battingCard.find((b) => b.playerId === activeInn.strikerId);
   const nonStrikerStats = battingCard.find((b) => b.playerId === activeInn.nonStrikerId);
   const bowlerStats = bowlingCard.find((b) => b.playerId === activeInn.bowlerId);
+
+  const otherInn = match.innings[innIdx === 0 ? 1 : 0];
+  const getEligibleBowlersForTeam = (
+    team: Team | undefined,
+    targetInn: InningsState,
+    oppositeInn?: InningsState
+  ): Player[] => {
+    const allPlayers = team?.players ?? [];
+    const activeBatterIds = new Set<string>(
+      [
+        targetInn.strikerId,
+        targetInn.nonStrikerId,
+        ...targetInn.battingOrder,
+        ...targetInn.fallOfWickets.map((f) => f.playerId),
+      ].filter(Boolean)
+    );
+    const oppositeBatterIds = new Set<string>(
+      oppositeInn
+        ? [
+            oppositeInn.strikerId,
+            oppositeInn.nonStrikerId,
+            ...oppositeInn.battingOrder,
+            ...oppositeInn.fallOfWickets.map((f) => f.playerId),
+          ].filter(Boolean)
+        : []
+    );
+    const bowledIds = new Set<string>(
+      [targetInn.bowlerId, ...targetInn.balls.map((b) => b.bowlerId)].filter(Boolean)
+    );
+
+    return allPlayers.filter((p) => {
+      if (activeBatterIds.has(p.id)) return false;
+      if (p.role === 'Batsman' && !bowledIds.has(p.id)) return false;
+      if (oppositeBatterIds.has(p.id) && p.role !== 'Bowler' && !bowledIds.has(p.id)) {
+        return false;
+      }
+      return true;
+    });
+  };
 
   const oversBreakdown = useMemo(() => computeOversBreakdown(activeInn), [activeInn]);
   const currentOverNumber = Math.floor(activeInn.legalBalls / 6);
@@ -1443,9 +1484,17 @@ export function ScoringDashboardView({
       id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name: clean,
       role:
-        assignToSlot === 'overBowler' || assignToSlot === 'inn2Bowl'
+        assignToSlot === 'bowler' ||
+        assignToSlot === 'overBowler' ||
+        assignToSlot === 'inn2Bowl'
           ? 'Bowler'
-          : 'All-Rounder',
+          : assignToSlot === 'striker' ||
+              assignToSlot === 'nonStriker' ||
+              assignToSlot === 'nextWicket' ||
+              assignToSlot === 'newBatter' ||
+              assignToSlot === 'inn2Bat'
+            ? 'Batsman'
+            : 'All-Rounder',
       battingStyle: 'Right-Hand Bat',
       bowlingStyle: 'Right-Arm Medium',
       jerseyNo: teamObj.players.length + 1,
@@ -4493,13 +4542,20 @@ export function ScoringDashboardView({
               {(() => {
                 const targetTeam =
                   playerPickerSlot === 'bowler' ? bowlingTeam : battingTeam;
-                const players = targetTeam?.players ?? [];
+                const players =
+                  playerPickerSlot === 'bowler'
+                    ? getEligibleBowlersForTeam(targetTeam, activeInn, otherInn)
+                    : (targetTeam?.players ?? []).filter(
+                        (p) => p.id !== activeInn.bowlerId
+                      );
                 return (
                   <>
                     <div className="space-y-1.5 max-h-60 overflow-y-auto">
                       {players.length === 0 ? (
                         <p className="text-xs text-slate-500 py-4 text-center">
-                          No players in {targetTeam?.name || 'this team'} yet. Add one below!
+                          {playerPickerSlot === 'bowler'
+                            ? `No bowlers in ${targetTeam?.name || 'this team'} yet. Add a bowler below!`
+                            : `No players in ${targetTeam?.name || 'this team'} yet. Add one below!`}
                         </p>
                       ) : (
                         players.map((p) => {
@@ -5275,12 +5331,20 @@ export function ScoringDashboardView({
                 </div>
 
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-0.5">
-                  {(bowlingTeam?.players ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-500 py-6 text-center bg-slate-50 rounded-xl border border-slate-200">
-                      No bowlers found in {bowlingTeam?.name || 'this team'}. Add a bowler below.
-                    </p>
-                  ) : (
-                    (bowlingTeam?.players ?? []).map((p) => {
+                  {(() => {
+                    const overBowlerOptions = getEligibleBowlersForTeam(
+                      bowlingTeam,
+                      activeInn,
+                      otherInn
+                    );
+                    if (overBowlerOptions.length === 0) {
+                      return (
+                        <p className="text-xs text-slate-500 py-6 text-center bg-slate-50 rounded-xl border border-slate-200">
+                          No bowlers found in {bowlingTeam?.name || 'this team'}. Add a bowler below.
+                        </p>
+                      );
+                    }
+                    return overBowlerOptions.map((p) => {
                       const isPrevBowler =
                         Boolean(previousOverBowlerId) && p.id === previousOverBowlerId;
                       const isPicked = !isPrevBowler && selectedNextBowlerId === p.id;
@@ -5368,8 +5432,8 @@ export function ScoringDashboardView({
                           </div>
                         </button>
                       );
-                    })
-                  )}
+                    });
+                  })()}
                 </div>
 
                 {/* Quick Add Bowler inline if team needs an extra bowler */}
@@ -5929,12 +5993,20 @@ export function ScoringDashboardView({
                         3. Opening Bowler ({secondBowlTeam?.shortName || 'Bowling Team'}) *
                       </p>
                       <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                        {(secondBowlTeam?.players ?? []).length === 0 ? (
-                          <p className="text-xs text-slate-400">
-                            No bowlers yet — add a bowler below.
-                          </p>
-                        ) : (
-                          (secondBowlTeam?.players ?? []).map((p) => (
+                        {(() => {
+                          const inn2BowlerOptions = getEligibleBowlersForTeam(
+                            secondBowlTeam,
+                            inn2,
+                            inn1
+                          );
+                          if (inn2BowlerOptions.length === 0) {
+                            return (
+                              <p className="text-xs text-slate-400">
+                                No bowlers yet — add a bowler below.
+                              </p>
+                            );
+                          }
+                          return inn2BowlerOptions.map((p) => (
                             <button
                               key={p.id}
                               type="button"
@@ -5947,8 +6019,8 @@ export function ScoringDashboardView({
                             >
                               #{p.jerseyNo} {p.name}
                             </button>
-                          ))
-                        )}
+                          ));
+                        })()}
                       </div>
                     </div>
 
