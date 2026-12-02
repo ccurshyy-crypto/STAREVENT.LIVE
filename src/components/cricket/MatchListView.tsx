@@ -1,8 +1,6 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle2,
+  ChevronDown,
   Coins,
   Edit3,
   Lock,
@@ -10,6 +8,7 @@ import {
   Plus,
   Radio,
   Search,
+  SendHorizontal,
   Trash2,
   Trophy,
   X,
@@ -28,6 +27,7 @@ import {
   CricketMatch,
   CricketSuiteState,
   MatchStageBadge,
+  TeamColorTag,
 } from '../../types/cricketSuite';
 
 interface MatchListViewProps {
@@ -38,16 +38,152 @@ interface MatchListViewProps {
   onToast: (msg: string) => void;
 }
 
-const STAGE_OPTIONS: MatchStageBadge[] = [
-  'LEAGUE',
-  'GENERAL',
-  'QUATER',
-  'SEMI FINAL',
-  'FINAL',
-  'QUALIFIER-1',
-  'QUALIFIER-2',
-  'ELIMINATOR',
+const STAGE_SELECT_OPTIONS: Array<{ value: MatchStageBadge; label: string }> = [
+  { value: 'GENERAL', label: 'General' },
+  { value: 'QUATER', label: 'Quater' },
+  { value: 'SEMI FINAL', label: 'Semi-Final' },
+  { value: 'FINAL', label: 'Final' },
+  { value: 'LEAGUE', label: 'League' },
+  { value: 'QUALIFIER-1', label: 'Qualifier-1' },
+  { value: 'QUALIFIER-2', label: 'Qualifier-2' },
+  { value: 'ELIMINATOR', label: 'Eliminator' },
 ];
+
+interface TeamColorOption {
+  label: string;
+  value: string;
+  swatchHex?: string;
+  colorTag: TeamColorTag;
+}
+
+const TEAM_COLOR_OPTIONS: readonly TeamColorOption[] = [
+  { label: 'Default', value: '', colorTag: 'Defoult' },
+  { label: 'Blue', value: '#1D24B8', swatchHex: '#1D24B8', colorTag: 'Blue' },
+  { label: 'Navy Blue', value: '#0B126E', swatchHex: '#0B126E', colorTag: 'Blue' },
+  { label: 'Light Blue', value: '#2B95EB', swatchHex: '#2B95EB', colorTag: 'Light_blue' },
+  { label: 'Sky Blue', value: '#6ECBF5', swatchHex: '#6ECBF5', colorTag: 'Light_blue' },
+  { label: 'Purple', value: '#6E0C6E', swatchHex: '#6E0C6E', colorTag: 'Royal_purple' },
+  { label: 'Light Purple', value: '#9C52B5', swatchHex: '#9C52B5', colorTag: 'Royal_purple' },
+  { label: 'Red', value: '#DC2626', swatchHex: '#DC2626', colorTag: 'Crimson_red' },
+  { label: 'Maroon', value: '#7F1D1D', swatchHex: '#7F1D1D', colorTag: 'Crimson_red' },
+  { label: 'Orange', value: '#FF8C00', swatchHex: '#FF8C00', colorTag: 'Metallic_gold' },
+  { label: 'Yellow', value: '#EAB308', swatchHex: '#EAB308', colorTag: 'Light_yellow' },
+  { label: 'Green', value: '#16A34A', swatchHex: '#16A34A', colorTag: 'Emerald_green' },
+  { label: 'Dark Green', value: '#14532D', swatchHex: '#14532D', colorTag: 'Emerald_green' },
+  { label: 'Teal', value: '#0D9488', swatchHex: '#0D9488', colorTag: 'Emerald_green' },
+  { label: 'Pink', value: '#EC4899', swatchHex: '#EC4899', colorTag: 'Light_pink' },
+  { label: 'Brown', value: '#92400E', swatchHex: '#92400E', colorTag: 'Light_brown' },
+  { label: 'Black', value: '#18181B', swatchHex: '#18181B', colorTag: 'Defoult' },
+  { label: 'Grey', value: '#64748B', swatchHex: '#64748B', colorTag: 'Defoult' },
+];
+
+function matchColorOptionByHex(hex?: string): string {
+  if (!hex) return '';
+  const clean = hex.trim().toUpperCase();
+  const found = TEAM_COLOR_OPTIONS.find((opt) => opt.value.toUpperCase() === clean);
+  return found ? found.value : '';
+}
+
+function TeamColorDropdown({
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  ariaLabel: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const selected =
+    TEAM_COLOR_OPTIONS.find((opt) => opt.value === value) ?? TEAM_COLOR_OPTIONS[0];
+
+  return (
+    <div ref={containerRef} className="relative">
+      <span className="block text-[11px] font-medium text-slate-400 mb-1">
+        Team Color
+      </span>
+      <button
+        type="button"
+        aria-label={ariaLabel}
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-[#FF8C00] focus:outline-none flex items-center justify-between gap-2 text-left bg-transparent"
+      >
+        <span className="flex items-center gap-2 min-w-0">
+          {selected.swatchHex && (
+            <span
+              className="w-4 h-4 rounded-[2px] border border-black/15 shrink-0"
+              style={{ backgroundColor: selected.swatchHex }}
+            />
+          )}
+          <span className="text-sm font-medium text-slate-800 truncate">
+            {selected.label}
+          </span>
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-slate-700 shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          className="absolute right-0 top-full mt-1 z-50 w-full min-w-[148px] max-h-56 overflow-y-auto rounded-md bg-white border border-slate-200 shadow-xl py-1"
+        >
+          {TEAM_COLOR_OPTIONS.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.label}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                onClick={() => {
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-sm transition-colors ${
+                  isSelected
+                    ? 'bg-[#FFF3E0] text-[#E87500] font-semibold'
+                    : 'text-slate-800 hover:bg-slate-100'
+                }`}
+              >
+                <span className="truncate">{opt.label}</span>
+                {opt.swatchHex && (
+                  <span
+                    className="w-5 h-5 rounded-[2px] border border-black/15 shrink-0"
+                    style={{ backgroundColor: opt.swatchHex }}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function parseTrailingNumber(text: string | undefined, fallback: number): string {
+  const m = String(text || '').match(/(\d+)\s*$/);
+  return m ? m[1] : String(fallback);
+}
 
 function formatStatusLabel(status: CricketMatch['status']): string {
   switch (status) {
@@ -83,10 +219,14 @@ export function MatchListView({
     state.activeTournamentId || state.tournaments[0]?.id || ''
   );
   const [groupId, setGroupId] = useState('');
+  const [dayNo, setDayNo] = useState('1');
+  const [matchNo, setMatchNo] = useState('1');
   const [team1Id, setTeam1Id] = useState('');
   const [team2Id, setTeam2Id] = useState('');
+  const [team1Color, setTeam1Color] = useState('');
+  const [team2Color, setTeam2Color] = useState('');
   const [matchName, setMatchName] = useState('');
-  const [stageBadge, setStageBadge] = useState<MatchStageBadge>('LEAGUE');
+  const [stageBadge, setStageBadge] = useState<MatchStageBadge | ''>('');
   const [matchDate, setMatchDate] = useState(() => getTodayLocalDateStr());
   const [matchTime, setMatchTime] = useState('16:00');
   const [venue, setVenue] = useState('');
@@ -95,16 +235,24 @@ export function MatchListView({
 
   // Step 2: Toss Won & Decision Fields
   const [tossWinnerId, setTossWinnerId] = useState('');
-  const [tossDecision, setTossDecision] = useState<'Bat' | 'Bowl'>('Bat');
+  const [tossDecision, setTossDecision] = useState<'Bat' | 'Bowl' | ''>('');
+  const [draftCreatedMatchId, setDraftCreatedMatchId] = useState<string | null>(null);
+  const [tossSavedNotice, setTossSavedNotice] = useState<string | null>(null);
 
   const selectedTour = state.tournaments.find((t) => t.id === tournamentId);
+  const activeTournaments = useMemo(
+    () => state.tournaments.filter((t) => !isTournamentExpired(t)),
+    [state.tournaments]
+  );
   const tourTeams = useMemo(
     () => state.teams.filter((tm) => tm.tournamentId === tournamentId),
     [state.teams, tournamentId]
   );
 
-  const selectedTeam1 = tourTeams.find((t) => t.id === team1Id) ?? state.teams.find((t) => t.id === team1Id);
-  const selectedTeam2 = tourTeams.find((t) => t.id === team2Id) ?? state.teams.find((t) => t.id === team2Id);
+  const selectedTeam1 =
+    tourTeams.find((t) => t.id === team1Id) ?? state.teams.find((t) => t.id === team1Id);
+  const selectedTeam2 =
+    tourTeams.find((t) => t.id === team2Id) ?? state.teams.find((t) => t.id === team2Id);
 
   const openCreateMatch = () => {
     const defaultTour =
@@ -118,24 +266,33 @@ export function MatchListView({
     }
 
     const tid = defaultTour?.id || '';
-    const availableTeams = state.teams.filter((tm) => tm.tournamentId === tid);
+    const tourMatches = state.matches.filter((m) => m.tournamentId === tid);
+    const nextMatchNumber = tourMatches.length + 1;
+    const latestDayNum =
+      tourMatches.length > 0 ? parseTrailingNumber(tourMatches[0]?.dayLabel, 1) : '1';
 
     setEditingId(null);
     setCreateStep(1);
     setFormError(null);
+    setDraftCreatedMatchId(null);
+    setTossSavedNotice(null);
     setTournamentId(tid);
     setGroupId('');
-    setTeam1Id(availableTeams[0]?.id || '');
-    setTeam2Id(availableTeams[1]?.id || '');
-    setMatchName(`MATCH ${state.matches.length + 1}`);
-    setStageBadge('LEAGUE');
+    setDayNo(latestDayNum);
+    setMatchNo(String(nextMatchNumber));
+    setTeam1Id('');
+    setTeam2Id('');
+    setTeam1Color('');
+    setTeam2Color('');
+    setMatchName(`MATCH ${nextMatchNumber}`);
+    setStageBadge('');
     setMatchDate(getTodayLocalDateStr());
     setMatchTime('16:00');
     setVenue(defaultTour?.location || '');
     setTotalOvers(String(defaultTour?.oversPerInnings || state.user.defaultOvers || 6));
     setBallType(defaultTour?.ballType || 'Tennis');
     setTossWinnerId('');
-    setTossDecision('Bat');
+    setTossDecision('');
     setModalOpen(true);
   };
 
@@ -148,13 +305,21 @@ export function MatchListView({
       onToast(MATCH_LOCKED_MESSAGE);
       return;
     }
+    const t1Obj = state.teams.find((tm) => tm.id === m.team1Id);
+    const t2Obj = state.teams.find((tm) => tm.id === m.team2Id);
     setEditingId(m.id);
     setCreateStep(1);
     setFormError(null);
+    setDraftCreatedMatchId(null);
+    setTossSavedNotice(null);
     setTournamentId(m.tournamentId);
     setGroupId(m.groupId || '');
+    setDayNo(parseTrailingNumber(m.dayLabel, 1));
+    setMatchNo(parseTrailingNumber(m.matchLabel, 1));
     setTeam1Id(m.team1Id);
     setTeam2Id(m.team2Id);
+    setTeam1Color(matchColorOptionByHex(t1Obj?.customColor));
+    setTeam2Color(matchColorOptionByHex(t2Obj?.customColor));
     setMatchName(m.matchLabel);
     setStageBadge(m.stageBadge);
     setMatchDate(m.dateLabel);
@@ -171,10 +336,14 @@ export function MatchListView({
     setTournamentId(nextTid);
     setGroupId('');
     const nextTour = state.tournaments.find((t) => t.id === nextTid);
-    const nextTeams = state.teams.filter((tm) => tm.tournamentId === nextTid);
-    setTeam1Id(nextTeams[0]?.id || '');
-    setTeam2Id(nextTeams[1]?.id || '');
+    const nextTourMatches = state.matches.filter((m) => m.tournamentId === nextTid);
+    setMatchNo(String(nextTourMatches.length + 1));
+    setTeam1Id('');
+    setTeam2Id('');
+    setTeam1Color('');
+    setTeam2Color('');
     setTossWinnerId('');
+    setTossDecision('');
     if (nextTour) {
       setVenue(nextTour.location || '');
       setTotalOvers(String(nextTour.oversPerInnings || 6));
@@ -193,12 +362,16 @@ export function MatchListView({
       setFormError(TOURNAMENT_EXPIRED_MESSAGE);
       return false;
     }
+    if (!totalOvers.trim() || Number(totalOvers) < 1) {
+      setFormError('Please enter valid Overs (1 to 50).');
+      return false;
+    }
     if (!team1Id || !team2Id) {
-      setFormError('Please select both Team A and Team B.');
+      setFormError('Please select both Team I and Team II.');
       return false;
     }
     if (team1Id === team2Id) {
-      setFormError('Team A and Team B cannot be the same team.');
+      setFormError('Team I and Team II cannot be the same team.');
       return false;
     }
     return true;
@@ -209,45 +382,69 @@ export function MatchListView({
     if (tossWinnerId !== team1Id && tossWinnerId !== team2Id) {
       setTossWinnerId('');
     }
+    setTossSavedNotice(null);
     setCreateStep(2);
   };
 
-  const handleSaveMatch = (e: FormEvent) => {
-    e.preventDefault();
+  const commitCreateOrUpdateMatch = (openAfterSave: boolean): string | null => {
     setFormError(null);
-
-    if (!editingId && createStep === 1) {
-      handleProceedToToss();
-      return;
-    }
-
-    if (!validateStep1()) return;
+    if (!validateStep1()) return null;
 
     const effectiveTossWinnerId =
       tossWinnerId === team1Id || tossWinnerId === team2Id ? tossWinnerId : '';
+    const effectiveDecision: 'Bat' | 'Bowl' | '' =
+      tossDecision === 'Bat' || tossDecision === 'Bowl' ? tossDecision : '';
 
     if (!editingId && !effectiveTossWinnerId) {
-      setFormError('Please select which team won the toss before creating the match.');
-      return;
+      setFormError('Please select which team won the toss.');
+      return null;
+    }
+    if (!editingId && !effectiveDecision) {
+      setFormError('Please select bat or bowl.');
+      return null;
     }
 
     const oversNum = Math.max(1, Math.min(50, Number(totalOvers) || 6));
-    const cleanMatchName = matchName.trim() || `MATCH ${state.matches.length + 1}`;
+    const resolvedDayNum = Math.max(1, Number(dayNo) || 1);
+    const resolvedMatchNum = Math.max(1, Number(matchNo) || state.matches.length + 1);
+    const cleanDayLabel = `DAY ${resolvedDayNum}`;
+    const cleanMatchName = editingId
+      ? `MATCH ${resolvedMatchNum}`
+      : `MATCH ${resolvedMatchNum}`;
+    const resolvedStageBadge: MatchStageBadge = stageBadge || 'GENERAL';
     const t1 = state.teams.find((t) => t.id === team1Id);
     const t2 = state.teams.find((t) => t.id === team2Id);
 
+    const t1ColorOpt = TEAM_COLOR_OPTIONS.find((c) => c.value === team1Color);
+    const t2ColorOpt = TEAM_COLOR_OPTIONS.find((c) => c.value === team2Color);
+
     const winnerId = effectiveTossWinnerId || team1Id;
     const loserId = winnerId === team1Id ? team2Id : team1Id;
-    const batFirstId = tossDecision === 'Bat' ? winnerId : loserId;
+    const finalDecision: 'Bat' | 'Bowl' = effectiveDecision || 'Bat';
+    const batFirstId = finalDecision === 'Bat' ? winnerId : loserId;
     const bowlFirstId = batFirstId === team1Id ? team2Id : team1Id;
     const winnerTeam = state.teams.find((t) => t.id === winnerId);
-    const tossResultSummary = `${winnerTeam?.shortName || 'Team'} won the toss & elected to ${tossDecision.toLowerCase()}`;
+    const tossResultSummary = `${winnerTeam?.name || winnerTeam?.shortName || 'Team'} Won The Toss & Chose to ${finalDecision}`;
 
-    if (editingId) {
+    const applyTeamColorUpdates = (teams: CricketSuiteState['teams']) =>
+      teams.map((tm) => {
+        if (tm.id === team1Id && team1Color && t1ColorOpt) {
+          return { ...tm, customColor: team1Color, colorTag: t1ColorOpt.colorTag };
+        }
+        if (tm.id === team2Id && team2Color && t2ColorOpt) {
+          return { ...tm, customColor: team2Color, colorTag: t2ColorOpt.colorTag };
+        }
+        return tm;
+      });
+
+    const targetUpdateId = editingId || draftCreatedMatchId;
+
+    if (targetUpdateId) {
       updateState((prev) => ({
         ...prev,
+        teams: applyTeamColorUpdates(prev.teams),
         matches: prev.matches.map((m) => {
-          if (m.id !== editingId) return m;
+          if (m.id !== targetUpdateId) return m;
           const canUpdateInningsOrder =
             m.innings[0].balls.length === 0 && m.innings[1].balls.length === 0;
           const nextInnings = [
@@ -277,24 +474,37 @@ export function MatchListView({
             groupId: groupId || undefined,
             team1Id,
             team2Id,
+            dayLabel: cleanDayLabel,
             matchLabel: cleanMatchName,
-            stageBadge,
+            stageBadge: resolvedStageBadge,
             dateLabel: matchDate,
             startsAt: matchTime,
-            venue: venue.trim(),
+            venue: venue.trim() || m.venue,
             oversPerInnings: oversNum,
             ballType,
             tossWinnerId: winnerId,
-            tossDecision,
+            tossDecision: finalDecision,
             tossCompleted: true,
             resultText: m.status === 'not_started' ? tossResultSummary : m.resultText,
             innings: nextInnings,
           };
         }),
       }));
-      setModalOpen(false);
-      onToast(`Match "${cleanMatchName}" updated.`);
-      return;
+
+      if (editingId) {
+        setModalOpen(false);
+        onToast(`Match "${cleanMatchName}" updated.`);
+      } else if (openAfterSave) {
+        setModalOpen(false);
+        setCreateStep(1);
+        setDraftCreatedMatchId(null);
+        setTossSavedNotice(null);
+        onOpenScoring(targetUpdateId);
+      } else {
+        setTossSavedNotice(`Toss updated: ${tossResultSummary}. Press NEXT to proceed!`);
+        onToast(`Toss updated: ${tossResultSummary}`);
+      }
+      return targetUpdateId;
     }
 
     // Generate unique Match ID and initialize innings according to Toss Won & Decision
@@ -303,8 +513,8 @@ export function MatchListView({
       id: uniqueMatchId,
       tournamentId,
       groupId: groupId || undefined,
-      stageBadge,
-      dayLabel: 'DAY 1',
+      stageBadge: resolvedStageBadge,
+      dayLabel: cleanDayLabel,
       matchLabel: cleanMatchName,
       team1Id,
       team2Id,
@@ -314,7 +524,7 @@ export function MatchListView({
       venue: venue.trim() || selectedTour?.location || 'Main Ground',
       ballType,
       tossWinnerId: winnerId,
-      tossDecision,
+      tossDecision: finalDecision,
       tossCompleted: true,
       oversPerInnings: oversNum,
       status: 'not_started',
@@ -365,16 +575,51 @@ export function MatchListView({
 
     updateState((prev) => ({
       ...prev,
+      teams: applyTeamColorUpdates(prev.teams),
       activeTournamentId: tournamentId,
       activeMatchId: uniqueMatchId,
       matches: [newMatch, ...prev.matches],
     }));
 
-    setModalOpen(false);
-    setCreateStep(1);
-    onToast(`Match ${cleanMatchName} created! ${tossResultSummary}.`);
-    // Automatically open Scoring Dashboard for this exact match
-    onOpenScoring(uniqueMatchId);
+    setDraftCreatedMatchId(uniqueMatchId);
+
+    if (openAfterSave) {
+      setModalOpen(false);
+      setCreateStep(1);
+      setDraftCreatedMatchId(null);
+      setTossSavedNotice(null);
+      onToast(`Match ${cleanMatchName} created! ${tossResultSummary}.`);
+      onOpenScoring(uniqueMatchId);
+    } else {
+      setTossSavedNotice(`Match & Toss saved (${tossResultSummary}). Press NEXT to proceed!`);
+      onToast(`Match ${cleanMatchName} & Toss saved!`);
+    }
+    return uniqueMatchId;
+  };
+
+  const handleSaveMatch = (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!editingId && createStep === 1) {
+      handleProceedToToss();
+      return;
+    }
+
+    commitCreateOrUpdateMatch(true);
+  };
+
+  const handleTossCreateClick = () => {
+    commitCreateOrUpdateMatch(false);
+  };
+
+  const handleTossNextClick = () => {
+    if (draftCreatedMatchId) {
+      // Save any last-second toss change before proceeding
+      commitCreateOrUpdateMatch(true);
+      return;
+    }
+    commitCreateOrUpdateMatch(true);
   };
 
   const handleDeleteMatch = (id: string) => {
@@ -407,29 +652,10 @@ export function MatchListView({
     );
   });
 
-  // Preview batting & bowling order for Toss step
-  const previewBatFirstTeam =
-    tossWinnerId && (tossWinnerId === team1Id || tossWinnerId === team2Id)
-      ? tossDecision === 'Bat'
-        ? tossWinnerId === team1Id
-          ? selectedTeam1
-          : selectedTeam2
-        : tossWinnerId === team1Id
-          ? selectedTeam2
-          : selectedTeam1
-      : undefined;
-  const previewBowlFirstTeam =
-    previewBatFirstTeam && selectedTeam1 && selectedTeam2
-      ? previewBatFirstTeam.id === selectedTeam1.id
-        ? selectedTeam2
-        : selectedTeam1
-      : undefined;
-  const previewWinnerTeam =
-    tossWinnerId === team1Id
-      ? selectedTeam1
-      : tossWinnerId === team2Id
-        ? selectedTeam2
-        : undefined;
+  // Cleanly keep matchName synced with Match No for display
+  const effectiveMatchLabel = `MATCH ${Math.max(1, Number(matchNo) || state.matches.length + 1)}`;
+  void matchName;
+  void effectiveMatchLabel;
 
   return (
     <div className="space-y-4">
@@ -836,472 +1062,440 @@ export function MatchListView({
         </div>
       )}
 
-      {/* CREATE / EDIT MATCH MODAL */}
+      {/* CREATE / EDIT MATCH MODAL (Step 1) + TOSS MODAL (Step 2) — Orange & White */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <form
-            onSubmit={handleSaveMatch}
-            className="w-full max-w-xl rounded-xl bg-white border border-orange-200 overflow-hidden shadow-2xl my-auto"
-          >
-            <div className="px-5 py-4 wo-header text-white flex items-center justify-between">
-              <div>
-                <h3 className="font-display font-bold text-base text-white tracking-wide">
-                  {editingId
-                    ? 'Edit Match'
-                    : createStep === 1
-                      ? 'Create Match — Step 1: Select Teams'
-                      : 'Create Match — Step 2: Toss Won'}
+          {!editingId && createStep === 2 ? (
+            /* ================= STEP 2: TOSS MODAL (Orange & White) ================= */
+            <div className="w-full max-w-md rounded-md bg-white border border-orange-200 overflow-hidden shadow-2xl my-auto">
+              {/* Centered Orange Header */}
+              <div className="relative px-5 py-3.5 wo-header text-white flex items-center justify-center">
+                <h3 className="font-display font-bold text-lg sm:text-xl text-white tracking-wide">
+                  Toss
                 </h3>
-                {!editingId && (
-                  <p className="text-[11px] text-orange-100 mt-0.5">
-                    {createStep === 1
-                      ? 'Select teams & match details, then choose Toss Won'
-                      : 'Select Toss Winner & Bat/Bowl decision to create match'}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1 text-white/90 hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* 2-Step Progress Bar for New Match */}
-            {!editingId && (
-              <div className="grid grid-cols-2 border-b border-slate-200 bg-slate-50 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => {
                     setFormError(null);
                     setCreateStep(1);
                   }}
-                  className={`py-2.5 px-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                    createStep === 1
-                      ? 'border-[#FF8C00] text-[#E87500] bg-white'
-                      : 'border-transparent text-emerald-700 bg-emerald-50/40'
-                  }`}
+                  aria-label="Back to Create Match"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-white/95 hover:text-white"
                 >
-                  <span
-                    className={`w-5 h-5 rounded-full text-[11px] inline-flex items-center justify-center ${
-                      createStep === 1
-                        ? 'bg-[#FF8C00] text-white'
-                        : 'bg-emerald-600 text-white'
-                    }`}
-                  >
-                    {createStep === 2 ? '✓' : '1'}
-                  </span>
-                  <span>Teams &amp; Details</span>
+                  <X className="w-5 h-5" />
                 </button>
-                <div
-                  className={`py-2.5 px-3 flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                    createStep === 2
-                      ? 'border-[#FF8C00] text-[#E87500] bg-white'
-                      : 'border-transparent text-slate-400'
-                  }`}
-                >
-                  <span
-                    className={`w-5 h-5 rounded-full text-[11px] inline-flex items-center justify-center ${
-                      createStep === 2
-                        ? 'bg-[#FF8C00] text-white'
-                        : 'bg-slate-200 text-slate-500'
-                    }`}
-                  >
-                    2
-                  </span>
-                  <span>Toss Won</span>
-                </div>
               </div>
-            )}
 
-            <div className="p-5 space-y-4 max-h-[72vh] overflow-y-auto">
-              {formError && (
-                <div
-                  role="alert"
-                  className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700"
-                >
-                  {formError}
-                </div>
-              )}
-
-              {state.tournaments.length === 0 ? (
-                <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-800">
-                  No tournaments created yet. Please create a Tournament and at least 2 Teams first.
-                </div>
-              ) : !editingId && createStep === 2 ? (
-                /* ================= STEP 2: TOSS WON & DECISION ================= */
-                <div className="space-y-5">
-                  {/* Matchup Summary Banner */}
-                  <div className="rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/35 p-3.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#E87500]">
-                        {matchName.trim() || `MATCH ${state.matches.length + 1}`} · {stageBadge} · {totalOvers} Overs
-                      </p>
-                      <p className="font-display font-bold text-sm sm:text-base text-slate-900 truncate mt-0.5">
-                        {selectedTeam1?.name || 'Team A'}{' '}
-                        <span className="text-[#FF8C00] font-black mx-1">VS</span>{' '}
-                        {selectedTeam2?.name || 'Team B'}
-                      </p>
-                    </div>
-                    <div className="w-10 h-10 rounded-full wo-btn-primary flex items-center justify-center shrink-0">
-                      <Coins className="w-5 h-5" aria-hidden="true" />
-                    </div>
+              <div className="px-6 py-5 space-y-5 bg-white">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="rounded-md bg-red-50 border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700"
+                  >
+                    {formError}
                   </div>
+                )}
 
-                  {/* Direct Toss Won Team Buttons */}
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Toss Won By *
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {[selectedTeam1, selectedTeam2].filter(Boolean).map((tm) => {
-                        if (!tm) return null;
-                        const isWinner = tossWinnerId === tm.id;
-                        return (
-                          <button
-                            key={tm.id}
-                            type="button"
-                            onClick={() => {
+                {tossSavedNotice && (
+                  <div className="rounded-md bg-[#FFF3E0] border border-[#FF8C00]/40 px-3.5 py-2 text-xs font-semibold text-[#C2410C]">
+                    {tossSavedNotice}
+                  </div>
+                )}
+
+                {/* Toss Won By Radio List */}
+                <div className="space-y-3">
+                  <p className="font-display font-semibold text-base text-slate-900">
+                    Toss Won By
+                  </p>
+                  <div className="space-y-2.5 pl-0.5">
+                    {[selectedTeam1, selectedTeam2].filter(Boolean).map((tm) => {
+                      if (!tm) return null;
+                      const isWinner = tossWinnerId === tm.id;
+                      return (
+                        <label
+                          key={tm.id}
+                          className="flex items-center gap-3 cursor-pointer select-none py-0.5"
+                        >
+                          <input
+                            type="radio"
+                            name="toss-won-by"
+                            checked={isWinner}
+                            onChange={() => {
                               setTossWinnerId(tm.id);
                               setFormError(null);
                             }}
-                            className={`p-4 rounded-xl border-2 text-left transition-all flex items-center justify-between gap-3 ${
+                            className="sr-only"
+                          />
+                          <span
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
                               isWinner
-                                ? 'wo-btn-active text-white'
-                                : 'bg-white border-slate-200 hover:border-[#FF8C00]/60 hover:bg-[#FFF3E0]/50'
+                                ? 'border-[#FF8C00]'
+                                : 'border-slate-500'
                             }`}
                           >
-                            <div className="min-w-0">
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider mb-1 ${
-                                  isWinner
-                                    ? 'bg-white text-[#E87500]'
-                                    : 'bg-[#FFF3E0] text-[#E87500]'
-                                }`}
-                              >
-                                {tm.shortName}
-                              </span>
-                              <p
-                                className={`font-display font-bold text-sm truncate ${
-                                  isWinner ? 'text-white' : 'text-slate-900'
-                                }`}
-                              >
-                                {tm.name}
-                              </p>
-                              <p
-                                className={`text-[11px] mt-0.5 ${
-                                  isWinner ? 'text-orange-100' : 'text-slate-500'
-                                }`}
-                              >
-                                {tm.players.length} Players
-                              </p>
-                            </div>
-                            <span
-                              className={`w-6 h-6 rounded-full inline-flex items-center justify-center shrink-0 ${
-                                isWinner
-                                  ? 'bg-white text-[#FF8C00]'
-                                  : 'border-2 border-slate-300'
-                              }`}
-                            >
-                              {isWinner && <CheckCircle2 className="w-4 h-4" aria-hidden="true" />}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Direct Elected To (Bat / Bowl) Buttons */}
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Elected To *
-                    </p>
-                    <div className="grid grid-cols-2 gap-3">
-                      {(
-                        [
-                          { value: 'Bat', label: 'BAT FIRST', sub: 'Start Batting in 1st Innings' },
-                          { value: 'Bowl', label: 'BOWL FIRST', sub: 'Start Bowling in 1st Innings' },
-                        ] as const
-                      ).map((opt) => {
-                        const isActive = tossDecision === opt.value;
-                        return (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => setTossDecision(opt.value)}
-                            className={`p-3.5 rounded-xl border-2 text-center transition-all ${
-                              isActive
-                                ? 'wo-btn-active text-white'
-                                : 'bg-white text-slate-800 border-slate-200 hover:bg-[#FFF3E0]/60 hover:border-[#FF8C00]/60'
-                            }`}
-                          >
-                            <span className="block font-display font-black text-sm tracking-wide">
-                              {opt.label}
-                            </span>
-                            <span
-                              className={`block text-[11px] mt-0.5 ${
-                                isActive ? 'text-orange-100' : 'text-slate-500'
-                              }`}
-                            >
-                              {opt.sub}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Live Toss Preview */}
-                  {previewWinnerTeam && previewBatFirstTeam && previewBowlFirstTeam && (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs space-y-1">
-                      <p className="font-bold text-emerald-900">
-                        ✓ {previewWinnerTeam.name} won the toss &amp; elected to {tossDecision.toLowerCase()}
-                      </p>
-                      <p className="text-emerald-800">
-                        1st Innings Batting: <strong>{previewBatFirstTeam.name}</strong> · Bowling:{' '}
-                        <strong>{previewBowlFirstTeam.name}</strong>
-                      </p>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                /* ================= STEP 1 (OR EDIT MODE): TEAMS & MATCH DETAILS ================= */
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Select Tournament *
-                    </label>
-                    <select
-                      required
-                      value={tournamentId}
-                      onChange={(e) => handleTournamentChange(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                    >
-                      <option value="">Choose Tournament</option>
-                      {state.tournaments.map((t) => {
-                        const expired = isTournamentExpired(t);
-                        return (
-                          <option key={t.id} value={t.id} disabled={expired}>
-                            {t.name}
-                            {expired ? ' (Expired)' : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Select Team A *
-                    </label>
-                    <select
-                      required
-                      value={team1Id}
-                      onChange={(e) => {
-                        setTeam1Id(e.target.value);
-                        setTossWinnerId('');
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                    >
-                      <option value="">Select Team A</option>
-                      {tourTeams.map((tm) => (
-                        <option key={tm.id} value={tm.id} disabled={tm.id === team2Id}>
-                          {tm.name} ({tm.shortName})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Select Team B *
-                    </label>
-                    <select
-                      required
-                      value={team2Id}
-                      onChange={(e) => {
-                        setTeam2Id(e.target.value);
-                        setTossWinnerId('');
-                      }}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                    >
-                      <option value="">Select Team B</option>
-                      {tourTeams.map((tm) => (
-                        <option key={tm.id} value={tm.id} disabled={tm.id === team1Id}>
-                          {tm.name} ({tm.shortName})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {tourTeams.length < 2 && (
-                    <div className="sm:col-span-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
-                      This tournament needs at least 2 teams. Go to TEAM and create teams assigned to this tournament.
-                    </div>
-                  )}
-
-                  {/* Inline Toss Won section when editing an existing match */}
-                  {editingId && selectedTeam1 && selectedTeam2 && (
-                    <div className="sm:col-span-2 rounded-xl bg-[#FFF3E0]/60 border border-[#FF8C00]/35 p-3.5 space-y-3">
-                      <p className="text-xs font-bold text-[#E87500] uppercase tracking-wider flex items-center gap-1.5">
-                        <Coins className="w-3.5 h-3.5" aria-hidden="true" />
-                        Toss Won &amp; Decision
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        {[selectedTeam1, selectedTeam2].map((tm) => (
-                          <button
-                            key={tm.id}
-                            type="button"
-                            onClick={() => setTossWinnerId(tm.id)}
-                            className={`px-3 py-2 rounded-lg text-xs font-bold border transition-colors truncate ${
-                              tossWinnerId === tm.id
-                                ? 'wo-btn-active text-white'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-[#FFF3E0] hover:border-[#FF8C00]/50'
-                            }`}
-                          >
+                            {isWinner && (
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#FF8C00]" />
+                            )}
+                          </span>
+                          <span className="text-sm sm:text-base font-medium text-slate-800">
                             {tm.name}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {(['Bat', 'Bowl'] as const).map((dec) => (
-                          <button
-                            key={dec}
-                            type="button"
-                            onClick={() => setTossDecision(dec)}
-                            className={`py-2 rounded-lg text-xs font-bold border transition-colors ${
-                              tossDecision === dec
-                                ? 'wo-btn-active text-white'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-[#FFF3E0] hover:border-[#FF8C00]/50'
-                            }`}
-                          >
-                            Elected to {dec}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Match Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={matchName}
-                      onChange={(e) => setMatchName(e.target.value)}
-                      placeholder="e.g. MATCH 1"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Match Type
-                    </label>
-                    <select
-                      value={stageBadge}
-                      onChange={(e) => setStageBadge(e.target.value as MatchStageBadge)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm"
-                    >
-                      {STAGE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Venue
-                    </label>
-                    <input
-                      type="text"
-                      value={venue}
-                      onChange={(e) => setVenue(e.target.value)}
-                      placeholder="Enter match ground / venue"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Total Overs *
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={50}
-                      required
-                      value={totalOvers}
-                      onChange={(e) => setTotalOvers(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm tabular-nums"
-                    />
+                          </span>
+                        </label>
+                      );
+                    })}
                   </div>
                 </div>
-              )}
-            </div>
 
-            <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-              {!editingId && createStep === 2 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFormError(null);
-                    setCreateStep(1);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-700"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Back</span>
-                </button>
-              ) : (
+                {/* and Elected to? Radio List */}
+                <div className="space-y-3">
+                  <p className="font-display font-semibold text-base text-slate-900">
+                    and Elected to?
+                  </p>
+                  <div className="space-y-2.5 pl-0.5">
+                    {(
+                      [
+                        { value: 'Bat', label: 'bat' },
+                        { value: 'Bowl', label: 'bowl' },
+                      ] as const
+                    ).map((opt) => {
+                      const isSelected = tossDecision === opt.value;
+                      return (
+                        <label
+                          key={opt.value}
+                          className="flex items-center gap-3 cursor-pointer select-none py-0.5"
+                        >
+                          <input
+                            type="radio"
+                            name="toss-elected-to"
+                            checked={isSelected}
+                            onChange={() => {
+                              setTossDecision(opt.value);
+                              setFormError(null);
+                            }}
+                            className="sr-only"
+                          />
+                          <span
+                            className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? 'border-[#FF8C00]'
+                                : 'border-slate-500'
+                            }`}
+                          >
+                            {isSelected && (
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#FF8C00]" />
+                            )}
+                          </span>
+                          <span className="text-sm sm:text-base font-medium text-slate-800">
+                            {opt.label}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* CREATE + NEXT Buttons */}
+                <div className="flex items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleTossCreateClick}
+                    className="inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-[4px] wo-btn-primary text-white font-display font-semibold text-sm uppercase tracking-wider shadow-md"
+                  >
+                    <span>CREATE</span>
+                    <SendHorizontal className="w-4 h-4 fill-current" aria-hidden="true" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleTossNextClick}
+                    className="inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-[4px] bg-white hover:bg-[#FFF3E0] text-[#EA580C] border-2 border-[#FF8C00] font-display font-bold text-sm uppercase tracking-wider shadow-sm transition-colors"
+                  >
+                    <span>NEXT</span>
+                    <SendHorizontal className="w-4 h-4 fill-current" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* Helper Note */}
+                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pt-0.5">
+                  <strong className="font-bold text-slate-900">NOTE:</strong> Press CREATE to
+                  add/change toss, then press NEXT to proceed!
+                </p>
+              </div>
+            </div>
+          ) : (
+            /* ================= STEP 1 (OR EDIT MODE): CREATE MATCH MODAL (Orange & White) ================= */
+            <form
+              onSubmit={handleSaveMatch}
+              className="w-full max-w-md rounded-md bg-white border border-orange-200 overflow-visible shadow-2xl my-auto"
+            >
+              {/* Centered Orange Header */}
+              <div className="relative px-5 py-3.5 wo-header text-white rounded-t-md flex items-center justify-center">
+                <h3 className="font-display font-bold text-lg sm:text-xl text-white tracking-wide">
+                  {editingId ? 'Edit Match' : 'Create Match'}
+                </h3>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-xs font-semibold text-slate-700"
+                  aria-label="Close modal"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-white/95 hover:text-white"
                 >
-                  Cancel
+                  <X className="w-5 h-5" />
                 </button>
-              )}
+              </div>
 
-              {editingId ? (
-                <button
-                  type="submit"
-                  disabled={tourTeams.length < 2}
-                  className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-50 text-xs font-extrabold uppercase tracking-wider"
-                >
-                  Save Match
-                </button>
-              ) : createStep === 1 ? (
-                <button
-                  type="submit"
-                  disabled={tourTeams.length < 2}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-50 text-xs font-extrabold uppercase tracking-wider"
-                >
-                  <span>Next: Toss Won</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  disabled={!tossWinnerId}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-50 text-xs font-extrabold uppercase tracking-wider"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Create Match &amp; Open Scoring</span>
-                </button>
-              )}
-            </div>
-          </form>
+              <div className="px-5 sm:px-6 pt-5 pb-7 space-y-5 bg-white rounded-b-md">
+                {formError && (
+                  <div
+                    role="alert"
+                    className="rounded-md bg-red-50 border border-red-200 px-3.5 py-2 text-xs font-semibold text-red-700"
+                  >
+                    {formError}
+                  </div>
+                )}
+
+                {state.tournaments.length === 0 ? (
+                  <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-800">
+                    No tournaments created yet. Please create a Tournament and at least 2 Teams first.
+                  </div>
+                ) : (
+                  <>
+                    {/* Optional Tournament Switcher if multiple active tournaments exist */}
+                    {(activeTournaments.length > 1 || editingId) && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                          Tournament
+                        </label>
+                        <select
+                          required
+                          value={tournamentId}
+                          onChange={(e) => handleTournamentChange(e.target.value)}
+                          className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-[#FF8C00] focus:outline-none bg-transparent text-sm text-slate-900"
+                        >
+                          <option value="">Choose Tournament</option>
+                          {state.tournaments.map((t) => {
+                            const expired = isTournamentExpired(t);
+                            return (
+                              <option key={t.id} value={t.id} disabled={expired}>
+                                {t.name}
+                                {expired ? ' (Expired)' : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
+
+                    {/* Row 1: Day No | Match No */}
+                    <div className="grid grid-cols-2 gap-5">
+                      <div>
+                        <label
+                          htmlFor="create-match-day-no"
+                          className="block text-[11px] font-medium text-slate-400 mb-1"
+                        >
+                          Day No
+                        </label>
+                        <input
+                          id="create-match-day-no"
+                          type="number"
+                          min={1}
+                          value={dayNo}
+                          onChange={(e) => setDayNo(e.target.value)}
+                          className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none bg-transparent text-base text-slate-900 tabular-nums"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="create-match-no"
+                          className="block text-[11px] font-medium text-slate-400 mb-1"
+                        >
+                          Match No
+                        </label>
+                        <input
+                          id="create-match-no"
+                          type="number"
+                          min={1}
+                          value={matchNo}
+                          onChange={(e) => {
+                            setMatchNo(e.target.value);
+                            setMatchName(`MATCH ${e.target.value || '1'}`);
+                          }}
+                          className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none bg-transparent text-base text-slate-900 tabular-nums"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Row 2: Match Select(General,Quater,Semi-Final,Final) */}
+                    <div>
+                      <label
+                        htmlFor="create-match-stage"
+                        className="block text-[11px] font-medium text-slate-400 mb-1"
+                      >
+                        Match Select(General,Quater,Semi-Final,Final)
+                      </label>
+                      <select
+                        id="create-match-stage"
+                        value={stageBadge}
+                        onChange={(e) => setStageBadge(e.target.value as MatchStageBadge | '')}
+                        className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none bg-transparent text-base text-slate-900"
+                      >
+                        <option value="">Choose your option</option>
+                        {STAGE_SELECT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Row 3: Overs */}
+                    <div className="pt-1">
+                      <input
+                        id="create-match-overs"
+                        type="number"
+                        min={1}
+                        max={50}
+                        required
+                        value={totalOvers}
+                        onChange={(e) => setTotalOvers(e.target.value)}
+                        placeholder="Overs"
+                        aria-label="Overs"
+                        className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none bg-transparent text-base text-slate-900 placeholder:text-slate-400 tabular-nums"
+                      />
+                    </div>
+
+                    {/* Row 4: Select Team I | Team Color */}
+                    <div className="grid grid-cols-[1.35fr_1fr] gap-4 items-end pt-1">
+                      <div>
+                        <select
+                          aria-label="Select Team I"
+                          required
+                          value={team1Id}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            setTeam1Id(nextId);
+                            const tmObj = tourTeams.find((t) => t.id === nextId);
+                            setTeam1Color(matchColorOptionByHex(tmObj?.customColor));
+                            setTossWinnerId('');
+                          }}
+                          className="w-full px-3 py-2.5 rounded-[5px] border border-slate-300 focus:border-[#FF8C00] focus:outline-none bg-white text-sm text-slate-800"
+                        >
+                          <option value="">Select Team I</option>
+                          {tourTeams.map((tm) => (
+                            <option key={tm.id} value={tm.id} disabled={tm.id === team2Id}>
+                              {tm.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <TeamColorDropdown
+                        value={team1Color}
+                        onChange={setTeam1Color}
+                        ariaLabel="Team I Color"
+                      />
+                    </div>
+
+                    {/* Row 5: Select Team II | Team Color */}
+                    <div className="grid grid-cols-[1.35fr_1fr] gap-4 items-end">
+                      <div>
+                        <select
+                          aria-label="Select Team II"
+                          required
+                          value={team2Id}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            setTeam2Id(nextId);
+                            const tmObj = tourTeams.find((t) => t.id === nextId);
+                            setTeam2Color(matchColorOptionByHex(tmObj?.customColor));
+                            setTossWinnerId('');
+                          }}
+                          className="w-full px-3 py-2.5 rounded-[5px] border border-slate-300 focus:border-[#FF8C00] focus:outline-none bg-white text-sm text-slate-800"
+                        >
+                          <option value="">Select Team II</option>
+                          {tourTeams.map((tm) => (
+                            <option key={tm.id} value={tm.id} disabled={tm.id === team1Id}>
+                              {tm.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <TeamColorDropdown
+                        value={team2Color}
+                        onChange={setTeam2Color}
+                        ariaLabel="Team II Color"
+                      />
+                    </div>
+
+                    {tourTeams.length < 2 && (
+                      <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+                        This tournament needs at least 2 teams. Go to TEAM and create teams assigned to this tournament.
+                      </div>
+                    )}
+
+                    {/* Inline Toss editor when editing an existing match */}
+                    {editingId && selectedTeam1 && selectedTeam2 && (
+                      <div className="rounded-lg bg-[#FFF3E0]/70 border border-[#FF8C00]/35 p-3 space-y-2.5">
+                        <p className="text-xs font-bold text-[#E87500] uppercase tracking-wider flex items-center gap-1.5">
+                          <Coins className="w-3.5 h-3.5" aria-hidden="true" />
+                          Toss Won &amp; Decision
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {[selectedTeam1, selectedTeam2].map((tm) => (
+                            <button
+                              key={tm.id}
+                              type="button"
+                              onClick={() => setTossWinnerId(tm.id)}
+                              className={`px-2.5 py-2 rounded-md text-xs font-bold border transition-colors truncate ${
+                                tossWinnerId === tm.id
+                                  ? 'wo-btn-active text-white'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-[#FFF3E0]'
+                              }`}
+                            >
+                              {tm.name}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(['Bat', 'Bowl'] as const).map((dec) => (
+                            <button
+                              key={dec}
+                              type="button"
+                              onClick={() => setTossDecision(dec)}
+                              className={`py-1.5 rounded-md text-xs font-bold border transition-colors ${
+                                tossDecision === dec
+                                  ? 'wo-btn-active text-white'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-[#FFF3E0]'
+                              }`}
+                            >
+                              Elected to {dec}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Centered NEXT / SAVE Button */}
+                    <div className="pt-3 flex justify-center">
+                      <button
+                        type="submit"
+                        disabled={tourTeams.length < 2}
+                        className="inline-flex items-center justify-center gap-2.5 px-8 py-2.5 rounded-[4px] wo-btn-primary disabled:opacity-50 text-white font-display font-semibold text-sm uppercase tracking-wider shadow-md"
+                      >
+                        <span>{editingId ? 'SAVE' : 'NEXT'}</span>
+                        <SendHorizontal className="w-4 h-4 fill-current" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </form>
+          )}
         </div>
       )}
     </div>

@@ -691,7 +691,13 @@ export function CricketSuiteApp({
           </aside>
         )}
 
-        <div className="flex-1 min-w-0 px-2.5 sm:px-6 py-3.5 sm:py-5">
+        <div
+          className={`flex-1 min-w-0 ${
+            activeRoute === 'scoring'
+              ? 'px-1.5 py-2 sm:px-6 sm:py-5'
+              : 'px-2.5 sm:px-6 py-3.5 sm:py-5'
+          }`}
+        >
           <div className="max-w-7xl mx-auto">
             {(isOffline || hasPendingSync) && (
               <motion.div
