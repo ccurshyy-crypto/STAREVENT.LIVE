@@ -967,7 +967,7 @@ export function applyDeliveryToMatch(
       structuredClone(match.innings[0]),
       structuredClone(match.innings[1]),
     ] as [InningsState, InningsState],
-    undoStack: [...match.undoStack.slice(-59), snapshot],
+    undoStack: [...match.undoStack.slice(-14), snapshot],
   };
 
   const inn = nextMatch.innings[nextMatch.currentInningsIndex];
