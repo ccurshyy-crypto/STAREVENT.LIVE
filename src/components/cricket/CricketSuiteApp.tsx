@@ -65,8 +65,6 @@ export function CricketSuiteApp({
     state,
     loadStatus,
     loadError,
-    isOffline,
-    hasPendingSync,
     firebaseUser,
     firestoreStatus,
     lastSyncLatencyMs,
@@ -699,32 +697,6 @@ export function CricketSuiteApp({
           }`}
         >
           <div className="max-w-7xl mx-auto">
-            {(isOffline || hasPendingSync) && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                role="alert"
-                className="mb-4 rounded-xl bg-white border-2 border-[#FF8C00] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-slate-900 shadow-md"
-              >
-                <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-                  <WifiOff className="w-4 h-4 text-[#FF8C00] shrink-0" aria-hidden="true" />
-                  <span>
-                    {isOffline
-                      ? 'You are currently offline. Your changes are safely queued on this device and will sync automatically when internet reconnects.'
-                      : 'Unsaved changes are waiting to sync with the cloud database.'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={syncNow}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg wo-btn-primary text-xs font-bold whitespace-nowrap"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Sync Now</span>
-                </button>
-              </motion.div>
-            )}
-
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeRoute}
