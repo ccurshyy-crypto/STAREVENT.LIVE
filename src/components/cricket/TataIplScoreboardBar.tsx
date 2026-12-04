@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
+import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 
 export interface TataIplEventBanner {
   id: number;
@@ -329,15 +330,24 @@ export function TataIplScoreboardBar({
             aria-live="polite"
           >
             {eventPreset && (
-              <div key={activeEvent?.id} className="ipl-event-content-box">
-                <span className="ipl-event-badge-pill">{eventPreset.badge}</span>
-                <span className="ipl-event-main-headline">
-                  {eventPreset.headline}
-                </span>
-                <span className="ipl-event-sub-caption">
-                  {eventPreset.caption}
-                </span>
-              </div>
+              <ScoreboardEventLineStrip
+                eventId={activeEvent?.id}
+                label={eventPreset.headline}
+                badge={eventPreset.badge}
+                caption={eventPreset.caption}
+                textColor={
+                  eventPreset.theme === 'theme-freehit' ||
+                  eventPreset.theme === 'theme-noball' ||
+                  eventPreset.theme === 'theme-chased'
+                    ? '#070B28'
+                    : '#FFE600'
+                }
+                accentColor="#FFE600"
+                badgeBg="#070B28"
+                badgeText="#FFE600"
+                fontSize={40}
+                compact={compact}
+              />
             )}
           </div>
 

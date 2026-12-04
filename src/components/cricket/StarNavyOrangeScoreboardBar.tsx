@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
+import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
@@ -490,9 +491,9 @@ export function StarNavyOrangeScoreboardBar({
         {eventPreset ? (
           <motion.div
             key={`sno-evt-${activeEvent?.id ?? eventPreset.label}`}
-            initial={{ opacity: 0, scaleX: 0.25 }}
-            animate={{ opacity: 1, scaleX: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
             className="w-full h-full grid items-center relative overflow-hidden"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
@@ -500,17 +501,6 @@ export function StarNavyOrangeScoreboardBar({
               borderRadius: '36px 36px 0 0',
             }}
           >
-            <motion.div
-              aria-hidden="true"
-              initial={{ x: '-120%' }}
-              animate={{ x: '220%' }}
-              transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
-              className="pointer-events-none absolute inset-y-0 w-1/3"
-              style={{
-                background:
-                  'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.26) 50%, transparent 100%)',
-              }}
-            />
             <SideFlipSlot
               teamName={batTeamName}
               teamLogo={batTeamLogo}
@@ -518,43 +508,19 @@ export function StarNavyOrangeScoreboardBar({
               showText={false}
               flipping={false}
             />
-            <div className="relative z-10 flex items-center justify-center gap-5 px-4 overflow-hidden">
-              <motion.span
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
-                className="px-3.5 py-1 rounded-full font-black uppercase tracking-wider shrink-0"
-                style={{
-                  fontSize: 13,
-                  background: eventPreset.badgeBg,
-                  color: eventPreset.badgeText,
-                  border: `1.5px solid ${eventPreset.accent}`,
-                }}
-              >
-                {eventPreset.badge}
-              </motion.span>
-              <motion.span
-                initial={{ opacity: 0, scale: 0.45 }}
-                animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
-                transition={{ duration: 0.55, ease: 'easeOut' }}
-                className="font-black italic uppercase tracking-[0.14em] truncate"
-                style={{
-                  fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? 44 : 34,
-                  color: eventPreset.text,
-                  textShadow: '0 4px 14px rgba(0,0,0,0.65)',
-                }}
-              >
-                {eventPreset.label}
-              </motion.span>
-              <motion.span
-                initial={{ opacity: 0, x: 16 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
-                className="font-extrabold uppercase tracking-wide truncate max-w-[300px]"
-                style={{ fontSize: 14, color: '#ffffff' }}
-              >
-                {eventPreset.caption}
-              </motion.span>
+            <div className="relative z-10 h-full overflow-hidden">
+              <ScoreboardEventLineStrip
+                eventId={activeEvent?.id}
+                label={eventPreset.label}
+                badge={eventPreset.badge}
+                caption={eventPreset.caption}
+                textColor={eventPreset.text}
+                accentColor={eventPreset.accent}
+                badgeBg={eventPreset.badgeBg}
+                badgeText={eventPreset.badgeText}
+                fontSize={40}
+                compact={compact}
+              />
             </div>
             <SideFlipSlot
               teamName={bowlTeamName}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ScoreboardBarStyle } from '../../data/cricketSampleData';
 import { RollingScoreText } from './RollingScoreText';
+import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
@@ -196,8 +197,8 @@ export function ProScoreboardBar({
       : normalizedEvt === 'SIX' || normalizedEvt === '6'
         ? {
             badge: `${leftTeam} • 6 RUNS`,
-            headline: 'MAXIMUM SIX',
-            caption: cleanEvtCaption || `${strikerName} • HUGE SIXER`,
+            headline: 'SIX',
+            caption: cleanEvtCaption || `${strikerName} • MAXIMUM SIX`,
             bg: `linear-gradient(90deg, ${primaryColor} 0%, #D97706 50%, ${primaryColor} 100%)`,
           }
         : normalizedEvt === 'FOUR' || normalizedEvt === '4'
@@ -278,27 +279,24 @@ export function ProScoreboardBar({
         {proEvent && !compact && (
           <div
             key={activeEvent?.id}
-            className="absolute inset-0 z-30 flex items-center justify-center gap-4 px-8 text-white"
+            className="absolute inset-0 z-30 flex items-center text-white overflow-hidden"
             style={{
               background: proEvent.bg,
               borderTop: `2px solid ${accentColor}`,
               borderBottom: `2px solid ${accentColor}`,
             }}
-            role="status"
-            aria-live="polite"
           >
-            <span
-              className="px-3 py-1 rounded font-display font-black uppercase text-xs tracking-wider shrink-0"
-              style={{ background: accentColor, color: '#090D16' }}
-            >
-              {proEvent.badge}
-            </span>
-            <span className="font-display font-black italic uppercase text-3xl tracking-widest shrink-0 drop-shadow">
-              {proEvent.headline}
-            </span>
-            <span className="px-3 py-1 rounded bg-black/45 border border-white/25 font-bold uppercase text-xs tracking-wide truncate">
-              {proEvent.caption}
-            </span>
+            <ScoreboardEventLineStrip
+              eventId={activeEvent?.id}
+              label={proEvent.headline}
+              badge={proEvent.badge}
+              caption={proEvent.caption}
+              textColor="#FEF08A"
+              accentColor={accentColor}
+              badgeBg={accentColor}
+              badgeText="#090D16"
+              fontSize={36}
+            />
           </div>
         )}
 

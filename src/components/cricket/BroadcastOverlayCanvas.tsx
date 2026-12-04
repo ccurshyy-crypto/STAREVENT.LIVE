@@ -122,7 +122,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     setVisibleTransitionId(activeTransition.id);
     const timer = window.setTimeout(() => {
       setVisibleTransitionId(null);
-    }, Math.max(1200, 3400 - Math.max(0, ageMs)));
+    }, Math.max(1400, 3600 - Math.max(0, ageMs)));
     return () => window.clearTimeout(timer);
   }, [activeTransition?.id, activeTransition?.type]);
 

@@ -734,7 +734,10 @@ export function ScoringDashboardView({
           transitionType &&
           (prev.overlay.autoTransition ||
             transitionType === 'Four' ||
-            transitionType === 'Six')
+            transitionType === 'Six' ||
+            transitionType === 'Noball' ||
+            transitionType === 'Wide' ||
+            transitionType === 'Free Hit')
             ? {
                 ...prev.overlay,
                 activeTransition: {

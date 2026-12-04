@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
+import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
@@ -429,75 +430,34 @@ export function LightningProScoreboardBar({
             {eventPreset && (
               <motion.div
                 key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
-                initial={{ opacity: 0, scaleX: 0.25 }}
-                animate={{ opacity: 1, scaleX: 1 }}
-                exit={{ opacity: 0, scaleX: 0.9 }}
-                transition={{ type: 'spring', stiffness: 420, damping: 26 }}
-                className="absolute inset-0 z-30 flex items-center justify-center gap-5 px-10 overflow-hidden"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18 }}
+                className="absolute inset-0 z-30 flex items-center px-6 overflow-hidden"
                 style={{
                   background: eventPreset.bg,
                   borderTop: `2px solid ${eventPreset.border}`,
                   borderBottom: `2px solid ${eventPreset.border}`,
                   color: eventPreset.text,
                 }}
-                role="status"
-                aria-live="polite"
               >
-                <motion.div
-                  aria-hidden="true"
-                  initial={{ x: '-120%' }}
-                  animate={{ x: '220%' }}
-                  transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
-                  className="pointer-events-none absolute inset-y-0 w-1/3"
-                  style={{
-                    background:
-                      'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-                  }}
+                <ScoreboardEventLineStrip
+                  eventId={activeEvent?.id}
+                  label={eventPreset.label}
+                  badge={eventPreset.badge}
+                  caption={eventPreset.caption}
+                  textColor={
+                    eventPreset.label === 'SIX' || eventPreset.label === 'FOUR'
+                      ? '#FEF08A'
+                      : eventPreset.text
+                  }
+                  accentColor={eventPreset.border}
+                  badgeBg={eventPreset.badgeBg}
+                  badgeText={eventPreset.badgeText}
+                  fontSize={38}
+                  compact={compact}
                 />
-                <motion.span
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
-                  className="relative z-10 px-3.5 py-1 rounded font-black uppercase tracking-wider shrink-0 shadow-md"
-                  style={{
-                    background: eventPreset.badgeBg,
-                    color: eventPreset.badgeText,
-                    fontSize: '14px',
-                  }}
-                >
-                  {eventPreset.badge}
-                </motion.span>
-                <motion.span
-                  initial={{ opacity: 0, scale: 0.45 }}
-                  animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
-                  transition={{ duration: 0.55, ease: 'easeOut' }}
-                  className="relative z-10 font-black italic uppercase tracking-[0.14em] shrink-0"
-                  style={{
-                    fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '42px' : '32px',
-                    lineHeight: 1,
-                    color: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '#FEF08A' : eventPreset.text,
-                    textShadow:
-                      eventPreset.text === '#09154A'
-                        ? '0 1px 0 rgba(255,255,255,0.5)'
-                        : '0 4px 16px rgba(0,0,0,0.75)',
-                  }}
-                >
-                  {eventPreset.label}
-                </motion.span>
-                <motion.span
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
-                  className="relative z-10 px-3.5 py-1 rounded font-extrabold uppercase tracking-wide truncate"
-                  style={{
-                    background: 'rgba(8, 18, 61, 0.62)',
-                    border: '1px solid rgba(250, 204, 21, 0.55)',
-                    color: '#FFFFFF',
-                    fontSize: '14px',
-                  }}
-                >
-                  {eventPreset.caption}
-                </motion.span>
               </motion.div>
             )}
           </AnimatePresence>

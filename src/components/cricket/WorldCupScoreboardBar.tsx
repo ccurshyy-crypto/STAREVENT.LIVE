@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
+import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
@@ -484,9 +485,9 @@ export function WorldCupScoreboardBar({
         {eventPreset ? (
           <motion.div
             key={`wc-evt-${activeEvent?.id}`}
-            initial={{ opacity: 0, scaleX: 0.25 }}
-            animate={{ opacity: 1, scaleX: 1 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.18 }}
             style={{
               gridColumn: '2 / 7',
               gridRow: '2 / 3',
@@ -498,63 +499,22 @@ export function WorldCupScoreboardBar({
               boxShadow: '0 2px 10px rgba(0,0,0,0.45)',
               color: eventPreset.text,
             }}
-            className="flex items-center justify-center gap-4 px-5 overflow-hidden relative z-20"
+            className="flex items-center overflow-hidden relative z-20"
             role="status"
             aria-live="polite"
           >
-            <motion.div
-              aria-hidden="true"
-              initial={{ x: '-120%' }}
-              animate={{ x: '220%' }}
-              transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
-              className="pointer-events-none absolute inset-y-0 w-1/3"
-              style={{
-                background:
-                  'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
-              }}
+            <ScoreboardEventLineStrip
+              eventId={activeEvent?.id}
+              label={eventPreset.label}
+              badge={eventPreset.badge}
+              caption={eventPreset.caption}
+              textColor={eventPreset.text}
+              accentColor={eventPreset.border}
+              badgeBg={eventPreset.badgeBg}
+              badgeText={eventPreset.badgeText}
+              fontSize={31}
+              compact={compact}
             />
-            <motion.span
-              initial={{ opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
-              className="relative z-10 px-2.5 py-0.5 rounded-[3px] font-black uppercase tracking-wider shrink-0 shadow-xs"
-              style={{
-                background: eventPreset.badgeBg,
-                color: eventPreset.badgeText,
-                fontSize: '12px',
-              }}
-            >
-              {eventPreset.badge}
-            </motion.span>
-            <motion.span
-              initial={{ opacity: 0, scale: 0.45 }}
-              animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
-              transition={{ duration: 0.55, ease: 'easeOut' }}
-              className="relative z-10 font-black italic uppercase tracking-[0.14em] shrink-0"
-              style={{
-                fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '34px' : '26px',
-                lineHeight: 1,
-                textShadow:
-                  eventPreset.text === '#09090B'
-                    ? '0 1px 0 rgba(255,255,255,0.5)'
-                    : '0 3px 10px rgba(0,0,0,0.65)',
-              }}
-            >
-              {eventPreset.label}
-            </motion.span>
-            <motion.span
-              initial={{ opacity: 0, x: 16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
-              className="relative z-10 px-2.5 py-0.5 rounded-[3px] font-extrabold uppercase tracking-wide truncate"
-              style={{
-                background: 'rgba(9, 9, 11, 0.38)',
-                color: eventPreset.text === '#09090B' ? '#09090B' : '#FFFFFF',
-                fontSize: '13px',
-              }}
-            >
-              {eventPreset.caption}
-            </motion.span>
           </motion.div>
         ) : effectiveBanner ? (
           <div
