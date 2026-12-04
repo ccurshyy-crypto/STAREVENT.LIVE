@@ -275,6 +275,31 @@ export function LightningProScoreboardBar({
     return undefined;
   }, [runs, wickets]);
 
+  const hoodSlides =
+    crr !== undefined
+      ? [
+          { key: 'crr', label: 'CRR', value: crr, valueColor: '#FACC15' },
+          { key: 'rr', label: 'RR', value: rrr ?? '0.00', valueColor: '#7DD3FC' },
+          {
+            key: 'target',
+            label: 'TARGET',
+            value: target !== null && target !== undefined ? String(target) : '--',
+            valueColor: '#FACC15',
+          },
+        ]
+      : [];
+
+  const [hoodSlideIdx, setHoodSlideIdx] = useState(0);
+  useEffect(() => {
+    if (hoodSlides.length <= 1) return undefined;
+    const id = window.setInterval(() => {
+      setHoodSlideIdx((prev) => (prev + 1) % hoodSlides.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [hoodSlides.length]);
+
+  const activeHoodSlide = hoodSlides[hoodSlideIdx % Math.max(1, hoodSlides.length)];
+
   const cleanBatName = (batTeamName || batTeamCode || 'TEAM A').trim().toUpperCase();
   const cleanBatCode = (batTeamCode || 'TMA').trim().toUpperCase();
   const cleanBowlName = (bowlTeamName || bowlTeamCode || 'TEAM B').trim().toUpperCase();
@@ -330,11 +355,11 @@ export function LightningProScoreboardBar({
         />
         {/* Main central purple trapezoid hood */}
         <div
-          className="relative px-9 h-[28px] flex items-center justify-center shadow-lg"
+          className="relative px-7 h-[28px] flex items-center justify-center shadow-lg overflow-hidden"
           style={{
-            minWidth: crr !== undefined ? '310px' : '188px',
+            minWidth: '188px',
             background: 'linear-gradient(180deg, #6B12B8 0%, #43087A 52%, #240347 100%)',
-            clipPath: 'polygon(18px 0%, calc(100% - 18px) 0%, 100% 100%, 0% 100%)',
+            clipPath: 'polygon(14px 0%, calc(100% - 14px) 0%, 100% 100%, 0% 100%)',
             boxShadow: 'inset 0 2px 0 rgba(240, 171, 252, 0.75)',
           }}
         >
@@ -360,27 +385,28 @@ export function LightningProScoreboardBar({
             >
               {effectiveBanner.badge}
             </span>
-          ) : crr !== undefined ? (
-            <div
-              className="flex items-center justify-center gap-3 whitespace-nowrap tabular-nums"
-              style={{
-                fontSize: '14.5px',
-                lineHeight: 1,
-                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
-              }}
-            >
-              <span className="font-black uppercase tracking-wide text-white">
-                CRR <span className="text-[#FACC15]">{crr}</span>
-              </span>
-              <span className="text-fuchsia-300/80 font-black" aria-hidden="true">|</span>
-              <span className="font-black uppercase tracking-wide text-white">
-                RR <span className="text-[#7DD3FC]">{rrr ?? '0.00'}</span>
-              </span>
-              <span className="text-fuchsia-300/80 font-black" aria-hidden="true">|</span>
-              <span className="font-black uppercase tracking-wide text-white">
-                TARGET <span className="text-[#FACC15]">{target !== null && target !== undefined ? target : '--'}</span>
-              </span>
-            </div>
+          ) : activeHoodSlide ? (
+            <AnimatePresence mode="wait">
+              <motion.span
+                key={`hood-${activeHoodSlide.key}`}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.28, ease: 'easeOut' }}
+                className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
+                style={{
+                  fontSize: '15px',
+                  lineHeight: 1,
+                  textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+                }}
+              >
+                <span>{activeHoodSlide.label}</span>
+                <span className="text-fuchsia-300">-</span>
+                <span style={{ color: activeHoodSlide.valueColor }}>
+                  {activeHoodSlide.value}
+                </span>
+              </motion.span>
+            </AnimatePresence>
           ) : (
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
