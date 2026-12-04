@@ -1356,20 +1356,6 @@ export function ScoringDashboardView({
       onToast('Please enter a player name.');
       return;
     }
-    const targetTeam = teamMap.get(editPlayerModal.teamId);
-    if (targetTeam) {
-      const normalized = cleanName.toLowerCase();
-      const duplicate = targetTeam.players.some(
-        (p) =>
-          p.id !== editPlayerModal.playerId &&
-          p.name.trim().toLowerCase() === normalized
-      );
-      if (duplicate) {
-        onToast(`Player "${cleanName}" already exists in ${targetTeam.name}.`);
-        return;
-      }
-    }
-
     const { slot, playerId, teamId } = editPlayerModal;
 
     if (slot === 'striker' || slot === 'nonStriker') {
@@ -1529,13 +1515,7 @@ export function ScoringDashboardView({
     const teamObj = teamMap.get(targetTeamId);
     if (!teamObj) return;
 
-    // If a player with the same name already exists in this team (e.g. batted in 1st innings
-    // and now comes to bowl in 2nd innings, or bowled in 1st innings and now comes to bat),
-    // automatically upgrade them to All-Rounder and assign them instead of blocking!
     const normalized = clean.toLowerCase();
-    const existingPlayer = teamObj.players.find(
-      (p) => p.name.trim().toLowerCase() === normalized
-    );
 
     const isBowlerSlot =
       assignToSlot === 'bowler' ||
@@ -1548,21 +1528,27 @@ export function ScoringDashboardView({
       assignToSlot === 'newBatter' ||
       assignToSlot === 'inn2Bat';
 
+    // When assigning a bowler, prefer reusing an existing eligible teammate with the same name
+    // (e.g. batted in 1st innings and now bowls in 2nd innings), upgrading them to All-Rounder.
+    // If the only matching teammate bowled the previous over, allow adding a distinct bowler entry.
+    const existingPlayer = isBowlerSlot
+      ? teamObj.players.find(
+          (p) =>
+            p.name.trim().toLowerCase() === normalized &&
+            !(
+              (assignToSlot === 'bowler' || assignToSlot === 'overBowler') &&
+              isPendingBowlerChange &&
+              previousOverBowlerId &&
+              p.id === previousOverBowlerId
+            )
+        )
+      : teamObj.players.find((p) => p.name.trim().toLowerCase() === normalized);
+
     if (existingPlayer) {
       if (isBowlerSlot) {
         const wasPendingOverChange = assignToSlot === 'bowler' && isPendingBowlerChange;
-        if (
-          (assignToSlot === 'bowler' || assignToSlot === 'overBowler') &&
-          isPendingBowlerChange &&
-          previousOverBowlerId &&
-          existingPlayer.id === previousOverBowlerId
-        ) {
-          onToast('Previous over bowler cannot bowl consecutive overs.');
-          return;
-        }
-
         const nextRole: Player['role'] =
-          existingPlayer.role === 'Batsman' ? 'All-Rounder' : existingPlayer.role;
+          existingPlayer.role === 'Bowler' ? 'Bowler' : 'All-Rounder';
 
         updateState((prev) => {
           const updatedTeams = prev.teams.map((t) =>
@@ -1622,7 +1608,7 @@ export function ScoringDashboardView({
 
         if (!alreadyOnCrease && !alreadyDismissed) {
           const nextRole: Player['role'] =
-            existingPlayer.role === 'Bowler' ? 'All-Rounder' : existingPlayer.role;
+            existingPlayer.role === 'Batsman' ? 'Batsman' : 'All-Rounder';
 
           updateState((prev) => {
             const updatedTeams = prev.teams.map((t) =>
@@ -1779,13 +1765,6 @@ export function ScoringDashboardView({
     }
     const teamObj = teamMap.get(teamId);
     if (!teamObj) return;
-    const duplicate = teamObj.players.some(
-      (p) => p.id !== playerId && p.name.trim().toLowerCase() === clean.toLowerCase()
-    );
-    if (duplicate) {
-      onToast(`Player "${clean}" already exists in ${teamObj.shortName}.`);
-      return;
-    }
     updateState((prev) => ({
       ...prev,
       teams: prev.teams.map((t) =>
@@ -5666,6 +5645,12 @@ export function ScoringDashboardView({
                         type="text"
                         value={quickPlayerName}
                         onChange={(e) => setQuickPlayerName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddPlayer(bowlingTeam.id, 'overBowler');
+                          }
+                        }}
                         placeholder="Enter bowler name"
                         className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:outline-hidden focus:border-[#FF8C00]"
                       />

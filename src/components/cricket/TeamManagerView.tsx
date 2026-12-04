@@ -282,18 +282,6 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
       return;
     }
-    const normalized = cleanName.toLowerCase();
-    const hasDuplicate = targetTeam?.players.some(
-      (p) =>
-        p.id !== editingPlayerId &&
-        p.name.trim().toLowerCase() === normalized
-    );
-    if (hasDuplicate) {
-      onToast(
-        `Player "${cleanName}" already exists in ${targetTeam?.name || 'this team'}. Same name player cannot be added!`
-      );
-      return;
-    }
 
     const jersey = Math.max(0, Math.min(999, Number(playerJersey) || 0));
 
