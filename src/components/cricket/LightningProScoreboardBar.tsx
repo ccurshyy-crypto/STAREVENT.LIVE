@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import type {
@@ -32,6 +33,9 @@ export interface LightningProScoreboardBarProps {
   bowlerOvers: string;
   balls?: ProScoreboardBallDot[];
   showBalls?: boolean;
+  crr?: string;
+  rrr?: string;
+  target?: number | null;
   topHoodText: string;
   bottomTickerText: string;
   activeEvent?: TataIplEventBanner | null;
@@ -91,10 +95,10 @@ function resolveLightningEvent(
     return {
       hoodText: 'MAXIMUM SIX',
       badge: `${batTeamCode} • 6 RUNS`,
-      label: 'SUPER SIX',
-      caption: cleanCaption || `${strikerName} • MASSIVE HIT`,
+      label: 'SIX',
+      caption: cleanCaption || `${strikerName} • MAXIMUM SIX`,
       bg: 'linear-gradient(90deg, #001A5C 0%, #7E22CE 24%, #F61A9A 50%, #7E22CE 76%, #001A5C 100%)',
-      border: '#F9A8D4',
+      border: '#FDE047',
       text: '#FFFFFF',
       badgeBg: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)',
       badgeText: '#09154A',
@@ -104,10 +108,10 @@ function resolveLightningEvent(
     return {
       hoodText: 'BOUNDARY 4',
       badge: `${batTeamCode} • 4 RUNS`,
-      label: 'CRACKING FOUR',
-      caption: cleanCaption || `${strikerName} • SUPER FOUR`,
+      label: 'FOUR',
+      caption: cleanCaption || `${strikerName} • BOUNDARY FOUR`,
       bg: 'linear-gradient(90deg, #001040 0%, #0044C7 26%, #0EA5E9 50%, #0044C7 74%, #001040 100%)',
-      border: '#7DD3FC',
+      border: '#FEF08A',
       text: '#FFFFFF',
       badgeBg: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)',
       badgeText: '#09154A',
@@ -216,6 +220,9 @@ export function LightningProScoreboardBar({
   bowlerOvers,
   balls = [],
   showBalls = true,
+  crr,
+  rrr,
+  target = null,
   topHoodText,
   bottomTickerText,
   activeEvent = null,
@@ -322,28 +329,69 @@ export function LightningProScoreboardBar({
         />
         {/* Main central purple trapezoid hood */}
         <div
-          className="relative px-7 h-[27px] flex items-center justify-center shadow-lg"
+          className="relative px-9 h-[28px] flex items-center justify-center shadow-lg"
           style={{
-            minWidth: '172px',
+            minWidth: crr !== undefined ? '310px' : '188px',
             background: 'linear-gradient(180deg, #6B12B8 0%, #43087A 52%, #240347 100%)',
-            clipPath: 'polygon(10% 0%, 90% 0%, 100% 100%, 0% 100%)',
-            boxShadow: 'inset 0 2px 0 rgba(240, 171, 252, 0.7)',
+            clipPath: 'polygon(18px 0%, calc(100% - 18px) 0%, 100% 100%, 0% 100%)',
+            boxShadow: 'inset 0 2px 0 rgba(240, 171, 252, 0.75)',
           }}
         >
-          <span
-            className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
-            style={{
-              fontSize: '15px',
-              lineHeight: 1,
-              textShadow: '0 1px 4px rgba(0,0,0,0.65)',
-            }}
-          >
-            {eventPreset
-              ? eventPreset.hoodText
-              : effectiveBanner
-                ? effectiveBanner.badge
-                : topHoodText}
-          </span>
+          {eventPreset ? (
+            <span
+              className="font-black uppercase tracking-wider text-[#FACC15] whitespace-nowrap tabular-nums"
+              style={{
+                fontSize: '15px',
+                lineHeight: 1,
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+              }}
+            >
+              {eventPreset.hoodText}
+            </span>
+          ) : effectiveBanner ? (
+            <span
+              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
+              style={{
+                fontSize: '15px',
+                lineHeight: 1,
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+              }}
+            >
+              {effectiveBanner.badge}
+            </span>
+          ) : crr !== undefined ? (
+            <div
+              className="flex items-center justify-center gap-3 whitespace-nowrap tabular-nums"
+              style={{
+                fontSize: '14.5px',
+                lineHeight: 1,
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+              }}
+            >
+              <span className="font-black uppercase tracking-wide text-white">
+                CRR <span className="text-[#FACC15]">{crr}</span>
+              </span>
+              <span className="text-fuchsia-300/80 font-black" aria-hidden="true">|</span>
+              <span className="font-black uppercase tracking-wide text-white">
+                RR <span className="text-[#7DD3FC]">{rrr ?? '0.00'}</span>
+              </span>
+              <span className="text-fuchsia-300/80 font-black" aria-hidden="true">|</span>
+              <span className="font-black uppercase tracking-wide text-white">
+                TARGET <span className="text-[#FACC15]">{target !== null && target !== undefined ? target : '--'}</span>
+              </span>
+            </div>
+          ) : (
+            <span
+              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
+              style={{
+                fontSize: '15px',
+                lineHeight: 1,
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+              }}
+            >
+              {topHoodText}
+            </span>
+          )}
         </div>
         {/* Right stepped purple ear */}
         <div
@@ -377,55 +425,82 @@ export function LightningProScoreboardBar({
           }}
         >
           {/* Full-width Animated Event Stinger Overlay inside Hexagonal Chevron */}
-          {eventPreset && (
-            <div
-              key={activeEvent?.id}
-              className="absolute inset-0 z-30 flex items-center justify-center gap-4 px-10 overflow-hidden"
-              style={{
-                background: eventPreset.bg,
-                borderTop: `2px solid ${eventPreset.border}`,
-                borderBottom: `2px solid ${eventPreset.border}`,
-                color: eventPreset.text,
-              }}
-              role="status"
-              aria-live="polite"
-            >
-              <span
-                className="px-3 py-1 rounded font-black uppercase tracking-wider shrink-0 shadow-md"
+          <AnimatePresence mode="wait">
+            {eventPreset && (
+              <motion.div
+                key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
+                initial={{ opacity: 0, scaleX: 0.25 }}
+                animate={{ opacity: 1, scaleX: 1 }}
+                exit={{ opacity: 0, scaleX: 0.9 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+                className="absolute inset-0 z-30 flex items-center justify-center gap-5 px-10 overflow-hidden"
                 style={{
-                  background: eventPreset.badgeBg,
-                  color: eventPreset.badgeText,
-                  fontSize: '13px',
+                  background: eventPreset.bg,
+                  borderTop: `2px solid ${eventPreset.border}`,
+                  borderBottom: `2px solid ${eventPreset.border}`,
+                  color: eventPreset.text,
                 }}
+                role="status"
+                aria-live="polite"
               >
-                {eventPreset.badge}
-              </span>
-              <span
-                className="font-black italic uppercase tracking-widest shrink-0"
-                style={{
-                  fontSize: '30px',
-                  lineHeight: 1,
-                  textShadow:
-                    eventPreset.text === '#09154A'
-                      ? '0 1px 0 rgba(255,255,255,0.5)'
-                      : '0 3px 10px rgba(0,0,0,0.6)',
-                }}
-              >
-                {eventPreset.label}
-              </span>
-              <span
-                className="px-3 py-1 rounded font-extrabold uppercase tracking-wide truncate"
-                style={{
-                  background: 'rgba(8, 18, 61, 0.55)',
-                  border: '1px solid rgba(250, 204, 21, 0.45)',
-                  color: '#FFFFFF',
-                  fontSize: '13px',
-                }}
-              >
-                {eventPreset.caption}
-              </span>
-            </div>
-          )}
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ x: '-120%' }}
+                  animate={{ x: '220%' }}
+                  transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
+                  className="pointer-events-none absolute inset-y-0 w-1/3"
+                  style={{
+                    background:
+                      'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+                  }}
+                />
+                <motion.span
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
+                  className="relative z-10 px-3.5 py-1 rounded font-black uppercase tracking-wider shrink-0 shadow-md"
+                  style={{
+                    background: eventPreset.badgeBg,
+                    color: eventPreset.badgeText,
+                    fontSize: '14px',
+                  }}
+                >
+                  {eventPreset.badge}
+                </motion.span>
+                <motion.span
+                  initial={{ opacity: 0, scale: 0.45 }}
+                  animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
+                  transition={{ duration: 0.55, ease: 'easeOut' }}
+                  className="relative z-10 font-black italic uppercase tracking-[0.14em] shrink-0"
+                  style={{
+                    fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '42px' : '32px',
+                    lineHeight: 1,
+                    color: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '#FEF08A' : eventPreset.text,
+                    textShadow:
+                      eventPreset.text === '#09154A'
+                        ? '0 1px 0 rgba(255,255,255,0.5)'
+                        : '0 4px 16px rgba(0,0,0,0.75)',
+                  }}
+                >
+                  {eventPreset.label}
+                </motion.span>
+                <motion.span
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
+                  className="relative z-10 px-3.5 py-1 rounded font-extrabold uppercase tracking-wide truncate"
+                  style={{
+                    background: 'rgba(8, 18, 61, 0.62)',
+                    border: '1px solid rgba(250, 204, 21, 0.55)',
+                    color: '#FFFFFF',
+                    fontSize: '14px',
+                  }}
+                >
+                  {eventPreset.caption}
+                </motion.span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div

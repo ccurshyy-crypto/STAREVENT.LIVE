@@ -1078,8 +1078,14 @@ export function applyDeliveryToMatch(
       }
     }
 
-    // Rotate strike if odd runs were completed before dismissal (e.g. run out)
-    if (runsOffBat % 2 === 1 && !ballEvent.isDcl) {
+    // Rotate strike if odd runs were completed before dismissal (e.g. normal, WD, or NB run out)
+    const completedRunsOnWicket =
+      extraType === 'WD'
+        ? Math.max(0, extraRuns - 1)
+        : extraType === 'NB'
+          ? runsOffBat + Math.max(0, extraRuns - 1)
+          : runsOffBat;
+    if (completedRunsOnWicket % 2 === 1 && !ballEvent.isDcl) {
       const tmp = inn.strikerId;
       inn.strikerId = inn.nonStrikerId;
       inn.nonStrikerId = tmp;
@@ -1114,9 +1120,9 @@ export function applyDeliveryToMatch(
   const maxBalls = inn.maxOvers * 6;
   const battingTeamObj = teams.find((t) => t.id === inn.battingTeamId);
   const bowlingTeamObj = teams.find((t) => t.id === inn.bowlingTeamId);
-  const maxWickets = battingTeamObj && battingTeamObj.players.length >= 6
-    ? Math.min(10, battingTeamObj.players.length - 1)
-    : 10;
+  // Always use standard 10-wicket limit so dynamically adding batters mid-innings
+  // never prematurely triggers End Inning on the 5th wicket of a match.
+  const maxWickets = 10;
 
   if (nextMatch.currentInningsIndex === 0) {
     if (inn.legalBalls >= maxBalls || inn.wickets >= maxWickets) {

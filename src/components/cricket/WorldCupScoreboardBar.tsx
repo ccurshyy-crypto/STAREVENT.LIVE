@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import type {
@@ -82,10 +83,10 @@ function resolveWorldCupEvent(
     return {
       badge: `${batTeam} • 4 RUNS`,
       label: 'FOUR',
-      caption: cleanCaption || `${strikerName} • BOUNDARY`,
+      caption: cleanCaption || `${strikerName} • BOUNDARY FOUR`,
       bg: 'linear-gradient(180deg, #0046C7 0%, #0035A0 44%, #001A5C 100%)',
-      border: '#93C5FD',
-      text: '#FFFFFF',
+      border: '#FDE047',
+      text: '#FEF08A',
       badgeBg: 'linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 65%, #CBD5E1 100%)',
       badgeText: '#00237B',
     };
@@ -93,8 +94,8 @@ function resolveWorldCupEvent(
   if (normalized === 'SIX' || normalized === '6') {
     return {
       badge: `${batTeam} • 6 RUNS`,
-      label: 'MAXIMUM SIX',
-      caption: cleanCaption || `${strikerName} • HUGE SIXER`,
+      label: 'SIX',
+      caption: cleanCaption || `${strikerName} • MAXIMUM SIX`,
       bg: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 48%, #CA8A04 100%)',
       border: '#FEF9C3',
       text: '#09090B',
@@ -481,8 +482,11 @@ export function WorldCupScoreboardBar({
 
         {/* Full-Width World Cup Event Stinger OR In-Pati Banner (Cols 2–6 between team flags) */}
         {eventPreset ? (
-          <div
+          <motion.div
             key={`wc-evt-${activeEvent?.id}`}
+            initial={{ opacity: 0, scaleX: 0.25 }}
+            animate={{ opacity: 1, scaleX: 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
             style={{
               gridColumn: '2 / 7',
               gridRow: '2 / 3',
@@ -498,8 +502,22 @@ export function WorldCupScoreboardBar({
             role="status"
             aria-live="polite"
           >
-            <span
-              className="px-2.5 py-0.5 rounded-[3px] font-black uppercase tracking-wider shrink-0 shadow-xs"
+            <motion.div
+              aria-hidden="true"
+              initial={{ x: '-120%' }}
+              animate={{ x: '220%' }}
+              transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
+              className="pointer-events-none absolute inset-y-0 w-1/3"
+              style={{
+                background:
+                  'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+              }}
+            />
+            <motion.span
+              initial={{ opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
+              className="relative z-10 px-2.5 py-0.5 rounded-[3px] font-black uppercase tracking-wider shrink-0 shadow-xs"
               style={{
                 background: eventPreset.badgeBg,
                 color: eventPreset.badgeText,
@@ -507,31 +525,37 @@ export function WorldCupScoreboardBar({
               }}
             >
               {eventPreset.badge}
-            </span>
-            <span
-              className="font-black italic uppercase tracking-widest shrink-0"
+            </motion.span>
+            <motion.span
+              initial={{ opacity: 0, scale: 0.45 }}
+              animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
+              transition={{ duration: 0.55, ease: 'easeOut' }}
+              className="relative z-10 font-black italic uppercase tracking-[0.14em] shrink-0"
               style={{
-                fontSize: '26px',
+                fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '34px' : '26px',
                 lineHeight: 1,
                 textShadow:
                   eventPreset.text === '#09090B'
                     ? '0 1px 0 rgba(255,255,255,0.5)'
-                    : '0 2px 6px rgba(0,0,0,0.55)',
+                    : '0 3px 10px rgba(0,0,0,0.65)',
               }}
             >
               {eventPreset.label}
-            </span>
-            <span
-              className="px-2.5 py-0.5 rounded-[3px] font-extrabold uppercase tracking-wide truncate"
+            </motion.span>
+            <motion.span
+              initial={{ opacity: 0, x: 16 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
+              className="relative z-10 px-2.5 py-0.5 rounded-[3px] font-extrabold uppercase tracking-wide truncate"
               style={{
-                background: 'rgba(9, 9, 11, 0.35)',
+                background: 'rgba(9, 9, 11, 0.38)',
                 color: eventPreset.text === '#09090B' ? '#09090B' : '#FFFFFF',
                 fontSize: '13px',
               }}
             >
               {eventPreset.caption}
-            </span>
-          </div>
+            </motion.span>
+          </motion.div>
         ) : effectiveBanner ? (
           <div
             style={{

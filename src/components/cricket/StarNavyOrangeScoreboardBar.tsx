@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import type {
@@ -138,11 +139,11 @@ function resolveNavyOrangeEvent(
   if (normalized === 'SIX' || normalized === '6') {
     return {
       badge: `${batTeamCode} • 6 RUNS`,
-      label: 'MAXIMUM SIX',
-      caption: cleanCaption || `${strikerName} • HUGE SIX`,
+      label: 'SIX',
+      caption: cleanCaption || `${strikerName} • MAXIMUM SIX`,
       bg: 'linear-gradient(90deg, #062049 0%, #c2410c 24%, #f58220 50%, #c2410c 76%, #062049 100%)',
-      accent: '#ffffff',
-      text: '#ffffff',
+      accent: '#fef08a',
+      text: '#fef08a',
       badgeBg: '#082654',
       badgeText: '#ffffff',
     };
@@ -150,11 +151,11 @@ function resolveNavyOrangeEvent(
   if (normalized === 'FOUR' || normalized === '4') {
     return {
       badge: `${batTeamCode} • 4 RUNS`,
-      label: 'CRACKING FOUR',
+      label: 'FOUR',
       caption: cleanCaption || `${strikerName} • BOUNDARY FOUR`,
       bg: 'linear-gradient(90deg, #062049 0%, #0b3575 24%, #1d4ed8 50%, #0b3575 76%, #062049 100%)',
-      accent: '#f58220',
-      text: '#ffffff',
+      accent: '#fef08a',
+      text: '#fef08a',
       badgeBg: '#f58220',
       badgeText: '#082654',
     };
@@ -487,14 +488,29 @@ export function StarNavyOrangeScoreboardBar({
       >
         {/* ================= FULL-BAR EVENT BANNER (FOUR / SIX / WICKET / NB / WD / FREE HIT) ================= */}
         {eventPreset ? (
-          <div
-            className="w-full h-full grid items-center star-navy-fade-scale"
+          <motion.div
+            key={`sno-evt-${activeEvent?.id ?? eventPreset.label}`}
+            initial={{ opacity: 0, scaleX: 0.25 }}
+            animate={{ opacity: 1, scaleX: 1 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            className="w-full h-full grid items-center relative overflow-hidden"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
               background: eventPreset.bg,
               borderRadius: '36px 36px 0 0',
             }}
           >
+            <motion.div
+              aria-hidden="true"
+              initial={{ x: '-120%' }}
+              animate={{ x: '220%' }}
+              transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
+              className="pointer-events-none absolute inset-y-0 w-1/3"
+              style={{
+                background:
+                  'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.26) 50%, transparent 100%)',
+              }}
+            />
             <SideFlipSlot
               teamName={batTeamName}
               teamLogo={batTeamLogo}
@@ -502,8 +518,11 @@ export function StarNavyOrangeScoreboardBar({
               showText={false}
               flipping={false}
             />
-            <div className="flex items-center justify-center gap-5 px-4 overflow-hidden">
-              <span
+            <div className="relative z-10 flex items-center justify-center gap-5 px-4 overflow-hidden">
+              <motion.span
+                initial={{ opacity: 0, x: -16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.05, type: 'spring', stiffness: 450, damping: 24 }}
                 className="px-3.5 py-1 rounded-full font-black uppercase tracking-wider shrink-0"
                 style={{
                   fontSize: 13,
@@ -513,23 +532,29 @@ export function StarNavyOrangeScoreboardBar({
                 }}
               >
                 {eventPreset.badge}
-              </span>
-              <span
-                className="font-black uppercase tracking-wide truncate"
+              </motion.span>
+              <motion.span
+                initial={{ opacity: 0, scale: 0.45 }}
+                animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
+                transition={{ duration: 0.55, ease: 'easeOut' }}
+                className="font-black italic uppercase tracking-[0.14em] truncate"
                 style={{
-                  fontSize: 34,
+                  fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? 44 : 34,
                   color: eventPreset.text,
-                  textShadow: '0 2px 10px rgba(0,0,0,0.45)',
+                  textShadow: '0 4px 14px rgba(0,0,0,0.65)',
                 }}
               >
                 {eventPreset.label}
-              </span>
-              <span
+              </motion.span>
+              <motion.span
+                initial={{ opacity: 0, x: 16 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ delay: 0.08, type: 'spring', stiffness: 450, damping: 24 }}
                 className="font-extrabold uppercase tracking-wide truncate max-w-[300px]"
-                style={{ fontSize: 14, color: '#dbe7ff' }}
+                style={{ fontSize: 14, color: '#ffffff' }}
               >
                 {eventPreset.caption}
-              </span>
+              </motion.span>
             </div>
             <SideFlipSlot
               teamName={bowlTeamName}
@@ -538,7 +563,7 @@ export function StarNavyOrangeScoreboardBar({
               showText={false}
               flipping={false}
             />
-          </div>
+          </motion.div>
         ) : activeBanner ? (
           /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / TOURNAMENT / MESSAGE) ================= */
           <div

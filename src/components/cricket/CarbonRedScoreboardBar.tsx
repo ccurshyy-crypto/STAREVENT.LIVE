@@ -86,20 +86,20 @@ function resolveCarbonRedEvent(
   if (normalized === 'SIX' || normalized === '6') {
     return {
       badge: `${batTeamCode} · 6 RUNS`,
-      label: 'MAXIMUM SIX',
-      caption: cleanCaption || `${strikerName} · HUGE SIX`,
+      label: 'SIX',
+      caption: cleanCaption || `${strikerName} · MAXIMUM SIX`,
       bg: 'linear-gradient(90deg, #050505 0%, #c2410c 22%, #f97316 50%, #c2410c 78%, #050505 100%)',
-      badgeBg: '#ffffff',
+      badgeBg: '#fef08a',
       badgeText: '#09090b',
     };
   }
   if (normalized === 'FOUR' || normalized === '4') {
     return {
       badge: `${batTeamCode} · 4 RUNS`,
-      label: 'CRACKING FOUR',
+      label: 'FOUR',
       caption: cleanCaption || `${strikerName} · BOUNDARY FOUR`,
-      bg: 'linear-gradient(90deg, #050505 0%, #c2410c 24%, #f97316 50%, #c2410c 76%, #050505 100%)',
-      badgeBg: '#ffffff',
+      bg: 'linear-gradient(90deg, #050505 0%, #1d4ed8 24%, #2563eb 50%, #1d4ed8 76%, #050505 100%)',
+      badgeBg: '#fef08a',
       badgeText: '#09090b',
     };
   }
@@ -457,31 +457,42 @@ export function CarbonRedScoreboardBar({
         {eventPreset ? (
           <motion.div
             key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
-            initial={{ opacity: 0, y: 14, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -12, scale: 0.98 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-            className="absolute inset-0 z-20 flex items-center justify-between px-8"
+            initial={{ opacity: 0, scaleX: 0.28 }}
+            animate={{ opacity: 1, scaleX: 1 }}
+            exit={{ opacity: 0, scaleX: 0.9 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+            className="absolute inset-0 z-20 flex items-center justify-between px-8 overflow-hidden"
             style={{
               background: eventPreset.bg,
-              borderTop: '1px solid rgba(255,255,255,0.22)',
+              borderTop: '1px solid rgba(255,255,255,0.28)',
               borderBottom: '3px solid #ef4444',
             }}
           >
+            <motion.div
+              aria-hidden="true"
+              initial={{ x: '-120%' }}
+              animate={{ x: '220%' }}
+              transition={{ duration: 1.15, repeat: Infinity, repeatDelay: 0.35, ease: 'easeInOut' }}
+              className="pointer-events-none absolute inset-y-0 w-1/3"
+              style={{
+                background:
+                  'linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.26) 50%, transparent 100%)',
+              }}
+            />
             <TeamCircleEmblem
               code={batTeamCode}
               name={batTeamName}
               logo={batTeamLogo}
               showTeamLogo={showTeamLogo}
             />
-            <div className="flex items-center justify-center gap-5 min-w-0 px-4">
+            <div className="relative z-10 flex items-center justify-center gap-5 min-w-0 px-4">
               <motion.span
-                initial={{ opacity: 0, x: -12 }}
+                initial={{ opacity: 0, x: -16 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.05, duration: 0.22 }}
-                className="px-3 py-1 rounded font-black uppercase tracking-wider shrink-0"
+                className="px-3.5 py-1 rounded font-black uppercase tracking-wider shrink-0"
                 style={{
-                  fontSize: 12,
+                  fontSize: 13,
                   background: eventPreset.badgeBg,
                   color: eventPreset.badgeText,
                 }}
@@ -489,23 +500,24 @@ export function CarbonRedScoreboardBar({
                 {eventPreset.badge}
               </motion.span>
               <motion.span
-                initial={{ opacity: 0, scale: 0.84 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 460, damping: 22 }}
-                className="font-black uppercase tracking-wide text-white truncate"
+                initial={{ opacity: 0, scale: 0.45 }}
+                animate={{ opacity: 1, scale: [1.18, 0.96, 1.06, 1] }}
+                transition={{ duration: 0.55, ease: 'easeOut' }}
+                className="font-black italic uppercase tracking-[0.14em] truncate"
                 style={{
-                  fontSize: 32,
-                  textShadow: '0 2px 10px rgba(0,0,0,0.65)',
+                  fontSize: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? 44 : 32,
+                  color: eventPreset.label === 'SIX' || eventPreset.label === 'FOUR' ? '#fef08a' : '#ffffff',
+                  textShadow: '0 4px 14px rgba(0,0,0,0.75)',
                 }}
               >
                 {eventPreset.label}
               </motion.span>
               <motion.span
-                initial={{ opacity: 0, x: 12 }}
+                initial={{ opacity: 0, x: 16 }}
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.08, duration: 0.22 }}
                 className="font-extrabold uppercase tracking-wider text-zinc-100 truncate max-w-[300px]"
-                style={{ fontSize: 13 }}
+                style={{ fontSize: 14 }}
               >
                 {eventPreset.caption}
               </motion.span>

@@ -258,7 +258,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const target =
     match && match.currentInningsIndex === 1
       ? activeInn?.target ?? (inn1 ? inn1.runs + 1 : null)
-      : null;
+      : activeInn?.target ?? null;
   const needRuns =
     target !== null && activeInn ? Math.max(0, target - activeInn.runs) : null;
   const rrr =
@@ -1199,6 +1199,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     const mode = overlay.bottomScoreMode;
+    // Hide the entire main scoreboard whenever Last Wicket or Last Bowler card is shown
+    if (mode === 'Last Wicket' || mode === 'Last Bowler') return null;
+
     const liveActiveEvent =
       showTransition && activeTransition
         ? { id: activeTransition.id, type: activeTransition.type }
@@ -1288,7 +1291,10 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               bowlerOvers="0.0"
               balls={[]}
               showBalls
-              topHoodText="TARGET - 00"
+              crr="0.00"
+              rrr="0.00"
+              target={null}
+              topHoodText="CRR 0.00 • RR 0.00 • TARGET --"
               bottomTickerText={(tournament?.name || 'NEED 00 RUNS FROM 20 BALLS').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
@@ -1550,9 +1556,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     } else if (mode === "4's") {
       const fours = activeInn.balls.filter((b) => b.isBoundary4).length;
       infoStrip = `INNINGS FOURS: ${fours}`;
-    } else if (mode === 'Last Wicket' || mode === 'Last Bowler') {
-      // Rendered in dedicated compact strip slightly left of center across all scoreboards
-      infoStrip = `CRR ${crr}`;
     } else if (mode === 'Mini Match Comparison') {
       infoStrip = `${teamMap.get(inn1!.battingTeamId)?.shortName}: ${inn1!.runs}/${inn1!.wickets} vs ${teamMap.get(inn2!.battingTeamId)?.shortName}: ${inn2!.runs}/${inn2!.wickets}`;
     } else if (mode === 'Mini Player Position') {
@@ -1684,10 +1687,10 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         isExtra: b.extraType !== 'none',
       }));
 
-      const showChaseTicker = (mode === 'Bottom Need' || mode === 'Need') && target !== null && needRuns !== null;
-      const topHoodText = showChaseTicker
-        ? `TARGET - ${target}`
-        : `CRR - ${crr}`;
+      const topHoodText =
+        target !== null
+          ? `CRR ${crr} • RR ${rrr} • TARGET ${target}`
+          : `CRR ${crr} • RR 0.00 • TARGET --`;
       const bottomTickerText =
         mode === 'Score'
           ? (tournament?.name || `${batTeam?.name || 'BATTING'} VS ${bowlTeam?.name || 'BOWLING'}`).toUpperCase()
@@ -1719,6 +1722,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerOvers={bowler?.overs ?? '0.0'}
             balls={ballList}
             showBalls
+            crr={crr}
+            rrr={rrr}
+            target={target}
             topHoodText={topHoodText}
             bottomTickerText={bottomTickerText}
             winnerInfo={winnerInfo}
@@ -2260,33 +2266,34 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       <div
         className="absolute z-25 pointer-events-none select-none"
         style={{
-          left: '41%',
-          bottom: '16.5%',
+          left: '50%',
+          bottom: '7.5%',
           transform: 'translateX(-50%)',
-          maxWidth: 'min(480px, 78%)',
+          minWidth: 'min(520px, 84%)',
+          maxWidth: 'min(700px, 92%)',
         }}
       >
         <AnimatePresence mode="wait">
           <motion.div
             key={`compact-patti-${mode}-${isWicketMode ? lastW?.wicketNumber ?? 'none' : lastBowlerStats?.playerId ?? 'none'}`}
-            initial={{ opacity: 0, x: -34, scale: 0.94 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -24, scale: 0.95 }}
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 18, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="flex items-center gap-2.5 rounded-lg overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.6)] pr-3.5"
+            className="flex items-center gap-4 rounded-xl overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.72)] pr-5"
             style={{
               background: shellBg,
-              border: `1.5px solid ${borderAccent}`,
-              borderLeftWidth: 4,
+              border: `2px solid ${borderAccent}`,
+              borderLeftWidth: 6,
             }}
           >
-            {/* Compact Label Pill */}
+            {/* Broadcast Label Pill */}
             <div
-              className="self-stretch px-2.5 py-2 flex flex-col items-center justify-center shrink-0 leading-none"
+              className="self-stretch px-4 py-3.5 flex flex-col items-center justify-center shrink-0 leading-none"
               style={{ background: badgeBg, color: badgeColor }}
             >
-              <span className="font-display font-black text-[10px] sm:text-[11px] uppercase tracking-wider whitespace-nowrap">
-                {isWicketMode ? 'LAST WKT' : 'LAST BOWLER'}
+              <span className="font-display font-black text-xs sm:text-base uppercase tracking-widest whitespace-nowrap">
+                {isWicketMode ? 'LAST WICKET' : 'LAST BOWLER'}
               </span>
             </div>
 
@@ -2299,20 +2306,20 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                     : lastBowlerStats?.playerName || 'Bowler'
                 }
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover border border-white/60 shrink-0"
+                className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-white/75 shrink-0 shadow-md"
               />
             )}
 
-            {/* Compact Single-Strip Info */}
+            {/* Broadcast Strip Info */}
             {isWicketMode ? (
               lastW ? (
-                <div className="py-1.5 min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="font-display font-black text-xs sm:text-sm uppercase tracking-wide text-white truncate">
+                <div className="py-3 min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <span className="font-display font-black text-base sm:text-xl uppercase tracking-wide text-white truncate">
                       {lastW.playerName}
                     </span>
                     <span
-                      className="font-display font-black text-xs sm:text-sm tabular-nums shrink-0"
+                      className="font-display font-black text-base sm:text-xl tabular-nums shrink-0"
                       style={{ color: borderAccent }}
                     >
                       {lastWicketBatterStats
@@ -2320,35 +2327,35 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                         : `${lastW.scoreAtFall}/${lastW.wicketNumber}`}
                     </span>
                   </div>
-                  <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 truncate mt-0.5 tabular-nums">
+                  <p className="text-xs sm:text-sm font-bold text-white/85 truncate mt-1 tabular-nums tracking-wide">
                     {lastW.wicketType} · FOW {lastW.scoreAtFall}/{lastW.wicketNumber} ({lastW.oversAtFall} ov)
                     {lastWicketBatterStats
-                      ? ` · 4s:${lastWicketBatterStats.fours} 6s:${lastWicketBatterStats.sixes}`
+                      ? ` · 4s: ${lastWicketBatterStats.fours}  6s: ${lastWicketBatterStats.sixes}`
                       : ''}
                   </p>
                 </div>
               ) : (
-                <div className="py-2 pr-1">
-                  <span className="font-display font-bold text-xs uppercase tracking-wider text-white/85 whitespace-nowrap">
+                <div className="py-3.5 pr-2">
+                  <span className="font-display font-black text-sm sm:text-base uppercase tracking-wider text-white/90 whitespace-nowrap">
                     NO WICKETS FALLEN YET
                   </span>
                 </div>
               )
             ) : (
-              <div className="py-1.5 min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-display font-black text-xs sm:text-sm uppercase tracking-wide text-white truncate">
+              <div className="py-3 min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="font-display font-black text-base sm:text-xl uppercase tracking-wide text-white truncate">
                     {lastBowlerStats?.playerName || 'BOWLER'}
                   </span>
                   <span
-                    className="font-display font-black text-xs sm:text-sm tabular-nums shrink-0"
+                    className="font-display font-black text-base sm:text-xl tabular-nums shrink-0"
                     style={{ color: borderAccent }}
                   >
                     {lastBowlerStats?.wickets ?? 0}-{lastBowlerStats?.runs ?? 0} (
                     {lastBowlerStats?.overs ?? '0.0'})
                   </span>
                 </div>
-                <p className="text-[10px] sm:text-[11px] font-semibold text-white/80 truncate mt-0.5 tabular-nums">
+                <p className="text-xs sm:text-sm font-bold text-white/85 truncate mt-1 tabular-nums tracking-wide">
                   O: {lastBowlerStats?.overs ?? '0.0'} · M: {lastBowlerStats?.maidens ?? 0} · R:{' '}
                   {lastBowlerStats?.runs ?? 0} · W: {lastBowlerStats?.wickets ?? 0} · ECO:{' '}
                   {lastBowlerStats?.economy ?? '0.00'}

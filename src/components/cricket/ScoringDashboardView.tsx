@@ -144,7 +144,21 @@ export function ScoringDashboardView({
 }: ScoringDashboardViewProps) {
   const lastScoringActionTsRef = useRef<number>(0);
   const lastUndoActionTsRef = useRef<number>(0);
-  const [activeTab, setActiveTab] = useState<ScoringTab>('scoring');
+  const [activeTab, setActiveTab] = useState<ScoringTab>(() => {
+    if (typeof window === 'undefined') return 'scoring';
+    const saved = window.sessionStorage.getItem('starevent_scoring_tab_v1');
+    return saved === 'scoring' || saved === 'scorecard' || saved === 'overs'
+      ? saved
+      : 'scoring';
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem('starevent_scoring_tab_v1', activeTab);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeTab]);
   const [matchSummaryModalOpen, setMatchSummaryModalOpen] = useState(false);
   const [summaryFullscreenOpen, setSummaryFullscreenOpen] = useState(false);
   const [quickOverlaySheetOpen, setQuickOverlaySheetOpen] = useState(false);
@@ -179,6 +193,7 @@ export function ScoringDashboardView({
   const [wicketType, setWicketType] = useState<WicketType>('Bowled');
   const [wicketDismissedId, setWicketDismissedId] = useState<string>('');
   const [wicketRunsCompleted, setWicketRunsCompleted] = useState<number>(0);
+  const [runOutExtraType, setRunOutExtraType] = useState<'none' | 'WD' | 'NB'>('none');
   const [, setWicketNextBatterId] = useState<string>('');
 
   const [playerPickerSlot, setPlayerPickerSlot] = useState<
@@ -716,7 +731,10 @@ export function ScoringDashboardView({
           item.id === match.id ? updater(item) : item
         ),
         overlay:
-          transitionType && prev.overlay.autoTransition
+          transitionType &&
+          (prev.overlay.autoTransition ||
+            transitionType === 'Four' ||
+            transitionType === 'Six')
             ? {
                 ...prev.overlay,
                 activeTransition: {
@@ -783,14 +801,14 @@ export function ScoringDashboardView({
     let autoTrans: TransitionOverlayType | undefined;
     if (input.isWicket && input.wicketType !== 'Retired Hurt') {
       autoTrans = 'Wicket';
-    } else if (input.extraType === 'WD') {
-      autoTrans = 'Wide';
-    } else if (input.extraType === 'NB') {
-      autoTrans = 'Noball';
     } else if (input.isBoundary6 === true) {
       autoTrans = 'Six';
     } else if (input.isBoundary4 === true) {
       autoTrans = 'Four';
+    } else if (input.extraType === 'WD') {
+      autoTrans = 'Wide';
+    } else if (input.extraType === 'NB') {
+      autoTrans = 'Noball';
     }
 
     const actionId = generateActionId('ball');
@@ -1121,6 +1139,7 @@ export function ScoringDashboardView({
     setWicketType('Bowled');
     setWicketDismissedId(activeInn.strikerId);
     setWicketRunsCompleted(0);
+    setRunOutExtraType('none');
     setWicketNextBatterId('');
     setWicketModalOpen(true);
   };
@@ -1130,6 +1149,7 @@ export function ScoringDashboardView({
       setWicketType('Run Out');
       setWicketDismissedId(activeInn.strikerId);
       setWicketRunsCompleted(0);
+      setRunOutExtraType('none');
       setWicketStep('runout');
       return;
     }
@@ -1152,18 +1172,45 @@ export function ScoringDashboardView({
   };
 
   const submitRunOutWicket = () => {
+    const extraLabel =
+      runOutExtraType === 'WD'
+        ? 'WD + '
+        : runOutExtraType === 'NB'
+          ? 'NB + '
+          : '';
+    const runsLabel = wicketRunsCompleted > 0 ? ` (+${wicketRunsCompleted}r)` : '';
     recordDelivery(
-      {
-        runsOffBat: wicketRunsCompleted,
-        extraType: 'none',
-        isWicket: true,
-        wicketType: 'Run Out',
-        dismissedPlayerId: wicketDismissedId || activeInn.strikerId,
-      },
-      `OUT · Run Out${wicketRunsCompleted > 0 ? ` (+${wicketRunsCompleted}r)` : ''}`
+      runOutExtraType === 'WD'
+        ? {
+            runsOffBat: 0,
+            extraType: 'WD',
+            extraRuns: 1 + wicketRunsCompleted,
+            isWicket: true,
+            wicketType: 'Run Out',
+            dismissedPlayerId: wicketDismissedId || activeInn.strikerId,
+          }
+        : runOutExtraType === 'NB'
+          ? {
+              runsOffBat: wicketRunsCompleted,
+              extraType: 'NB',
+              extraRuns: 1,
+              isWicket: true,
+              wicketType: 'Run Out',
+              dismissedPlayerId: wicketDismissedId || activeInn.strikerId,
+            }
+          : {
+              runsOffBat: wicketRunsCompleted,
+              extraType: 'none',
+              extraRuns: 0,
+              isWicket: true,
+              wicketType: 'Run Out',
+              dismissedPlayerId: wicketDismissedId || activeInn.strikerId,
+            },
+      `OUT · ${extraLabel}Run Out${runsLabel}`
     );
     setWicketModalOpen(false);
     setWicketStep('types');
+    setRunOutExtraType('none');
   };
 
   const handleConfirmNextBatter = (batterId: string) => {
@@ -4516,6 +4563,41 @@ export function ScoringDashboardView({
                           </span>
                         </motion.button>
                       )}
+                    </div>
+                  </div>
+
+                  {/* Ball Type Selector (Normal / Wide / No Ball) */}
+                  <div>
+                    <p className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                      Delivery Type (Normal / Wide / No Ball)
+                    </p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(
+                        [
+                          { id: 'none', label: 'Normal Ball' },
+                          { id: 'WD', label: 'Wide (WD)' },
+                          { id: 'NB', label: 'No Ball (NB)' },
+                        ] as const
+                      ).map((opt) => (
+                        <motion.button
+                          key={opt.id}
+                          type="button"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.94 }}
+                          onClick={() => setRunOutExtraType(opt.id)}
+                          className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-black border transition-colors ${
+                            runOutExtraType === opt.id
+                              ? opt.id === 'WD'
+                                ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-[0_3px_10px_rgba(245,158,11,0.35)]'
+                                : opt.id === 'NB'
+                                  ? 'bg-orange-600 text-white border-orange-700 shadow-[0_3px_10px_rgba(234,88,12,0.35)]'
+                                  : 'bg-[#F44336] text-white border-[#D32F2F] shadow-[0_3px_10px_rgba(244,67,54,0.35)]'
+                              : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </motion.button>
+                      ))}
                     </div>
                   </div>
 

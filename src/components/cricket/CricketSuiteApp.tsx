@@ -78,11 +78,84 @@ export function CricketSuiteApp({
     session.label || undefined
   );
 
-  const [activeRoute, setActiveRoute] = useState<SidebarRoute>('home');
-  const [activeSummaryMatchId, setActiveSummaryMatchId] = useState<string | undefined>(undefined);
+  const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
+    () => [
+      'home',
+      'kabaddi',
+      'tournament',
+      'tournament-groups',
+      'tournament-teams',
+      'tournament-auction',
+      'team',
+      'match',
+      'match-summary',
+      'scoring',
+      'overlay',
+      'point-table',
+      'runrate',
+      'player-position',
+      'theme',
+      'statistics',
+      'setting',
+      'account',
+    ],
+    []
+  );
+
+  const routeStorageKey = `starevent_active_route_v1:${uid}`;
+  const summaryMatchStorageKey = `starevent_summary_match_v1:${uid}`;
+
+  const [activeRoute, setActiveRoute] = useState<SidebarRoute>(() => {
+    if (typeof window === 'undefined') return 'home';
+    try {
+      const stored = window.localStorage.getItem(`starevent_active_route_v1:${uid}`);
+      if (stored && (VALID_ROUTES as readonly string[]).includes(stored)) {
+        return stored as SidebarRoute;
+      }
+    } catch {
+      // ignore storage read error
+    }
+    return 'home';
+  });
+
+  const [activeSummaryMatchId, setActiveSummaryMatchId] = useState<string | undefined>(() => {
+    if (typeof window === 'undefined') return undefined;
+    try {
+      return window.localStorage.getItem(`starevent_summary_match_v1:${uid}`) || undefined;
+    } catch {
+      return undefined;
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(routeStorageKey, activeRoute);
+    } catch {
+      // ignore storage write error
+    }
+  }, [routeStorageKey, activeRoute]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (activeSummaryMatchId) {
+        window.localStorage.setItem(summaryMatchStorageKey, activeSummaryMatchId);
+      } else {
+        window.localStorage.removeItem(summaryMatchStorageKey);
+      }
+    } catch {
+      // ignore storage write error
+    }
+  }, [summaryMatchStorageKey, activeSummaryMatchId]);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
-  const [tournamentMenuOpen, setTournamentMenuOpen] = useState(false);
+  const [tournamentMenuOpen, setTournamentMenuOpen] = useState(() =>
+    activeRoute === 'tournament' ||
+    activeRoute === 'tournament-groups' ||
+    activeRoute === 'tournament-teams'
+  );
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);

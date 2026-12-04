@@ -1109,8 +1109,11 @@ export function SidebarToolsViews({
                       bowlerOvers="0.0"
                       balls={previewLightningBalls}
                       showBalls
-                      topHoodText="TARGET - 00"
-                      bottomTickerText="NEED 00 RUNS FROM 20 BALLS"
+                      crr="8.40"
+                      rrr="9.20"
+                      target={65}
+                      topHoodText="CRR 8.40 • RR 9.20 • TARGET 65"
+                      bottomTickerText="NEED 28 RUNS FROM 18 BALLS"
                       compact
                     />
                   ) : isStarNavyOrange ? (

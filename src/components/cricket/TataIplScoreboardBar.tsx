@@ -110,15 +110,15 @@ function resolveEventPreset(
       theme: 'theme-four',
       badge: `${batTeam} • 4 RUNS`,
       headline: 'FOUR',
-      caption: cleanCaption || `${strikerName} • CRACKING BOUNDARY`,
+      caption: cleanCaption || `${strikerName} • BOUNDARY FOUR`,
     };
   }
   if (normalized === 'SIX' || normalized === '6') {
     return {
       theme: 'theme-six',
       badge: `${batTeam} • 6 RUNS`,
-      headline: 'MAXIMUM SIX',
-      caption: cleanCaption || `${strikerName} • OUT OF THE PARK`,
+      headline: 'SIX',
+      caption: cleanCaption || `${strikerName} • MAXIMUM SIX`,
     };
   }
   if (normalized === 'WICKET' || normalized === 'W' || normalized === 'OUT') {

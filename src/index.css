@@ -1853,14 +1853,14 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .ipl-event-main-headline {
   font-family: 'Oswald', 'Roboto Condensed', sans-serif;
-  font-weight: 700;
+  font-weight: 900;
   font-style: italic;
-  font-size: 34px;
-  letter-spacing: 2px;
+  font-size: 40px;
+  letter-spacing: 3px;
   color: #ffffff;
   text-transform: uppercase;
-  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
-  animation: iplEventHeadlineZoom 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  text-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
+  animation: iplEventHeadlineZoom 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
 }
 
@@ -1868,6 +1868,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ipl-event-banner.theme-six .ipl-event-main-headline,
 .ipl-event-banner.theme-wide .ipl-event-main-headline {
   color: #ffe600;
+  font-size: 44px;
 }
 
 .ipl-event-banner.theme-freehit .ipl-event-main-headline,

@@ -79,6 +79,23 @@ function getInitialPage(): PageRoute {
   if (window.location.pathname.startsWith('/kabaddi')) return 'kabaddi';
   if (window.location.pathname.startsWith('/packages')) return 'packages';
   if (window.location.pathname.startsWith('/booking')) return 'booking';
+  if (!window.location.hash) {
+    try {
+      const saved = window.sessionStorage.getItem('starevent_last_page_v1');
+      if (
+        saved === 'home' ||
+        saved === 'services' ||
+        saved === 'overlays' ||
+        saved === 'kabaddi' ||
+        saved === 'packages' ||
+        saved === 'booking'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
   return 'home';
 }
 
@@ -118,6 +135,15 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem('starevent_last_page_v1', currentPage);
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentPage]);
 
   useEffect(() => {
     if (
