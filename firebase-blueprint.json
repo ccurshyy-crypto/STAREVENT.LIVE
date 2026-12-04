@@ -557,9 +557,294 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CricketWorkspace": {
+      "title": "CricketWorkspace",
+      "description": "Primary per-account Cricket Suite workspace document storing settings, overlay controls, groups, point table overrides, and revision metadata in Firebase Firestore.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Isolated room / access identifier matching the document ID."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Verified Firebase Auth UID owning this Cricket Suite workspace."
+        },
+        "activeTournamentId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Currently selected tournament identifier."
+        },
+        "activeMatchId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Currently selected match identifier."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonically increasing revision counter (1 to 100000000)."
+        },
+        "updatedAtMs": {
+          "type": "integer",
+          "description": "Client millisecond timestamp for non-destructive offline merge."
+        },
+        "lastModifiedByDevice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Client device identifier that wrote this revision."
+        },
+        "userSettings": {
+          "type": "object",
+          "description": "Native Map containing channel branding, selected overlay theme, custom theme colors, and scorer preferences."
+        },
+        "overlay": {
+          "type": "object",
+          "description": "Native Map containing live broadcast overlay display mode, ticker, and transitions."
+        },
+        "groups": {
+          "type": "array",
+          "description": "Bounded native List of up to 100 tournament group maps."
+        },
+        "pointTableOverrides": {
+          "type": "array",
+          "description": "Bounded native List of up to 200 manual point table override maps."
+        },
+        "pointTableAuditLog": {
+          "type": "array",
+          "description": "Bounded native List of up to 200 point table edit audit entries."
+        },
+        "fieldPositions": {
+          "type": "array",
+          "description": "Bounded native List of up to 30 fielding radar marker maps."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set strictly on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write."
+        }
+      },
+      "required": [
+        "roomId",
+        "ownerUid",
+        "activeTournamentId",
+        "activeMatchId",
+        "revision",
+        "updatedAtMs",
+        "lastModifiedByDevice",
+        "userSettings",
+        "overlay",
+        "groups",
+        "pointTableOverrides",
+        "pointTableAuditLog",
+        "fieldPositions",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceTournament": {
+      "title": "WorkspaceTournament",
+      "description": "Individual tournament document stored in the tournaments subcollection under a CricketWorkspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "tournamentData": {
+          "type": "object",
+          "description": "Native Map containing full CricketTournament metadata, dates, rules, and branding."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "roomId", "ownerUid", "name", "tournamentData", "createdAt", "updatedAt"]
+    },
+    "WorkspaceTeam": {
+      "title": "WorkspaceTeam",
+      "description": "Individual team and squad roster document stored in the teams subcollection under a CricketWorkspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "teamData": {
+          "type": "object",
+          "description": "Native Map containing CricketTeam metadata, short name, colors, logo, and player roster."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "roomId", "ownerUid", "name", "teamData", "createdAt", "updatedAt"]
+    },
+    "WorkspaceMatch": {
+      "title": "WorkspaceMatch",
+      "description": "Individual cricket match document (live or completed, full innings & ball-by-ball history) stored in the matches subcollection under a CricketWorkspace.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "tournamentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["upcoming", "live", "completed", "archived"]
+        },
+        "matchData": {
+          "type": "object",
+          "description": "Native Map containing full CricketMatch state (teams, toss, innings, batters, bowlers, ball events, result)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "roomId", "ownerUid", "tournamentId", "status", "matchData", "createdAt", "updatedAt"]
+    },
+    "LiveKabaddiBoard": {
+      "title": "LiveKabaddiBoard",
+      "description": "Real-time Kabaddi scoreboard state document synced via Firestore onSnapshot to OBS/vMix overlays.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonically increasing revision counter."
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "boardState": {
+          "type": "object",
+          "description": "Native Map containing Kabaddi teams, scores, raid clock, match clock, and overlay flags."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["roomId", "ownerUid", "revision", "deviceId", "boardState", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
+    "/cricketWorkspaces/{roomId}": {
+      "schema": { "$ref": "#/entities/CricketWorkspace" },
+      "description": "Private owner-scoped Cricket Suite workspace settings, overlay configuration, groups, and point table metadata."
+    },
+    "/cricketWorkspaces/{roomId}/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/WorkspaceTournament" },
+      "description": "Per-tournament persistent document bound to parent CricketWorkspace via Master Gate."
+    },
+    "/cricketWorkspaces/{roomId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/WorkspaceTeam" },
+      "description": "Per-team persistent document bound to parent CricketWorkspace via Master Gate."
+    },
+    "/cricketWorkspaces/{roomId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMatch" },
+      "description": "Per-match persistent document (live and completed matches) bound to parent CricketWorkspace via Master Gate."
+    },
     "/liveScoreboards/{roomId}": {
       "schema": { "$ref": "#/entities/LiveScoreboard" },
       "description": "Active cricket match real-time scoreboard state per room for instant OBS/vMix onSnapshot updates."
@@ -571,6 +856,10 @@
     "/liveAuctions/{roomId}": {
       "schema": { "$ref": "#/entities/LiveAuctionBoard" },
       "description": "Live auction scoreboard real-time push document per room for instant vMix/OBS bid & player updates."
+    },
+    "/liveKabaddi/{roomId}": {
+      "schema": { "$ref": "#/entities/LiveKabaddiBoard" },
+      "description": "Live Kabaddi scoreboard real-time push document per room for OBS/vMix overlays."
     },
     "/tournamentUnlockCodes/{codeId}": {
       "schema": { "$ref": "#/entities/TournamentUnlockCode" },

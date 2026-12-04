@@ -15,12 +15,12 @@ import {
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
 export const firebaseConfig = {
-  apiKey: 'AIzaSyB5iHMkKRXMrDqM1cKOw-uluamqXDW9p6Y',
-  authDomain: 'quirky-pride-xf900.firebaseapp.com',
-  projectId: 'quirky-pride-xf900',
-  storageBucket: 'quirky-pride-xf900.firebasestorage.app',
-  messagingSenderId: '592849354856',
-  appId: '1:592849354856:web:7a38dbd8d08506d60efbdd',
+  apiKey: firebaseAppletConfig.apiKey,
+  authDomain: firebaseAppletConfig.authDomain,
+  projectId: firebaseAppletConfig.projectId,
+  storageBucket: firebaseAppletConfig.storageBucket,
+  messagingSenderId: firebaseAppletConfig.messagingSenderId,
+  appId: firebaseAppletConfig.appId,
 } as const;
 
 const app = initializeApp(firebaseConfig);

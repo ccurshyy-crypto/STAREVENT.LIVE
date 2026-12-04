@@ -4,7 +4,6 @@ import {
   pushNewBidToFirestore,
   subscribeLiveAuctionFromFirestore,
 } from '../lib/firestoreAuctionSync';
-import { getSupabaseClient, SUPABASE_SCOREBOARD_TABLE } from '../lib/supabaseClient';
 
 export type AuctionStyleId = 'three-plate' | 'two-plate' | 'compact';
 
@@ -512,7 +511,6 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const serverPushTimerRef = useRef<number | null>(null);
-  const cloudPushTimerRef = useRef<number | null>(null);
 
   const pushToServerHub = useCallback(
     async (next: AuctionBoardState) => {
@@ -535,27 +533,6 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
         });
       } catch {
         // Offline or transient network issue
-      }
-    },
-    [readOnly, roomId]
-  );
-
-  const pushToCloud = useCallback(
-    async (next: AuctionBoardState) => {
-      if (readOnly || typeof window === 'undefined') return;
-      try {
-        const payload = buildRemoteAuctionPayload(next);
-        const supabase = getSupabaseClient();
-        await supabase.from(SUPABASE_SCOREBOARD_TABLE).upsert(
-          {
-            match_id: roomId,
-            data: payload,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'match_id' }
-        );
-      } catch {
-        // Offline or Supabase hiccup — Firebase + Express SSE remain active
       }
     },
     [readOnly, roomId]
@@ -653,34 +630,11 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
       }
     };
 
-    // 3. Hydrate from Supabase Cloud (`live_scoreboards`) — survives server restarts
-    const hydrateFromCloud = async (): Promise<boolean> => {
-      try {
-        const supabase = getSupabaseClient();
-        const { data, error } = await supabase
-          .from(SUPABASE_SCOREBOARD_TABLE)
-          .select('data')
-          .eq('match_id', roomId)
-          .maybeSingle();
-        if (!active || error || !data?.data) return false;
-        applyIncoming(normalizeAuctionState(data.data, uid));
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
     void (async () => {
-      const [hubHadData, cloudHadData] = await Promise.all([
-        hydrateFromServerHub(),
-        hydrateFromCloud(),
-      ]);
+      const hubHadData = await hydrateFromServerHub();
       if (active && !readOnly) {
         if (!hubHadData) {
           void pushToServerHub(stateRef.current);
-        }
-        if (!cloudHadData) {
-          void pushToCloud(stateRef.current);
         }
         void pushFullAuctionBoardToFirestore(uid, stateRef.current, DEVICE_ID);
       }
@@ -732,30 +686,10 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
     };
     window.addEventListener('storage', handleStorage);
 
-    // 7. Supabase Realtime subscription for cross-device / vMix sync
-    const supabase = getSupabaseClient();
-    const realtimeChannel = supabase
-      .channel(`auction_live_${roomId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: SUPABASE_SCOREBOARD_TABLE,
-          filter: `match_id=eq.${roomId}`,
-        },
-        (payload) => {
-          const row = payload.new as { data?: unknown } | undefined;
-          applyIncoming(normalizeAuctionState(row?.data, uid));
-        }
-      )
-      .subscribe();
-
-    // 8. Safety poll for standalone vMix/OBS overlays (every 2.5s)
+    // 7. Safety poll for standalone vMix/OBS overlays (Express hub fallback)
     const pollId = readOnly
       ? window.setInterval(() => {
           void hydrateFromServerHub();
-          void hydrateFromCloud();
         }, 2500)
       : null;
 
@@ -778,10 +712,8 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
         }
       }
       channelRef.current = null;
-      void supabase.removeChannel(realtimeChannel);
       if (pollId) window.clearInterval(pollId);
       if (serverPushTimerRef.current) window.clearTimeout(serverPushTimerRef.current);
-      if (cloudPushTimerRef.current) window.clearTimeout(cloudPushTimerRef.current);
     };
   }, [uid, roomId, readOnly]);
 
@@ -842,16 +774,10 @@ export function useAuctionStore(rawUid: string, options?: { readOnly?: boolean }
           void pushToServerHub(next);
         }, 30);
 
-        // Persist to Supabase cloud (cross-session / server restart persistence)
-        if (cloudPushTimerRef.current) window.clearTimeout(cloudPushTimerRef.current);
-        cloudPushTimerRef.current = window.setTimeout(() => {
-          void pushToCloud(next);
-        }, 140);
-
         return next;
       });
     },
-    [pushToCloud, pushToServerHub, readOnly, uid]
+    [pushToServerHub, readOnly, uid]
   );
 
   return { state, updateState };

@@ -28,16 +28,26 @@
 16. **Public Exact-Key vMix/OBS Reads Only**: vMix/OBS browser sources subscribe via exact-key `get` (`onSnapshot`) on `/liveAuctions/{roomId}` with zero PII; `allow list: if false` prevents collection scraping.
 17. **Action-Based Bid & Board Updates**: Fast live bid updates (`pushNewBid`) are restricted via `affectedKeys().hasOnly(['currentBid', 'leadingTeam', 'bidFlashNonce', 'revision', 'deviceId', 'updatedAt'])`; full live board updates (player switch, hammer SOLD/UNSOLD, theme, photo) are strictly bounded by `isValidLiveAuctionBoard(incoming())` with strict size caps (`playerPhoto.size() <= 380000`, `currentBid` `0..100000000`) and server timestamp enforcement (`updatedAt == request.time`).
 
+### D. Cricket Workspace & Match Persistence (`/cricketWorkspaces/{roomId}` + `tournaments`, `teams`, `matches`)
+18. **Strict Private Workspace Isolation**: Every `/cricketWorkspaces/{roomId}` document and its `tournaments`, `teams`, and `matches` subcollection documents are strictly private to their verified Firebase Auth `ownerUid == request.auth.uid` (or verified `isAdmin()`). Unauthenticated and cross-tenant reads or writes are denied.
+19. **Subcollection Architecture & Master Gate**: Tournaments, teams, and matches are stored as individual subcollection documents (never unbounded arrays) so every match remains well under the 1MB Firestore document limit. Subcollection `create` verifies parent existence and ownership via `existsAfter()` + `getAfter()`; `update` and `delete` verify parent ownership via `get()`.
+20. **Query-Safe Subcollection Listing**: `allow list` on `tournaments`, `teams`, and `matches` checks `isVerifiedUser() && isValidRoomId(roomId) && resource.data.ownerUid == request.auth.uid` with zero `get()`/`exists()` lookups, ensuring Firestore query rules stay statically verifiable.
+21. **Bounded Lists & Immutable Fields**: `groups` (`<= 100`), `pointTableOverrides` (`<= 200`), `pointTableAuditLog` (`<= 200`), and `fieldPositions` (`<= 30`) have strict list size limits; `id`, `roomId`, `ownerUid`, and `createdAt` are immutable on update; `updatedAt == request.time` is enforced on every write.
+
+### E. Live Kabaddi Scoreboard (`/liveKabaddi/{roomId}`)
+22. **Owner-Scoped Writes & Public Exact-Key OBS Reads**: Exact-key `get` is permitted for OBS/vMix overlays (zero PII, `allow list: if false`); `create`, `update`, and `delete` require `isVerifiedUser()` and immutable `ownerUid == request.auth.uid`.
+
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
-1. **Cross-Tenant Score & Auction Bid Hijack**: User B attempts to `update` `/liveScoreboards/ROOM_A` or `/liveAuctions/auction_ROOM_A` owned by User A (`runs: 500` or `currentBid: 999999`).
-2. **Owner UID Spoofing on Create**: User A attempts to `create` `/liveScoreboards/ROOM_X` or `/liveAuctions/auction_X` with `ownerUid: "USER_B"`.
-3. **Immutable Owner Transfer on Update**: User A attempts to change `ownerUid` on `/liveScoreboards/ROOM_A` or `/liveAuctions/auction_ROOM_A` to `"USER_B"`.
-4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/liveScoreboards/ROOM_A`, `/liveAuctions/auction_ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
-5. **Unauthenticated Write**: Unauthenticated client attempts to `create` or `update` `/liveScoreboards/ROOM_A`, `/liveAuctions/auction_ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
-6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards`, `/liveAuctions`, or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
+1. **Cross-Tenant Score, Workspace & Auction Hijack**: User B attempts to `update` `/liveScoreboards/ROOM_A`, `/cricketWorkspaces/ROOM_A`, `/cricketWorkspaces/ROOM_A/matches/M1`, or `/liveAuctions/auction_ROOM_A` owned by User A.
+2. **Owner UID Spoofing on Create**: User A attempts to `create` `/cricketWorkspaces/ROOM_X`, `/liveScoreboards/ROOM_X`, or `/liveKabaddi/kabaddi_X` with `ownerUid: "USER_B"`.
+3. **Immutable Owner Transfer on Update**: User A attempts to change `ownerUid` on `/cricketWorkspaces/ROOM_A` or `/liveScoreboards/ROOM_A` to `"USER_B"`.
+4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/cricketWorkspaces/ROOM_A`, `/cricketWorkspaces/ROOM_A/matches/M1`, `/liveScoreboards/ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
+5. **Unauthenticated Write / Private Workspace Read**: Unauthenticated client attempts to `get`, `create`, or `update` `/cricketWorkspaces/ROOM_A` or its `matches` subcollection.
+6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards`, `/liveAuctions`, `/liveKabaddi`, `/cricketWorkspaces/ROOM_A/matches` without `where('ownerUid', '==', uid)`, or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
 7. **Unverified Admin Email Spoof**: Authenticated user with `email: "crushyyphotography@gmail.com"` and `email_verified: false` attempts to create or list `/tournamentUnlockCodes`.
 8. **Customer Code Generation Escalation**: Non-admin customer attempts to `create` `/tournamentUnlockCodes/TRN-30D-HACK-9999`.
 9. **Customer Price / Duration / Expiry Tampering**: Customer attempts to `update` `durationDays`, `amount`, or `expiresAt` during redemption.
 10. **Expired Code Redemption**: Customer attempts to redeem an `ACTIVE` code whose `expiresAt <= request.time`.
 11. **Double Redemption / Second Tournament Hijack**: Customer attempts to re-redeem a `REDEEMED` code, spoof `redeemedByUid`, or overwrite an already-set `tournamentId`.
-12. **Historical Code Deletion / Self-Assigned Admin Escalation**: Any user (even admin) attempts `delete` on `/tournamentUnlockCodes/{codeId}`, or regular user attempts `create` on `/admins/{theirUid}`.
+12. **Orphan Match Injection & Historical Code Deletion**: User attempts to `create` `/cricketWorkspaces/MISSING_ROOM/matches/M1` without a parent workspace owned by them, or attempts `delete` on `/tournamentUnlockCodes/{codeId}`, or attempts `create` on `/admins/{theirUid}`.
+

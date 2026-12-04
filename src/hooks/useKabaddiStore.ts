@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSupabaseClient, SUPABASE_SCOREBOARD_TABLE } from '../lib/supabaseClient';
+import {
+  pushKabaddiBoardToFirestore,
+  subscribeKabaddiBoardFromFirestore,
+} from '../lib/firestoreKabaddiSync';
 import { createInitialKabaddiState, KabaddiScoreboardState } from '../types/kabaddi';
 
 const STORAGE_PREFIX = 'starevent_kabaddi_v1:';
@@ -83,7 +86,7 @@ function normalizeRemoteKabaddi(
 /**
  * Real-time synchronized Kabaddi Scoreboard Store.
  * Syncs instantaneously across same-device tabs (BroadcastChannel + localStorage)
- * and across Mobile / Desktop / OBS Studio / vMix (Supabase `live_scoreboards`).
+ * and across Mobile / Desktop / OBS Studio / vMix (Firebase Firestore `/liveKabaddi/{roomId}`).
  */
 export function useKabaddiStore(rawUid: string, readOnly = false) {
   const uid = sanitizeKabaddiUid(rawUid);
@@ -106,15 +109,7 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
       if (readOnly) return;
       setSyncing(true);
       try {
-        const supabase = getSupabaseClient();
-        await supabase.from(SUPABASE_SCOREBOARD_TABLE).upsert(
-          {
-            match_id: rowId,
-            data: next,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'match_id' }
-        );
+        await pushKabaddiBoardToFirestore(rowId, next, DEVICE_ID);
       } catch {
         // Offline or network hiccup — local cache and BroadcastChannel remain intact
       } finally {
@@ -124,40 +119,28 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
     [readOnly, rowId]
   );
 
-  // Hydrate from Supabase + subscribe to Realtime + BroadcastChannel + storage events
+  // Subscribe to Firebase Firestore + BroadcastChannel + storage events
   useEffect(() => {
     let active = true;
     const localInitial = loadLocalKabaddiState(uid) ?? createInitialKabaddiState(uid);
     setState(localInitial);
 
-    // 1. Fetch latest from Supabase
-    const hydrateFromCloud = async () => {
-      try {
-        const supabase = getSupabaseClient();
-        const { data, error } = await supabase
-          .from(SUPABASE_SCOREBOARD_TABLE)
-          .select('data')
-          .eq('match_id', rowId)
-          .maybeSingle();
-
-        if (!active || error || !data?.data) return;
-        const remote = normalizeRemoteKabaddi(data.data, uid);
-        if (!remote) return;
-
-        const curr = stateRef.current;
-        if (
-          readOnly ||
-          remote.revision > curr.revision ||
-          remote.updatedAt > curr.updatedAt
-        ) {
-          setState(remote);
-          saveLocalKabaddiState(uid, remote);
-        }
-      } catch {
-        // Ignore network errors on initial hydration
+    // 1. Firebase Firestore live onSnapshot listener
+    const unsubscribeFirestore = subscribeKabaddiBoardFromFirestore(rowId, (rawBoard) => {
+      if (!active) return;
+      const incoming = normalizeRemoteKabaddi(rawBoard, uid);
+      if (!incoming) return;
+      if (incoming.lastModifiedByDevice === DEVICE_ID && !readOnly) return;
+      const curr = stateRef.current;
+      if (
+        readOnly ||
+        incoming.revision > curr.revision ||
+        incoming.updatedAt > curr.updatedAt
+      ) {
+        setState(incoming);
+        saveLocalKabaddiState(uid, incoming);
       }
-    };
-    void hydrateFromCloud();
+    });
 
     // 2. BroadcastChannel for instant 0ms same-browser sync
     let bc: BroadcastChannel | null = null;
@@ -185,43 +168,12 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
     };
     window.addEventListener('storage', onStorage);
 
-    // 4. Supabase Realtime subscription for cross-device / OBS / vMix sync
-    const supabase = getSupabaseClient();
-    const realtimeChannel = supabase
-      .channel(`kabaddi_live_${rowId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: SUPABASE_SCOREBOARD_TABLE,
-          filter: `match_id=eq.${rowId}`,
-        },
-        (payload) => {
-          const row = payload.new as { data?: unknown } | undefined;
-          const incoming = normalizeRemoteKabaddi(row?.data, uid);
-          if (!incoming) return;
-          if (incoming.lastModifiedByDevice === DEVICE_ID && !readOnly) return;
-          setState(incoming);
-          saveLocalKabaddiState(uid, incoming);
-        }
-      )
-      .subscribe();
-
-    // Polling safety net for OBS/vMix standalone overlays (every 3.5s)
-    const pollId = readOnly
-      ? window.setInterval(() => {
-          void hydrateFromCloud();
-        }, 3500)
-      : null;
-
     return () => {
       active = false;
+      unsubscribeFirestore();
       window.removeEventListener('storage', onStorage);
       if (bc) bc.close();
       channelRef.current = null;
-      void supabase.removeChannel(realtimeChannel);
-      if (pollId) window.clearInterval(pollId);
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
   }, [uid, rowId, readOnly]);

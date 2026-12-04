@@ -233,6 +233,328 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCricketWorkspace(data) {
+      return data.keys().hasAll([
+          'roomId', 'ownerUid', 'activeTournamentId', 'activeMatchId',
+          'revision', 'updatedAtMs', 'lastModifiedByDevice',
+          'userSettings', 'overlay', 'groups',
+          'pointTableOverrides', 'pointTableAuditLog', 'fieldPositions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'ownerUid', 'activeTournamentId', 'activeMatchId',
+          'revision', 'updatedAtMs', 'lastModifiedByDevice',
+          'userSettings', 'overlay', 'groups',
+          'pointTableOverrides', 'pointTableAuditLog', 'fieldPositions',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.activeTournamentId is string && data.activeTournamentId.size() <= 128 &&
+        data.activeMatchId is string && data.activeMatchId.size() <= 128 &&
+        data.revision is int && data.revision >= 1 && data.revision <= 100000000 &&
+        data.updatedAtMs is int && data.updatedAtMs >= 0 && data.updatedAtMs <= 9999999999999 &&
+        data.lastModifiedByDevice is string && data.lastModifiedByDevice.size() >= 1 && data.lastModifiedByDevice.size() <= 80 && data.lastModifiedByDevice.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.userSettings is map &&
+        data.overlay is map &&
+        data.groups is list && data.groups.size() <= 100 &&
+        data.pointTableOverrides is list && data.pointTableOverrides.size() <= 200 &&
+        data.pointTableAuditLog is list && data.pointTableAuditLog.size() <= 200 &&
+        data.fieldPositions is list && data.fieldPositions.size() <= 30 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceTournament(data) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'ownerUid', 'name', 'tournamentData', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roomId', 'ownerUid', 'name', 'tournamentData', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() <= 160 &&
+        data.tournamentData is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceTeam(data) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'ownerUid', 'name', 'teamData', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roomId', 'ownerUid', 'name', 'teamData', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() <= 140 &&
+        data.teamData is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMatch(data) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'ownerUid', 'tournamentId', 'status', 'matchData', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roomId', 'ownerUid', 'tournamentId', 'status', 'matchData', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.tournamentId is string && data.tournamentId.size() <= 128 &&
+        isValidMatchStatus(data.status) &&
+        data.matchData is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLiveKabaddiBoard(data) {
+      return data.keys().hasAll([
+          'roomId', 'ownerUid', 'revision', 'deviceId', 'boardState', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roomId', 'ownerUid', 'revision', 'deviceId', 'boardState', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidRoomId(data.roomId) &&
+        isValidId(data.ownerUid) &&
+        data.revision is int && data.revision >= 1 && data.revision <= 100000000 &&
+        data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.boardState is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ==================== COLLECTION: CRICKET WORKSPACES (PRIMARY MATCH PERSISTENCE) ====================
+    match /cricketWorkspaces/{roomId} {
+      allow get: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        (resource == null || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+      allow list: if isVerifiedUser() &&
+        resource.data.ownerUid == request.auth.uid;
+
+      allow create: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidCricketWorkspace(incoming()) &&
+        incoming().roomId == roomId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidCricketWorkspace(incoming()) &&
+        incoming().roomId == existing().roomId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'activeTournamentId', 'activeMatchId', 'revision', 'updatedAtMs',
+              'lastModifiedByDevice', 'userSettings', 'overlay', 'groups',
+              'pointTableOverrides', 'pointTableAuditLog', 'fieldPositions',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // Subcollection: Persistent Tournaments
+      match /tournaments/{tournamentId} {
+        allow get: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(tournamentId) &&
+          (resource == null || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+        allow list: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          resource.data.ownerUid == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(tournamentId) &&
+          isValidWorkspaceTournament(incoming()) &&
+          incoming().roomId == roomId &&
+          incoming().id == tournamentId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)) &&
+          getAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid;
+
+        allow update: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(tournamentId) &&
+          isValidWorkspaceTournament(incoming()) &&
+          incoming().roomId == existing().roomId &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == existing().ownerUid &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'tournamentData', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(tournamentId) &&
+          (get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid || isAdmin());
+      }
+
+      // Subcollection: Persistent Teams
+      match /teams/{teamId} {
+        allow get: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(teamId) &&
+          (resource == null || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+        allow list: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          resource.data.ownerUid == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(teamId) &&
+          isValidWorkspaceTeam(incoming()) &&
+          incoming().roomId == roomId &&
+          incoming().id == teamId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)) &&
+          getAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid;
+
+        allow update: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(teamId) &&
+          isValidWorkspaceTeam(incoming()) &&
+          incoming().roomId == existing().roomId &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == existing().ownerUid &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'teamData', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(teamId) &&
+          (get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid || isAdmin());
+      }
+
+      // Subcollection: Persistent Matches (All Live & Completed Matches)
+      match /matches/{matchId} {
+        allow get: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(matchId) &&
+          (resource == null || resource.data.ownerUid == request.auth.uid || isAdmin());
+
+        allow list: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          resource.data.ownerUid == request.auth.uid;
+
+        allow create: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(matchId) &&
+          isValidWorkspaceMatch(incoming()) &&
+          incoming().roomId == roomId &&
+          incoming().id == matchId &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)) &&
+          getAfter(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid;
+
+        allow update: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(matchId) &&
+          isValidWorkspaceMatch(incoming()) &&
+          incoming().roomId == existing().roomId &&
+          incoming().id == existing().id &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == existing().ownerUid &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerUid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'tournamentId', 'status', 'matchData', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerifiedUser() &&
+          isValidRoomId(roomId) &&
+          isValidId(matchId) &&
+          (get(/databases/$(database)/documents/cricketWorkspaces/$(roomId)).data.ownerUid == request.auth.uid || isAdmin());
+      }
+    }
+
+    // ==================== COLLECTION: LIVE KABADDI BOARDS ====================
+    match /liveKabaddi/{roomId} {
+      // Public exact-key read for OBS Studio / vMix Kabaddi overlays (zero PII, zero listing)
+      allow get: if isValidRoomId(roomId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidLiveKabaddiBoard(incoming()) &&
+        incoming().roomId == roomId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        isValidLiveKabaddiBoard(incoming()) &&
+        incoming().roomId == existing().roomId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'revision', 'deviceId', 'boardState', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedUser() &&
+        isValidRoomId(roomId) &&
+        (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
     // ==================== COLLECTION: TOURNAMENT UNLOCK CODES ====================
     match /tournamentUnlockCodes/{codeId} {
       // Exact-key read for verified users redeeming or inspecting a known code

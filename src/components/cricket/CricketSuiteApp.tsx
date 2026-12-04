@@ -7,6 +7,8 @@ import {
   Calculator,
   ChevronDown,
   ChevronRight,
+  Cloud,
+  CloudCheck,
   Crosshair,
   Gavel,
   Home,
@@ -65,6 +67,7 @@ export function CricketSuiteApp({
     state,
     loadStatus,
     loadError,
+    syncStatus,
     firebaseUser,
     firestoreStatus,
     lastSyncLatencyMs,
@@ -700,6 +703,38 @@ export function CricketSuiteApp({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            {firebaseUser?.emailVerified ? (
+              <button
+                type="button"
+                onClick={() => {
+                  syncNow();
+                  showToast('Syncing match data to Firebase...');
+                }}
+                title={`Firebase Cloud Save active (${firebaseUser.email || 'Connected'})`}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors"
+              >
+                <CloudCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{syncStatus === 'syncing' ? 'Saving...' : 'Firebase Saved'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  void connectFirebaseLive().then((res) => {
+                    if (res.ok) {
+                      showToast('Connected! All matches are now saving to Firebase.');
+                    } else if (res.error) {
+                      showToast(res.error);
+                    }
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
+              >
+                <Cloud className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Connect Firebase Save</span>
+              </button>
+            )}
+
             {onOpenOwnerAdmin && (
               <button
                 type="button"
