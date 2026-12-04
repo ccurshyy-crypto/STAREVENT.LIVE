@@ -29,6 +29,11 @@ import {
   subscribeRealtimeScoreboardStream,
 } from '../lib/realtimeLiveSync';
 import {
+  fetchServerWorkspace,
+  pushServerWorkspace,
+  subscribeServerWorkspaceStream,
+} from '../lib/realtimeWorkspaceSync';
+import {
   getSupabaseClient,
   SUPABASE_SCOREBOARD_TABLE,
 } from '../lib/supabaseClient';
@@ -650,8 +655,44 @@ async function fetchLegacySupabaseReadOnly(
  * 3. Protects against destructive empty overwrites and clock skew using monotonic revisions + device IDs.
  * 4. Preserves pending edits offline and auto-syncs safely when internet reconnects.
  */
+export type WorkspaceSyncStatus = 'synced' | 'syncing' | 'pending' | 'offline' | 'error';
+
+export interface CloudSaveResult {
+  ok: boolean;
+  offline?: boolean;
+  error?: string;
+  targets: {
+    server: boolean;
+    firebase: boolean;
+  };
+}
+
+function hasWorkspaceEntityDifference(a: CricketSuiteState, b: CricketSuiteState): boolean {
+  if (
+    a.teams.length !== b.teams.length ||
+    a.matches.length !== b.matches.length ||
+    a.tournaments.length !== b.tournaments.length ||
+    a.activeMatchId !== b.activeMatchId ||
+    a.activeTournamentId !== b.activeTournamentId
+  ) {
+    return true;
+  }
+  const aTeamIds = new Set(a.teams.map((t) => t.id));
+  for (const t of b.teams) {
+    if (!aTeamIds.has(t.id)) return true;
+  }
+  const aMatchIds = new Set(a.matches.map((m) => m.id));
+  for (const m of b.matches) {
+    if (!aMatchIds.has(m.id)) return true;
+  }
+  return false;
+}
+
 export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
-  const uid = sanitizeUid(rawUid);
+  const rawSanitizedUid = sanitizeUid(rawUid);
+  const canonicalRoomId = rawSanitizedUid ? sanitizeLiveRoomId(rawSanitizedUid) : '';
+  const uid = canonicalRoomId;
+  const legacyLocalUid = rawSanitizedUid && rawSanitizedUid !== canonicalRoomId ? rawSanitizedUid : '';
   const userLabelRef = useRef<string | undefined>(userLabel);
   userLabelRef.current = userLabel;
 
@@ -660,9 +701,15 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   );
   const [loadStatus, setLoadStatus] = useState<WorkspaceLoadStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'pending' | 'offline'>(
-    'syncing'
-  );
+  const [syncStatus, setSyncStatus] = useState<WorkspaceSyncStatus>('syncing');
+  const [lastCloudError, setLastCloudError] = useState<string | null>(null);
+  const [lastCloudSavedAt, setLastCloudSavedAt] = useState<number | null>(null);
+  const [cloudTargets, setCloudTargets] = useState<{ server: boolean; firebase: boolean }>({
+    server: false,
+    firebase: false,
+  });
+  const cloudTargetsRef = useRef(cloudTargets);
+  cloudTargetsRef.current = cloudTargets;
   const [isOffline, setIsOffline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -688,6 +735,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   const fsRetryTimerRef = useRef<number | null>(null);
   const pendingRecordRef = useRef<PendingSyncRecord | null>(null);
   const isPushingRef = useRef(false);
+  const inFlightPushPromiseRef = useRef<Promise<CloudSaveResult> | null>(null);
   const needsRepushRef = useRef(false);
   const wasOfflineRef = useRef(false);
 
@@ -707,7 +755,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   const lastCommittedActionIdRef = useRef<string>('');
 
   const shouldAcceptRemoteUpdate = useCallback(
-    (incoming: CricketSuiteState, current: CricketSuiteState): boolean => {
+    (incoming: CricketSuiteState, current: CricketSuiteState, fromServerHub = false): boolean => {
       // Ignore echo of our own exact push from this same browser tab
       if (
         incoming.lastModifiedByDevice === CLIENT_DEVICE_ID &&
@@ -727,23 +775,49 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
       const incomingRev = getRevision(incoming);
       const currentRev = getRevision(current);
+      const fromOtherDevice =
+        Boolean(incoming.lastModifiedByDevice) &&
+        incoming.lastModifiedByDevice !== CLIENT_DEVICE_ID;
 
       // Prefer monotonic revision (immune to Mobile vs Desktop clock skew!)
       if (incomingRev > currentRev) return true;
+
+      // Cross-device authority: if another device (e.g. Mobile) saved to the shared cloud
+      // with a newer timestamp or new teams/matches, accept it even if PC's local cache
+      // previously had an inflated local-only revision number.
+      if (fromOtherDevice && fromServerHub) {
+        if (getUpdatedAt(incoming) > getUpdatedAt(current)) return true;
+        if (hasWorkspaceEntityDifference(incoming, current)) return true;
+      }
+
       if (incomingRev < currentRev && currentRev > 0) return false;
 
-      // Same revision (e.g. legacy rows without revision): only accept if strictly newer timestamp
-      return getUpdatedAt(incoming) > getUpdatedAt(current);
+      // Same revision: accept if strictly newer timestamp or entity difference from another device
+      if (getUpdatedAt(incoming) > getUpdatedAt(current)) return true;
+      if (fromOtherDevice && hasWorkspaceEntityDifference(incoming, current)) return true;
+      return false;
     },
     []
   );
 
   const flushPendingToCloud = useCallback(
-    async (explicitRecord?: PendingSyncRecord) => {
-      if (!uid || !isHydratedRef.current) return;
+    async (explicitRecord?: PendingSyncRecord): Promise<CloudSaveResult> => {
+      if (!uid || !isHydratedRef.current) {
+        return {
+          ok: false,
+          error: 'Workspace is still loading.',
+          targets: { server: false, firebase: false },
+        };
+      }
       if (isPushingRef.current) {
         needsRepushRef.current = true;
-        return;
+        if (inFlightPushPromiseRef.current) {
+          return inFlightPushPromiseRef.current;
+        }
+        return {
+          ok: true,
+          targets: { server: true, firebase: Boolean(auth.currentUser?.emailVerified) },
+        };
       }
 
       const record =
@@ -752,21 +826,23 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         loadPendingSync(uid, userLabelRef.current);
       if (!record) {
         setHasPendingSync(false);
-        return;
-      }
-
-      // Firebase Firestore writes require a verified Firebase Auth user
-      if (!auth.currentUser || !auth.currentUser.emailVerified) {
-        setSyncStatus('pending');
-        setHasPendingSync(true);
-        return;
+        return {
+          ok: true,
+          targets: cloudTargetsRef.current,
+        };
       }
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOffline(true);
         setSyncStatus('offline');
         setHasPendingSync(true);
-        return;
+        setLastCloudError('Offline — changes saved locally and will sync when back online.');
+        return {
+          ok: false,
+          offline: true,
+          error: 'Offline — changes saved locally and will sync when back online.',
+          targets: { server: false, firebase: false },
+        };
       }
 
       if (retryPushTimerRef.current) {
@@ -780,76 +856,267 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       const pushedQueuedAt = record.queuedAt;
       setSyncStatus('syncing');
 
-      try {
-        let candidateState = compactStateForPersistence(record.state);
+      const runPush = async (): Promise<CloudSaveResult> => {
+        try {
+          let candidateState = compactStateForPersistence({
+            ...record.state,
+            uid,
+          });
 
-        // Guard 1: Never allow an accidental blank payload to wipe existing Firebase data
-        // unless the user explicitly confirmed a full workspace reset.
-        if (
-          !record.allowDestructiveReset &&
-          remoteHasDataRef.current &&
-          !hasMeaningfulUserData(candidateState)
-        ) {
-          savePendingSync(uid, null);
-          setHasPendingSync(false);
-          const refreshed = await loadWorkspaceFromFirestore(uid, userLabelRef.current);
-          if (refreshed.ok && refreshed.state) {
-            remoteRevisionRef.current = getRevision(refreshed.state);
-            remoteHasDataRef.current = hasMeaningfulUserData(refreshed.state);
-            setState(refreshed.state);
-            saveToLocalCache(uid, refreshed.state);
+          // Guard 1: Never allow an accidental blank payload to wipe existing cloud data
+          // unless the user explicitly confirmed a full workspace reset.
+          if (
+            !record.allowDestructiveReset &&
+            remoteHasDataRef.current &&
+            !hasMeaningfulUserData(candidateState)
+          ) {
+            savePendingSync(uid, null);
+            pendingRecordRef.current = null;
+            setHasPendingSync(false);
+            const [serverCheck, fsCheck] = await Promise.all([
+              fetchServerWorkspace(uid),
+              auth.currentUser?.emailVerified
+                ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
+                : Promise.resolve({ ok: false, state: null as CricketSuiteState | null }),
+            ]);
+            const restored = fsCheck.ok && fsCheck.state ? fsCheck.state : serverCheck.state;
+            if (restored) {
+              remoteRevisionRef.current = getRevision(restored);
+              remoteHasDataRef.current = hasMeaningfulUserData(restored);
+              stateRef.current = restored;
+              setState(restored);
+              saveToLocalCache(uid, restored);
+            }
+            setSyncStatus('synced');
+            setLastCloudError(null);
+            return {
+              ok: true,
+              targets: { server: serverCheck.ok, firebase: fsCheck.ok },
+            };
           }
-          setSyncStatus('synced');
-          return;
-        }
 
-        // Guard 2: Optimistic Firebase check before overwriting ONLY when recovering from
-        // offline or when local baseRevision may lag another device.
-        const needsPreWriteMergeCheck =
-          !record.allowDestructiveReset &&
-          (wasOfflineRef.current || record.baseRevision < remoteRevisionRef.current);
+          // Guard 2: Optimistic merge check before overwriting when recovering from offline
+          // or when local baseRevision lags another device.
+          const needsPreWriteMergeCheck =
+            !record.allowDestructiveReset &&
+            (wasOfflineRef.current || record.baseRevision < remoteRevisionRef.current);
 
-        if (needsPreWriteMergeCheck) {
-          const check = await loadWorkspaceFromFirestore(uid, userLabelRef.current);
-          if (check.ok && check.state) {
-            const currentRemote = check.state;
-            const latestRemoteRev = getRevision(currentRemote);
-            remoteHasDataRef.current =
-              remoteHasDataRef.current || hasMeaningfulUserData(currentRemote);
+          if (needsPreWriteMergeCheck) {
+            const [serverCheck, fsCheck] = await Promise.all([
+              fetchServerWorkspace(uid),
+              auth.currentUser?.emailVerified
+                ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
+                : Promise.resolve({ ok: false, state: null as CricketSuiteState | null }),
+            ]);
+            const currentRemote =
+              serverCheck.ok && serverCheck.state && fsCheck.ok && fsCheck.state
+                ? getRevision(serverCheck.state) >= getRevision(fsCheck.state)
+                  ? serverCheck.state
+                  : fsCheck.state
+                : serverCheck.ok && serverCheck.state
+                  ? serverCheck.state
+                  : fsCheck.ok && fsCheck.state
+                    ? fsCheck.state
+                    : null;
 
-            if (
-              latestRemoteRev > record.baseRevision &&
-              currentRemote.lastModifiedByDevice !== CLIENT_DEVICE_ID
-            ) {
-              candidateState = mergeStatesNonDestructively(
-                currentRemote,
-                candidateState,
-                uid
-              );
-            } else {
-              const nextRev = Math.max(latestRemoteRev, getRevision(candidateState)) + 1;
-              candidateState = {
-                ...candidateState,
-                revision: nextRev,
-                lastModifiedByDevice: CLIENT_DEVICE_ID,
+            if (currentRemote) {
+              const latestRemoteRev = getRevision(currentRemote);
+              remoteHasDataRef.current =
+                remoteHasDataRef.current || hasMeaningfulUserData(currentRemote);
+
+              if (
+                latestRemoteRev > record.baseRevision &&
+                currentRemote.lastModifiedByDevice !== CLIENT_DEVICE_ID
+              ) {
+                candidateState = mergeStatesNonDestructively(
+                  currentRemote,
+                  candidateState,
+                  uid
+                );
+              } else {
+                const nextRev = Math.max(latestRemoteRev, getRevision(candidateState)) + 1;
+                candidateState = {
+                  ...candidateState,
+                  revision: nextRev,
+                  lastModifiedByDevice: CLIENT_DEVICE_ID,
+                };
+              }
+            }
+          }
+
+          const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
+          const actionId = generateActionId('ws');
+
+          // Dual-cloud commit:
+          // 1. Shared Server Workspace Store (/api/workspace-sync/:ROOM) — ALWAYS runs for
+          //    every Access ID session (Mobile <-> PC) with durable persistence + SSE fan-out.
+          // 2. Firebase Firestore (/cricketWorkspaces/:ROOM) — runs in parallel whenever
+          //    Google Auth is connected for permanent multi-region cloud backup.
+          const [serverRes, fsRes] = await Promise.all([
+            pushServerWorkspace({
+              roomId: uid,
+              state: candidateState,
+              deviceId: CLIENT_DEVICE_ID,
+              actionId,
+              allowDestructiveReset: Boolean(record.allowDestructiveReset),
+            }),
+            hasVerifiedFirebase
+              ? saveWorkspaceToFirestore({
+                  roomId: uid,
+                  state: candidateState,
+                  deviceId: CLIENT_DEVICE_ID,
+                  forceFullSync: Boolean(record.allowDestructiveReset),
+                })
+              : Promise.resolve(null),
+          ]);
+
+          // If server preserved existing cloud data against an empty write, adopt it
+          if (serverRes.ok && serverRes.preservedExisting && serverRes.existingState) {
+            const adopted = normalizeLoadedState(
+              serverRes.existingState,
+              uid,
+              userLabelRef.current
+            );
+            if (adopted) {
+              remoteRevisionRef.current = getRevision(adopted);
+              remoteHasDataRef.current = hasMeaningfulUserData(adopted);
+              stateRef.current = adopted;
+              setState(adopted);
+              saveToLocalCache(uid, adopted);
+              pendingRecordRef.current = null;
+              savePendingSync(uid, null);
+              setHasPendingSync(false);
+              setSyncStatus('synced');
+              setLastCloudError(null);
+              return {
+                ok: true,
+                targets: { server: true, firebase: Boolean(fsRes?.ok) },
               };
             }
           }
-        }
 
-        // Save directly to Firebase Firestore (`/cricketWorkspaces/{roomId}` + subcollections)
-        const saveRes = await saveWorkspaceToFirestore({
-          roomId: uid,
-          state: candidateState,
-          deviceId: CLIENT_DEVICE_ID,
-          forceFullSync: Boolean(record.allowDestructiveReset),
-        });
+          const serverOk = Boolean(serverRes.ok);
+          const firebaseOk = Boolean(fsRes?.ok);
+          const anyCloudSaved = serverOk || firebaseOk;
 
-        if (!saveRes.ok) {
-          setSyncStatus(saveRes.offline ? 'offline' : 'pending');
+          setCloudTargets({ server: serverOk, firebase: firebaseOk });
+
+          if (!anyCloudSaved) {
+            const isNowOffline = Boolean(
+              serverRes.offline ||
+                fsRes?.offline ||
+                (typeof navigator !== 'undefined' && !navigator.onLine)
+            );
+            const errMsg =
+              serverRes.error ||
+              fsRes?.error ||
+              'Cloud save failed — changes kept locally.';
+            setLastCloudError(errMsg);
+            setIsOffline(isNowOffline);
+            setSyncStatus(isNowOffline ? 'offline' : 'error');
+            setHasPendingSync(true);
+            if (
+              !isNowOffline &&
+              !retryPushTimerRef.current &&
+              (typeof navigator === 'undefined' || navigator.onLine)
+            ) {
+              retryPushTimerRef.current = window.setTimeout(() => {
+                retryPushTimerRef.current = null;
+                void flushPendingToCloud();
+              }, 3000);
+            }
+            return {
+              ok: false,
+              offline: isNowOffline,
+              error: errMsg,
+              targets: { server: false, firebase: false },
+            };
+          }
+
+          // Align revision with authoritative server revision if returned
+          if (
+            serverOk &&
+            typeof serverRes.revision === 'number' &&
+            serverRes.revision > getRevision(candidateState)
+          ) {
+            candidateState = {
+              ...candidateState,
+              revision: serverRes.revision,
+              updatedAt: serverRes.updatedAt || candidateState.updatedAt,
+            };
+          }
+
+          const savedTimestamp = Date.now();
+          setLastCloudSavedAt(savedTimestamp);
+          setLastSyncedAt(savedTimestamp);
+
+          // Surface Firebase-specific error (e.g. different Google account) while still keeping
+          // Access-ID cross-device server sync working cleanly!
+          const firebaseWarning =
+            hasVerifiedFirebase && fsRes && !fsRes.ok && !fsRes.authRequired
+              ? fsRes.error || 'Firebase backup failed.'
+              : null;
+          setLastCloudError(firebaseWarning);
+
+          remoteRevisionRef.current = Math.max(
+            remoteRevisionRef.current,
+            getRevision(candidateState)
+          );
+          remoteHasDataRef.current = hasMeaningfulUserData(candidateState);
+          saveToLocalCache(uid, candidateState);
+
+          // Only clear the pending queue if no newer edit was queued while this write was in flight
+          const latestPending =
+            pendingRecordRef.current ?? loadPendingSync(uid, userLabelRef.current);
+          const hasNewerPending =
+            Boolean(latestPending) &&
+            (getRevision(latestPending?.state) > pushedRevision ||
+              (latestPending?.queuedAt ?? 0) > pushedQueuedAt);
+
+          if (hasNewerPending) {
+            needsRepushRef.current = true;
+            setHasPendingSync(true);
+          } else {
+            pendingRecordRef.current = null;
+            savePendingSync(uid, null);
+            void saveWorkspaceToIndexedDB({
+              uid,
+              state: candidateState,
+              pendingSync: false,
+              baseRevision: getRevision(candidateState),
+              queuedAt: 0,
+              updatedAt: savedTimestamp,
+            });
+            setHasPendingSync(false);
+            setIsOffline(false);
+            wasOfflineRef.current = false;
+            setSyncStatus('synced');
+          }
+
+          // Keep local React state aligned if a non-destructive merge occurred and no newer local edits exist
+          if (!hasNewerPending && candidateState !== record.state) {
+            stateRef.current = candidateState;
+            setState(candidateState);
+            try {
+              channelRef.current?.postMessage(candidateState);
+            } catch {
+              // ignore
+            }
+          }
+
+          return {
+            ok: true,
+            error: firebaseWarning || undefined,
+            targets: { server: serverOk, firebase: firebaseOk },
+          };
+        } catch (err) {
+          const isNowOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+          const errMsg =
+            err instanceof Error ? err.message : 'Unexpected cloud sync error.';
+          setLastCloudError(errMsg);
+          setSyncStatus(isNowOffline ? 'offline' : 'error');
           setHasPendingSync(true);
           if (
-            !saveRes.authRequired &&
             !retryPushTimerRef.current &&
             (typeof navigator === 'undefined' || navigator.onLine)
           ) {
@@ -858,73 +1125,27 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
               void flushPendingToCloud();
             }, 3000);
           }
-          return;
-        }
-
-        remoteRevisionRef.current = Math.max(
-          remoteRevisionRef.current,
-          getRevision(candidateState)
-        );
-        remoteHasDataRef.current = hasMeaningfulUserData(candidateState);
-        saveToLocalCache(uid, candidateState);
-
-        // Only clear the pending queue if no newer edit was queued while this write was in flight
-        const latestPending = pendingRecordRef.current ?? loadPendingSync(uid, userLabelRef.current);
-        const hasNewerPending =
-          Boolean(latestPending) &&
-          (getRevision(latestPending?.state) > pushedRevision ||
-            (latestPending?.queuedAt ?? 0) > pushedQueuedAt);
-
-        if (hasNewerPending) {
-          needsRepushRef.current = true;
-          setHasPendingSync(true);
-        } else {
-          pendingRecordRef.current = null;
-          savePendingSync(uid, null);
-          void saveWorkspaceToIndexedDB({
-            uid,
-            state: candidateState,
-            pendingSync: false,
-            baseRevision: getRevision(candidateState),
-            queuedAt: 0,
-            updatedAt: Date.now(),
-          });
-          setHasPendingSync(false);
-          setIsOffline(false);
-          wasOfflineRef.current = false;
-          setSyncStatus('synced');
-        }
-
-        // Keep local React state aligned if a non-destructive merge occurred and no newer local edits exist
-        if (!hasNewerPending && candidateState !== record.state) {
-          stateRef.current = candidateState;
-          setState(candidateState);
-          try {
-            channelRef.current?.postMessage(candidateState);
-          } catch {
-            // ignore
+          return {
+            ok: false,
+            offline: isNowOffline,
+            error: errMsg,
+            targets: { server: false, firebase: false },
+          };
+        } finally {
+          isPushingRef.current = false;
+          inFlightPushPromiseRef.current = null;
+          if (needsRepushRef.current) {
+            needsRepushRef.current = false;
+            window.setTimeout(() => {
+              void flushPendingToCloud();
+            }, 80);
           }
         }
-      } catch {
-        setSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'pending'
-        );
-        setHasPendingSync(true);
-        if (!retryPushTimerRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
-          retryPushTimerRef.current = window.setTimeout(() => {
-            retryPushTimerRef.current = null;
-            void flushPendingToCloud();
-          }, 3000);
-        }
-      } finally {
-        isPushingRef.current = false;
-        if (needsRepushRef.current) {
-          needsRepushRef.current = false;
-          window.setTimeout(() => {
-            void flushPendingToCloud();
-          }, 80);
-        }
-      }
+      };
+
+      const promise = runPush();
+      inFlightPushPromiseRef.current = promise;
+      return promise;
     },
     [uid]
   );
@@ -938,7 +1159,10 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     ) => {
       if (!uid || !isHydratedRef.current) return;
 
-      const compactNext = compactStateForPersistence(nextState);
+      const compactNext = compactStateForPersistence({
+        ...nextState,
+        uid,
+      });
       const now = Date.now();
       const record: PendingSyncRecord = {
         state: compactNext,
@@ -962,11 +1186,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOffline(true);
         setSyncStatus('offline');
-        return;
-      }
-
-      if (!auth.currentUser || !auth.currentUser.emailVerified) {
-        setSyncStatus('pending');
+        setLastCloudError('Offline — saved locally and queued for cloud sync.');
         return;
       }
 
@@ -987,7 +1207,9 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     [uid, flushPendingToCloud]
   );
 
-  // Hydrate from Firebase Firestore + high-capacity IndexedDB + localStorage backup BEFORE enabling editing
+  // Cloud-first hydration from Shared Server Workspace Store + Firebase Firestore
+  // Local IndexedDB / localStorage act strictly as an offline fallback/pending-edit cache
+  // so fresh teams & matches created on Mobile ALWAYS appear immediately on PC!
   const hydrateFromCloud = useCallback(async () => {
     if (!uid) {
       setLoadStatus('error');
@@ -1007,9 +1229,18 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       // Continue safely
     }
 
-    const idbRaw = await loadWorkspaceFromIndexedDB(uid);
-    const pending = loadPendingSync(uid, userLabelRef.current);
-    const cached = loadFromLocalCache(uid, userLabelRef.current);
+    // Read local cache from canonical room ID, falling back to legacy mixed-case key if present
+    const [idbCanonical, idbLegacy] = await Promise.all([
+      loadWorkspaceFromIndexedDB(uid),
+      legacyLocalUid ? loadWorkspaceFromIndexedDB(legacyLocalUid) : Promise.resolve(null),
+    ]);
+    const idbRaw = idbCanonical?.state ? idbCanonical : idbLegacy;
+    const pending =
+      loadPendingSync(uid, userLabelRef.current) ??
+      (legacyLocalUid ? loadPendingSync(legacyLocalUid, userLabelRef.current) : null);
+    const cached =
+      loadFromLocalCache(uid, userLabelRef.current) ??
+      (legacyLocalUid ? loadFromLocalCache(legacyLocalUid, userLabelRef.current) : null);
     const idbNormalized = idbRaw?.state
       ? normalizeLoadedState(idbRaw.state, uid, userLabelRef.current)
       : null;
@@ -1054,9 +1285,9 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
 
     localCandidates.sort((a, b) => {
+      if (a.pendingSync !== b.pendingSync) return a.pendingSync ? -1 : 1;
       const revDiff = getRevision(b.state) - getRevision(a.state);
       if (revDiff !== 0) return revDiff;
-      if (a.pendingSync !== b.pendingSync) return a.pendingSync ? -1 : 1;
       const tsDiff = getUpdatedAt(b.state) - getUpdatedAt(a.state);
       if (tsDiff !== 0) return tsDiff;
       if (a.hasFullMedia !== b.hasFullMedia) return a.hasFullMedia ? -1 : 1;
@@ -1064,41 +1295,45 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     });
 
     const bestLocal = localCandidates[0] ?? null;
+    const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
 
-    // If user is not signed in to Firebase yet, hydrate cleanly from local IndexedDB/localStorage
-    // (never block with error screen!) and automatically sync to Firebase as soon as they connect Google.
-    if (!auth.currentUser || !auth.currentUser.emailVerified) {
-      const initialState = bestLocal?.state
-        ? compactStateForPersistence(bestLocal.state)
-        : createInitialCricketSuiteState(uid, userLabelRef.current);
+    // Fetch BOTH Shared Cloud Server Store AND Firebase Firestore in parallel
+    const [serverResult, firestoreResult] = await Promise.all([
+      fetchServerWorkspace(uid),
+      hasVerifiedFirebase
+        ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
+        : Promise.resolve(null),
+    ]);
 
-      isHydratedRef.current = true;
-      remoteRevisionRef.current = getRevision(initialState);
-      remoteHasDataRef.current = hasMeaningfulUserData(initialState);
-      stateRef.current = initialState;
-      setState(initialState);
-      if (hasMeaningfulUserData(initialState)) {
-        pendingRecordRef.current = {
-          state: initialState,
-          baseRevision: bestLocal?.baseRevision ?? 0,
-          allowDestructiveReset: bestLocal?.allowDestructiveReset,
-          queuedAt: Date.now(),
-        };
-        setHasPendingSync(true);
-      } else {
-        setHasPendingSync(false);
-      }
-      setIsOffline(typeof navigator !== 'undefined' ? !navigator.onLine : false);
-      setSyncStatus('pending');
-      setLoadStatus('ready');
-      return;
-    }
+    const serverState =
+      serverResult.ok && serverResult.state
+        ? normalizeLoadedState(serverResult.state, uid, userLabelRef.current)
+        : null;
+    const firebaseState =
+      firestoreResult?.ok && firestoreResult.state
+        ? normalizeLoadedState(firestoreResult.state, uid, userLabelRef.current)
+        : null;
 
-    const result = await loadWorkspaceFromFirestore(uid, userLabelRef.current);
+    const anyCloudReachable = Boolean(serverResult.ok || firestoreResult?.ok);
+    const firebaseError =
+      hasVerifiedFirebase && firestoreResult && !firestoreResult.ok && !firestoreResult.authRequired
+        ? firestoreResult.error || null
+        : null;
 
-    if (!result.ok) {
+    if (!anyCloudReachable) {
+      const offlineFlag = Boolean(
+        serverResult.offline ||
+          firestoreResult?.offline ||
+          (typeof navigator !== 'undefined' && !navigator.onLine)
+      );
+      const errMsg =
+        serverResult.error ||
+        firestoreResult?.error ||
+        'Offline — showing saved local data until connection returns.';
+      setLastCloudError(errMsg);
+
       if (bestLocal && (bestLocal.pendingSync || hasMeaningfulUserData(bestLocal.state))) {
-        const offlineState = compactStateForPersistence(bestLocal.state);
+        const offlineState = compactStateForPersistence({ ...bestLocal.state, uid });
         isHydratedRef.current = true;
         remoteRevisionRef.current = bestLocal.pendingSync
           ? bestLocal.baseRevision
@@ -1115,70 +1350,88 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           };
           setHasPendingSync(true);
         }
-        setIsOffline(Boolean(result.offline));
-        setSyncStatus(result.offline ? 'offline' : 'pending');
+        setIsOffline(offlineFlag);
+        setSyncStatus(offlineFlag ? 'offline' : 'error');
         setLoadStatus('offline-cache');
-        setLoadError(result.error || 'Offline — showing saved local data.');
+        setLoadError(errMsg);
         return;
       }
 
-      if (result.offline) {
-        const fallbackBlank = createInitialCricketSuiteState(uid, userLabelRef.current);
-        isHydratedRef.current = true;
-        stateRef.current = fallbackBlank;
-        setState(fallbackBlank);
-        setIsOffline(true);
-        setSyncStatus('offline');
-        setLoadStatus('offline-cache');
-        setLoadError(result.error || 'Offline — new matches will sync to Firebase when online.');
-        return;
-      }
-
-      setIsOffline(true);
-      setSyncStatus('offline');
-      setLoadStatus('error');
-      setLoadError(
-        result.error ||
-          'Unable to connect to Firebase Firestore right now. Please check your connection and retry.'
-      );
+      const fallbackBlank = createInitialCricketSuiteState(uid, userLabelRef.current);
+      isHydratedRef.current = true;
+      stateRef.current = fallbackBlank;
+      setState(fallbackBlank);
+      setIsOffline(offlineFlag);
+      setSyncStatus(offlineFlag ? 'offline' : 'error');
+      setLoadStatus('offline-cache');
+      setLoadError(errMsg);
       return;
     }
 
-    // Firebase Firestore fetch succeeded!
+    // At least one cloud backend responded cleanly!
     setIsOffline(false);
+    setCloudTargets({
+      server: Boolean(serverResult.ok),
+      firebase: Boolean(firestoreResult?.ok),
+    });
+    setLastCloudError(firebaseError);
 
-    if (result.state) {
-      let resolvedState = compactStateForPersistence(result.state);
-      const remoteRev = getRevision(result.state);
+    // Combine Server + Firebase cloud states so NO team or match is ever lost across stores
+    let cloudState: CricketSuiteState | null = null;
+    let needsCrossCloudBackfill = false;
+
+    if (serverState && firebaseState) {
+      const serverTs = getUpdatedAt(serverState);
+      const fsTs = getUpdatedAt(firebaseState);
+      if (hasWorkspaceEntityDifference(serverState, firebaseState)) {
+        const primary = serverTs >= fsTs ? serverState : firebaseState;
+        const secondary = serverTs >= fsTs ? firebaseState : serverState;
+        cloudState = mergeStatesNonDestructively(primary, secondary, uid);
+        needsCrossCloudBackfill = true;
+      } else {
+        cloudState = serverTs >= fsTs ? serverState : firebaseState;
+      }
+    } else if (serverState) {
+      cloudState = serverState;
+      if (hasVerifiedFirebase && firestoreResult?.ok && !firestoreResult.exists) {
+        needsCrossCloudBackfill = true;
+      }
+    } else if (firebaseState) {
+      cloudState = firebaseState;
+      if (serverResult.ok && !serverResult.exists) {
+        needsCrossCloudBackfill = true;
+      }
+    }
+
+    if (cloudState) {
+      let resolvedState = compactStateForPersistence(cloudState);
+      const remoteRev = getRevision(cloudState);
       remoteRevisionRef.current = remoteRev;
-      remoteHasDataRef.current = hasMeaningfulUserData(result.state);
+      remoteHasDataRef.current = hasMeaningfulUserData(cloudState);
 
-      // Reconcile IndexedDB + localStorage pending/cache against Firebase so refreshing
-      // right after creating, scoring, or completing a match NEVER drops any match!
-      const localIsNewer =
-        Boolean(bestLocal) &&
-        hasMeaningfulUserData(bestLocal.state) &&
-        (bestLocal.pendingSync ||
-          getRevision(bestLocal.state) > remoteRev ||
-          (getRevision(bestLocal.state) === remoteRev &&
-            getUpdatedAt(bestLocal.state) > getUpdatedAt(result.state)));
+      // CRITICAL: Only merge local data onto cloud when `bestLocal.pendingSync === true`
+      // (actual unsynced offline edits made on THIS device). A non-pending browser cache
+      // must NEVER hide or replace fresh cloud teams/matches created on another device!
+      const hasUnsyncedLocalEdits =
+        Boolean(bestLocal?.pendingSync) && hasMeaningfulUserData(bestLocal?.state);
 
-      if (bestLocal && localIsNewer) {
+      if (bestLocal && hasUnsyncedLocalEdits) {
         const isStrictLocalDescendant =
-          bestLocal.pendingSync &&
           bestLocal.baseRevision > 0 &&
-          remoteRev <= bestLocal.baseRevision;
+          remoteRev <= bestLocal.baseRevision &&
+          !hasWorkspaceEntityDifference(cloudState, bestLocal.state);
 
         if (isStrictLocalDescendant) {
-          const restored = restoreMissingMedia(bestLocal.state, result.state);
+          const restored = restoreMissingMedia(bestLocal.state, cloudState);
           resolvedState = compactStateForPersistence({
             ...restored,
+            uid,
             revision: Math.max(remoteRev, getRevision(restored)) + 1,
-            updatedAt: Math.max(Date.now(), getUpdatedAt(result.state) + 1),
+            updatedAt: Math.max(Date.now(), getUpdatedAt(cloudState) + 1),
             lastModifiedByDevice: CLIENT_DEVICE_ID,
           });
         } else {
-          resolvedState = mergeStatesNonDestructively(result.state, bestLocal.state, uid);
+          resolvedState = mergeStatesNonDestructively(cloudState, bestLocal.state, uid);
         }
 
         const mergedRecord: PendingSyncRecord = {
@@ -1208,6 +1461,13 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         return;
       }
 
+      // Restore any cached local logo data URIs without altering cloud entities
+      if (bestLocal?.state) {
+        resolvedState = compactStateForPersistence(
+          restoreMissingMedia(resolvedState, bestLocal.state)
+        );
+      }
+
       isHydratedRef.current = true;
       stateRef.current = resolvedState;
       setState(resolvedState);
@@ -1221,15 +1481,37 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         updatedAt: Date.now(),
       });
       setLoadStatus('ready');
-      setHasPendingSync(false);
-      setSyncStatus('synced');
+      setLastCloudSavedAt(getUpdatedAt(resolvedState) || Date.now());
+
+      if (needsCrossCloudBackfill) {
+        const backfillRecord: PendingSyncRecord = {
+          state: resolvedState,
+          baseRevision: remoteRev,
+          queuedAt: Date.now(),
+        };
+        pendingRecordRef.current = backfillRecord;
+        setHasPendingSync(true);
+        void flushPendingToCloud(backfillRecord);
+      } else {
+        pendingRecordRef.current = null;
+        savePendingSync(uid, null);
+        setHasPendingSync(false);
+        setSyncStatus('synced');
+      }
       return;
     }
 
-    // Firebase Firestore confirmed NO saved workspace exists yet for this account.
-    // 1. Recover from IndexedDB / localStorage if user already has matches/teams on this device!
+    // Cloud confirmed NO saved workspace exists yet for this ID.
+    // 1. Recover from IndexedDB / localStorage if this device has previously created teams/matches
+    //    and immediately upload them to cloud so PC can see them right away!
     if (bestLocal && hasMeaningfulUserData(bestLocal.state)) {
-      const compactedRecovery = compactStateForPersistence(bestLocal.state);
+      const compactedRecovery = compactStateForPersistence({
+        ...bestLocal.state,
+        uid,
+        revision: Math.max(1, getRevision(bestLocal.state)),
+        updatedAt: Math.max(Date.now(), getUpdatedAt(bestLocal.state)),
+        lastModifiedByDevice: CLIENT_DEVICE_ID,
+      });
       const recoveryRecord: PendingSyncRecord = {
         state: compactedRecovery,
         baseRevision: 0,
@@ -1252,6 +1534,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       stateRef.current = compactedRecovery;
       setState(compactedRecovery);
       setLoadStatus('ready');
+      setHasPendingSync(true);
       void flushPendingToCloud(recoveryRecord);
       return;
     }
@@ -1262,6 +1545,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       if (legacy.ok && legacy.state && hasMeaningfulUserData(legacy.state)) {
         const migrated = compactStateForPersistence({
           ...legacy.state,
+          uid,
           revision: Math.max(1, getRevision(legacy.state)),
           updatedAt: Math.max(Date.now(), getUpdatedAt(legacy.state)),
           lastModifiedByDevice: CLIENT_DEVICE_ID,
@@ -1288,6 +1572,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         stateRef.current = migrated;
         setState(migrated);
         setLoadStatus('ready');
+        setHasPendingSync(true);
         void flushPendingToCloud(migrationRecord);
         return;
       }
@@ -1304,7 +1589,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     setLoadStatus('ready');
     setHasPendingSync(false);
     setSyncStatus('synced');
-  }, [uid, flushPendingToCloud]);
+  }, [uid, legacyLocalUid, flushPendingToCloud]);
 
   // Run initial cloud hydration whenever authenticated `uid` changes
   useEffect(() => {
@@ -1695,13 +1980,17 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     };
   }, [uid, shouldAcceptRemoteUpdate]);
 
-  // Firebase Firestore multi-device workspace sync + reconnect resync (ZERO Supabase calls)
+  // Multi-device workspace sync:
+  // 1. Real-time Server Workspace SSE stream (/api/workspace-sync/:ROOM/stream) for ALL Access-ID devices
+  // 2. Firebase Firestore revision listener (/cricketWorkspaces/:ROOM) when signed into Google
+  // 3. Reconnect, tab-visibility, and window-focus reconciliation
   useEffect(() => {
     if (!uid) return;
     let mounted = true;
 
     const applyIncomingRemote = (
-      rawPayload: Partial<CricketSuiteState> | null | undefined
+      rawPayload: Partial<CricketSuiteState> | null | undefined,
+      fromServerHub = false
     ) => {
       if (!mounted || !isHydratedRef.current) return;
       const incoming = normalizeLoadedState(
@@ -1714,18 +2003,23 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       const activePending =
         pendingRecordRef.current ?? loadPendingSync(uid, userLabelRef.current);
 
+      let applied = false;
       setState((prev) => {
         if (activePending) {
+          if (incoming.lastModifiedByDevice === CLIENT_DEVICE_ID) {
+            return prev;
+          }
           if (
-            incoming.lastModifiedByDevice === CLIENT_DEVICE_ID ||
-            getRevision(incoming) <= getRevision(prev)
+            getRevision(incoming) <= getRevision(prev) &&
+            !hasWorkspaceEntityDifference(incoming, prev)
           ) {
             return prev;
           }
+          applied = true;
           const merged = mergeStatesNonDestructively(incoming, prev, uid);
           const mergedRecord: PendingSyncRecord = {
             state: merged,
-            baseRevision: getRevision(incoming),
+            baseRevision: Math.max(getRevision(incoming), getRevision(prev)),
             queuedAt: Date.now(),
           };
           pendingRecordRef.current = mergedRecord;
@@ -1735,20 +2029,35 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           return merged;
         }
 
-        if (!shouldAcceptRemoteUpdate(incoming, prev)) return prev;
-        remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(incoming));
+        if (!shouldAcceptRemoteUpdate(incoming, prev, fromServerHub)) return prev;
+        applied = true;
+        const withLocalMedia = restoreMissingMedia(incoming, prev);
+        remoteRevisionRef.current = Math.max(
+          remoteRevisionRef.current,
+          getRevision(withLocalMedia)
+        );
         remoteHasDataRef.current =
-          remoteHasDataRef.current || hasMeaningfulUserData(incoming);
-        saveToLocalCache(uid, incoming);
+          remoteHasDataRef.current || hasMeaningfulUserData(withLocalMedia);
+        saveToLocalCache(uid, withLocalMedia);
+        void saveWorkspaceToIndexedDB({
+          uid,
+          state: withLocalMedia,
+          pendingSync: false,
+          baseRevision: getRevision(withLocalMedia),
+          queuedAt: 0,
+          updatedAt: Date.now(),
+        });
         try {
-          channelRef.current?.postMessage(incoming);
+          channelRef.current?.postMessage(withLocalMedia);
         } catch {
           // ignore
         }
-        return incoming;
+        return withLocalMedia;
       });
-      if (!activePending) {
+      if (applied && !activePending) {
         setSyncStatus('synced');
+        setLastCloudSavedAt(Date.now());
+        setLastSyncedAt(Date.now());
         setIsOffline(false);
       }
     };
@@ -1756,26 +2065,63 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     const pullLatestFromCloud = async () => {
       if (!mounted || !isHydratedRef.current) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      if (!auth.currentUser || !auth.currentUser.emailVerified) return;
 
       if (pendingRecordRef.current || loadPendingSync(uid, userLabelRef.current)) {
         await flushPendingToCloud();
         return;
       }
 
-      const res = await loadWorkspaceFromFirestore(uid, userLabelRef.current);
-      if (!mounted || !res.ok || !res.state) return;
-      applyIncomingRemote(res.state);
+      const [serverRes, fsRes] = await Promise.all([
+        fetchServerWorkspace(uid),
+        auth.currentUser?.emailVerified
+          ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
+          : Promise.resolve(null),
+      ]);
+      if (!mounted) return;
+
+      if (serverRes.ok && serverRes.state && fsRes?.ok && fsRes.state) {
+        const newer =
+          getUpdatedAt(serverRes.state) >= getUpdatedAt(fsRes.state)
+            ? serverRes.state
+            : fsRes.state;
+        applyIncomingRemote(newer, true);
+      } else if (serverRes.ok && serverRes.state) {
+        applyIncomingRemote(serverRes.state, true);
+      } else if (fsRes?.ok && fsRes.state) {
+        applyIncomingRemote(fsRes.state, true);
+      }
     };
 
-    // Listen to Firebase `/cricketWorkspaces/{roomId}` revision updates for cross-device sync
+    // 1. Real-time Server Workspace SSE stream (delivers Mobile teams & matches to PC instantly!)
+    const unsubscribeServerWorkspace = subscribeServerWorkspaceStream({
+      roomId: uid,
+      onWorkspace: (evt) => {
+        if (!mounted || !isHydratedRef.current) return;
+        if (evt.deviceId && evt.deviceId === CLIENT_DEVICE_ID) return;
+        applyIncomingRemote(
+          {
+            ...evt.workspace,
+            revision: evt.revision,
+            updatedAt: evt.updatedAt,
+            lastModifiedByDevice: evt.deviceId || evt.workspace.lastModifiedByDevice,
+          },
+          true
+        );
+      },
+    });
+
+    // 2. Listen to Firebase `/cricketWorkspaces/{ROOM}` revision updates for cross-device sync
     const unsubscribeWorkspace = firebaseUser?.emailVerified
       ? subscribeWorkspaceRevision({
           roomId: uid,
-          onRemoteChange: ({ revision, deviceId }) => {
+          onRemoteChange: ({ revision, deviceId, updatedAtMs }) => {
             if (!mounted || !isHydratedRef.current) return;
             if (deviceId === CLIENT_DEVICE_ID) return;
-            if (revision > getRevision(stateRef.current)) {
+            if (
+              revision !== remoteRevisionRef.current ||
+              revision > getRevision(stateRef.current) ||
+              updatedAtMs > getUpdatedAt(stateRef.current)
+            ) {
               void pullLatestFromCloud();
             }
           },
@@ -1828,19 +2174,17 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       } else if (document.visibilityState === 'visible') {
         if (sseQueuedCommitRef.current) {
           void flushRealtimeQueue();
-        } else if (!sseConnectedRef.current && !fsConnectedRef.current) {
-          void pullLatestFromCloud();
         }
         if (fsQueuedCommitRef.current) {
           void flushFirestoreQueue();
         }
+        // Always check latest shared cloud workspace when returning to tab
+        void pullLatestFromCloud();
       }
     };
 
     const onWindowFocus = () => {
-      if (!sseConnectedRef.current && !fsConnectedRef.current) {
-        void pullLatestFromCloud();
-      }
+      void pullLatestFromCloud();
     };
 
     const onPageHide = () => {
@@ -1862,6 +2206,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
     return () => {
       mounted = false;
+      unsubscribeServerWorkspace();
       unsubscribeWorkspace();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
@@ -1979,14 +2324,25 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
   }, [uid, hydrateFromCloud, flushPendingToCloud, enqueueLiveCommit]);
 
+  const flushCloudSave = useCallback(async (): Promise<CloudSaveResult> => {
+    if (pushTimerRef.current) {
+      window.clearTimeout(pushTimerRef.current);
+      pushTimerRef.current = null;
+    }
+    return flushPendingToCloud();
+  }, [flushPendingToCloud]);
+
   return {
     uid,
-    canonicalRoomId: sanitizeLiveRoomId(uid),
+    canonicalRoomId,
     state,
     loadStatus,
     loadError,
     isHydrated: loadStatus === 'ready' || loadStatus === 'offline-cache',
     syncStatus,
+    lastCloudError,
+    lastCloudSavedAt,
+    cloudTargets,
     isOffline,
     hasPendingSync,
     firebaseUser,
@@ -1997,6 +2353,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     connectFirebaseLive,
     disconnectFirebaseLive,
     updateState,
+    flushCloudSave,
     resetDemoData: resetAllData,
     retryLoad: hydrateFromCloud,
     syncNow,

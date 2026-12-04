@@ -40,6 +40,7 @@ import {
   CarbonRedVersusWithLogoOverlay,
 } from './CarbonRedThemeOverlays';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
+import { LightningFullScreenBoundaryOverlay } from './LightningFullScreenBoundaryOverlay';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
 interface BroadcastOverlayCanvasProps {
@@ -48,6 +49,7 @@ interface BroadcastOverlayCanvasProps {
   bgMode?: 'transparent' | 'green';
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
+  suppressFullScreenBoundaryOverlay?: boolean;
 }
 
 const SUMMARY_STAGE_WIDTH = 1280;
@@ -104,27 +106,53 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   state,
   matchId,
   bgMode = 'transparent',
+  suppressFullScreenBoundaryOverlay = false,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
+  const transitionInitializedRef = useRef(false);
+  const lastSeenTransitionKeyRef = useRef<string>('');
 
+  const hasState = Boolean(state);
   const activeTransition = state?.overlay.activeTransition ?? null;
+  const activeTransitionId = activeTransition?.id ?? 0;
+  const activeTransitionNonce = activeTransition?.nonce ?? '';
+  const activeTransitionType = activeTransition?.type ?? '';
 
   useEffect(() => {
-    if (!activeTransition) {
+    if (!activeTransitionId || !activeTransitionType) {
+      setVisibleTransitionId(null);
+      if (hasState) {
+        transitionInitializedRef.current = true;
+      }
+      return;
+    }
+
+    const eventKey = `${activeTransitionId}:${activeTransitionNonce}:${activeTransitionType}`;
+    if (eventKey === lastSeenTransitionKeyRef.current) {
+      return;
+    }
+
+    const isInitialMount = !transitionInitializedRef.current;
+    transitionInitializedRef.current = true;
+    lastSeenTransitionKeyRef.current = eventKey;
+
+    const ageMs = Date.now() - activeTransitionId;
+    // Skip stale historical transitions on initial mount; always play brand-new live transitions
+    // regardless of Mobile-vs-PC clock skew!
+    if (isInitialMount && Math.abs(ageMs) > 6000) {
       setVisibleTransitionId(null);
       return;
     }
-    const ageMs = Date.now() - activeTransition.id;
-    if (ageMs > 4500) {
-      setVisibleTransitionId(null);
-      return;
-    }
-    setVisibleTransitionId(activeTransition.id);
+
+    setVisibleTransitionId(activeTransitionId);
+    const durationMs = isInitialMount
+      ? Math.max(1400, 3600 - Math.max(0, ageMs))
+      : 3600;
     const timer = window.setTimeout(() => {
       setVisibleTransitionId(null);
-    }, Math.max(1400, 3600 - Math.max(0, ageMs)));
+    }, durationMs);
     return () => window.clearTimeout(timer);
-  }, [activeTransition?.id, activeTransition?.type]);
+  }, [hasState, activeTransitionId, activeTransitionNonce, activeTransitionType]);
 
   const match = useMemo(() => {
     if (!state) return undefined;
@@ -2382,6 +2410,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
+
+      {/* Full-Screen 4/6 Boundary Overlay (STRICTLY gated to Lightning Premier Theme only) */}
+      {!suppressFullScreenBoundaryOverlay && (
+        <LightningFullScreenBoundaryOverlay state={state} matchId={matchId} contained />
+      )}
     </div>
   );
 });

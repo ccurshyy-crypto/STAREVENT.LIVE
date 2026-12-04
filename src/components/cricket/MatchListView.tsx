@@ -24,6 +24,11 @@ import {
   MatchStageBadge,
   TeamColorTag,
 } from '../../types/cricketSuite';
+import type {
+  CloudSaveResult,
+  WorkspaceSyncStatus,
+} from '../../hooks/useCricketSuiteStore';
+import { WorkspaceCloudSyncBanner } from './WorkspaceCloudSyncBanner';
 
 interface MatchListViewProps {
   state: CricketSuiteState;
@@ -31,6 +36,14 @@ interface MatchListViewProps {
   onOpenScoring: (matchId: string) => void;
   onOpenSummary?: (matchId: string) => void;
   onToast: (msg: string) => void;
+  canonicalRoomId?: string;
+  syncStatus?: WorkspaceSyncStatus;
+  lastCloudSavedAt?: number | null;
+  lastCloudError?: string | null;
+  firebaseConnected?: boolean;
+  onSyncNow?: () => void;
+  onFlushCloudSave?: () => Promise<CloudSaveResult>;
+  onConnectFirebaseLive?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const STAGE_SELECT_OPTIONS: Array<{ value: MatchStageBadge; label: string }> = [
@@ -230,6 +243,14 @@ export function MatchListView({
   onOpenScoring,
   onOpenSummary,
   onToast,
+  canonicalRoomId,
+  syncStatus,
+  lastCloudSavedAt,
+  lastCloudError,
+  firebaseConnected,
+  onSyncNow,
+  onFlushCloudSave,
+  onConnectFirebaseLive,
 }: MatchListViewProps) {
   void onOpenSummary;
   const [search, setSearch] = useState('');
@@ -518,16 +539,43 @@ export function MatchListView({
 
       if (editingId) {
         setModalOpen(false);
-        onToast(`Match "${cleanMatchName}" updated.`);
+        if (onFlushCloudSave) {
+          void onFlushCloudSave().then((res) => {
+            onToast(
+              res.ok
+                ? `Match "${cleanMatchName}" updated & saved to cloud.`
+                : `Match updated locally — Sync error: ${res.error || 'Cloud save failed.'}`
+            );
+          });
+        } else {
+          onToast(`Match "${cleanMatchName}" updated.`);
+        }
       } else if (openAfterSave) {
         setModalOpen(false);
         setCreateStep(1);
         setDraftCreatedMatchId(null);
         setTossSavedNotice(null);
+        if (onFlushCloudSave) {
+          void onFlushCloudSave().then((res) => {
+            if (!res.ok) {
+              onToast(`Sync error: ${res.error || 'Could not save match to cloud.'}`);
+            }
+          });
+        }
         onOpenScoring(targetUpdateId);
       } else {
         setTossSavedNotice(`Toss updated: ${tossResultSummary}. Press NEXT to proceed!`);
-        onToast(`Toss updated: ${tossResultSummary}`);
+        if (onFlushCloudSave) {
+          void onFlushCloudSave().then((res) => {
+            onToast(
+              res.ok
+                ? `Toss updated & saved to cloud: ${tossResultSummary}`
+                : `Sync error: ${res.error || 'Cloud save failed.'}`
+            );
+          });
+        } else {
+          onToast(`Toss updated: ${tossResultSummary}`);
+        }
       }
       return targetUpdateId;
     }
@@ -608,16 +656,34 @@ export function MatchListView({
 
     setDraftCreatedMatchId(uniqueMatchId);
 
+    const notifyMatchCloudResult = (baseSuccessMsg: string) => {
+      if (!onFlushCloudSave) {
+        onToast(baseSuccessMsg);
+        return;
+      }
+      void onFlushCloudSave().then((res) => {
+        if (res.ok) {
+          onToast(
+            res.error
+              ? `${baseSuccessMsg} (Live cloud synced; Firebase note: ${res.error})`
+              : `${baseSuccessMsg} Saved to cloud.`
+          );
+        } else {
+          onToast(`Sync error: ${res.error || 'Could not save match to cloud.'}`);
+        }
+      });
+    };
+
     if (openAfterSave) {
       setModalOpen(false);
       setCreateStep(1);
       setDraftCreatedMatchId(null);
       setTossSavedNotice(null);
-      onToast(`Match ${cleanMatchName} created! ${tossResultSummary}.`);
+      notifyMatchCloudResult(`Match ${cleanMatchName} created! ${tossResultSummary}.`);
       onOpenScoring(uniqueMatchId);
     } else {
       setTossSavedNotice(`Match & Toss saved (${tossResultSummary}). Press NEXT to proceed!`);
-      onToast(`Match ${cleanMatchName} & Toss saved!`);
+      notifyMatchCloudResult(`Match ${cleanMatchName} & Toss saved!`);
     }
     return uniqueMatchId;
   };
@@ -657,7 +723,17 @@ export function MatchListView({
       };
     });
     setDeleteConfirmId(null);
-    onToast('Match deleted.');
+    if (onFlushCloudSave) {
+      void onFlushCloudSave().then((res) => {
+        onToast(
+          res.ok
+            ? 'Match deleted and synced to cloud.'
+            : `Match deleted locally — Sync error: ${res.error || 'Cloud update failed.'}`
+        );
+      });
+    } else {
+      onToast('Match deleted.');
+    }
   };
 
   const teamMap = new Map(state.teams.map((t) => [t.id, t]));
@@ -686,6 +762,18 @@ export function MatchListView({
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-6">
+      {/* Cloud Sync Status Strip */}
+      <WorkspaceCloudSyncBanner
+        canonicalRoomId={canonicalRoomId}
+        syncStatus={syncStatus}
+        lastCloudSavedAt={lastCloudSavedAt}
+        lastCloudError={lastCloudError}
+        firebaseConnected={firebaseConnected}
+        onSyncNow={onSyncNow}
+        onConnectFirebaseLive={onConnectFirebaseLive}
+        onToast={onToast}
+      />
+
       {/* Minimal Underline Search Input */}
       <div className="px-1">
         <input

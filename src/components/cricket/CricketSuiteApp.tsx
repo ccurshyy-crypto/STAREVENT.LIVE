@@ -69,6 +69,8 @@ export function CricketSuiteApp({
     loadStatus,
     loadError,
     syncStatus,
+    lastCloudError,
+    lastCloudSavedAt,
     firebaseUser,
     firestoreStatus,
     lastSyncLatencyMs,
@@ -76,6 +78,7 @@ export function CricketSuiteApp({
     lastSyncSource,
     connectFirebaseLive,
     updateState,
+    flushCloudSave,
     resetDemoData,
     retryLoad,
     syncNow,
@@ -706,26 +709,63 @@ export function CricketSuiteApp({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-            {firebaseUser?.emailVerified ? (
-              <button
-                type="button"
-                onClick={() => {
-                  syncNow();
-                  showToast('Syncing match data to Firebase...');
-                }}
-                title={`Firebase Cloud Save active (${firebaseUser.email || 'Connected'})`}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-300 text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors"
-              >
+            <button
+              type="button"
+              onClick={() => {
+                syncNow();
+                showToast(
+                  syncStatus === 'error'
+                    ? 'Retrying cloud sync...'
+                    : `Syncing ID ${canonicalRoomId} with cloud...`
+                );
+              }}
+              title={
+                lastCloudError ||
+                `Multi-Device Cloud Sync active for ID ${canonicalRoomId}${
+                  firebaseUser?.emailVerified
+                    ? ` + Firebase (${firebaseUser.email || 'Connected'})`
+                    : ''
+                }`
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold whitespace-nowrap transition-colors ${
+                syncStatus === 'error'
+                  ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300'
+                  : syncStatus === 'offline'
+                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                    : syncStatus === 'syncing'
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
+              }`}
+            >
+              {syncStatus === 'error' ? (
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : syncStatus === 'offline' ? (
+                <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : syncStatus === 'syncing' ? (
+                <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
                 <CloudCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{syncStatus === 'syncing' ? 'Saving...' : 'Firebase Saved'}</span>
-              </button>
-            ) : (
+              )}
+              <span>
+                {syncStatus === 'error'
+                  ? 'Sync Error'
+                  : syncStatus === 'offline'
+                    ? 'Offline'
+                    : syncStatus === 'syncing'
+                      ? 'Saving...'
+                      : firebaseUser?.emailVerified
+                        ? 'Cloud + Firebase'
+                        : 'Cloud Saved'}
+              </span>
+            </button>
+
+            {!firebaseUser?.emailVerified && (
               <button
                 type="button"
                 onClick={() => {
                   void connectFirebaseLive().then((res) => {
                     if (res.ok) {
-                      showToast('Connected! All matches are now saving to Firebase.');
+                      showToast('Connected! All matches are now also backed up to Firebase.');
                     } else if (res.error) {
                       showToast(res.error);
                     }
@@ -734,7 +774,8 @@ export function CricketSuiteApp({
                 className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
               >
                 <Cloud className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Connect Firebase Save</span>
+                <span className="hidden sm:inline">Link Firebase</span>
+                <span className="sm:hidden">Firebase</span>
               </button>
             )}
 
@@ -857,6 +898,14 @@ export function CricketSuiteApp({
                     state={state}
                     updateState={updateState}
                     onToast={showToast}
+                    canonicalRoomId={canonicalRoomId}
+                    syncStatus={syncStatus}
+                    lastCloudSavedAt={lastCloudSavedAt}
+                    lastCloudError={lastCloudError}
+                    firebaseConnected={Boolean(firebaseUser?.emailVerified)}
+                    onSyncNow={syncNow}
+                    onFlushCloudSave={flushCloudSave}
+                    onConnectFirebaseLive={connectFirebaseLive}
                   />
                 )}
 
@@ -867,6 +916,14 @@ export function CricketSuiteApp({
                     onOpenScoring={handleOpenScoring}
                     onOpenSummary={handleOpenMatchSummary}
                     onToast={showToast}
+                    canonicalRoomId={canonicalRoomId}
+                    syncStatus={syncStatus}
+                    lastCloudSavedAt={lastCloudSavedAt}
+                    lastCloudError={lastCloudError}
+                    firebaseConnected={Boolean(firebaseUser?.emailVerified)}
+                    onSyncNow={syncNow}
+                    onFlushCloudSave={flushCloudSave}
+                    onConnectFirebaseLive={connectFirebaseLive}
                   />
                 )}
 

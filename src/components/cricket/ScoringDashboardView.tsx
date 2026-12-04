@@ -750,6 +750,10 @@ export function ScoringDashboardView({
                 activeTransition: {
                   type: transitionType,
                   id: Date.now(),
+                  nonce:
+                    actionId ||
+                    `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+                  themeId: prev.user.userTheme,
                 },
               }
             : prev.overlay,

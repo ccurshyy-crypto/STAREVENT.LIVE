@@ -417,6 +417,8 @@ export interface OverlayControlState {
   activeTransition: {
     type: TransitionOverlayType;
     id: number;
+    nonce?: string;
+    themeId?: OverlayThemeId;
   } | null;
   selectedBatsmanId: string;
   selectedBowlerId: string;

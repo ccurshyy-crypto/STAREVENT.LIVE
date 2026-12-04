@@ -481,6 +481,8 @@ export function TvOverlayControllerView({
         activeTransition: {
           type,
           id: Date.now(),
+          nonce: `ctrl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+          themeId: prev.user.userTheme,
         },
       },
     }));

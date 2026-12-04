@@ -49,6 +49,15 @@ const roomSyncCache = new Map<string, RoomSyncCache>();
 export function sanitizeWorkspaceRoomId(raw: string | null | undefined): string {
   const cleaned = String(raw || '')
     .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '_')
+    .slice(0, 64);
+  return cleaned || 'DEFAULT_ROOM';
+}
+
+function sanitizeLegacyMixedCaseRoomId(raw: string | null | undefined): string {
+  const cleaned = String(raw || '')
+    .trim()
     .replace(/[^A-Za-z0-9_-]/g, '')
     .slice(0, 64);
   return cleaned || 'default-room';
@@ -299,14 +308,34 @@ export async function loadWorkspaceFromFirestore(
     };
   }
 
-  const roomId = sanitizeWorkspaceRoomId(rawRoomId);
+  const canonicalRoomId = sanitizeWorkspaceRoomId(rawRoomId);
+  const legacyRoomId = sanitizeLegacyMixedCaseRoomId(rawRoomId);
   const ownerUid = currentUser.uid;
-  const workspacePath = `${WORKSPACES_COLLECTION}/${roomId}`;
-  const workspaceRef = doc(db, WORKSPACES_COLLECTION, roomId);
+  let activeDocRoomId = canonicalRoomId;
+  let workspacePath = `${WORKSPACES_COLLECTION}/${activeDocRoomId}`;
+  const workspaceRef = doc(db, WORKSPACES_COLLECTION, canonicalRoomId);
 
   try {
-    const wsSnap = await getDoc(workspaceRef);
-    const cache = getOrCreateCache(roomId, ownerUid);
+    let wsSnap = await getDoc(workspaceRef);
+    let loadedFromLegacyCase = false;
+
+    // One-time fallback for older workspaces previously written under mixed-case IDs
+    if (!wsSnap.exists() && legacyRoomId !== canonicalRoomId) {
+      const legacyRef = doc(db, WORKSPACES_COLLECTION, legacyRoomId);
+      try {
+        const legacySnap = await getDoc(legacyRef);
+        if (legacySnap.exists()) {
+          wsSnap = legacySnap;
+          activeDocRoomId = legacyRoomId;
+          workspacePath = `${WORKSPACES_COLLECTION}/${activeDocRoomId}`;
+          loadedFromLegacyCase = true;
+        }
+      } catch {
+        // Ignore legacy lookup failure and proceed with canonical room ID
+      }
+    }
+
+    const cache = getOrCreateCache(canonicalRoomId, ownerUid);
 
     if (!wsSnap.exists()) {
       cache.workspaceExists = false;
@@ -331,25 +360,27 @@ export async function loadWorkspaceFromFirestore(
     const [tournamentsSnap, teamsSnap, matchesSnap] = await Promise.all([
       getDocs(
         query(
-          collection(db, WORKSPACES_COLLECTION, roomId, TOURNAMENTS_SUBCOLLECTION),
+          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TOURNAMENTS_SUBCOLLECTION),
           where('ownerUid', '==', docOwnerUid)
         )
       ),
       getDocs(
         query(
-          collection(db, WORKSPACES_COLLECTION, roomId, TEAMS_SUBCOLLECTION),
+          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TEAMS_SUBCOLLECTION),
           where('ownerUid', '==', docOwnerUid)
         )
       ),
       getDocs(
         query(
-          collection(db, WORKSPACES_COLLECTION, roomId, MATCHES_SUBCOLLECTION),
+          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, MATCHES_SUBCOLLECTION),
           where('ownerUid', '==', docOwnerUid)
         )
       ),
     ]);
 
-    cache.workspaceExists = true;
+    // If loaded from a legacy mixed-case path, mark canonical cache as not yet created
+    // so the next save automatically migrates all docs to the canonical UPPERCASE path.
+    cache.workspaceExists = !loadedFromLegacyCase;
     cache.tournamentIds.clear();
     cache.teamIds.clear();
     cache.matchIds.clear();
@@ -360,36 +391,48 @@ export async function loadWorkspaceFromFirestore(
     const tournaments: CricketTournament[] = [];
     tournamentsSnap.forEach((docSnap) => {
       const data = docSnap.data() as { tournamentData?: CricketTournament };
-      cache.tournamentIds.add(docSnap.id);
+      if (!loadedFromLegacyCase) {
+        cache.tournamentIds.add(docSnap.id);
+      }
       if (data?.tournamentData && typeof data.tournamentData === 'object') {
         tournaments.push(data.tournamentData);
-        cache.tournamentFingerprints.set(docSnap.id, JSON.stringify(data.tournamentData));
+        if (!loadedFromLegacyCase) {
+          cache.tournamentFingerprints.set(docSnap.id, JSON.stringify(data.tournamentData));
+        }
       }
     });
 
     const teams: CricketTeam[] = [];
     teamsSnap.forEach((docSnap) => {
       const data = docSnap.data() as { teamData?: CricketTeam };
-      cache.teamIds.add(docSnap.id);
+      if (!loadedFromLegacyCase) {
+        cache.teamIds.add(docSnap.id);
+      }
       if (data?.teamData && typeof data.teamData === 'object') {
         teams.push(data.teamData);
-        cache.teamFingerprints.set(docSnap.id, JSON.stringify(data.teamData));
+        if (!loadedFromLegacyCase) {
+          cache.teamFingerprints.set(docSnap.id, JSON.stringify(data.teamData));
+        }
       }
     });
 
     const matches: CricketMatch[] = [];
     matchesSnap.forEach((docSnap) => {
       const data = docSnap.data() as { matchData?: CricketMatch };
-      cache.matchIds.add(docSnap.id);
+      if (!loadedFromLegacyCase) {
+        cache.matchIds.add(docSnap.id);
+      }
       if (data?.matchData && typeof data.matchData === 'object') {
         matches.push(data.matchData);
-        cache.matchFingerprints.set(docSnap.id, JSON.stringify(data.matchData));
+        if (!loadedFromLegacyCase) {
+          cache.matchFingerprints.set(docSnap.id, JSON.stringify(data.matchData));
+        }
       }
     });
 
     matches.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-    const base = createInitialCricketSuiteState(roomId, userLabel);
+    const base = createInitialCricketSuiteState(canonicalRoomId, userLabel);
     const rawUser = (wsData.userSettings && typeof wsData.userSettings === 'object'
       ? wsData.userSettings
       : {}) as Partial<CricketSuiteState['user']>;
@@ -409,7 +452,7 @@ export async function loadWorkspaceFromFirestore(
     const loadedState: CricketSuiteState = {
       ...base,
       version: 2,
-      uid: roomId,
+      uid: canonicalRoomId,
       revision: clampInt(wsData.revision, 1, 100_000_000, 1),
       updatedAt: clampInt(wsData.updatedAtMs, 0, 9_999_999_999_999, Date.now()),
       lastModifiedByDevice:
@@ -453,13 +496,15 @@ export async function loadWorkspaceFromFirestore(
           : base.fieldPositions,
     };
 
-    const meta = buildWorkspaceMetaPayload(
-      roomId,
-      docOwnerUid,
-      loadedState,
-      loadedState.lastModifiedByDevice || 'web_client'
-    );
-    cache.workspaceFingerprint = JSON.stringify(meta);
+    if (!loadedFromLegacyCase) {
+      const meta = buildWorkspaceMetaPayload(
+        canonicalRoomId,
+        docOwnerUid,
+        loadedState,
+        loadedState.lastModifiedByDevice || 'web_client'
+      );
+      cache.workspaceFingerprint = JSON.stringify(meta);
+    }
 
     return {
       ok: true,
@@ -475,13 +520,19 @@ export async function loadWorkspaceFromFirestore(
         error: 'Offline — showing local saved data until connection returns.',
       };
     }
+    const errCode = isPermissionOrNotFoundError(err);
     try {
       handleFirestoreError(err, OperationType.GET, workspacePath);
     } catch (wrapped) {
       return {
         ok: false,
         state: null,
-        error: wrapped instanceof Error ? wrapped.message : 'Failed to load workspace from Firebase.',
+        error:
+          errCode === 'permission-denied'
+            ? 'Firebase access denied — this ID is linked to a different Google account. Sign in with the same Google account on both devices.'
+            : wrapped instanceof Error
+              ? wrapped.message
+              : 'Failed to load workspace from Firebase.',
       };
     }
   }
@@ -811,12 +862,18 @@ export async function saveWorkspaceToFirestore(params: {
             error: 'Offline — edits queued locally.',
           };
         }
+        const retryCode = isPermissionOrNotFoundError(retryErr);
         try {
           handleFirestoreError(retryErr, OperationType.WRITE, workspacePath);
         } catch (wrapped) {
           return {
             ok: false,
-            error: wrapped instanceof Error ? wrapped.message : 'Firebase workspace save failed.',
+            error:
+              retryCode === 'permission-denied'
+                ? 'Firebase write blocked — this ID is owned by a different Google account. Sign in with the same Google account on both devices.'
+                : wrapped instanceof Error
+                  ? wrapped.message
+                  : 'Firebase workspace save failed.',
           };
         }
       }
@@ -827,7 +884,12 @@ export async function saveWorkspaceToFirestore(params: {
     } catch (wrapped) {
       return {
         ok: false,
-        error: wrapped instanceof Error ? wrapped.message : 'Firebase workspace save failed.',
+        error:
+          code === 'permission-denied'
+            ? 'Firebase write blocked — this ID is owned by a different Google account.'
+            : wrapped instanceof Error
+              ? wrapped.message
+              : 'Firebase workspace save failed.',
       };
     }
   }

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
+import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -988,6 +989,338 @@ export function createApiApp(): express.Express {
           deliveredCount += 1;
         } else {
           subs.delete(sub);
+        }
+      }
+    }
+
+    res.json({
+      ok: true,
+      deduplicated: false,
+      roomId: roomKey,
+      revision: committedRevision,
+      updatedAt: nowTs,
+      subscribers: deliveredCount,
+      serverTime: Date.now(),
+    });
+  });
+
+  // =========================================================================
+  // 0.6 MULTI-DEVICE SHARED WORKSPACE SYNC HUB (TEAMS, MATCHES, TOURNAMENTS)
+  //     Persists full room workspaces durably on disk (/tmp/starevent-workspaces)
+  //     and streams instant SSE updates so teams/matches created on mobile appear
+  //     immediately on PC and other devices using the same Access ID.
+  // =========================================================================
+  interface WorkspaceSyncRecord {
+    roomId: string;
+    workspace: Record<string, unknown>;
+    revision: number;
+    updatedAt: number;
+    lastModifiedByDevice: string;
+    recentActionIds: string[];
+  }
+
+  const WORKSPACE_STORE_DIR = path.join('/tmp', 'starevent-workspaces');
+  const MAX_WORKSPACE_ROOMS = 500;
+  const workspaceSyncRooms = new Map<string, WorkspaceSyncRecord>();
+  const workspaceSyncSubscribers = new Map<string, Set<express.Response>>();
+
+  try {
+    fs.mkdirSync(WORKSPACE_STORE_DIR, { recursive: true });
+  } catch {
+    // ignore if directory cannot be pre-created; retried on write
+  }
+
+  function getWorkspaceDiskPath(roomKey: string): string {
+    const safeFile = normalizeSyncRoomKey(roomKey) || 'DEFAULT_ROOM';
+    return path.join(WORKSPACE_STORE_DIR, `${safeFile}.json`);
+  }
+
+  function countWorkspaceEntities(ws: Record<string, unknown> | null | undefined): number {
+    if (!ws || typeof ws !== 'object') return 0;
+    const t = Array.isArray(ws.tournaments) ? ws.tournaments.length : 0;
+    const tm = Array.isArray(ws.teams) ? ws.teams.length : 0;
+    const m = Array.isArray(ws.matches) ? ws.matches.length : 0;
+    return t + tm + m;
+  }
+
+  function loadWorkspaceFromDisk(roomKey: string): WorkspaceSyncRecord | null {
+    const existingMem = workspaceSyncRooms.get(roomKey);
+    if (existingMem) return existingMem;
+
+    try {
+      const filePath = getWorkspaceDiskPath(roomKey);
+      if (!fs.existsSync(filePath)) return null;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<WorkspaceSyncRecord>;
+      if (!parsed || !parsed.workspace || typeof parsed.workspace !== 'object') {
+        return null;
+      }
+      const hydrated: WorkspaceSyncRecord = {
+        roomId: roomKey,
+        workspace: parsed.workspace as Record<string, unknown>,
+        revision: Math.max(1, Math.floor(Number(parsed.revision) || 1)),
+        updatedAt: Math.max(0, Math.floor(Number(parsed.updatedAt) || Date.now())),
+        lastModifiedByDevice:
+          typeof parsed.lastModifiedByDevice === 'string'
+            ? parsed.lastModifiedByDevice.slice(0, 80)
+            : 'server_disk',
+        recentActionIds: Array.isArray(parsed.recentActionIds)
+          ? parsed.recentActionIds.filter((x): x is string => typeof x === 'string').slice(-60)
+          : [],
+      };
+      if (workspaceSyncRooms.size >= MAX_WORKSPACE_ROOMS) {
+        const oldestKey = workspaceSyncRooms.keys().next().value;
+        if (oldestKey) workspaceSyncRooms.delete(oldestKey);
+      }
+      workspaceSyncRooms.set(roomKey, hydrated);
+      return hydrated;
+    } catch {
+      return null;
+    }
+  }
+
+  async function persistWorkspaceToDisk(record: WorkspaceSyncRecord): Promise<void> {
+    await fs.promises.mkdir(WORKSPACE_STORE_DIR, { recursive: true });
+    const filePath = getWorkspaceDiskPath(record.roomId);
+    const tmpPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    const serialized = JSON.stringify({
+      roomId: record.roomId,
+      revision: record.revision,
+      updatedAt: record.updatedAt,
+      lastModifiedByDevice: record.lastModifiedByDevice,
+      recentActionIds: record.recentActionIds.slice(-40),
+      workspace: record.workspace,
+    });
+    await fs.promises.writeFile(tmpPath, serialized, 'utf8');
+    await fs.promises.rename(tmpPath, filePath);
+  }
+
+  app.get('/api/workspace-sync/:roomId/stream', (req, res) => {
+    const rawRoom = String(req.params.roomId || '').trim();
+    if (!isValidSyncRoomParam(rawRoom)) {
+      res.status(400).json({ ok: false, error: 'Invalid room ID.' });
+      return;
+    }
+    const roomKey = normalizeSyncRoomKey(rawRoom);
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let subs = workspaceSyncSubscribers.get(roomKey);
+    if (!subs) {
+      subs = new Set();
+      workspaceSyncSubscribers.set(roomKey, subs);
+    }
+    subs.add(res);
+
+    emitSseEvent(res, 'connected', {
+      roomId: roomKey,
+      serverTime: Date.now(),
+    });
+
+    const current = loadWorkspaceFromDisk(roomKey);
+    if (current) {
+      emitSseEvent(res, 'workspace_snapshot', {
+        roomId: current.roomId,
+        revision: current.revision,
+        updatedAt: current.updatedAt,
+        deviceId: current.lastModifiedByDevice,
+        workspace: current.workspace,
+      });
+    }
+
+    const heartbeat = setInterval(() => {
+      const ok = emitSseEvent(res, 'ping', {
+        roomId: roomKey,
+        ts: Date.now(),
+      });
+      if (!ok) {
+        clearInterval(heartbeat);
+      }
+    }, 15_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      const currentSubs = workspaceSyncSubscribers.get(roomKey);
+      if (currentSubs) {
+        currentSubs.delete(res);
+        if (currentSubs.size === 0) {
+          workspaceSyncSubscribers.delete(roomKey);
+        }
+      }
+    });
+  });
+
+  app.get('/api/workspace-sync/:roomId', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawRoom = String(req.params.roomId || '').trim();
+    if (!isValidSyncRoomParam(rawRoom)) {
+      res.status(400).json({ ok: false, error: 'Invalid room ID.' });
+      return;
+    }
+    const roomKey = normalizeSyncRoomKey(rawRoom);
+    const current = loadWorkspaceFromDisk(roomKey);
+    if (!current) {
+      res.json({
+        ok: true,
+        exists: false,
+        roomId: roomKey,
+        revision: 0,
+        updatedAt: 0,
+        workspace: null,
+        serverTime: Date.now(),
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      exists: true,
+      roomId: current.roomId,
+      revision: current.revision,
+      updatedAt: current.updatedAt,
+      deviceId: current.lastModifiedByDevice,
+      workspace: current.workspace,
+      serverTime: Date.now(),
+    });
+  });
+
+  app.post('/api/workspace-sync/:roomId', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rawRoom = String(req.params.roomId || '').trim();
+    if (!isValidSyncRoomParam(rawRoom)) {
+      res.status(400).json({ ok: false, error: 'Invalid room ID.' });
+      return;
+    }
+    const roomKey = normalizeSyncRoomKey(rawRoom);
+
+    if (!hasValidLiveSyncWriteAccess(req, roomKey)) {
+      res.status(403).json({ ok: false, error: 'Unauthorized workspace sync write.' });
+      return;
+    }
+
+    const body = req.body as {
+      workspace?: Record<string, unknown>;
+      deviceId?: string;
+      actionId?: string;
+      allowDestructiveReset?: boolean;
+    };
+
+    const incoming = body?.workspace;
+    if (!incoming || typeof incoming !== 'object') {
+      res.status(400).json({ ok: false, error: 'Workspace payload required.' });
+      return;
+    }
+
+    const existing = loadWorkspaceFromDisk(roomKey);
+    const actionId =
+      typeof body.actionId === 'string' && body.actionId.trim()
+        ? body.actionId.trim().slice(0, 80)
+        : `ws_${Date.now()}`;
+    const deviceId =
+      typeof body.deviceId === 'string' && body.deviceId.trim()
+        ? body.deviceId.trim().slice(0, 80)
+        : 'web_client';
+
+    if (existing && existing.recentActionIds.includes(actionId)) {
+      res.json({
+        ok: true,
+        deduplicated: true,
+        roomId: roomKey,
+        revision: existing.revision,
+        updatedAt: existing.updatedAt,
+        subscribers: workspaceSyncSubscribers.get(roomKey)?.size ?? 0,
+        serverTime: Date.now(),
+      });
+      return;
+    }
+
+    // Protect existing cloud teams/matches from accidental empty wipe by an unhydrated device
+    if (
+      existing &&
+      !body.allowDestructiveReset &&
+      countWorkspaceEntities(existing.workspace) > 0 &&
+      countWorkspaceEntities(incoming) === 0
+    ) {
+      res.json({
+        ok: true,
+        preservedExisting: true,
+        roomId: roomKey,
+        revision: existing.revision,
+        updatedAt: existing.updatedAt,
+        workspace: existing.workspace,
+        subscribers: workspaceSyncSubscribers.get(roomKey)?.size ?? 0,
+        serverTime: Date.now(),
+      });
+      return;
+    }
+
+    const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
+    const committedRevision =
+      existing && !body.allowDestructiveReset
+        ? Math.max(existing.revision + 1, incomingRev)
+        : incomingRev;
+    const nowTs = Date.now();
+
+    const committedWorkspace: Record<string, unknown> = {
+      ...incoming,
+      version: 2,
+      uid: roomKey,
+      revision: committedRevision,
+      updatedAt: nowTs,
+      lastModifiedByDevice: deviceId,
+    };
+
+    const recentIds = existing ? [...existing.recentActionIds, actionId].slice(-60) : [actionId];
+    const nextRecord: WorkspaceSyncRecord = {
+      roomId: roomKey,
+      workspace: committedWorkspace,
+      revision: committedRevision,
+      updatedAt: nowTs,
+      lastModifiedByDevice: deviceId,
+      recentActionIds: recentIds,
+    };
+
+    if (!existing && workspaceSyncRooms.size >= MAX_WORKSPACE_ROOMS) {
+      const oldestKey = workspaceSyncRooms.keys().next().value;
+      if (oldestKey) workspaceSyncRooms.delete(oldestKey);
+    }
+    workspaceSyncRooms.set(roomKey, nextRecord);
+
+    try {
+      await persistWorkspaceToDisk(nextRecord);
+    } catch (diskErr) {
+      res.status(500).json({
+        ok: false,
+        error:
+          diskErr instanceof Error
+            ? `Cloud workspace storage write failed: ${diskErr.message}`
+            : 'Cloud workspace storage write failed.',
+      });
+      return;
+    }
+
+    // Immediately broadcast full workspace update to all other devices listening on this ID
+    const subs = workspaceSyncSubscribers.get(roomKey);
+    let deliveredCount = 0;
+    if (subs && subs.size > 0) {
+      const eventPayload = {
+        roomId: roomKey,
+        revision: committedRevision,
+        updatedAt: nowTs,
+        deviceId,
+        actionId,
+        workspace: committedWorkspace,
+      };
+      for (const subRes of Array.from(subs)) {
+        const sent = emitSseEvent(subRes, 'workspace_update', eventPayload);
+        if (sent) {
+          deliveredCount += 1;
+        } else {
+          subs.delete(subRes);
         }
       }
     }

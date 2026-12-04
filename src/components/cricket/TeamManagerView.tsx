@@ -28,17 +28,42 @@ import {
   PlayerRole,
   Team,
 } from '../../types/cricketSuite';
+import type {
+  CloudSaveResult,
+  WorkspaceSyncStatus,
+} from '../../hooks/useCricketSuiteStore';
+import { WorkspaceCloudSyncBanner } from './WorkspaceCloudSyncBanner';
 
 interface TeamManagerViewProps {
   state: CricketSuiteState;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onToast: (msg: string) => void;
+  canonicalRoomId?: string;
+  syncStatus?: WorkspaceSyncStatus;
+  lastCloudSavedAt?: number | null;
+  lastCloudError?: string | null;
+  firebaseConnected?: boolean;
+  onSyncNow?: () => void;
+  onFlushCloudSave?: () => Promise<CloudSaveResult>;
+  onConnectFirebaseLive?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const DEFAULT_TEAM_COLOR = '#FF8C00';
 const DEFAULT_TEXT_COLOR = '#FFFFFF';
 
-export function TeamManagerView({ state, updateState, onToast }: TeamManagerViewProps) {
+export function TeamManagerView({
+  state,
+  updateState,
+  onToast,
+  canonicalRoomId,
+  syncStatus,
+  lastCloudSavedAt,
+  lastCloudError,
+  firebaseConnected,
+  onSyncNow,
+  onFlushCloudSave,
+  onConnectFirebaseLive,
+}: TeamManagerViewProps) {
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>(
     state.activeTournamentId || 'ALL'
   );
@@ -188,6 +213,24 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
 
     const cleanLogoUrl = logoUrl.trim();
 
+    const verifyCloudWrite = (successMsg: string) => {
+      if (!onFlushCloudSave) {
+        onToast(successMsg);
+        return;
+      }
+      void onFlushCloudSave().then((res) => {
+        if (res.ok) {
+          onToast(
+            res.error
+              ? `${successMsg} (Live cloud synced; Firebase note: ${res.error})`
+              : `${successMsg} Saved to cloud.`
+          );
+        } else {
+          onToast(`Sync error: ${res.error || 'Could not save to cloud. Tap Retry Sync.'}`);
+        }
+      });
+    };
+
     if (editingTeamId) {
       updateState((prev) => ({
         ...prev,
@@ -209,7 +252,7 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
           ? { ...prev.overlay, showTeamLogo: true }
           : prev.overlay,
       }));
-      onToast(`Team "${cleanName}" updated.`);
+      verifyCloudWrite(`Team "${cleanName}" updated.`);
     } else {
       const newTeam: Team = {
         id: `team_${Date.now()}`,
@@ -230,7 +273,7 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
           ? { ...prev.overlay, showTeamLogo: true }
           : prev.overlay,
       }));
-      onToast(`Team "${cleanName}" created. Click Add Players to build its squad.`);
+      verifyCloudWrite(`Team "${cleanName}" created.`);
     }
     setTeamModalOpen(false);
   };
@@ -245,7 +288,17 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
       })),
     }));
     setDeleteConfirmId(null);
-    onToast('Team deleted.');
+    if (onFlushCloudSave) {
+      void onFlushCloudSave().then((res) => {
+        if (res.ok) {
+          onToast('Team deleted and synced to cloud.');
+        } else {
+          onToast(`Team deleted locally — Sync error: ${res.error || 'Cloud update failed.'}`);
+        }
+      });
+    } else {
+      onToast('Team deleted.');
+    }
   };
 
   const resetPlayerForm = () => {
@@ -375,6 +428,18 @@ export function TeamManagerView({ state, updateState, onToast }: TeamManagerView
         accept="image/*"
         onChange={handleQuickTeamLogoFile}
         className="hidden"
+      />
+
+      {/* Cloud Sync Status Strip */}
+      <WorkspaceCloudSyncBanner
+        canonicalRoomId={canonicalRoomId}
+        syncStatus={syncStatus}
+        lastCloudSavedAt={lastCloudSavedAt}
+        lastCloudError={lastCloudError}
+        firebaseConnected={firebaseConnected}
+        onSyncNow={onSyncNow}
+        onConnectFirebaseLive={onConnectFirebaseLive}
+        onToast={onToast}
       />
 
       {/* Toolbar */}
