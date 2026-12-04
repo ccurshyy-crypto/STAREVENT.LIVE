@@ -97,6 +97,9 @@ interface ScoringDashboardViewProps {
   onToast: (msg: string) => void;
   firestoreStatus?: FirestoreConnectionStatus;
   lastSyncLatencyMs?: number | null;
+  lastSyncedAt?: number | null;
+  lastSyncSource?: 'sse' | 'firestore' | 'both' | 'local';
+  canonicalRoomId?: string;
   firebaseUserEmail?: string | null;
   onConnectFirebaseLive?: () => Promise<unknown>;
   onSyncNow?: () => void;
@@ -138,10 +141,14 @@ export function ScoringDashboardView({
   onToast,
   firestoreStatus,
   lastSyncLatencyMs,
+  lastSyncedAt,
+  lastSyncSource,
+  canonicalRoomId,
   firebaseUserEmail: _firebaseUserEmail,
   onConnectFirebaseLive: _onConnectFirebaseLive,
   onSyncNow,
 }: ScoringDashboardViewProps) {
+  const [syncDebugOpen, setSyncDebugOpen] = useState(false);
   const lastScoringActionTsRef = useRef<number>(0);
   const lastUndoActionTsRef = useRef<number>(0);
   const [activeTab, setActiveTab] = useState<ScoringTab>(() => {
@@ -2141,40 +2148,101 @@ export function ScoringDashboardView({
               <span className="hidden sm:inline">Summary</span>
             </button>
 
-            {/* Automatic High-Speed Real-Time Sync Status */}
+            {/* Automatic High-Speed Real-Time Sync Status + Toggleable Debug Inspector */}
             {firestoreStatus && (
-              <button
-                type="button"
-                onClick={() => {
-                  onSyncNow?.();
-                  onToast('Live score synced to all overlays.');
-                }}
-                title="Automatic real-time sync active — click to force resync"
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold transition-colors ${
-                  firestoreStatus === 'connected'
-                    ? 'bg-emerald-500/20 border-emerald-300/60 text-white'
-                    : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
-                      ? 'bg-amber-400/25 border-amber-200/70 text-white'
-                      : 'bg-red-600/90 border-red-300/80 text-white'
-                }`}
-              >
-                {firestoreStatus === 'offline' ? (
-                  <WifiOff className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
-                ) : (
-                  <Wifi className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSyncDebugOpen((prev) => !prev)}
+                  title="Inspect live vMix sync status, Room ID, and timestamp"
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold transition-colors ${
+                    firestoreStatus === 'connected'
+                      ? 'bg-emerald-500/20 border-emerald-300/60 text-white'
+                      : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
+                        ? 'bg-amber-400/25 border-amber-200/70 text-white'
+                        : 'bg-red-600/90 border-red-300/80 text-white'
+                  }`}
+                >
+                  {firestoreStatus === 'offline' ? (
+                    <WifiOff className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Wifi className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="whitespace-nowrap">
+                    {firestoreStatus === 'connected'
+                      ? lastSyncLatencyMs
+                        ? `${lastSyncLatencyMs}ms`
+                        : 'Live'
+                      : firestoreStatus === 'syncing'
+                        ? 'Syncing…'
+                        : firestoreStatus === 'reconnecting'
+                          ? 'Reconnecting…'
+                          : 'Offline'}
+                  </span>
+                </button>
+
+                {syncDebugOpen && (
+                  <div className="absolute right-0 top-full mt-1.5 z-50 w-64 rounded-xl bg-slate-950 text-white border border-white/20 shadow-2xl p-3 text-[11px] font-mono space-y-2">
+                    <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
+                      <span className="font-bold tracking-wide text-emerald-300">
+                        vMix LIVE SYNC
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSyncDebugOpen(false)}
+                        className="text-slate-400 hover:text-white leading-none px-1"
+                        aria-label="Close sync inspector"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[10px]">
+                      <span className="text-slate-400">STATUS:</span>
+                      <span className="uppercase font-bold text-white">{firestoreStatus}</span>
+                      <span className="text-slate-400">ROOM ID:</span>
+                      <span className="font-bold text-amber-300 break-all">
+                        {canonicalRoomId || state.uid}
+                      </span>
+                      <span className="text-slate-400">UPDATED:</span>
+                      <span className="tabular-nums text-white">
+                        {lastSyncedAt
+                          ? new Date(lastSyncedAt).toLocaleTimeString([], {
+                              hour12: false,
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })
+                          : 'Pending...'}
+                        {` (rev #${state.revision || 1})`}
+                      </span>
+                      <span className="text-slate-400">CHANNEL:</span>
+                      <span className="uppercase text-sky-300">{lastSyncSource || 'sse'}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/15">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSyncNow?.();
+                          onToast('Force synced live score to all vMix overlays.');
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-sans font-bold"
+                      >
+                        Sync Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sep = overlayUrl.includes('?') ? '&' : '?';
+                          onCopyOverlayUrl(`${overlayUrl}${sep}debug=1`, 'vMix Debug Overlay URL');
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-white/20 text-amber-300 text-[10px] font-sans font-bold"
+                      >
+                        Copy Debug URL
+                      </button>
+                    </div>
+                  </div>
                 )}
-                <span className="whitespace-nowrap">
-                  {firestoreStatus === 'connected'
-                    ? lastSyncLatencyMs
-                      ? `${lastSyncLatencyMs}ms`
-                      : 'Live'
-                    : firestoreStatus === 'syncing'
-                      ? 'Syncing…'
-                      : firestoreStatus === 'reconnecting'
-                        ? 'Reconnecting…'
-                        : 'Offline'}
-                </span>
-              </button>
+              </div>
             )}
           </div>
         </div>

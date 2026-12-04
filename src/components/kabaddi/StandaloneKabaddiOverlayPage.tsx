@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useKabaddiStore } from '../../hooks/useKabaddiStore';
+import { SyncDebugHud } from '../SyncDebugHud';
 import { KabaddiOverlayCanvas } from './KabaddiOverlayCanvas';
 
 interface StandaloneKabaddiOverlayPageProps {
@@ -11,13 +12,19 @@ const CANONICAL_H = 720;
 
 /**
  * Public OBS Studio Browser Source & vMix Web Browser Input output route
- * (`/kabaddi-overlay?id=<uid>`, also supports `?bg=green` chroma key).
+ * (`/kabaddi-overlay?id=<uid>`, also supports `?bg=green` chroma key & `?debug=1`).
  * Works WITHOUT login so broadcast software can load the live Kabaddi feed directly.
  */
 export function StandaloneKabaddiOverlayPage({
   uid,
 }: StandaloneKabaddiOverlayPageProps) {
-  const { state } = useKabaddiStore(uid, true);
+  const {
+    roomId,
+    state,
+    connectionStatus,
+    lastUpdatedAt,
+    lastSyncSource,
+  } = useKabaddiStore(uid, true);
 
   const bgMode = useMemo(() => {
     if (typeof window === 'undefined') return 'transparent' as const;
@@ -94,6 +101,14 @@ export function StandaloneKabaddiOverlayPage({
       >
         <KabaddiOverlayCanvas state={state} bgMode={bgMode} />
       </div>
+      <SyncDebugHud
+        roomId={roomId}
+        status={connectionStatus}
+        lastUpdatedAt={lastUpdatedAt}
+        revision={state.revision}
+        source={lastSyncSource}
+        label="KABADDI OVERLAY"
+      />
     </div>
   );
 }

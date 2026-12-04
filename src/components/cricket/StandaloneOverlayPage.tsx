@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
+import { SyncDebugHud } from '../SyncDebugHud';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
 
 interface StandaloneOverlayPageProps {
@@ -12,7 +13,7 @@ const CANONICAL_STAGE_H = 720;
 
 /**
  * Public OBS Studio Browser Source & vMix Web Browser Input output route
- * (`/overlay?id=<access_id>`, also supports `?uid=<access_id>&source=obs`).
+ * (`/overlay?id=<access_id>`, also supports `?uid=<access_id>&match=<matchId>&debug=1`).
  * Works WITHOUT login so broadcast software can load the feed directly.
  * Supports true alpha transparency, `?bg=green` chroma-key mode,
  * 1920x1080, 1280x720, and any custom Browser Source width/height.
@@ -44,7 +45,13 @@ export function StandaloneOverlayPage({
     };
   }, [matchId]);
 
-  const { state } = useCricketOverlayListener(uid, resolvedMatchId);
+  const {
+    uid: canonicalRoomId,
+    state,
+    connectionStatus,
+    lastUpdatedAt,
+    lastSyncSource,
+  } = useCricketOverlayListener(uid, resolvedMatchId);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -138,6 +145,15 @@ export function StandaloneOverlayPage({
           bgMode={bgMode}
         />
       </div>
+      <SyncDebugHud
+        roomId={canonicalRoomId}
+        matchId={resolvedMatchId || state?.activeMatchId}
+        status={connectionStatus}
+        lastUpdatedAt={lastUpdatedAt}
+        revision={state?.revision}
+        source={lastSyncSource}
+        label="CRICKET OVERLAY"
+      />
     </div>
   );
 }

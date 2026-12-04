@@ -1,9 +1,9 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
-  setDoc,
-  updateDoc,
+  writeBatch,
   type FieldValue,
   type Timestamp,
 } from 'firebase/firestore';
@@ -24,12 +24,30 @@ import type {
 
 const ID_CLEAN_RE = /[^a-zA-Z0-9_-]/g;
 
+/**
+ * Sanitizes generic Firestore document IDs (match IDs, action IDs, device IDs)
+ * while preserving exact case.
+ */
 export function sanitizeFirestoreDocId(raw: string, maxLen = 64): string {
   const cleaned = String(raw || '')
     .trim()
     .replace(ID_CLEAN_RE, '_')
     .slice(0, maxLen);
   return cleaned || 'default_room';
+}
+
+/**
+ * Canonical uppercase room ID for `/liveScoreboards/{roomId}` so Mobile Controller
+ * and vMix/OBS Overlay URLs (`?id=abc` vs `?id=ABC`) ALWAYS resolve to the exact
+ * same Firestore document.
+ */
+export function sanitizeLiveFirestoreRoomId(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(ID_CLEAN_RE, '_')
+    .slice(0, 64);
+  return cleaned || 'DEFAULT_ROOM';
 }
 
 function clampString(val: unknown, maxLen: number): string {
@@ -223,7 +241,7 @@ function buildCoreScoreboardPayload(
   return {
     activeMatchId,
     core: {
-      roomId: sanitizeFirestoreDocId(roomId, 64),
+      roomId: sanitizeLiveFirestoreRoomId(roomId),
       ownerUid: sanitizeFirestoreDocId(ownerUid, 128),
       matchStatus: resolveMatchStatus(activeMatch.status),
       runs: clampInt(inn.runs, 0, 9999),
@@ -261,8 +279,32 @@ export interface TransactionCommitResult {
   skippedNoMatch?: boolean;
 }
 
+const knownExistingRooms = new Set<string>();
+const knownExistingMatches = new Set<string>();
 const lastSyncedRoomSnapshot = new Map<string, Record<string, unknown>>();
+const lastSyncedMatchSnapshot = new Map<string, Record<string, unknown>>();
 const lastSyncedRoomRevision = new Map<string, number>();
+
+export function clearLiveFirestoreCache(rawRoomId?: string): void {
+  if (!rawRoomId) {
+    knownExistingRooms.clear();
+    knownExistingMatches.clear();
+    lastSyncedRoomSnapshot.clear();
+    lastSyncedMatchSnapshot.clear();
+    lastSyncedRoomRevision.clear();
+    return;
+  }
+  const cleanRoomId = sanitizeLiveFirestoreRoomId(rawRoomId);
+  knownExistingRooms.delete(cleanRoomId);
+  lastSyncedRoomSnapshot.delete(cleanRoomId);
+  lastSyncedRoomRevision.delete(cleanRoomId);
+  for (const key of Array.from(knownExistingMatches)) {
+    if (key.startsWith(`${cleanRoomId}/`)) {
+      knownExistingMatches.delete(key);
+      lastSyncedMatchSnapshot.delete(key);
+    }
+  }
+}
 
 function computeChangedFields(
   prev: Record<string, unknown>,
@@ -286,10 +328,14 @@ function computeChangedFields(
 }
 
 /**
- * Lightweight live scoreboard writer:
- * - Zero Firestore reads per ball (avoids `runTransaction` 2-read overhead & quota burn)
- * - Uses partial `updateDoc` sending ONLY changed fields after the initial room doc is written
- * - Falls back to single `setDoc` only if the room document does not exist yet
+ * Atomic, low-latency Firestore live scoreboard writer:
+ * - Checks document existence ONCE per room/match via `getDoc` (preventing the
+ *   Firestore Rules `permission-denied` error thrown when `updateDoc` runs on a
+ *   non-existent document).
+ * - Commits BOTH `/liveScoreboards/{roomId}` AND `/liveScoreboards/{roomId}/matches/{matchId}`
+ *   atomically in a single `writeBatch` so both room-level (`/overlay?id=ROOM`) and
+ *   match-specific (`/overlay?id=ROOM&match=MATCH_ID`) vMix overlays update in real time.
+ * - Sends minimal partial field diffs on subsequent ball-by-ball updates with zero reads.
  */
 export async function commitLiveScoreboardTransaction(params: {
   roomId: string;
@@ -298,11 +344,11 @@ export async function commitLiveScoreboardTransaction(params: {
   deviceId: string;
 }): Promise<TransactionCommitResult> {
   const currentUser = auth.currentUser;
-  if (!currentUser) {
+  if (!currentUser || !currentUser.emailVerified) {
     return { ok: false, permissionDenied: true };
   }
 
-  const cleanRoomId = sanitizeFirestoreDocId(params.roomId, 64);
+  const cleanRoomId = sanitizeLiveFirestoreRoomId(params.roomId);
   const prevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
   const nextRevision = Math.max(prevRev + 1, Math.max(1, params.state.revision || 1));
 
@@ -318,98 +364,133 @@ export async function commitLiveScoreboardTransaction(params: {
     return { ok: true, skippedNoMatch: true };
   }
 
+  const cleanMatchId = built.activeMatchId;
+  const matchCacheKey = `${cleanRoomId}/${cleanMatchId}`;
   const roomPath = `liveScoreboards/${cleanRoomId}`;
   const roomRef = doc(db, 'liveScoreboards', cleanRoomId);
+  const matchRef = doc(db, 'liveScoreboards', cleanRoomId, 'matches', cleanMatchId);
   const startedAt = performance.now();
 
-  const fullMutableFields: Record<string, unknown> = {
+  const fullRoomFields: Record<string, unknown> = {
     ...built.core,
-    activeMatchId: built.activeMatchId,
+    activeMatchId: cleanMatchId,
     revision: nextRevision,
   };
 
+  const fullMatchFields: Record<string, unknown> = {
+    ...built.core,
+    matchId: cleanMatchId,
+    revision: nextRevision,
+  };
+
+  const prevRoomSnap = lastSyncedRoomSnapshot.get(cleanRoomId);
+  if (prevRoomSnap && prevRoomSnap.lastActionId === built.core.lastActionId) {
+    return {
+      ok: true,
+      deduplicated: true,
+      committedRevision: prevRev || nextRevision,
+      latencyMs: 1,
+    };
+  }
+
   try {
-    const prevSnapshot = lastSyncedRoomSnapshot.get(cleanRoomId);
-
-    if (prevSnapshot) {
-      if (prevSnapshot.lastActionId === built.core.lastActionId) {
-        return {
-          ok: true,
-          deduplicated: true,
-          committedRevision: prevRev || nextRevision,
-          latencyMs: 1,
-        };
-      }
-
-      const changed = computeChangedFields(prevSnapshot, fullMutableFields);
-      // Never touch immutable fields during partial update
-      delete changed.roomId;
-      delete changed.ownerUid;
-
-      if (Object.keys(changed).length === 0) {
-        return {
-          ok: true,
-          deduplicated: true,
-          committedRevision: prevRev || nextRevision,
-          latencyMs: 1,
-        };
-      }
-
-      changed.updatedAt = serverTimestamp();
-
-      try {
-        await updateDoc(roomRef, changed);
-      } catch (updateErr) {
-        const updateMsg =
-          updateErr instanceof Error ? updateErr.message.toLowerCase() : String(updateErr).toLowerCase();
-        const updateCode =
-          typeof updateErr === 'object' && updateErr !== null && 'code' in updateErr
-            ? String((updateErr as { code?: unknown }).code || '')
-            : '';
-
-        if (updateCode === 'not-found' || updateMsg.includes('no document to update')) {
-          const nowStamp = serverTimestamp();
-          await setDoc(roomRef, {
-            ...fullMutableFields,
-            createdAt: nowStamp,
-            updatedAt: nowStamp,
-          });
-        } else {
-          throw updateErr;
-        }
-      }
-    } else {
-      // First write in this session: try lightweight updateDoc first, fall back to setDoc on not-found
-      const updatePayload: Record<string, unknown> = {
-        ...fullMutableFields,
-        updatedAt: serverTimestamp(),
-      };
-      delete updatePayload.roomId;
-      delete updatePayload.ownerUid;
-
-      try {
-        await updateDoc(roomRef, updatePayload);
-      } catch (firstErr) {
-        const firstMsg =
-          firstErr instanceof Error ? firstErr.message.toLowerCase() : String(firstErr).toLowerCase();
-        const firstCode =
-          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
-            ? String((firstErr as { code?: unknown }).code || '')
-            : '';
-        if (firstCode === 'not-found' || firstMsg.includes('no document to update')) {
-          const nowStamp = serverTimestamp();
-          await setDoc(roomRef, {
-            ...fullMutableFields,
-            createdAt: nowStamp,
-            updatedAt: nowStamp,
-          });
-        } else {
-          throw firstErr;
+    // One-time existence checks per room & match (zero reads on subsequent ball pushes!)
+    if (!knownExistingRooms.has(cleanRoomId)) {
+      const existingRoom = await getDoc(roomRef);
+      if (existingRoom.exists()) {
+        knownExistingRooms.add(cleanRoomId);
+        const remoteRev = Number(existingRoom.data()?.revision || 0);
+        if (Number.isFinite(remoteRev) && remoteRev > prevRev) {
+          lastSyncedRoomRevision.set(cleanRoomId, remoteRev);
         }
       }
     }
 
-    lastSyncedRoomSnapshot.set(cleanRoomId, fullMutableFields);
+    if (!knownExistingMatches.has(matchCacheKey)) {
+      const existingMatch = await getDoc(matchRef);
+      if (existingMatch.exists()) {
+        knownExistingMatches.add(matchCacheKey);
+      }
+    }
+
+    const nowStamp = serverTimestamp();
+    const batch = writeBatch(db);
+    let opsAdded = 0;
+
+    // 1. Room document: `/liveScoreboards/{roomId}`
+    if (!knownExistingRooms.has(cleanRoomId)) {
+      batch.set(roomRef, {
+        ...fullRoomFields,
+        createdAt: nowStamp,
+        updatedAt: nowStamp,
+      });
+      opsAdded += 1;
+    } else if (prevRoomSnap) {
+      const roomDiff = computeChangedFields(prevRoomSnap, fullRoomFields);
+      delete roomDiff.roomId;
+      delete roomDiff.ownerUid;
+      if (Object.keys(roomDiff).length > 0) {
+        roomDiff.updatedAt = nowStamp;
+        batch.update(roomRef, roomDiff);
+        opsAdded += 1;
+      }
+    } else {
+      const roomUpdate: Record<string, unknown> = {
+        ...fullRoomFields,
+        updatedAt: nowStamp,
+      };
+      delete roomUpdate.roomId;
+      delete roomUpdate.ownerUid;
+      batch.update(roomRef, roomUpdate);
+      opsAdded += 1;
+    }
+
+    // 2. Match snapshot subdocument: `/liveScoreboards/{roomId}/matches/{matchId}`
+    const prevMatchSnap = lastSyncedMatchSnapshot.get(matchCacheKey);
+    if (!knownExistingMatches.has(matchCacheKey)) {
+      batch.set(matchRef, {
+        ...fullMatchFields,
+        createdAt: nowStamp,
+        updatedAt: nowStamp,
+      });
+      opsAdded += 1;
+    } else if (prevMatchSnap) {
+      const matchDiff = computeChangedFields(prevMatchSnap, fullMatchFields);
+      delete matchDiff.roomId;
+      delete matchDiff.matchId;
+      delete matchDiff.ownerUid;
+      if (Object.keys(matchDiff).length > 0) {
+        matchDiff.updatedAt = nowStamp;
+        batch.update(matchRef, matchDiff);
+        opsAdded += 1;
+      }
+    } else {
+      const matchUpdate: Record<string, unknown> = {
+        ...fullMatchFields,
+        updatedAt: nowStamp,
+      };
+      delete matchUpdate.roomId;
+      delete matchUpdate.matchId;
+      delete matchUpdate.ownerUid;
+      batch.update(matchRef, matchUpdate);
+      opsAdded += 1;
+    }
+
+    if (opsAdded === 0) {
+      return {
+        ok: true,
+        deduplicated: true,
+        committedRevision: prevRev || nextRevision,
+        latencyMs: 1,
+      };
+    }
+
+    await batch.commit();
+
+    knownExistingRooms.add(cleanRoomId);
+    knownExistingMatches.add(matchCacheKey);
+    lastSyncedRoomSnapshot.set(cleanRoomId, fullRoomFields);
+    lastSyncedMatchSnapshot.set(matchCacheKey, fullMatchFields);
     lastSyncedRoomRevision.set(cleanRoomId, nextRevision);
 
     return {
@@ -419,6 +500,10 @@ export async function commitLiveScoreboardTransaction(params: {
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
   } catch (error) {
+    // Clear cached existence on failure so the next retry re-verifies cleanly
+    knownExistingRooms.delete(cleanRoomId);
+    knownExistingMatches.delete(matchCacheKey);
+
     const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
     if (
       msg.includes('offline') ||
@@ -447,9 +532,11 @@ export async function commitLiveScoreboardTransaction(params: {
 export function applyLiveDocToSuiteState(
   prevState: CricketSuiteState | null,
   liveDoc: FirestoreLiveScoreboardDoc | FirestoreLiveMatchDoc,
-  roomId: string
+  roomId: string,
+  options?: { allowRevisionAdopt?: boolean }
 ): CricketSuiteState {
-  const base = prevState ?? createInitialCricketSuiteState(roomId);
+  const canonicalRoom = sanitizeLiveFirestoreRoomId(roomId);
+  const base = prevState ?? createInitialCricketSuiteState(canonicalRoom);
   const liveMatch = liveDoc.matchState;
   const liveTeams = Array.isArray(liveDoc.teams) ? liveDoc.teams : [];
 
@@ -503,11 +590,15 @@ export function applyLiveDocToSuiteState(
       ? liveDoc.activeMatchId
       : liveMatch?.id || base.activeMatchId;
 
+  const adoptedRevision = options?.allowRevisionAdopt
+    ? Math.max(1, liveDoc.revision || 1)
+    : Math.max(base.revision || 0, liveDoc.revision || 1);
+
   return {
     ...base,
     version: 2,
-    uid: roomId,
-    revision: Math.max(base.revision || 0, liveDoc.revision || 1),
+    uid: canonicalRoom,
+    revision: adoptedRevision,
     updatedAt: Math.max(base.updatedAt || 0, updatedAtMs),
     lastModifiedByDevice: liveDoc.deviceId,
     activeMatchId: resolvedActiveMatchId,
@@ -534,14 +625,8 @@ export interface LiveSnapshotEvent {
 
 /**
  * Attaches a single-document real-time `onSnapshot` listener ONLY to the
- * active room document (`/liveScoreboards/{roomId}`) or specific match document
- * (`/liveScoreboards/{roomId}/matches/{matchId}`).
- *
- * Guarantees:
- * - Zero collection-wide reads
- * - Zero polling loops
- * - Automatic WebChannel reconnection after temporary internet drops
- * - Immediate cleanup on unmount or active match change
+ * canonical room document (`/liveScoreboards/{ROOM_ID}`) or specific match document
+ * (`/liveScoreboards/{ROOM_ID}/matches/{matchId}`).
  */
 export function subscribeLiveScoreboardDoc(params: {
   roomId: string;
@@ -549,7 +634,7 @@ export function subscribeLiveScoreboardDoc(params: {
   onData: (event: LiveSnapshotEvent) => void;
   onStatusChange?: (status: FirestoreConnectionStatus) => void;
 }): () => void {
-  const cleanRoomId = sanitizeFirestoreDocId(params.roomId, 64);
+  const cleanRoomId = sanitizeLiveFirestoreRoomId(params.roomId);
   const cleanMatchId = params.matchId
     ? sanitizeFirestoreDocId(params.matchId, 128)
     : undefined;
@@ -582,6 +667,10 @@ export function subscribeLiveScoreboardDoc(params: {
       }
 
       if (!snapshot.exists()) return;
+      knownExistingRooms.add(cleanRoomId);
+      if (cleanMatchId) {
+        knownExistingMatches.add(`${cleanRoomId}/${cleanMatchId}`);
+      }
       const raw = snapshot.data() as FirestoreLiveScoreboardDoc | FirestoreLiveMatchDoc;
       if (!raw || typeof raw !== 'object' || !raw.matchState) return;
 

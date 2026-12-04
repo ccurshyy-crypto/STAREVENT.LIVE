@@ -64,6 +64,7 @@ export function CricketSuiteApp({
 }: CricketSuiteAppProps) {
   const {
     uid,
+    canonicalRoomId,
     state,
     loadStatus,
     loadError,
@@ -71,6 +72,8 @@ export function CricketSuiteApp({
     firebaseUser,
     firestoreStatus,
     lastSyncLatencyMs,
+    lastSyncedAt,
+    lastSyncSource,
     connectFirebaseLive,
     updateState,
     resetDemoData,
@@ -221,10 +224,10 @@ export function CricketSuiteApp({
   );
 
   const overlayUrl = useMemo(() => {
-    const basePath = `/overlay?id=${encodeURIComponent(uid)}`;
+    const basePath = `/overlay?id=${encodeURIComponent(canonicalRoomId || uid)}`;
     if (typeof window === 'undefined') return basePath;
     return `${window.location.origin}${basePath}`;
-  }, [uid]);
+  }, [canonicalRoomId, uid]);
 
   const handleCopyOverlayUrl = useCallback(
     (customUrl?: string, label = 'OBS / vMix Overlay Link') => {
@@ -890,6 +893,9 @@ export function CricketSuiteApp({
                     onToast={showToast}
                     firestoreStatus={firestoreStatus}
                     lastSyncLatencyMs={lastSyncLatencyMs}
+                    lastSyncedAt={lastSyncedAt}
+                    lastSyncSource={lastSyncSource}
+                    canonicalRoomId={canonicalRoomId}
                     firebaseUserEmail={firebaseUser?.email}
                     onConnectFirebaseLive={connectFirebaseLive}
                     onSyncNow={syncNow}

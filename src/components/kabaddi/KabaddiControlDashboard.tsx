@@ -222,7 +222,20 @@ export function KabaddiControlDashboard({
   onToast,
   initialTheme,
 }: KabaddiControlDashboardProps) {
-  const { uid, state, syncing, canUndo, updateState, undo } = useKabaddiStore(rawUid, false);
+  const {
+    uid,
+    roomId,
+    state,
+    syncing,
+    connectionStatus,
+    lastUpdatedAt,
+    lastSyncSource,
+    canUndo,
+    updateState,
+    undo,
+    syncNow,
+  } = useKabaddiStore(rawUid, false);
+  const [syncInspectorOpen, setSyncInspectorOpen] = useState(false);
 
   useEffect(() => {
     if (!initialTheme) return;
@@ -1756,11 +1769,100 @@ export function KabaddiControlDashboard({
               <h1 className="font-display text-sm sm:text-xl font-black text-slate-900 tracking-tight truncate">
                 Kabaddi Scoreboard
               </h1>
-              {syncing && (
-                <span className="hidden sm:inline-block text-[10px] font-mono font-bold text-[#EA580C] bg-orange-50 border border-orange-200 px-2 py-0.5 rounded">
-                  Syncing
-                </span>
-              )}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSyncInspectorOpen((prev) => !prev)}
+                  title="Inspect live Kabaddi vMix sync status, Room ID, and timestamp"
+                  className={`inline-flex items-center gap-1.5 text-[10px] font-mono font-bold px-2 py-0.5 rounded border transition-colors ${
+                    connectionStatus === 'connected'
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      : connectionStatus === 'offline'
+                        ? 'text-red-700 bg-red-50 border-red-200'
+                        : 'text-[#EA580C] bg-orange-50 border-orange-200'
+                  }`}
+                >
+                  <span
+                    className={`inline-block w-1.5 h-1.5 rounded-full ${
+                      connectionStatus === 'connected'
+                        ? 'bg-emerald-500'
+                        : connectionStatus === 'offline'
+                          ? 'bg-red-500'
+                          : 'bg-amber-500'
+                    }`}
+                  />
+                  <span>
+                    {syncing
+                      ? 'Syncing'
+                      : connectionStatus === 'connected'
+                        ? 'Live Sync'
+                        : connectionStatus === 'offline'
+                          ? 'Offline'
+                          : 'Connecting'}
+                  </span>
+                </button>
+
+                {syncInspectorOpen && (
+                  <div className="absolute left-0 top-full mt-1.5 z-50 w-64 rounded-xl bg-slate-950 text-white border border-white/20 shadow-2xl p-3 text-[11px] font-mono space-y-2">
+                    <div className="flex items-center justify-between border-b border-white/15 pb-1.5">
+                      <span className="font-bold tracking-wide text-emerald-300">
+                        KABADDI vMix SYNC
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSyncInspectorOpen(false)}
+                        className="text-slate-400 hover:text-white px-1 leading-none"
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-[10px]">
+                      <span className="text-slate-400">STATUS:</span>
+                      <span className="uppercase font-bold text-white">{connectionStatus}</span>
+                      <span className="text-slate-400">ROOM ID:</span>
+                      <span className="font-bold text-amber-300 break-all">{roomId}</span>
+                      <span className="text-slate-400">UPDATED:</span>
+                      <span className="tabular-nums text-white">
+                        {lastUpdatedAt
+                          ? new Date(lastUpdatedAt).toLocaleTimeString([], {
+                              hour12: false,
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })
+                          : 'Pending...'}
+                        {` (rev #${state.revision || 1})`}
+                      </span>
+                      <span className="text-slate-400">CHANNEL:</span>
+                      <span className="uppercase text-sky-300">{lastSyncSource}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/15">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          syncNow();
+                          notify('Force synced Kabaddi scoreboard to vMix.');
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-sans font-bold"
+                      >
+                        Sync Now
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const sep = overlayUrl.includes('?') ? '&' : '?';
+                          void copyClipboard(`${overlayUrl}${sep}debug=1`).then((ok) => {
+                            if (ok) notify('Kabaddi vMix Debug URL copied!');
+                          });
+                        }}
+                        className="flex-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-white/20 text-amber-300 text-[10px] font-sans font-bold"
+                      >
+                        Copy Debug URL
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Right Toolbar Matching Reference Controls in White & Orange */}

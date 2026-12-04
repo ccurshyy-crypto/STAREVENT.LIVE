@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   pushKabaddiBoardToFirestore,
+  sanitizeKabaddiRoomId,
   subscribeKabaddiBoardFromFirestore,
 } from '../lib/firestoreKabaddiSync';
+import type { FirestoreConnectionStatus } from '../lib/firestoreLiveSync';
+import {
+  fetchLatestRealtimeRoomPayload,
+  pushRealtimeRoomPayload,
+  subscribeRealtimeRoomStream,
+} from '../lib/realtimeLiveSync';
 import { createInitialKabaddiState, KabaddiScoreboardState } from '../types/kabaddi';
 
 const STORAGE_PREFIX = 'starevent_kabaddi_v1:';
@@ -22,13 +29,14 @@ const DEVICE_ID = (() => {
 export function sanitizeKabaddiUid(raw: string | null | undefined): string {
   const cleaned = String(raw || '')
     .trim()
-    .replace(/[^A-Za-z0-9_-]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
     .slice(0, 48);
   return cleaned || 'STAR-KABADDI';
 }
 
 function getKabaddiRoomRowId(uid: string): string {
-  return `kabaddi_${sanitizeKabaddiUid(uid)}`;
+  return sanitizeKabaddiRoomId(`KABADDI_${sanitizeKabaddiUid(uid)}`);
 }
 
 function loadLocalKabaddiState(uid: string): KabaddiScoreboardState | null {
@@ -83,10 +91,21 @@ function normalizeRemoteKabaddi(
   };
 }
 
+interface KabaddiRealtimeEnvelope extends Record<string, unknown> {
+  roomId: string;
+  revision: number;
+  actionId: string;
+  deviceId: string;
+  updatedAt: number;
+  boardState: KabaddiScoreboardState;
+}
+
 /**
  * Real-time synchronized Kabaddi Scoreboard Store.
- * Syncs instantaneously across same-device tabs (BroadcastChannel + localStorage)
- * and across Mobile / Desktop / OBS Studio / vMix (Firebase Firestore `/liveKabaddi/{roomId}`).
+ * Syncs instantaneously across:
+ * 1. Express Real-Time SSE Hub (`/api/live-sync/KABADDI_<UID>`) — works from mobile with zero Google Auth!
+ * 2. Firebase Firestore (`/liveKabaddi/KABADDI_<UID>`) — persistent cloud sync when signed in!
+ * 3. Same-device tabs (BroadcastChannel + localStorage).
  */
 export function useKabaddiStore(rawUid: string, readOnly = false) {
   const uid = sanitizeKabaddiUid(rawUid);
@@ -97,86 +116,238 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
   );
   const [history, setHistory] = useState<KabaddiScoreboardState[]>([]);
   const [syncing, setSyncing] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<FirestoreConnectionStatus>(
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'reconnecting'
+  );
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(
+    () => loadLocalKabaddiState(uid)?.updatedAt ?? null
+  );
+  const [lastSyncSource, setLastSyncSource] = useState<'sse' | 'firestore' | 'both' | 'local' | 'none'>('local');
 
   const stateRef = useRef<KabaddiScoreboardState>(state);
   stateRef.current = state;
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const pushTimerRef = useRef<number | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+  const queuedPushRef = useRef<KabaddiScoreboardState | null>(null);
+  const inFlightPushRef = useRef(false);
+  const lastAppliedActionIdRef = useRef<string>('');
 
   const pushToCloud = useCallback(
-    async (next: KabaddiScoreboardState) => {
+    async (explicitNext?: KabaddiScoreboardState) => {
       if (readOnly) return;
+      if (explicitNext) {
+        queuedPushRef.current = explicitNext;
+      }
+      if (inFlightPushRef.current) return;
+      const next = queuedPushRef.current;
+      if (!next) return;
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setConnectionStatus('offline');
+        return;
+      }
+
+      if (retryTimerRef.current) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+
+      queuedPushRef.current = null;
+      inFlightPushRef.current = true;
       setSyncing(true);
+      setConnectionStatus('syncing');
+
+      const actionId = `kbd_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+      let sseOk = false;
+      let fsOk = false;
       try {
-        await pushKabaddiBoardToFirestore(rowId, next, DEVICE_ID);
-      } catch {
-        // Offline or network hiccup — local cache and BroadcastChannel remain intact
+        const [sseRes, fsRes] = await Promise.all([
+          pushRealtimeRoomPayload({
+            roomId: rowId,
+            snapshot: {
+              roomId: rowId,
+              revision: next.revision || 1,
+              actionId,
+              deviceId: DEVICE_ID,
+              updatedAt: next.updatedAt || Date.now(),
+              boardState: next,
+            },
+          }),
+          pushKabaddiBoardToFirestore(rowId, next, DEVICE_ID).catch(() => false),
+        ]);
+
+        sseOk = Boolean(sseRes.ok);
+        fsOk = Boolean(fsRes);
+
+        if (sseOk || fsOk) {
+          lastAppliedActionIdRef.current = actionId;
+          setLastUpdatedAt(sseRes.updatedAt || next.updatedAt || Date.now());
+          setLastSyncSource(sseOk && fsOk ? 'both' : sseOk ? 'sse' : 'firestore');
+          if (!queuedPushRef.current) {
+            setConnectionStatus('connected');
+          }
+        } else if (sseRes.offline) {
+          if (!queuedPushRef.current) queuedPushRef.current = next;
+          setConnectionStatus('offline');
+        } else {
+          if (!queuedPushRef.current) queuedPushRef.current = next;
+          setConnectionStatus('reconnecting');
+          retryTimerRef.current = window.setTimeout(() => {
+            retryTimerRef.current = null;
+            if (queuedPushRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+              void pushToCloud();
+            }
+          }, 1500);
+        }
       } finally {
-        setSyncing(false);
+        inFlightPushRef.current = false;
+        setSyncing(Boolean(queuedPushRef.current));
+        if (
+          (sseOk || fsOk) &&
+          queuedPushRef.current &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
+          void pushToCloud();
+        }
       }
     },
     [readOnly, rowId]
   );
 
-  // Subscribe to Firebase Firestore + BroadcastChannel + storage events
+  // Subscribe to Express SSE Hub + Firebase Firestore + BroadcastChannel + storage events
   useEffect(() => {
     let active = true;
+    let sseConnected = false;
+    let fsConnected = false;
+
     const localInitial = loadLocalKabaddiState(uid) ?? createInitialKabaddiState(uid);
     setState(localInitial);
+    if (localInitial.updatedAt) {
+      setLastUpdatedAt(localInitial.updatedAt);
+    }
 
-    // 1. Firebase Firestore live onSnapshot listener
-    const unsubscribeFirestore = subscribeKabaddiBoardFromFirestore(rowId, (rawBoard) => {
+    const applyIncoming = (
+      rawBoard: unknown,
+      source: 'sse' | 'firestore' | 'local',
+      actionId?: string
+    ) => {
       if (!active) return;
+      if (actionId && actionId === lastAppliedActionIdRef.current) return;
       const incoming = normalizeRemoteKabaddi(rawBoard, uid);
       if (!incoming) return;
       if (incoming.lastModifiedByDevice === DEVICE_ID && !readOnly) return;
+
       const curr = stateRef.current;
-      if (
+      const accept =
         readOnly ||
         incoming.revision > curr.revision ||
-        incoming.updatedAt > curr.updatedAt
-      ) {
+        incoming.updatedAt > curr.updatedAt ||
+        (incoming.lastModifiedByDevice &&
+          incoming.lastModifiedByDevice !== curr.lastModifiedByDevice &&
+          incoming.updatedAt >= curr.updatedAt);
+
+      if (accept) {
+        if (actionId) lastAppliedActionIdRef.current = actionId;
         setState(incoming);
         saveLocalKabaddiState(uid, incoming);
+        setLastUpdatedAt(incoming.updatedAt || Date.now());
+        setLastSyncSource(source);
       }
+    };
+
+    // 1. PRIMARY: Express Real-Time SSE Stream (works in vMix/OBS & mobile with zero auth!)
+    const unsubscribeSse = subscribeRealtimeRoomStream<KabaddiRealtimeEnvelope>({
+      roomId: rowId,
+      onStatusChange: (status) => {
+        if (!active) return;
+        sseConnected = status === 'connected';
+        if (status === 'connected' || !fsConnected) {
+          setConnectionStatus(status);
+        }
+      },
+      onSnapshot: (envelope) => {
+        if (!active) return;
+        sseConnected = true;
+        setConnectionStatus('connected');
+        applyIncoming(envelope?.boardState, 'sse', envelope?.actionId);
+      },
     });
 
-    // 2. BroadcastChannel for instant 0ms same-browser sync
+    // Immediate cold-start fetch from SSE hub
+    void fetchLatestRealtimeRoomPayload<KabaddiRealtimeEnvelope>(rowId).then((envelope) => {
+      if (!active || !envelope?.boardState) return;
+      applyIncoming(envelope.boardState, 'sse', envelope.actionId);
+    });
+
+    // 2. PARALLEL: Firebase Firestore live onSnapshot listener
+    const unsubscribeFirestore = subscribeKabaddiBoardFromFirestore(
+      rowId,
+      (rawBoard) => {
+        if (!active) return;
+        fsConnected = true;
+        setConnectionStatus('connected');
+        applyIncoming(rawBoard, 'firestore');
+      },
+      (status) => {
+        if (!active) return;
+        fsConnected = status === 'connected';
+        if (status === 'connected' || !sseConnected) {
+          setConnectionStatus(status);
+        }
+      }
+    );
+
+    // 3. BroadcastChannel for instant 0ms same-browser sync
     let bc: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       bc = new BroadcastChannel(`${CHANNEL_PREFIX}${uid}`);
       channelRef.current = bc;
       bc.onmessage = (ev: MessageEvent<KabaddiScoreboardState>) => {
-        const incoming = normalizeRemoteKabaddi(ev.data, uid);
-        if (!incoming) return;
-        if (incoming.lastModifiedByDevice === DEVICE_ID && !readOnly) return;
-        setState(incoming);
-        saveLocalKabaddiState(uid, incoming);
+        applyIncoming(ev.data, 'local');
       };
     }
 
-    // 3. localStorage event fallback
+    // 4. localStorage event fallback
     const onStorage = (ev: StorageEvent) => {
       if (ev.key !== `${STORAGE_PREFIX}${uid}` || !ev.newValue) return;
       try {
-        const incoming = normalizeRemoteKabaddi(JSON.parse(ev.newValue), uid);
-        if (incoming) setState(incoming);
+        applyIncoming(JSON.parse(ev.newValue), 'local');
       } catch {
         // Ignore malformed
       }
     };
     window.addEventListener('storage', onStorage);
 
+    // 5. Fallback resync ONLY if neither SSE nor Firestore reports connected
+    const fallbackTimer = window.setInterval(() => {
+      if (!active || sseConnected || fsConnected) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      void fetchLatestRealtimeRoomPayload<KabaddiRealtimeEnvelope>(rowId).then((envelope) => {
+        if (!active || !envelope?.boardState) return;
+        applyIncoming(envelope.boardState, 'sse', envelope.actionId);
+      });
+    }, 10_000);
+
+    // Push initial controller state once on mount so already-open vMix overlays hydrate immediately
+    if (!readOnly) {
+      void pushToCloud(localInitial);
+    }
+
     return () => {
       active = false;
+      window.clearInterval(fallbackTimer);
+      unsubscribeSse();
       unsubscribeFirestore();
       window.removeEventListener('storage', onStorage);
       if (bc) bc.close();
       channelRef.current = null;
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+      if (retryTimerRef.current) window.clearTimeout(retryTimerRef.current);
     };
-  }, [uid, rowId, readOnly]);
+  }, [uid, rowId, readOnly, pushToCloud]);
 
   const updateState = useCallback(
     (
@@ -203,9 +374,10 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
           // Ignore closed channel
         }
         if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+        // Zero-lag optimistic push (40ms coalesce for rapid taps, never stuck)
         pushTimerRef.current = window.setTimeout(() => {
           void pushToCloud(next);
-        }, 120);
+        }, 40);
         return next;
       });
     },
@@ -235,12 +407,22 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
     });
   }, [pushToCloud, readOnly, uid]);
 
+  const syncNow = useCallback(() => {
+    if (readOnly) return;
+    void pushToCloud(stateRef.current);
+  }, [pushToCloud, readOnly]);
+
   return {
     uid,
+    roomId: rowId,
     state,
     syncing,
+    connectionStatus,
+    lastUpdatedAt,
+    lastSyncSource,
     canUndo: history.length > 0,
     updateState,
     undo,
+    syncNow,
   };
 }

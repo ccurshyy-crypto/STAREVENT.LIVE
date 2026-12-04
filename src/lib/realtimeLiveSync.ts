@@ -19,12 +19,18 @@ import type {
 
 const ID_CLEAN_RE = /[^a-zA-Z0-9_-]/g;
 
+/**
+ * Canonical case-normalized room key shared across Mobile Controller,
+ * Express SSE Hub (`/api/live-sync/:roomId`), Firebase Firestore live docs,
+ * and vMix/OBS Overlay URLs (`?id=...` / `?uid=...`).
+ */
 export function sanitizeLiveRoomId(raw: string): string {
   const cleaned = String(raw || '')
     .trim()
+    .toUpperCase()
     .replace(ID_CLEAN_RE, '_')
     .slice(0, 64);
-  return cleaned || 'default_room';
+  return cleaned || 'DEFAULT_ROOM';
 }
 
 export interface CompactLiveScoreboardSnapshot {
@@ -34,6 +40,7 @@ export interface CompactLiveScoreboardSnapshot {
   actionId: string;
   deviceId: string;
   updatedAt: number;
+  forceReset?: boolean;
   runs: number;
   wickets: number;
   oversText: string;
@@ -51,7 +58,9 @@ export interface CompactLiveScoreboardSnapshot {
 
 export interface LivePushResult {
   ok: boolean;
+  roomId?: string;
   revision?: number;
+  updatedAt?: number;
   deduplicated?: boolean;
   subscribers?: number;
   latencyMs?: number;
@@ -64,6 +73,7 @@ export function buildCompactLiveSnapshot(params: {
   roomId: string;
   actionId: string;
   deviceId: string;
+  forceReset?: boolean;
 }): CompactLiveScoreboardSnapshot {
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
   const { state } = params;
@@ -132,6 +142,7 @@ export function buildCompactLiveSnapshot(params: {
     actionId: params.actionId,
     deviceId: params.deviceId,
     updatedAt: Date.now(),
+    forceReset: Boolean(params.forceReset),
     runs: inn ? inn.runs : 0,
     wickets: inn ? inn.wickets : 0,
     oversText: inn ? formatOvers(inn.legalBalls) : '0.0',
@@ -151,9 +162,13 @@ export function buildCompactLiveSnapshot(params: {
 export function applyCompactLiveSnapshotToSuiteState(
   prevState: CricketSuiteState | null,
   snap: CompactLiveScoreboardSnapshot,
-  roomId: string
+  roomId: string,
+  options?: { allowRevisionAdopt?: boolean }
 ): CricketSuiteState {
-  const base = prevState ?? createInitialCricketSuiteState(roomId);
+  const base =
+    snap.forceReset || !prevState
+      ? createInitialCricketSuiteState(roomId)
+      : prevState;
   const liveMatch = snap.matchState;
   const liveTeams = Array.isArray(snap.teams) ? snap.teams : [];
 
@@ -200,11 +215,16 @@ export function applyCompactLiveSnapshotToSuiteState(
   const resolvedActiveMatchId =
     snap.activeMatchId || liveMatch?.id || base.activeMatchId;
 
+  const adoptedRevision =
+    snap.forceReset || options?.allowRevisionAdopt
+      ? Math.max(1, snap.revision || 1)
+      : Math.max(base.revision || 0, snap.revision || 1);
+
   return {
     ...base,
     version: 2,
-    uid: roomId,
-    revision: Math.max(base.revision || 0, snap.revision || 1),
+    uid: sanitizeLiveRoomId(roomId),
+    revision: adoptedRevision,
     updatedAt: Math.max(base.updatedAt || 0, snap.updatedAt || Date.now()),
     lastModifiedByDevice: snap.deviceId || base.lastModifiedByDevice,
     activeMatchId: resolvedActiveMatchId,
@@ -227,15 +247,11 @@ export function applyCompactLiveSnapshotToSuiteState(
 }
 
 /**
- * Pushes a compact live scoreboard update to the Express Real-Time Broadcast Hub.
- * Zero popups, zero manual setup — immediately fans out via SSE to every connected
- * OBS/vMix overlay and scorer device in ~20-100ms.
+ * Generic room payload publisher for Cricket, Kabaddi, and Auction SSE rooms.
  */
-export async function pushRealtimeScoreboardUpdate(params: {
+export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>(params: {
   roomId: string;
-  state: CricketSuiteState;
-  actionId: string;
-  deviceId: string;
+  snapshot: T;
   forceReset?: boolean;
 }): Promise<LivePushResult> {
   if (typeof window === 'undefined') return { ok: false };
@@ -244,16 +260,12 @@ export async function pushRealtimeScoreboardUpdate(params: {
   }
 
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
-  const snapshot = buildCompactLiveSnapshot({
-    state: params.state,
-    roomId: cleanRoomId,
-    actionId: params.actionId,
-    deviceId: params.deviceId,
-  });
-
   const startedAt = performance.now();
   const bodyStr = JSON.stringify({
-    snapshot,
+    snapshot: {
+      ...params.snapshot,
+      roomId: cleanRoomId,
+    },
     forceReset: Boolean(params.forceReset),
   });
 
@@ -275,14 +287,21 @@ export async function pushRealtimeScoreboardUpdate(params: {
 
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
+      roomId?: string;
       revision?: number;
+      updatedAt?: number;
       deduplicated?: boolean;
       subscribers?: number;
     };
 
     return {
       ok: Boolean(data.ok),
-      revision: typeof data.revision === 'number' ? data.revision : snapshot.revision,
+      roomId: data.roomId || cleanRoomId,
+      revision:
+        typeof data.revision === 'number'
+          ? data.revision
+          : Number(params.snapshot.revision) || 1,
+      updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
       deduplicated: Boolean(data.deduplicated),
       subscribers: typeof data.subscribers === 'number' ? data.subscribers : 0,
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
@@ -295,10 +314,10 @@ export async function pushRealtimeScoreboardUpdate(params: {
   }
 }
 
-export async function fetchLatestRealtimeSnapshot(
+export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>>(
   roomId: string,
   matchId?: string
-): Promise<CompactLiveScoreboardSnapshot | null> {
+): Promise<T | null> {
   if (typeof window === 'undefined') return null;
   const cleanRoomId = sanitizeLiveRoomId(roomId);
   const qs = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
@@ -314,7 +333,7 @@ export async function fetchLatestRealtimeSnapshot(
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
-      snapshot?: CompactLiveScoreboardSnapshot | null;
+      snapshot?: T | null;
     } | null;
     return data?.ok && data.snapshot ? data.snapshot : null;
   } catch {
@@ -323,17 +342,17 @@ export async function fetchLatestRealtimeSnapshot(
 }
 
 /**
- * Opens an automatic, self-healing Server-Sent Events (SSE) real-time stream
- * to `/api/live-sync/:roomId/stream`.
- *
- * Works natively in Chrome, Safari, Mobile browsers, OBS Studio Browser Source,
- * and vMix Web Browser with zero authentication popups and automatic reconnection.
+ * Self-healing Server-Sent Events (SSE) stream with a 30-second heartbeat watchdog
+ * and automatic `/latest` resync on reconnect. Built specifically for vMix CEF,
+ * OBS Browser Source, and mobile browsers where silent TCP drops can otherwise
+ * leave `EventSource` frozen without firing `onerror`.
  */
-export function subscribeRealtimeScoreboardStream(params: {
+export function subscribeRealtimeRoomStream<T extends object>(params: {
   roomId: string;
   matchId?: string;
-  onSnapshot: (snapshot: CompactLiveScoreboardSnapshot) => void;
+  onSnapshot: (snapshot: T) => void;
   onStatusChange?: (status: FirestoreConnectionStatus) => void;
+  onHeartbeat?: (serverTs: number) => void;
 }): () => void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => {};
@@ -346,7 +365,11 @@ export function subscribeRealtimeScoreboardStream(params: {
   let closed = false;
   let es: EventSource | null = null;
   let retryTimer: number | null = null;
+  let watchdogTimer: number | null = null;
   let retryDelayMs = 600;
+  let hasConnectedOnce = false;
+
+  const WATCHDOG_TIMEOUT_MS = 30_000;
 
   const clearRetry = () => {
     if (retryTimer !== null) {
@@ -355,10 +378,60 @@ export function subscribeRealtimeScoreboardStream(params: {
     }
   };
 
+  const clearWatchdog = () => {
+    if (watchdogTimer !== null) {
+      window.clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+  };
+
+  const pullLatestSafely = () => {
+    void fetchLatestRealtimeRoomPayload<T>(cleanRoomId, params.matchId).then((snap) => {
+      if (closed || !snap) return;
+      params.onSnapshot(snap);
+    });
+  };
+
+  const scheduleReconnect = () => {
+    if (closed) return;
+    clearWatchdog();
+    try {
+      es?.close();
+    } catch {
+      // ignore
+    }
+    es = null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      params.onStatusChange?.('offline');
+      return;
+    }
+    params.onStatusChange?.('reconnecting');
+    clearRetry();
+    const delay = retryDelayMs;
+    retryDelayMs = Math.min(4000, Math.round(retryDelayMs * 1.5));
+    retryTimer = window.setTimeout(() => {
+      retryTimer = null;
+      connect();
+    }, delay);
+  };
+
+  const armWatchdog = () => {
+    clearWatchdog();
+    if (closed) return;
+    watchdogTimer = window.setTimeout(() => {
+      watchdogTimer = null;
+      if (closed) return;
+      // No heartbeat/event received for 30s — stream is likely half-open in vMix CEF.
+      // Pull /latest immediately so zero updates are missed, then cleanly reconnect SSE.
+      pullLatestSafely();
+      scheduleReconnect();
+    }, WATCHDOG_TIMEOUT_MS);
+  };
+
   const handlePayload = (raw: string) => {
     try {
-      const parsed = JSON.parse(raw) as CompactLiveScoreboardSnapshot;
-      if (parsed && typeof parsed === 'object' && parsed.roomId) {
+      const parsed = JSON.parse(raw) as T;
+      if (parsed && typeof parsed === 'object') {
         params.onSnapshot(parsed);
       }
     } catch {
@@ -381,16 +454,40 @@ export function subscribeRealtimeScoreboardStream(params: {
 
     const source = new EventSource(url);
     es = source;
+    armWatchdog();
 
     source.addEventListener('connected', () => {
       if (closed) return;
       retryDelayMs = 600;
+      armWatchdog();
       params.onStatusChange?.('connected');
+      params.onHeartbeat?.(Date.now());
+      if (hasConnectedOnce) {
+        // After any reconnect, immediately reconcile with /latest so no ball was missed during gap
+        pullLatestSafely();
+      }
+      hasConnectedOnce = true;
+    });
+
+    source.addEventListener('ping', (evt) => {
+      if (closed) return;
+      retryDelayMs = 600;
+      armWatchdog();
+      params.onStatusChange?.('connected');
+      let ts = Date.now();
+      try {
+        const parsed = JSON.parse((evt as MessageEvent).data) as { ts?: number };
+        if (typeof parsed?.ts === 'number') ts = parsed.ts;
+      } catch {
+        // ignore
+      }
+      params.onHeartbeat?.(ts);
     });
 
     source.addEventListener('snapshot', (evt) => {
       if (closed) return;
       retryDelayMs = 600;
+      armWatchdog();
       params.onStatusChange?.('connected');
       handlePayload((evt as MessageEvent).data);
     });
@@ -398,6 +495,7 @@ export function subscribeRealtimeScoreboardStream(params: {
     source.addEventListener('update', (evt) => {
       if (closed) return;
       retryDelayMs = 600;
+      armWatchdog();
       params.onStatusChange?.('connected');
       handlePayload((evt as MessageEvent).data);
     });
@@ -405,29 +503,12 @@ export function subscribeRealtimeScoreboardStream(params: {
     source.onopen = () => {
       if (closed) return;
       retryDelayMs = 600;
+      armWatchdog();
       params.onStatusChange?.('connected');
     };
 
     source.onerror = () => {
-      if (closed) return;
-      try {
-        source.close();
-      } catch {
-        // ignore
-      }
-      es = null;
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        params.onStatusChange?.('offline');
-        return;
-      }
-      params.onStatusChange?.('reconnecting');
-      clearRetry();
-      const delay = retryDelayMs;
-      retryDelayMs = Math.min(4000, Math.round(retryDelayMs * 1.6));
-      retryTimer = window.setTimeout(() => {
-        retryTimer = null;
-        connect();
-      }, delay);
+      scheduleReconnect();
     };
   };
 
@@ -436,12 +517,14 @@ export function subscribeRealtimeScoreboardStream(params: {
     retryDelayMs = 600;
     params.onStatusChange?.('reconnecting');
     clearRetry();
+    pullLatestSafely();
     connect();
   };
 
   const onOffline = () => {
     if (closed) return;
     clearRetry();
+    clearWatchdog();
     try {
       es?.close();
     } catch {
@@ -459,6 +542,7 @@ export function subscribeRealtimeScoreboardStream(params: {
   return () => {
     closed = true;
     clearRetry();
+    clearWatchdog();
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     try {
@@ -468,4 +552,57 @@ export function subscribeRealtimeScoreboardStream(params: {
     }
     es = null;
   };
+}
+
+/**
+ * Pushes a compact Cricket live scoreboard update to the Express Real-Time Broadcast Hub.
+ */
+export async function pushRealtimeScoreboardUpdate(params: {
+  roomId: string;
+  state: CricketSuiteState;
+  actionId: string;
+  deviceId: string;
+  forceReset?: boolean;
+}): Promise<LivePushResult> {
+  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  const snapshot = buildCompactLiveSnapshot({
+    state: params.state,
+    roomId: cleanRoomId,
+    actionId: params.actionId,
+    deviceId: params.deviceId,
+    forceReset: params.forceReset,
+  });
+
+  return pushRealtimeRoomPayload({
+    roomId: cleanRoomId,
+    snapshot: snapshot as unknown as Record<string, unknown>,
+    forceReset: params.forceReset,
+  });
+}
+
+export async function fetchLatestRealtimeSnapshot(
+  roomId: string,
+  matchId?: string
+): Promise<CompactLiveScoreboardSnapshot | null> {
+  return fetchLatestRealtimeRoomPayload<CompactLiveScoreboardSnapshot>(roomId, matchId);
+}
+
+export function subscribeRealtimeScoreboardStream(params: {
+  roomId: string;
+  matchId?: string;
+  onSnapshot: (snapshot: CompactLiveScoreboardSnapshot) => void;
+  onStatusChange?: (status: FirestoreConnectionStatus) => void;
+  onHeartbeat?: (serverTs: number) => void;
+}): () => void {
+  return subscribeRealtimeRoomStream<CompactLiveScoreboardSnapshot>({
+    roomId: params.roomId,
+    matchId: params.matchId,
+    onSnapshot: (snap) => {
+      if (snap && snap.roomId) {
+        params.onSnapshot(snap);
+      }
+    },
+    onStatusChange: params.onStatusChange,
+    onHeartbeat: params.onHeartbeat,
+  });
 }

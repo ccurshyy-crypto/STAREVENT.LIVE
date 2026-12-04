@@ -453,39 +453,64 @@ export function LightningProScoreboardBar({
         >
           {/* Full-width Animated Event Stinger Overlay inside Hexagonal Chevron */}
           <AnimatePresence mode="wait">
-            {eventPreset && (
-              <motion.div
-                key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18 }}
-                className="absolute inset-0 z-30 flex items-center px-6 overflow-hidden"
-                style={{
-                  background: eventPreset.bg,
-                  borderTop: `2px solid ${eventPreset.border}`,
-                  borderBottom: `2px solid ${eventPreset.border}`,
-                  color: eventPreset.text,
-                }}
-              >
-                <ScoreboardEventLineStrip
-                  eventId={activeEvent?.id}
-                  label={eventPreset.label}
-                  badge={eventPreset.badge}
-                  caption={eventPreset.caption}
-                  textColor={
-                    eventPreset.label === 'SIX' || eventPreset.label === 'FOUR'
-                      ? '#FEF08A'
-                      : eventPreset.text
-                  }
-                  accentColor={eventPreset.border}
-                  badgeBg={eventPreset.badgeBg}
-                  badgeText={eventPreset.badgeText}
-                  fontSize={38}
-                  compact={compact}
-                />
-              </motion.div>
-            )}
+            {eventPreset && (() => {
+              const isBoundaryVideo =
+                eventPreset.label === 'FOUR' || eventPreset.label === 'SIX';
+              const boundaryVideoSrc =
+                eventPreset.label === 'SIX'
+                  ? '/assets/aistudio/SIXER_c163b8e0.mp4'
+                  : '/assets/aistudio/FOUR_f7ab2d13.mp4';
+
+              return (
+                <motion.div
+                  key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className={`absolute inset-0 z-30 flex items-center overflow-hidden ${
+                    isBoundaryVideo ? 'p-0' : 'px-6'
+                  }`}
+                  style={{
+                    background: eventPreset.bg,
+                    borderTop: `2px solid ${eventPreset.border}`,
+                    borderBottom: `2px solid ${eventPreset.border}`,
+                    color: eventPreset.text,
+                  }}
+                >
+                  {isBoundaryVideo ? (
+                    <video
+                      key={`lp-vid-${activeEvent?.id ?? eventPreset.label}`}
+                      src={boundaryVideoSrc}
+                      autoPlay
+                      muted
+                      playsInline
+                      loop
+                      preload="auto"
+                      className="w-full h-full object-cover block"
+                      aria-label={
+                        eventPreset.label === 'SIX'
+                          ? 'Sixer boundary overlay animation'
+                          : 'Four boundary overlay animation'
+                      }
+                    />
+                  ) : (
+                    <ScoreboardEventLineStrip
+                      eventId={activeEvent?.id}
+                      label={eventPreset.label}
+                      badge={eventPreset.badge}
+                      caption={eventPreset.caption}
+                      textColor={eventPreset.text}
+                      accentColor={eventPreset.border}
+                      badgeBg={eventPreset.badgeBg}
+                      badgeText={eventPreset.badgeText}
+                      fontSize={38}
+                      compact={compact}
+                    />
+                  )}
+                </motion.div>
+              );
+            })()}
           </AnimatePresence>
 
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}

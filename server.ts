@@ -819,7 +819,7 @@ export function createApiApp(): express.Express {
     subs.add(subscriber);
 
     emitSseEvent(res, 'connected', {
-      roomId: rawRoom,
+      roomId: roomKey,
       serverTime: Date.now(),
     });
 
@@ -835,13 +835,17 @@ export function createApiApp(): express.Express {
       }
     }
 
+    // Emit an observable SSE `ping` event every 12s so vMix CEF & mobile browsers
+    // can detect silently stalled TCP streams via a client-side watchdog timer.
     const heartbeat = setInterval(() => {
-      try {
-        res.write(': ping\n\n');
-      } catch {
+      const ok = emitSseEvent(res, 'ping', {
+        roomId: roomKey,
+        ts: Date.now(),
+      });
+      if (!ok) {
         clearInterval(heartbeat);
       }
-    }, 18_000);
+    }, 12_000);
 
     req.on('close', () => {
       clearInterval(heartbeat);
@@ -870,7 +874,7 @@ export function createApiApp(): express.Express {
 
     const room = liveSyncRooms.get(roomKey);
     if (!room) {
-      res.json({ ok: true, snapshot: null });
+      res.json({ ok: true, roomId: roomKey, serverTime: Date.now(), snapshot: null });
       return;
     }
 
@@ -878,7 +882,7 @@ export function createApiApp(): express.Express {
       matchFilter && room.byMatchId.has(matchFilter)
         ? room.byMatchId.get(matchFilter)
         : room.latestSnapshot;
-    res.json({ ok: true, snapshot: snap || null });
+    res.json({ ok: true, roomId: roomKey, serverTime: Date.now(), snapshot: snap || null });
   });
 
   app.post('/api/live-sync/:roomId', (req, res) => {
@@ -918,7 +922,9 @@ export function createApiApp(): express.Express {
       res.json({
         ok: true,
         deduplicated: true,
+        roomId: roomKey,
         revision: room.revision,
+        updatedAt: room.updatedAt,
         subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
       });
       return;
@@ -926,13 +932,15 @@ export function createApiApp(): express.Express {
 
     const committedRevision =
       room && !body.forceReset ? Math.max(room.revision + 1, incomingRev) : incomingRev;
+    const nowTs = Date.now();
 
     const committedSnapshot: Record<string, unknown> = {
       ...snapshot,
-      roomId: rawRoom,
+      roomId: roomKey,
       revision: committedRevision,
       actionId,
-      updatedAt: Date.now(),
+      forceReset: Boolean(body.forceReset),
+      updatedAt: nowTs,
     };
 
     if (!room) {
@@ -941,18 +949,18 @@ export function createApiApp(): express.Express {
         if (oldestKey) liveSyncRooms.delete(oldestKey);
       }
       room = {
-        roomId: rawRoom,
+        roomId: roomKey,
         latestSnapshot: committedSnapshot,
         byMatchId: new Map(),
         revision: committedRevision,
         recentActionIds: [actionId],
-        updatedAt: Date.now(),
+        updatedAt: nowTs,
       };
       liveSyncRooms.set(roomKey, room);
     } else {
       room.latestSnapshot = committedSnapshot;
       room.revision = committedRevision;
-      room.updatedAt = Date.now();
+      room.updatedAt = nowTs;
       room.recentActionIds.push(actionId);
       if (room.recentActionIds.length > 100) {
         room.recentActionIds.splice(0, room.recentActionIds.length - 100);
@@ -987,7 +995,9 @@ export function createApiApp(): express.Express {
     res.json({
       ok: true,
       deduplicated: false,
+      roomId: roomKey,
       revision: committedRevision,
+      updatedAt: nowTs,
       subscribers: deliveredCount,
       serverTime: Date.now(),
     });

@@ -9,6 +9,7 @@ import {
 } from '../firebase';
 import {
   applyLiveDocToSuiteState,
+  clearLiveFirestoreCache,
   commitLiveScoreboardTransaction,
   generateActionId,
   subscribeLiveScoreboardDoc,
@@ -24,6 +25,7 @@ import {
   applyCompactLiveSnapshotToSuiteState,
   fetchLatestRealtimeSnapshot,
   pushRealtimeScoreboardUpdate,
+  sanitizeLiveRoomId,
   subscribeRealtimeScoreboardStream,
 } from '../lib/realtimeLiveSync';
 import {
@@ -670,6 +672,8 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'reconnecting'
   );
   const [lastSyncLatencyMs, setLastSyncLatencyMs] = useState<number | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [lastSyncSource, setLastSyncSource] = useState<'sse' | 'firestore' | 'both' | 'local'>('local');
 
   const isHydratedRef = useRef(false);
   const remoteRevisionRef = useRef(0);
@@ -680,6 +684,8 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   const channelRef = useRef<BroadcastChannel | null>(null);
   const pushTimerRef = useRef<number | null>(null);
   const retryPushTimerRef = useRef<number | null>(null);
+  const sseRetryTimerRef = useRef<number | null>(null);
+  const fsRetryTimerRef = useRef<number | null>(null);
   const pendingRecordRef = useRef<PendingSyncRecord | null>(null);
   const isPushingRef = useRef(false);
   const needsRepushRef = useRef(false);
@@ -1313,6 +1319,14 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         window.clearTimeout(retryPushTimerRef.current);
         retryPushTimerRef.current = null;
       }
+      if (sseRetryTimerRef.current) {
+        window.clearTimeout(sseRetryTimerRef.current);
+        sseRetryTimerRef.current = null;
+      }
+      if (fsRetryTimerRef.current) {
+        window.clearTimeout(fsRetryTimerRef.current);
+        fsRetryTimerRef.current = null;
+      }
     };
   }, [hydrateFromCloud]);
 
@@ -1329,10 +1343,16 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       return;
     }
 
+    if (sseRetryTimerRef.current) {
+      window.clearTimeout(sseRetryTimerRef.current);
+      sseRetryTimerRef.current = null;
+    }
+
     sseQueuedCommitRef.current = null;
     sseInFlightRef.current = true;
     setFirestoreStatus('syncing');
 
+    let succeeded = false;
     try {
       const res = await pushRealtimeScoreboardUpdate({
         roomId: uid,
@@ -1343,8 +1363,11 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       });
 
       if (res.ok) {
+        succeeded = true;
         lastCommittedActionIdRef.current = nextItem.actionId;
         sseConnectedRef.current = true;
+        setLastSyncedAt(res.updatedAt ?? Date.now());
+        setLastSyncSource(fsConnectedRef.current ? 'both' : 'sse');
         if (typeof res.latencyMs === 'number') {
           setLastSyncLatencyMs(res.latencyMs);
         }
@@ -1358,12 +1381,13 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         sseConnectedRef.current = false;
         setFirestoreStatus('offline');
       } else {
-        // Retry once after brief delay on transient error
         if (!sseQueuedCommitRef.current) {
           sseQueuedCommitRef.current = nextItem;
         }
-        setFirestoreStatus('reconnecting');
-        window.setTimeout(() => {
+        sseConnectedRef.current = false;
+        setFirestoreStatus(fsConnectedRef.current ? 'connected' : 'reconnecting');
+        sseRetryTimerRef.current = window.setTimeout(() => {
+          sseRetryTimerRef.current = null;
           if (sseQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushRealtimeQueue();
           }
@@ -1371,9 +1395,10 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       }
     } finally {
       sseInFlightRef.current = false;
+      // Always drain newly queued score updates immediately after a successful push
       if (
+        succeeded &&
         sseQueuedCommitRef.current &&
-        sseConnectedRef.current &&
         (typeof navigator === 'undefined' || navigator.onLine)
       ) {
         void flushRealtimeQueue();
@@ -1381,7 +1406,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
   }, [uid]);
 
-  // Parallel Firestore atomic transaction queue (runs silently when Firebase Auth is signed in)
+  // Parallel Firestore atomic batch queue (writes both /liveScoreboards/{ROOM} and /matches/{matchId})
   const flushFirestoreQueue = useCallback(async () => {
     if (!uid || !isHydratedRef.current) return;
     if (fsInFlightRef.current) return;
@@ -1398,9 +1423,15 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       return;
     }
 
+    if (fsRetryTimerRef.current) {
+      window.clearTimeout(fsRetryTimerRef.current);
+      fsRetryTimerRef.current = null;
+    }
+
     fsQueuedCommitRef.current = null;
     fsInFlightRef.current = true;
 
+    let succeeded = false;
     try {
       const res = await commitLiveScoreboardTransaction({
         roomId: uid,
@@ -1410,21 +1441,42 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       });
 
       if (res.ok) {
+        succeeded = true;
         fsConnectedRef.current = true;
+        setLastSyncedAt(Date.now());
+        setLastSyncSource(sseConnectedRef.current ? 'both' : 'firestore');
         if (typeof res.committedRevision === 'number') {
           remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.committedRevision);
+        }
+        if (typeof res.latencyMs === 'number' && !sseConnectedRef.current) {
+          setLastSyncLatencyMs(res.latencyMs);
+        }
+        if (!sseQueuedCommitRef.current && !fsQueuedCommitRef.current) {
+          setFirestoreStatus('connected');
         }
       } else if (res.offline) {
         if (!fsQueuedCommitRef.current) {
           fsQueuedCommitRef.current = nextItem;
         }
         fsConnectedRef.current = false;
+      } else if (!res.permissionDenied) {
+        if (!fsQueuedCommitRef.current) {
+          fsQueuedCommitRef.current = nextItem;
+        }
+        fsConnectedRef.current = false;
+        fsRetryTimerRef.current = window.setTimeout(() => {
+          fsRetryTimerRef.current = null;
+          if (fsQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+            void flushFirestoreQueue();
+          }
+        }, 1800);
       } else {
         fsConnectedRef.current = false;
       }
     } finally {
       fsInFlightRef.current = false;
       if (
+        succeeded &&
         fsQueuedCommitRef.current &&
         (typeof navigator === 'undefined' || navigator.onLine)
       ) {
@@ -1439,7 +1491,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       // 1. Primary automatic zero-debounce SSE live fan-out
       sseQueuedCommitRef.current = { state: nextState, actionId, forceReset };
       void flushRealtimeQueue();
-      // 2. Parallel Firebase Firestore sync (if signed in)
+      // 2. Parallel Firebase Firestore atomic live batch (when signed into Firebase Auth)
       if (auth.currentUser?.emailVerified) {
         fsQueuedCommitRef.current = { state: nextState, actionId };
         void flushFirestoreQueue();
@@ -1459,6 +1511,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
       if (authChangedToSignedIn && uid) {
         clearWorkspaceSyncCache(uid);
+        clearLiveFirestoreCache(uid);
         void hydrateFromCloud();
       } else if (
         user &&
@@ -1477,9 +1530,9 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     return unsubscribe;
   }, [uid, hydrateFromCloud, flushFirestoreQueue]);
 
-  // Immediately push hydrated state to the live SSE hub on load so open OBS/vMix overlays sync instantly
+  // Immediately push hydrated state to the live SSE + Firestore hub on load so open OBS/vMix overlays sync instantly
   useEffect(() => {
-    if (loadStatus === 'ready' && uid && isHydratedRef.current) {
+    if ((loadStatus === 'ready' || loadStatus === 'offline-cache') && uid && isHydratedRef.current) {
       enqueueLiveCommit(stateRef.current, generateActionId('hydrate'));
     }
   }, [loadStatus, uid, enqueueLiveCommit]);
@@ -1490,6 +1543,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       setFirebaseUser(user);
       if (user?.emailVerified && uid) {
         clearWorkspaceSyncCache(uid);
+        clearLiveFirestoreCache(uid);
         await hydrateFromCloud();
         fsQueuedCommitRef.current = {
           state: stateRef.current,
@@ -1509,6 +1563,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   const disconnectFirebaseLive = useCallback(async () => {
     await signOutFirebaseAuth();
     clearWorkspaceSyncCache(uid);
+    clearLiveFirestoreCache(uid);
     fsConnectedRef.current = false;
   }, [uid]);
 
@@ -1926,6 +1981,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
   return {
     uid,
+    canonicalRoomId: sanitizeLiveRoomId(uid),
     state,
     loadStatus,
     loadError,
@@ -1936,6 +1992,8 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     firebaseUser,
     firestoreStatus,
     lastSyncLatencyMs,
+    lastSyncedAt,
+    lastSyncSource,
     connectFirebaseLive,
     disconnectFirebaseLive,
     updateState,
@@ -1949,117 +2007,223 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
  * Public real-time listener for `/overlay?id=<access_id>` (also supports `?uid=<access_id>&match=<matchId>`).
  * Works WITHOUT login inside vMix / OBS Studio and stays 100% transparent when no id or no data exists.
  *
- * Primary channel: Firebase Cloud Firestore single-document `onSnapshot` listener
- * (`/liveScoreboards/{roomId}` or `/liveScoreboards/{roomId}/matches/{matchId}`)
- * for 100-300ms real-time updates with zero polling and zero flickering on reconnect.
+ * Dual real-time transport:
+ * 1. Express SSE Hub (`/api/live-sync/:ROOM/stream`) with 30s heartbeat watchdog + `/latest` reconciliation
+ * 2. Firebase Cloud Firestore single-document `onSnapshot` (`/liveScoreboards/{ROOM}` or `/matches/{matchId}`)
+ * 3. Instant same-browser BroadcastChannel + localStorage fallback
  */
 export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   const requestedUid = sanitizeUid(rawUid);
+  const canonicalRoomId = requestedUid ? sanitizeLiveRoomId(requestedUid) : '';
   const requestedMatchId = rawMatchId ? sanitizeUid(rawMatchId) : undefined;
-  const [resolvedRoomId, setResolvedRoomId] = useState<string>(requestedUid);
   const [state, setState] = useState<CricketSuiteState | null>(null);
   const [connectionStatus, setConnectionStatus] =
     useState<FirestoreConnectionStatus>('reconnecting');
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
+  const [lastSyncSource, setLastSyncSource] = useState<'sse' | 'firestore' | 'local' | 'none'>('none');
+  const [lastHeartbeatAt, setLastHeartbeatAt] = useState<number | null>(null);
+
+  const lastAppliedActionIdRef = useRef<string>('');
   const firestoreActiveRef = useRef(false);
 
   useEffect(() => {
-    setResolvedRoomId(requestedUid);
-    if (!requestedUid) {
+    if (!canonicalRoomId) {
       setState(null);
-    }
-  }, [requestedUid]);
-
-  useEffect(() => {
-    if (!requestedUid) {
-      setState(null);
+      setLastUpdatedAt(null);
+      setLastSyncSource('none');
       return;
     }
 
-    const activeRoom = resolvedRoomId || requestedUid;
     let mounted = true;
     firestoreActiveRef.current = false;
     let sseStreamConnected = false;
 
+    const shouldAcceptOverlayUpdate = (
+      prev: CricketSuiteState | null,
+      meta: {
+        revision: number;
+        updatedAt: number;
+        deviceId?: string;
+        actionId?: string;
+        activeMatchId?: string;
+        forceReset?: boolean;
+      }
+    ): { accept: boolean; allowRevisionAdopt: boolean } => {
+      if (!prev) return { accept: true, allowRevisionAdopt: true };
+      if (meta.actionId && meta.actionId === lastAppliedActionIdRef.current) {
+        return { accept: false, allowRevisionAdopt: false };
+      }
+      if (meta.forceReset) {
+        return { accept: true, allowRevisionAdopt: true };
+      }
+      if (meta.activeMatchId && meta.activeMatchId !== prev.activeMatchId) {
+        return { accept: true, allowRevisionAdopt: true };
+      }
+      const prevRev = getRevision(prev);
+      if (meta.revision > prevRev) {
+        return { accept: true, allowRevisionAdopt: false };
+      }
+      // Cross-device handoff (e.g., mobile starts scoring while vMix had older high revision cached)
+      const prevUpdatedAt = getUpdatedAt(prev);
+      if (
+        meta.deviceId &&
+        meta.deviceId !== prev.lastModifiedByDevice &&
+        meta.updatedAt > prevUpdatedAt
+      ) {
+        return { accept: true, allowRevisionAdopt: true };
+      }
+      // Same revision but new actionId with >= timestamp (e.g., rapid toggle or reconnect replay)
+      if (
+        meta.revision === prevRev &&
+        meta.actionId &&
+        meta.actionId !== lastAppliedActionIdRef.current &&
+        meta.updatedAt >= prevUpdatedAt
+      ) {
+        return { accept: true, allowRevisionAdopt: false };
+      }
+      return { accept: false, allowRevisionAdopt: false };
+    };
+
+    const applySseSnapshot = (snap: Parameters<typeof applyCompactLiveSnapshotToSuiteState>[1]) => {
+      if (!mounted) return;
+      let applied = false;
+      setState((prev) => {
+        const decision = shouldAcceptOverlayUpdate(prev, {
+          revision: snap.revision || 1,
+          updatedAt: snap.updatedAt || Date.now(),
+          deviceId: snap.deviceId,
+          actionId: snap.actionId,
+          activeMatchId: snap.activeMatchId,
+          forceReset: snap.forceReset,
+        });
+        if (!decision.accept) return prev;
+        applied = true;
+        if (snap.actionId) lastAppliedActionIdRef.current = snap.actionId;
+        return applyCompactLiveSnapshotToSuiteState(prev, snap, canonicalRoomId, {
+          allowRevisionAdopt: decision.allowRevisionAdopt,
+        });
+      });
+      if (applied) {
+        setLastUpdatedAt(snap.updatedAt || Date.now());
+        setLastSyncSource('sse');
+      }
+    };
+
     // Show cached copy immediately if available on same browser (zero blank frame)
-    const cached = loadFromLocalCache(activeRoom) ?? loadFromLocalCache(requestedUid);
+    const cached =
+      loadFromLocalCache(canonicalRoomId) ?? loadFromLocalCache(requestedUid);
     if (cached) {
       setState((prev) => prev ?? cached);
+      if (cached.updatedAt) {
+        setLastUpdatedAt(cached.updatedAt);
+        setLastSyncSource('local');
+      }
     }
 
     // 1. PRIMARY: Automatic Express Real-Time SSE Stream (<50ms push to OBS / vMix, zero auth!)
     const unsubscribeSse = subscribeRealtimeScoreboardStream({
-      roomId: activeRoom,
+      roomId: canonicalRoomId,
       matchId: requestedMatchId,
       onStatusChange: (status) => {
         if (!mounted) return;
         sseStreamConnected = status === 'connected';
-        setConnectionStatus(status);
+        if (status === 'connected' || !firestoreActiveRef.current) {
+          setConnectionStatus(status);
+        }
+      },
+      onHeartbeat: (ts) => {
+        if (!mounted) return;
+        setLastHeartbeatAt(ts);
       },
       onSnapshot: (snap) => {
         if (!mounted) return;
         sseStreamConnected = true;
-        setState((prev) => {
-          const prevRev = getRevision(prev);
-          if (prev && snap.revision < prevRev && prevRev > 0) {
-            return prev;
-          }
-          return applyCompactLiveSnapshotToSuiteState(prev, snap, activeRoom);
-        });
+        setConnectionStatus('connected');
+        applySseSnapshot(snap);
       },
     });
 
     // Immediate latest SSE snapshot check for sub-50ms cold start
-    void fetchLatestRealtimeSnapshot(activeRoom, requestedMatchId).then((snap) => {
+    void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
       if (!mounted || !snap) return;
-      setState((prev) => {
-        const prevRev = getRevision(prev);
-        if (prev && snap.revision < prevRev && prevRev > 0) return prev;
-        return applyCompactLiveSnapshotToSuiteState(prev, snap, activeRoom);
-      });
+      applySseSnapshot(snap);
     });
 
     // 2. PARALLEL: Firebase Cloud Firestore single-document `onSnapshot` listener
     const unsubscribeFirestore = subscribeLiveScoreboardDoc({
-      roomId: activeRoom,
+      roomId: canonicalRoomId,
       matchId: requestedMatchId,
       onStatusChange: (status) => {
-        if (!mounted || sseStreamConnected) return;
-        setConnectionStatus(status);
+        if (!mounted) return;
+        firestoreActiveRef.current = status === 'connected';
+        if (status === 'connected' || !sseStreamConnected) {
+          setConnectionStatus(status);
+        }
       },
       onData: ({ doc: liveDoc }) => {
         if (!mounted) return;
         firestoreActiveRef.current = true;
+        setConnectionStatus('connected');
+        const docUpdatedAt =
+          liveDoc.updatedAt &&
+          typeof (liveDoc.updatedAt as { toMillis?: () => number }).toMillis === 'function'
+            ? (liveDoc.updatedAt as { toMillis: () => number }).toMillis()
+            : Date.now();
+        const docActiveMatchId =
+          'activeMatchId' in liveDoc && liveDoc.activeMatchId
+            ? liveDoc.activeMatchId
+            : liveDoc.matchState?.id;
+        let applied = false;
         setState((prev) => {
-          const prevRev = getRevision(prev);
-          if (prev && liveDoc.revision < prevRev && prevRev > 0) {
-            return prev;
-          }
-          return applyLiveDocToSuiteState(prev, liveDoc, activeRoom);
+          const decision = shouldAcceptOverlayUpdate(prev, {
+            revision: liveDoc.revision || 1,
+            updatedAt: docUpdatedAt,
+            deviceId: liveDoc.deviceId,
+            actionId: liveDoc.lastActionId,
+            activeMatchId: docActiveMatchId,
+          });
+          if (!decision.accept) return prev;
+          applied = true;
+          if (liveDoc.lastActionId) lastAppliedActionIdRef.current = liveDoc.lastActionId;
+          return applyLiveDocToSuiteState(prev, liveDoc, canonicalRoomId, {
+            allowRevisionAdopt: decision.allowRevisionAdopt,
+          });
         });
+        if (applied) {
+          setLastUpdatedAt(docUpdatedAt);
+          setLastSyncSource('firestore');
+        }
       },
     });
 
     // 3. INSTANT SAME-BROWSER CHANNEL (0ms when scorer & preview are in same browser)
     let ch: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
-      ch = new BroadcastChannel(`${CHANNEL_PREFIX}${requestedUid.toUpperCase()}`);
+      ch = new BroadcastChannel(`${CHANNEL_PREFIX}${canonicalRoomId}`);
       ch.onmessage = (evt) => {
         const incoming = normalizeLoadedState(
           evt.data as Partial<CricketSuiteState> | undefined,
-          activeRoom
+          canonicalRoomId
         );
         if (!incoming) return;
         setState((prev) => {
-          if (!prev) return incoming;
-          if (getRevision(incoming) >= getRevision(prev)) return incoming;
-          return prev;
+          const decision = shouldAcceptOverlayUpdate(prev, {
+            revision: getRevision(incoming),
+            updatedAt: getUpdatedAt(incoming) || Date.now(),
+            deviceId: incoming.lastModifiedByDevice,
+            activeMatchId: incoming.activeMatchId,
+          });
+          if (!decision.accept) return prev;
+          return incoming;
         });
+        setLastUpdatedAt(incoming.updatedAt || Date.now());
+        setLastSyncSource('local');
       };
     }
 
     const onStorage = (evt: StorageEvent) => {
       if (
-        evt.key !== getCacheStorageKey(activeRoom) &&
+        evt.key !== getCacheStorageKey(canonicalRoomId) &&
         evt.key !== getCacheStorageKey(requestedUid)
       ) {
         return;
@@ -2068,13 +2232,15 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       try {
         const parsed = normalizeLoadedState(
           JSON.parse(evt.newValue) as Partial<CricketSuiteState>,
-          activeRoom
+          canonicalRoomId
         );
         if (parsed) {
           setState((prev) => {
             if (!prev || getRevision(parsed) >= getRevision(prev)) return parsed;
             return prev;
           });
+          setLastUpdatedAt(parsed.updatedAt || Date.now());
+          setLastSyncSource('local');
         }
       } catch {
         // ignore
@@ -2082,30 +2248,33 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     };
     window.addEventListener('storage', onStorage);
 
-    // 4. Online / Visibility reconnect hooks (Express SSE + Firebase Firestore — ZERO Supabase)
+    // 4. Safety fallback resync (ONLY runs when neither SSE nor Firestore reports connected)
+    const fallbackTimer = window.setInterval(() => {
+      if (!mounted) return;
+      if (sseStreamConnected || firestoreActiveRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
+        if (!mounted || !snap) return;
+        applySseSnapshot(snap);
+      });
+    }, 10_000);
+
+    // 5. Online / Visibility reconnect hooks
     const onOnline = () => {
       setConnectionStatus('reconnecting');
-      void fetchLatestRealtimeSnapshot(activeRoom, requestedMatchId).then((snap) => {
+      void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
         if (!mounted || !snap) return;
-        setState((prev) => {
-          const prevRev = getRevision(prev);
-          if (prev && snap.revision < prevRev && prevRev > 0) return prev;
-          return applyCompactLiveSnapshotToSuiteState(prev, snap, activeRoom);
-        });
+        applySseSnapshot(snap);
       });
     };
     const onOffline = () => {
       setConnectionStatus('offline');
     };
     const onVisibility = () => {
-      if (document.visibilityState === 'visible' && !sseStreamConnected) {
-        void fetchLatestRealtimeSnapshot(activeRoom, requestedMatchId).then((snap) => {
+      if (document.visibilityState === 'visible') {
+        void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
           if (!mounted || !snap) return;
-          setState((prev) => {
-            const prevRev = getRevision(prev);
-            if (prev && snap.revision < prevRev && prevRev > 0) return prev;
-            return applyCompactLiveSnapshotToSuiteState(prev, snap, activeRoom);
-          });
+          applySseSnapshot(snap);
         });
       }
     };
@@ -2115,6 +2284,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     return () => {
       mounted = false;
+      window.clearInterval(fallbackTimer);
       unsubscribeSse();
       unsubscribeFirestore();
       ch?.close();
@@ -2123,7 +2293,14 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [requestedUid, requestedMatchId, resolvedRoomId]);
+  }, [requestedUid, canonicalRoomId, requestedMatchId]);
 
-  return { uid: resolvedRoomId || requestedUid, state, connectionStatus };
+  return {
+    uid: canonicalRoomId || requestedUid,
+    state,
+    connectionStatus,
+    lastUpdatedAt,
+    lastSyncSource,
+    lastHeartbeatAt,
+  };
 }

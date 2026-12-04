@@ -9,15 +9,22 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import type { KabaddiScoreboardState } from '../types/kabaddi';
+import type { FirestoreConnectionStatus } from './firestoreLiveSync';
 
 const KABADDI_COLLECTION = 'liveKabaddi';
 
-function sanitizeKabaddiRoomId(raw: string): string {
+/**
+ * Canonical uppercase Kabaddi room ID (`KABADDI_<UID>`) shared identically
+ * between Mobile Controller, Express SSE Hub, Firestore `/liveKabaddi/{roomId}`,
+ * and vMix `/kabaddi-overlay?id=<uid>`.
+ */
+export function sanitizeKabaddiRoomId(raw: string): string {
   const cleaned = String(raw || '')
     .trim()
-    .replace(/[^A-Za-z0-9_-]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '_')
     .slice(0, 64);
-  return cleaned || 'kabaddi_default';
+  return cleaned || 'KABADDI_DEFAULT';
 }
 
 function sanitizeDeviceId(raw: string): string {
@@ -94,6 +101,7 @@ export async function pushKabaddiBoardToFirestore(
     }
     return true;
   } catch (err) {
+    knownExistingRooms.delete(roomId);
     try {
       handleFirestoreError(err, OperationType.WRITE, path);
     } catch {
@@ -104,7 +112,8 @@ export async function pushKabaddiBoardToFirestore(
 
 export function subscribeKabaddiBoardFromFirestore(
   rawRoomId: string,
-  onBoard: (board: KabaddiScoreboardState) => void
+  onBoard: (board: KabaddiScoreboardState) => void,
+  onStatusChange?: (status: FirestoreConnectionStatus) => void
 ): Unsubscribe {
   const roomId = sanitizeKabaddiRoomId(rawRoomId);
   const path = `${KABADDI_COLLECTION}/${roomId}`;
@@ -112,7 +121,19 @@ export function subscribeKabaddiBoardFromFirestore(
 
   return onSnapshot(
     ref,
+    { includeMetadataChanges: true },
     (snap) => {
+      if (snap.metadata.hasPendingWrites) {
+        onStatusChange?.('syncing');
+      } else if (snap.metadata.fromCache) {
+        onStatusChange?.(
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'offline'
+            : 'reconnecting'
+        );
+      } else {
+        onStatusChange?.('connected');
+      }
       if (!snap.exists()) return;
       knownExistingRooms.add(roomId);
       const data = snap.data() as { boardState?: KabaddiScoreboardState };
@@ -121,6 +142,12 @@ export function subscribeKabaddiBoardFromFirestore(
       }
     },
     (err) => {
+      const msg = err?.message?.toLowerCase() || '';
+      if (msg.includes('offline') || msg.includes('unavailable')) {
+        onStatusChange?.('offline');
+        return;
+      }
+      onStatusChange?.('reconnecting');
       try {
         handleFirestoreError(err, OperationType.GET, path);
       } catch {
