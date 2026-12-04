@@ -24,6 +24,10 @@ import {
   getSupabaseClient,
   SUPABASE_SCOREBOARD_TABLE,
 } from '../lib/supabaseClient';
+import {
+  loadWorkspaceFromIndexedDB,
+  saveWorkspaceToIndexedDB,
+} from '../lib/workspaceIndexedDb';
 import { CricketSuiteState, OverlayThemeId } from '../types/cricketSuite';
 
 const CACHE_STORAGE_PREFIX = 'starevent_cricket_suite_v2:';
@@ -239,15 +243,16 @@ function mergeById<T extends { id: string }>(remoteList: T[], localList: T[]): T
 }
 
 /**
- * Keeps persisted state compact & fast for both `localStorage` and Supabase cloud upsert:
- * - Completed matches do not need heavy undo snapshots (clears dead MBs of undo history)
- * - Active matches keep the latest 10 undo snapshots
- * Guarantees 100+ matches save effortlessly without ever hitting localStorage or payload limits.
+ * Keeps persisted state compact & fast for IndexedDB, localStorage, and Supabase cloud upsert:
+ * - Only the single currently active live match keeps up to 5 undo snapshots
+ * - All completed matches and all non-active matches strip undoStack to []
+ * Guarantees 100+ matches save effortlessly and upload quickly on mobile connections.
  */
 function compactStateForPersistence(state: CricketSuiteState): CricketSuiteState {
+  const activeId = state.activeMatchId || state.matches[0]?.id || '';
   const compactMatches = state.matches.map((m) => {
-    const isFinished = m.status === 'completed' && Boolean(m.matchCompletedConfirmed);
-    const maxUndo = isFinished ? 0 : 10;
+    const isActiveLive = m.id === activeId && m.status !== 'completed' && !m.matchCompletedConfirmed;
+    const maxUndo = isActiveLive ? 5 : 0;
     const currentUndo = Array.isArray(m.undoStack) ? m.undoStack : [];
     if (currentUndo.length <= maxUndo) return m;
     return {
@@ -261,18 +266,99 @@ function compactStateForPersistence(state: CricketSuiteState): CricketSuiteState
   };
 }
 
+function isLargeInlineDataUrl(val: string | undefined): boolean {
+  return typeof val === 'string' && val.startsWith('data:image/') && val.length > 4096;
+}
+
+/**
+ * Emergency lightweight clone for `localStorage` fallback ONLY when huge base64 logos
+ * exceed the 5 MB `localStorage` limit. Full logos remain intact in IndexedDB & Supabase.
+ */
+function stripLargeMediaForLocalFallback(state: CricketSuiteState): CricketSuiteState {
+  return {
+    ...state,
+    user: {
+      ...state.user,
+      channelLogoUrl: isLargeInlineDataUrl(state.user?.channelLogoUrl)
+        ? ''
+        : state.user?.channelLogoUrl || '',
+    },
+    tournaments: state.tournaments.map((t) =>
+      isLargeInlineDataUrl(t.logoUrl) ? { ...t, logoUrl: '' } : t
+    ),
+    teams: state.teams.map((tm) => ({
+      ...tm,
+      logoUrl: isLargeInlineDataUrl(tm.logoUrl) ? '' : tm.logoUrl,
+      players: tm.players.map((p) =>
+        isLargeInlineDataUrl(p.photoUrl) ? { ...p, photoUrl: '' } : p
+      ),
+    })),
+    matches: state.matches.map((m) => ({ ...m, undoStack: [] })),
+  };
+}
+
+/**
+ * Restores any base64 logos/photos that were omitted from a lightweight `localStorage` fallback
+ * using the full reference copy from Supabase / IndexedDB.
+ */
+function restoreMissingMedia(
+  target: CricketSuiteState,
+  reference: CricketSuiteState | null | undefined
+): CricketSuiteState {
+  if (!reference) return target;
+  const refTourMap = new Map(reference.tournaments.map((t) => [t.id, t]));
+  const refTeamMap = new Map(reference.teams.map((t) => [t.id, t]));
+
+  return {
+    ...target,
+    user: {
+      ...target.user,
+      channelLogoUrl: target.user?.channelLogoUrl || reference.user?.channelLogoUrl || '',
+    },
+    tournaments: target.tournaments.map((t) => {
+      if (t.logoUrl) return t;
+      const refT = refTourMap.get(t.id);
+      return refT?.logoUrl ? { ...t, logoUrl: refT.logoUrl } : t;
+    }),
+    teams: target.teams.map((tm) => {
+      const refTm = refTeamMap.get(tm.id);
+      if (!refTm) return tm;
+      const refPlayerMap = new Map(refTm.players.map((p) => [p.id, p]));
+      return {
+        ...tm,
+        logoUrl: tm.logoUrl || refTm.logoUrl,
+        players: tm.players.map((p) => {
+          if (p.photoUrl) return p;
+          const refP = refPlayerMap.get(p.id);
+          return refP?.photoUrl ? { ...p, photoUrl: refP.photoUrl } : p;
+        }),
+      };
+    }),
+  };
+}
+
+function getMatchProgressRank(m: CricketSuiteState['matches'][number]): number {
+  const balls = (m.innings[0]?.balls.length || 0) + (m.innings[1]?.balls.length || 0);
+  const completedBonus =
+    m.status === 'completed' ? (m.matchCompletedConfirmed ? 10000 : 5000) : 0;
+  const inn1DoneBonus = m.innings[0]?.completed ? 1000 : 0;
+  return completedBonus + inn1DoneBonus + balls;
+}
+
 function mergeStatesNonDestructively(
   remote: CricketSuiteState,
   localPending: CricketSuiteState,
   uid: string
 ): CricketSuiteState {
-  const mergedTournaments = mergeById(remote.tournaments, localPending.tournaments);
-  const mergedGroups = mergeById(remote.groups, localPending.groups);
-  const mergedTeams = mergeById(remote.teams, localPending.teams);
+  const hydratedLocal = restoreMissingMedia(localPending, remote);
+  const mergedTournaments = mergeById(remote.tournaments, hydratedLocal.tournaments);
+  const mergedGroups = mergeById(remote.groups, hydratedLocal.groups);
+  const mergedTeams = mergeById(remote.teams, hydratedLocal.teams);
 
   // For matches, keep every match from both remote & local pending (newest-first order)
+  // and for matching IDs, always prefer the more progressed / completed copy!
   const matchesMap = new Map<string, CricketSuiteState['matches'][number]>();
-  for (const localMatch of localPending.matches) {
+  for (const localMatch of hydratedLocal.matches) {
     if (localMatch?.id) matchesMap.set(localMatch.id, localMatch);
   }
   for (const remoteMatch of remote.matches) {
@@ -280,14 +366,8 @@ function mergeStatesNonDestructively(
     const existingLocal = matchesMap.get(remoteMatch.id);
     if (!existingLocal) {
       matchesMap.set(remoteMatch.id, remoteMatch);
-    } else {
-      const localBalls =
-        existingLocal.innings[0].balls.length + existingLocal.innings[1].balls.length;
-      const remoteBalls =
-        remoteMatch.innings[0].balls.length + remoteMatch.innings[1].balls.length;
-      if (remoteBalls > localBalls) {
-        matchesMap.set(remoteMatch.id, remoteMatch);
-      }
+    } else if (getMatchProgressRank(remoteMatch) > getMatchProgressRank(existingLocal)) {
+      matchesMap.set(remoteMatch.id, remoteMatch);
     }
   }
 
@@ -297,10 +377,10 @@ function mergeStatesNonDestructively(
 
   return compactStateForPersistence({
     ...remote,
-    ...localPending,
+    ...hydratedLocal,
     version: 2,
     uid,
-    revision: Math.max(getRevision(remote), getRevision(localPending)) + 1,
+    revision: Math.max(getRevision(remote), getRevision(hydratedLocal)) + 1,
     updatedAt: Math.max(Date.now(), getUpdatedAt(remote) + 1),
     lastModifiedByDevice: CLIENT_DEVICE_ID,
     tournaments: mergedTournaments,
@@ -308,12 +388,12 @@ function mergeStatesNonDestructively(
     teams: mergedTeams,
     matches: mergedMatches,
     activeTournamentId:
-      localPending.activeTournamentId ||
+      hydratedLocal.activeTournamentId ||
       remote.activeTournamentId ||
       mergedTournaments[0]?.id ||
       '',
     activeMatchId:
-      localPending.activeMatchId ||
+      hydratedLocal.activeMatchId ||
       remote.activeMatchId ||
       mergedMatches[0]?.id ||
       '',
@@ -338,7 +418,6 @@ function saveToLocalCache(uid: string, state: CricketSuiteState): void {
   try {
     window.localStorage.setItem(getCacheStorageKey(uid), JSON.stringify(compact));
   } catch {
-    // Fallback: strip all undoStacks if storage is tight so matches/teams/tournaments NEVER fail to save
     try {
       const ultraLean: CricketSuiteState = {
         ...compact,
@@ -346,7 +425,13 @@ function saveToLocalCache(uid: string, state: CricketSuiteState): void {
       };
       window.localStorage.setItem(getCacheStorageKey(uid), JSON.stringify(ultraLean));
     } catch {
-      // Ignore storage quota errors
+      // Last-resort fallback: strip huge base64 logos so matches/scores ALWAYS persist in localStorage
+      try {
+        const mediaLean = stripLargeMediaForLocalFallback(compact);
+        window.localStorage.setItem(getCacheStorageKey(uid), JSON.stringify(mediaLean));
+      } catch {
+        // IndexedDB still stores the complete state with all logos
+      }
     }
   }
 }
@@ -408,7 +493,15 @@ function savePendingSync(uid: string, record: PendingSyncRecord | null): void {
         };
         window.localStorage.setItem(getPendingStorageKey(uid), JSON.stringify(ultraLeanRecord));
       } catch {
-        // In-memory pendingRecordRef still guarantees cloud sync even if localStorage is full
+        try {
+          const mediaLeanRecord: PendingSyncRecord = {
+            ...record,
+            state: stripLargeMediaForLocalFallback(compactStateForPersistence(record.state)),
+          };
+          window.localStorage.setItem(getPendingStorageKey(uid), JSON.stringify(mediaLeanRecord));
+        } catch {
+          // IndexedDB + pendingRecordRef still guarantee persistence and cloud sync
+        }
       }
     }
   }
@@ -781,6 +874,14 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         } else {
           pendingRecordRef.current = null;
           savePendingSync(uid, null);
+          void saveWorkspaceToIndexedDB({
+            uid,
+            state: candidateState,
+            pendingSync: false,
+            baseRevision: getRevision(candidateState),
+            queuedAt: 0,
+            updatedAt: Date.now(),
+          });
           setHasPendingSync(false);
           setIsOffline(false);
           wasOfflineRef.current = false;
@@ -789,6 +890,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
         // Keep local React state aligned if a non-destructive merge occurred and no newer local edits exist
         if (!hasNewerPending && candidateState !== record.state) {
+          stateRef.current = candidateState;
           setState(candidateState);
           try {
             channelRef.current?.postMessage(candidateState);
@@ -830,14 +932,24 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       if (!uid || !isHydratedRef.current) return;
 
       const compactNext = compactStateForPersistence(nextState);
+      const now = Date.now();
       const record: PendingSyncRecord = {
         state: compactNext,
         baseRevision,
         allowDestructiveReset,
-        queuedAt: Date.now(),
+        queuedAt: now,
       };
       pendingRecordRef.current = record;
       savePendingSync(uid, record);
+      void saveWorkspaceToIndexedDB({
+        uid,
+        state: compactNext,
+        pendingSync: true,
+        baseRevision,
+        allowDestructiveReset,
+        queuedAt: now,
+        updatedAt: now,
+      });
       setHasPendingSync(true);
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -863,7 +975,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     [uid, flushPendingToCloud]
   );
 
-  // Hydrate strictly from cloud database BEFORE enabling editing
+  // Hydrate from cloud database + high-capacity IndexedDB + localStorage backup BEFORE enabling editing
   const hydrateFromCloud = useCallback(async () => {
     if (!uid) {
       setLoadStatus('error');
@@ -876,34 +988,91 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     setLoadError(null);
     setSyncStatus('syncing');
 
-    const result = await fetchAuthoritativeRemoteState(uid, userLabelRef.current);
+    const [result, idbRaw] = await Promise.all([
+      fetchAuthoritativeRemoteState(uid, userLabelRef.current),
+      loadWorkspaceFromIndexedDB(uid),
+    ]);
     const pending = loadPendingSync(uid, userLabelRef.current);
     const cached = loadFromLocalCache(uid, userLabelRef.current);
+    const idbNormalized = idbRaw?.state
+      ? normalizeLoadedState(idbRaw.state, uid, userLabelRef.current)
+      : null;
+
+    type LocalCandidate = {
+      state: CricketSuiteState;
+      pendingSync: boolean;
+      baseRevision: number;
+      allowDestructiveReset?: boolean;
+      hasFullMedia: boolean;
+    };
+
+    const localCandidates: LocalCandidate[] = [];
+    if (idbNormalized) {
+      localCandidates.push({
+        state: idbNormalized,
+        pendingSync: Boolean(idbRaw?.pendingSync),
+        baseRevision:
+          typeof idbRaw?.baseRevision === 'number' && Number.isFinite(idbRaw.baseRevision)
+            ? idbRaw.baseRevision
+            : 0,
+        allowDestructiveReset: Boolean(idbRaw?.allowDestructiveReset),
+        hasFullMedia: true,
+      });
+    }
+    if (pending?.state) {
+      localCandidates.push({
+        state: pending.state,
+        pendingSync: true,
+        baseRevision: pending.baseRevision,
+        allowDestructiveReset: pending.allowDestructiveReset,
+        hasFullMedia: false,
+      });
+    }
+    if (cached) {
+      localCandidates.push({
+        state: cached,
+        pendingSync: false,
+        baseRevision: 0,
+        hasFullMedia: false,
+      });
+    }
+
+    localCandidates.sort((a, b) => {
+      const revDiff = getRevision(b.state) - getRevision(a.state);
+      if (revDiff !== 0) return revDiff;
+      if (a.pendingSync !== b.pendingSync) return a.pendingSync ? -1 : 1;
+      const tsDiff = getUpdatedAt(b.state) - getUpdatedAt(a.state);
+      if (tsDiff !== 0) return tsDiff;
+      if (a.hasFullMedia !== b.hasFullMedia) return a.hasFullMedia ? -1 : 1;
+      return 0;
+    });
+
+    const bestLocal = localCandidates[0] ?? null;
 
     if (!result.ok) {
       // NEVER treat a network/database failure as an empty database!
-      if (pending?.state) {
+      if (bestLocal && (bestLocal.pendingSync || hasMeaningfulUserData(bestLocal.state))) {
+        const offlineState = compactStateForPersistence(bestLocal.state);
         isHydratedRef.current = true;
-        remoteRevisionRef.current = pending.baseRevision;
-        remoteHasDataRef.current = hasMeaningfulUserData(pending.state);
-        setState(pending.state);
-        setHasPendingSync(true);
+        remoteRevisionRef.current = bestLocal.pendingSync
+          ? bestLocal.baseRevision
+          : getRevision(offlineState);
+        remoteHasDataRef.current = hasMeaningfulUserData(offlineState);
+        stateRef.current = offlineState;
+        setState(offlineState);
+        if (bestLocal.pendingSync) {
+          pendingRecordRef.current = {
+            state: offlineState,
+            baseRevision: bestLocal.baseRevision,
+            allowDestructiveReset: bestLocal.allowDestructiveReset,
+            queuedAt: Date.now(),
+          };
+          setHasPendingSync(true);
+        }
         setIsOffline(true);
         setSyncStatus('offline');
         setLoadStatus('offline-cache');
-        setLoadError(result.errorMessage || 'Offline — showing saved local changes.');
-        return;
-      }
-
-      if (cached && hasMeaningfulUserData(cached)) {
-        isHydratedRef.current = true;
-        remoteRevisionRef.current = getRevision(cached);
-        remoteHasDataRef.current = true;
-        setState(cached);
-        setIsOffline(true);
-        setSyncStatus('offline');
-        setLoadStatus('offline-cache');
-        setLoadError(result.errorMessage || 'Offline — showing last synced backup.');
+        setLoadError(result.errorMessage || 'Offline — showing saved local data.');
         return;
       }
 
@@ -921,39 +1090,60 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     setIsOffline(false);
 
     if (result.state) {
-      let resolvedState = result.state;
+      let resolvedState = compactStateForPersistence(result.state);
       const remoteRev = getRevision(result.state);
       remoteRevisionRef.current = remoteRev;
       remoteHasDataRef.current = hasMeaningfulUserData(result.state);
 
-      // Check BOTH pending queue AND local cache so a refresh right after creating a match
-      // (or after a localStorage pending-write failure) NEVER loses newly created matches!
-      const cachedIsNewer =
-        Boolean(cached) &&
-        hasMeaningfulUserData(cached) &&
-        (getRevision(cached) > remoteRev ||
-          (getRevision(cached) === remoteRev &&
-            getUpdatedAt(cached) > getUpdatedAt(result.state)));
+      // Reconcile IndexedDB + localStorage pending/cache against cloud so refreshing
+      // right after creating, scoring, or completing a match NEVER drops any match!
+      const localIsNewer =
+        Boolean(bestLocal) &&
+        hasMeaningfulUserData(bestLocal.state) &&
+        (bestLocal.pendingSync ||
+          getRevision(bestLocal.state) > remoteRev ||
+          (getRevision(bestLocal.state) === remoteRev &&
+            getUpdatedAt(bestLocal.state) > getUpdatedAt(result.state)));
 
-      const localUnpushed =
-        pending?.state && cachedIsNewer && cached
-          ? getRevision(pending.state) >= getRevision(cached)
-            ? pending.state
-            : cached
-          : pending?.state ?? (cachedIsNewer ? cached : null);
+      if (bestLocal && localIsNewer) {
+        const isStrictLocalDescendant =
+          bestLocal.pendingSync &&
+          bestLocal.baseRevision > 0 &&
+          remoteRev <= bestLocal.baseRevision;
 
-      if (localUnpushed) {
-        resolvedState = mergeStatesNonDestructively(result.state, localUnpushed, uid);
+        if (isStrictLocalDescendant) {
+          const restored = restoreMissingMedia(bestLocal.state, result.state);
+          resolvedState = compactStateForPersistence({
+            ...restored,
+            revision: Math.max(remoteRev, getRevision(restored)) + 1,
+            updatedAt: Math.max(Date.now(), getUpdatedAt(result.state) + 1),
+            lastModifiedByDevice: CLIENT_DEVICE_ID,
+          });
+        } else {
+          resolvedState = mergeStatesNonDestructively(result.state, bestLocal.state, uid);
+        }
+
         const mergedRecord: PendingSyncRecord = {
           state: resolvedState,
           baseRevision: remoteRev,
+          allowDestructiveReset: bestLocal.allowDestructiveReset,
           queuedAt: Date.now(),
         };
         pendingRecordRef.current = mergedRecord;
         savePendingSync(uid, mergedRecord);
-        isHydratedRef.current = true;
-        setState(resolvedState);
         saveToLocalCache(uid, resolvedState);
+        void saveWorkspaceToIndexedDB({
+          uid,
+          state: resolvedState,
+          pendingSync: true,
+          baseRevision: remoteRev,
+          allowDestructiveReset: bestLocal.allowDestructiveReset,
+          queuedAt: mergedRecord.queuedAt,
+          updatedAt: Date.now(),
+        });
+        isHydratedRef.current = true;
+        stateRef.current = resolvedState;
+        setState(resolvedState);
         setLoadStatus('ready');
         setHasPendingSync(true);
         void flushPendingToCloud(mergedRecord);
@@ -961,8 +1151,17 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       }
 
       isHydratedRef.current = true;
+      stateRef.current = resolvedState;
       setState(resolvedState);
       saveToLocalCache(uid, resolvedState);
+      void saveWorkspaceToIndexedDB({
+        uid,
+        state: resolvedState,
+        pendingSync: false,
+        baseRevision: getRevision(resolvedState),
+        queuedAt: 0,
+        updatedAt: Date.now(),
+      });
       setLoadStatus('ready');
       setHasPendingSync(false);
       setSyncStatus('synced');
@@ -976,7 +1175,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           {
             match_id: getSupabaseMatchId(uid),
             sport: 'cricket',
-            data: compactStateForPersistence(resolvedState),
+            data: resolvedState,
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'match_id' }
@@ -986,27 +1185,30 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
 
     // Cloud confirmed NO saved row exists yet for this brand-new account.
-    // Recover from pending OR local cache if user already created matches/teams on this device!
-    const localRecoveryState =
-      pending?.state && hasMeaningfulUserData(pending.state)
-        ? pending.state
-        : cached && hasMeaningfulUserData(cached)
-          ? cached
-          : null;
-
-    if (localRecoveryState) {
+    // Recover from IndexedDB / pending / local cache if user already created matches/teams on this device!
+    if (bestLocal && hasMeaningfulUserData(bestLocal.state)) {
+      const compactedRecovery = compactStateForPersistence(bestLocal.state);
       const recoveryRecord: PendingSyncRecord = {
-        state: compactStateForPersistence(localRecoveryState),
+        state: compactedRecovery,
         baseRevision: 0,
         queuedAt: Date.now(),
       };
       pendingRecordRef.current = recoveryRecord;
       savePendingSync(uid, recoveryRecord);
+      saveToLocalCache(uid, compactedRecovery);
+      void saveWorkspaceToIndexedDB({
+        uid,
+        state: compactedRecovery,
+        pendingSync: true,
+        baseRevision: 0,
+        queuedAt: recoveryRecord.queuedAt,
+        updatedAt: Date.now(),
+      });
       isHydratedRef.current = true;
       remoteRevisionRef.current = 0;
       remoteHasDataRef.current = false;
-      setState(recoveryRecord.state);
-      saveToLocalCache(uid, recoveryRecord.state);
+      stateRef.current = compactedRecovery;
+      setState(compactedRecovery);
       setLoadStatus('ready');
       void flushPendingToCloud(recoveryRecord);
       return;
@@ -1016,6 +1218,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     isHydratedRef.current = true;
     remoteRevisionRef.current = 0;
     remoteHasDataRef.current = false;
+    stateRef.current = freshBlank;
     setState(freshBlank);
     setLoadStatus('ready');
     setHasPendingSync(false);
@@ -1549,7 +1752,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     enqueueLiveCommit,
   ]);
 
-  // Optimistic local UI update + instant zero-debounce SSE live push + background workspace save
+  // Optimistic local UI update + instant zero-debounce SSE live push + IndexedDB & cloud save
   const updateState = useCallback(
     (
       updater: (prev: CricketSuiteState) => CricketSuiteState,
@@ -1557,37 +1760,54 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     ) => {
       if (!uid || !isHydratedRef.current) return;
 
-      const baseRev = Math.max(remoteRevisionRef.current, getRevision(stateRef.current));
-      const actionId = options?.actionId || generateActionId('upd');
+      const prev = stateRef.current;
+      const nextRaw = updater(prev);
+      if (nextRaw === prev) return;
 
-      setState((prev) => {
-        const nextRaw = updater(prev);
-        const nextRevision = Math.max(baseRev, getRevision(prev)) + 1;
-        const next: CricketSuiteState = compactStateForPersistence({
-          ...nextRaw,
-          version: 2,
-          uid,
-          revision: nextRevision,
-          updatedAt: Date.now(),
-          lastModifiedByDevice: CLIENT_DEVICE_ID,
-        });
-        const isStructuralChange =
-          next.matches.length !== prev.matches.length ||
-          next.tournaments.length !== prev.tournaments.length ||
-          next.teams.length !== prev.teams.length ||
-          next.activeMatchId !== prev.activeMatchId;
-        saveToLocalCache(uid, next);
-        try {
-          channelRef.current?.postMessage(next);
-        } catch {
-          // Ignore closed channel
-        }
-        // Immediate automatic zero-debounce real-time push (SSE + optional Firestore)
-        enqueueLiveCommit(next, actionId, false);
-        // Immediate cloud upsert for match/team/tournament creation/deletion so refresh never loses data
-        scheduleCloudPush(next, baseRev, false, isStructuralChange);
-        return next;
+      const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
+      const actionId = options?.actionId || generateActionId('upd');
+      const nextRevision = baseRev + 1;
+      const next: CricketSuiteState = compactStateForPersistence({
+        ...nextRaw,
+        version: 2,
+        uid,
+        revision: nextRevision,
+        updatedAt: Date.now(),
+        lastModifiedByDevice: CLIENT_DEVICE_ID,
       });
+
+      const matchCompletionChanged = next.matches.some((nm) => {
+        const pm = prev.matches.find((m) => m.id === nm.id);
+        if (!pm) return true;
+        return (
+          nm.status !== pm.status ||
+          Boolean(nm.matchCompletedConfirmed) !== Boolean(pm.matchCompletedConfirmed) ||
+          Boolean(nm.innings[0]?.completed) !== Boolean(pm.innings[0]?.completed) ||
+          Boolean(nm.innings[1]?.completed) !== Boolean(pm.innings[1]?.completed)
+        );
+      });
+
+      const isImmediateFlush =
+        next.matches.length !== prev.matches.length ||
+        next.tournaments.length !== prev.tournaments.length ||
+        next.teams.length !== prev.teams.length ||
+        next.activeMatchId !== prev.activeMatchId ||
+        matchCompletionChanged;
+
+      // Update ref & React state synchronously so back-to-back calls see the latest state immediately
+      stateRef.current = next;
+      setState(next);
+
+      saveToLocalCache(uid, next);
+      try {
+        channelRef.current?.postMessage(next);
+      } catch {
+        // Ignore closed channel
+      }
+      // Immediate automatic zero-debounce real-time push (SSE + optional Firestore)
+      enqueueLiveCommit(next, actionId, false);
+      // Immediate cloud + IndexedDB persistence on match create/complete/delete so refresh NEVER loses matches
+      scheduleCloudPush(next, baseRev, false, isImmediateFlush);
     },
     [uid, enqueueLiveCommit, scheduleCloudPush]
   );
@@ -1603,6 +1823,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       updatedAt: Date.now(),
       lastModifiedByDevice: CLIENT_DEVICE_ID,
     };
+    stateRef.current = fresh;
     setState(fresh);
     saveToLocalCache(uid, fresh);
     try {

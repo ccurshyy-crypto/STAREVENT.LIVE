@@ -202,10 +202,9 @@ export function CricketSuiteApp({
         showToast(MATCH_LOCKED_MESSAGE);
         return;
       }
-      updateState((prev) => ({
-        ...prev,
-        activeMatchId: matchId,
-      }));
+      updateState((prev) =>
+        prev.activeMatchId === matchId ? prev : { ...prev, activeMatchId: matchId }
+      );
       setActiveRoute('scoring');
       setDrawerOpen(false);
     },

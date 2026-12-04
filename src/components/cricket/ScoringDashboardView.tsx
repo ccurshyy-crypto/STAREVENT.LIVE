@@ -584,7 +584,12 @@ export function ScoringDashboardView({
     return allPlayers.filter((p) => {
       if (activeBatterIds.has(p.id)) return false;
       if (p.role === 'Batsman' && !bowledIds.has(p.id)) return false;
-      if (oppositeBatterIds.has(p.id) && p.role !== 'Bowler' && !bowledIds.has(p.id)) {
+      if (
+        oppositeBatterIds.has(p.id) &&
+        p.role !== 'Bowler' &&
+        p.role !== 'All-Rounder' &&
+        !bowledIds.has(p.id)
+      ) {
         return false;
       }
       return true;
@@ -930,10 +935,16 @@ export function ScoringDashboardView({
   };
 
   const handleConfirmMatchCompleted = () => {
+    const endTimeStr = new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
     updateCurrentMatch((m) => ({
       ...m,
       status: 'completed',
       matchCompletedConfirmed: true,
+      endsAt: m.endsAt || endTimeStr,
     }));
     setMatchCompleteModalOpen(false);
     onToast('Match Completed');
@@ -979,9 +990,15 @@ export function ScoringDashboardView({
           : diff < 0
             ? `${t2Name} won by ${Math.max(1, 10 - nextInnings[1].wickets)} wickets`
             : 'Match Tied';
+      const endTimeStr = new Date().toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      });
       return {
         ...m,
         status: 'completed',
+        endsAt: m.endsAt || endTimeStr,
         resultText,
         innings: nextInnings,
       };
@@ -1512,16 +1529,159 @@ export function ScoringDashboardView({
     const teamObj = teamMap.get(targetTeamId);
     if (!teamObj) return;
 
-    // Prevent duplicate player names (case-insensitive) within the same team
+    // If a player with the same name already exists in this team (e.g. batted in 1st innings
+    // and now comes to bowl in 2nd innings, or bowled in 1st innings and now comes to bat),
+    // automatically upgrade them to All-Rounder and assign them instead of blocking!
     const normalized = clean.toLowerCase();
-    const isDuplicateName = teamObj.players.some(
+    const existingPlayer = teamObj.players.find(
       (p) => p.name.trim().toLowerCase() === normalized
     );
-    if (isDuplicateName) {
-      onToast(
-        `Player "${clean}" already exists in ${teamObj.name}. Same name player cannot be added!`
-      );
-      return;
+
+    const isBowlerSlot =
+      assignToSlot === 'bowler' ||
+      assignToSlot === 'overBowler' ||
+      assignToSlot === 'inn2Bowl';
+    const isBatterSlot =
+      assignToSlot === 'striker' ||
+      assignToSlot === 'nonStriker' ||
+      assignToSlot === 'nextWicket' ||
+      assignToSlot === 'newBatter' ||
+      assignToSlot === 'inn2Bat';
+
+    if (existingPlayer) {
+      if (isBowlerSlot) {
+        const wasPendingOverChange = assignToSlot === 'bowler' && isPendingBowlerChange;
+        if (
+          (assignToSlot === 'bowler' || assignToSlot === 'overBowler') &&
+          isPendingBowlerChange &&
+          previousOverBowlerId &&
+          existingPlayer.id === previousOverBowlerId
+        ) {
+          onToast('Previous over bowler cannot bowl consecutive overs.');
+          return;
+        }
+
+        const nextRole: Player['role'] =
+          existingPlayer.role === 'Batsman' ? 'All-Rounder' : existingPlayer.role;
+
+        updateState((prev) => {
+          const updatedTeams = prev.teams.map((t) =>
+            t.id === targetTeamId
+              ? {
+                  ...t,
+                  players: t.players.map((p) =>
+                    p.id === existingPlayer.id ? { ...p, role: nextRole } : p
+                  ),
+                }
+              : t
+          );
+          const updatedMatches =
+            assignToSlot === 'bowler'
+              ? prev.matches.map((m) => {
+                  if (m.id !== match.id) return m;
+                  const nextInnings = [
+                    structuredClone(m.innings[0]),
+                    structuredClone(m.innings[1]),
+                  ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
+                  const cur = nextInnings[m.currentInningsIndex];
+                  cur.bowlerId = existingPlayer.id;
+                  if (cur.pendingBowlerChange) {
+                    cur.pendingBowlerChange = false;
+                  }
+                  return { ...m, innings: nextInnings };
+                })
+              : prev.matches;
+          return { ...prev, teams: updatedTeams, matches: updatedMatches };
+        });
+
+        if (assignToSlot === 'overBowler') {
+          setSelectedNextBowlerId(existingPlayer.id);
+          setQuickPlayerName('');
+        } else if (assignToSlot === 'inn2Bowl') {
+          setInn2BowlerId(existingPlayer.id);
+          setQuickBowlPlayerName('');
+        } else {
+          setPlayerPickerSlot(null);
+          setQuickPlayerName('');
+          if (wasPendingOverChange) {
+            setOverCompleteModalOpen(false);
+            triggerBowlerConfirmedBanner({ ...existingPlayer, role: nextRole });
+          }
+        }
+        onToast(`Bowler "${existingPlayer.name}" selected.`);
+        return;
+      }
+
+      if (isBatterSlot) {
+        const alreadyOnCrease =
+          (assignToSlot === 'striker' && activeInn.nonStrikerId === existingPlayer.id) ||
+          (assignToSlot === 'nonStriker' && activeInn.strikerId === existingPlayer.id);
+        const alreadyDismissed =
+          assignToSlot !== 'inn2Bat' &&
+          activeInn.fallOfWickets.some((f) => f.playerId === existingPlayer.id);
+
+        if (!alreadyOnCrease && !alreadyDismissed) {
+          const nextRole: Player['role'] =
+            existingPlayer.role === 'Bowler' ? 'All-Rounder' : existingPlayer.role;
+
+          updateState((prev) => {
+            const updatedTeams = prev.teams.map((t) =>
+              t.id === targetTeamId
+                ? {
+                    ...t,
+                    players: t.players.map((p) =>
+                      p.id === existingPlayer.id ? { ...p, role: nextRole } : p
+                    ),
+                  }
+                : t
+            );
+            const updatedMatches =
+              assignToSlot === 'striker' || assignToSlot === 'nonStriker'
+                ? prev.matches.map((m) => {
+                    if (m.id !== match.id) return m;
+                    const nextInnings = [
+                      structuredClone(m.innings[0]),
+                      structuredClone(m.innings[1]),
+                    ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
+                    const cur = nextInnings[m.currentInningsIndex];
+                    if (assignToSlot === 'striker') {
+                      cur.strikerId = existingPlayer.id;
+                    } else {
+                      cur.nonStrikerId = existingPlayer.id;
+                    }
+                    if (!cur.battingOrder.includes(existingPlayer.id)) {
+                      cur.battingOrder.push(existingPlayer.id);
+                    }
+                    if (cur.strikerId && cur.nonStrikerId) {
+                      cur.pendingNewBatter = false;
+                      cur.pendingBatterSlot = undefined;
+                    }
+                    return { ...m, innings: nextInnings };
+                  })
+                : prev.matches;
+            return { ...prev, teams: updatedTeams, matches: updatedMatches };
+          });
+
+          if (assignToSlot === 'nextWicket') {
+            setWicketNextBatterId(existingPlayer.id);
+          } else if (assignToSlot === 'newBatter') {
+            setSelectedNextBatterId(existingPlayer.id);
+          } else if (assignToSlot === 'inn2Bat') {
+            if (!inn2StrikerId) {
+              setInn2StrikerId(existingPlayer.id);
+            } else if (!inn2NonStrikerId && inn2StrikerId !== existingPlayer.id) {
+              setInn2NonStrikerId(existingPlayer.id);
+            }
+          } else {
+            setPlayerPickerSlot(null);
+          }
+          setQuickPlayerName('');
+          onToast(`Batsman "${existingPlayer.name}" selected.`);
+          return;
+        }
+      }
+      // If the same-named player is already batting/out in this innings (e.g. two different
+      // teammates share the same first name), allow adding as a distinct player entry below.
     }
 
     const newPlayer: Player = {
