@@ -13,7 +13,13 @@ import { Language, STUDIO_CONTACT } from '../data/content';
 
 export const BOOKED_MONTH_INDEX = 11; // December (0-indexed)
 export const BOOKED_DAY_NUMBERS: readonly number[] = [6, 9, 10, 11, 12, 13, 14, 18, 19, 20];
-const BOOKED_DAY_SET = new Set<number>(BOOKED_DAY_NUMBERS);
+export const BOOKED_NOVEMBER_MONTH_INDEX = 10; // November (0-indexed)
+export const BOOKED_NOVEMBER_DAY_NUMBERS: readonly number[] = [2, 3, 4, 5, 6];
+
+const BOOKED_DAYS_BY_MONTH: Record<number, ReadonlySet<number>> = {
+  [BOOKED_NOVEMBER_MONTH_INDEX]: new Set<number>(BOOKED_NOVEMBER_DAY_NUMBERS),
+  [BOOKED_MONTH_INDEX]: new Set<number>(BOOKED_DAY_NUMBERS),
+};
 
 const MONTH_NAMES: Record<Language, readonly string[]> = {
   en: [
@@ -164,7 +170,8 @@ export function BookingCalendarSection({
   }, [modalOpen]);
 
   const isCurrentActiveMonth = viewYear === todayYear && viewMonth === todayMonth;
-  const isBookedDecemberMonth = viewYear === todayYear && viewMonth === BOOKED_MONTH_INDEX;
+  const bookedDaysForViewMonth =
+    viewYear === todayYear ? BOOKED_DAYS_BY_MONTH[viewMonth] : undefined;
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
@@ -444,7 +451,7 @@ export function BookingCalendarSection({
 
               const day = cell.day;
               const isoDate = toIsoDate(viewYear, viewMonth, day);
-              const isBooked = isBookedDecemberMonth && BOOKED_DAY_SET.has(day);
+              const isBooked = Boolean(bookedDaysForViewMonth?.has(day));
               const isToday =
                 viewYear === todayYear && viewMonth === todayMonth && day === todayDate;
               const isSelected = !isBooked && selectedSet.has(isoDate);
