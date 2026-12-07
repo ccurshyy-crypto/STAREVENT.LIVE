@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOverlayAccess } from '../context/OverlayAccessContext';
+import { toSafeErrorMessage, toSafeTimestampMs } from './safeRender';
 
 export const TOURNAMENT_TICKET_PRICE_INR = 1;
 export const TOURNAMENT_QUOTA_REFRESH_EVENT = 'starevent:tournament-quota-refresh';
@@ -139,7 +140,7 @@ export async function fetchTournamentQuotaStatus(
       return {
         ...makeEmptyQuotaStatus(false),
         authenticated: res.status !== 401,
-        error: typeof json?.error === 'string' ? json.error : 'Could not load tournament balance.',
+        error: toSafeErrorMessage(json?.error, 'Could not load tournament balance.'),
       };
     }
     return {
@@ -192,7 +193,10 @@ export async function createTournamentUpiOrderApi(
     });
     const json = (await res.json().catch(() => null)) as CreateTournamentUpiOrderResponse | null;
     if (!json) return { ok: false, error: 'Could not generate UPI QR order.' };
-    return json;
+    return {
+      ...json,
+      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not generate UPI QR order.') : undefined,
+    };
   } catch {
     return { ok: false, error: 'Network error generating UPI QR code.' };
   }
@@ -215,7 +219,11 @@ export async function submitTournamentUtrApi(
     });
     const json = (await res.json().catch(() => null)) as SubmitTournamentUtrResponse | null;
     if (!json) return { ok: false, error: 'Could not submit payment UTR.' };
-    return json;
+    return {
+      ...json,
+      message: json.message !== undefined ? toSafeErrorMessage(json.message, '') : undefined,
+      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not submit payment UTR.') : undefined,
+    };
   } catch {
     return { ok: false, error: 'Network error submitting payment UTR.' };
   }
@@ -242,7 +250,10 @@ export async function createTournamentRazorpayOrderApi(
     });
     const json = (await res.json().catch(() => null)) as CreateTournamentRazorpayOrderResponse | null;
     if (!json) return { ok: false, error: 'Could not create Razorpay order.' };
-    return json;
+    return {
+      ...json,
+      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not create Razorpay order.') : undefined,
+    };
   } catch {
     return { ok: false, error: 'Network error creating Razorpay order.' };
   }
@@ -270,7 +281,10 @@ export async function verifyTournamentRazorpayApi(
     });
     const json = (await res.json().catch(() => null)) as VerifyTournamentRazorpayResponse | null;
     if (!json) return { ok: false, error: 'Could not verify Razorpay payment.' };
-    return json;
+    return {
+      ...json,
+      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not verify Razorpay payment.') : undefined,
+    };
   } catch {
     return { ok: false, error: 'Network error verifying Razorpay payment.' };
   }
@@ -299,15 +313,22 @@ export async function consumeTournamentTicketApi(
     if (!json) {
       return { ok: false, error: 'Could not verify tournament ticket balance.' };
     }
-    return json;
+    return {
+      ...json,
+      error:
+        json.error !== undefined
+          ? toSafeErrorMessage(json.error, 'Could not verify tournament ticket balance.')
+          : undefined,
+    };
   } catch {
     return { ok: false, error: 'Network error checking tournament balance.' };
   }
 }
 
-export function formatPaymentDateLong(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
+export function formatPaymentDateLong(iso?: unknown): string {
+  const ms = toSafeTimestampMs(iso, NaN);
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-GB', {
     day: 'numeric',

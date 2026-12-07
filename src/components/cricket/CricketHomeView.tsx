@@ -17,6 +17,7 @@ import {
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
 import { CricketSuiteState, SidebarRoute } from '../../types/cricketSuite';
+import { toSafeText } from '../../lib/safeRender';
 import { ObsVmixLinkPanel } from './ObsVmixLinkPanel';
 
 interface CricketHomeViewProps {
@@ -43,12 +44,12 @@ export function CricketHomeView({
   const activeTheme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
 
   const rows: Array<{ label: string; value: string }> = [
-    { label: 'User Name', value: state.user.userName },
-    { label: 'User Email', value: state.user.userEmail },
-    { label: 'User Mobile No.', value: state.user.userMobile },
-    { label: 'Selected Overlay Theme', value: activeTheme.name },
-    { label: 'Subscription Start Date', value: state.user.subscriptionStartDate },
-    { label: 'Subscription End Date', value: state.user.subscriptionEndDate },
+    { label: 'User Name', value: toSafeText(state.user.userName, '—') },
+    { label: 'User Email', value: toSafeText(state.user.userEmail, '—') },
+    { label: 'User Mobile No.', value: toSafeText(state.user.userMobile, '—') },
+    { label: 'Selected Overlay Theme', value: toSafeText(activeTheme.name, 'Default') },
+    { label: 'Subscription Start Date', value: toSafeText(state.user.subscriptionStartDate, '—') },
+    { label: 'Subscription End Date', value: toSafeText(state.user.subscriptionEndDate, '—') },
     { label: 'Total Tournaments', value: String(state.tournaments.length) },
     { label: 'Total Teams', value: String(state.teams.length) },
     { label: 'Total Matches', value: String(state.matches.length) },

@@ -13,6 +13,11 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { createInitialCricketSuiteState } from '../data/cricketSampleData';
+import {
+  toSafeErrorMessage,
+  toSafeTimestampMs,
+  unwrapFirestoreValues,
+} from './safeRender';
 import type {
   CricketMatch,
   CricketSuiteState,
@@ -353,7 +358,7 @@ export async function loadWorkspaceFromFirestore(
       };
     }
 
-    const wsData = wsSnap.data() as Record<string, unknown>;
+    const wsData = unwrapFirestoreValues(wsSnap.data() as Record<string, unknown>);
     const docOwnerUid = typeof wsData.ownerUid === 'string' ? wsData.ownerUid : ownerUid;
 
     // Pillar 8 compliant queries: explicitly scope by `ownerUid` matching `allow list` rules
@@ -390,7 +395,9 @@ export async function loadWorkspaceFromFirestore(
 
     const tournaments: CricketTournament[] = [];
     tournamentsSnap.forEach((docSnap) => {
-      const data = docSnap.data() as { tournamentData?: CricketTournament };
+      const data = unwrapFirestoreValues(
+        docSnap.data() as { tournamentData?: CricketTournament }
+      );
       if (!loadedFromLegacyCase) {
         cache.tournamentIds.add(docSnap.id);
       }
@@ -404,7 +411,7 @@ export async function loadWorkspaceFromFirestore(
 
     const teams: CricketTeam[] = [];
     teamsSnap.forEach((docSnap) => {
-      const data = docSnap.data() as { teamData?: CricketTeam };
+      const data = unwrapFirestoreValues(docSnap.data() as { teamData?: CricketTeam });
       if (!loadedFromLegacyCase) {
         cache.teamIds.add(docSnap.id);
       }
@@ -418,7 +425,7 @@ export async function loadWorkspaceFromFirestore(
 
     const matches: CricketMatch[] = [];
     matchesSnap.forEach((docSnap) => {
-      const data = docSnap.data() as { matchData?: CricketMatch };
+      const data = unwrapFirestoreValues(docSnap.data() as { matchData?: CricketMatch });
       if (!loadedFromLegacyCase) {
         cache.matchIds.add(docSnap.id);
       }
@@ -430,7 +437,9 @@ export async function loadWorkspaceFromFirestore(
       }
     });
 
-    matches.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    matches.sort(
+      (a, b) => toSafeTimestampMs(b.createdAt, 0) - toSafeTimestampMs(a.createdAt, 0)
+    );
 
     const base = createInitialCricketSuiteState(canonicalRoomId, userLabel);
     const rawUser = (wsData.userSettings && typeof wsData.userSettings === 'object'
@@ -530,9 +539,7 @@ export async function loadWorkspaceFromFirestore(
         error:
           errCode === 'permission-denied'
             ? 'Firebase access denied — this ID is linked to a different Google account. Sign in with the same Google account on both devices.'
-            : wrapped instanceof Error
-              ? wrapped.message
-              : 'Failed to load workspace from Firebase.',
+            : toSafeErrorMessage(wrapped, 'Failed to load workspace from Firebase.'),
       };
     }
   }
@@ -871,9 +878,7 @@ export async function saveWorkspaceToFirestore(params: {
             error:
               retryCode === 'permission-denied'
                 ? 'Firebase write blocked — this ID is owned by a different Google account. Sign in with the same Google account on both devices.'
-                : wrapped instanceof Error
-                  ? wrapped.message
-                  : 'Firebase workspace save failed.',
+                : toSafeErrorMessage(retryErr, 'Firebase workspace save failed.'),
           };
         }
       }
@@ -887,9 +892,7 @@ export async function saveWorkspaceToFirestore(params: {
         error:
           code === 'permission-denied'
             ? 'Firebase write blocked — this ID is owned by a different Google account.'
-            : wrapped instanceof Error
-              ? wrapped.message
-              : 'Firebase workspace save failed.',
+            : toSafeErrorMessage(wrapped, 'Firebase workspace save failed.'),
       };
     }
   }

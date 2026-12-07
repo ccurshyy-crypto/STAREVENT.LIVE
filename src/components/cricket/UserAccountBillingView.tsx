@@ -15,6 +15,7 @@ import {
   useTournamentQuota,
 } from '../../lib/tournamentQuota';
 import { CricketSuiteState } from '../../types/cricketSuite';
+import { toSafeNumber, toSafeText } from '../../lib/safeRender';
 import { TournamentPaymentModal } from './TournamentPaymentModal';
 
 export type AccountSectionTab = 'dashboard' | 'online-payment' | 'user-plans' | 'tickets-usage';
@@ -132,15 +133,21 @@ export function UserAccountBillingView({
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs">
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">User Name</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">{state.user.userName}</p>
+              <p className="font-bold text-slate-900 mt-1 truncate">
+                {toSafeText(state.user.userName, '—')}
+              </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">User Email</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">{state.user.userEmail}</p>
+              <p className="font-bold text-slate-900 mt-1 truncate">
+                {toSafeText(state.user.userEmail, '—')}
+              </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">User Mobile No.</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">{state.user.userMobile}</p>
+              <p className="font-bold text-slate-900 mt-1 truncate">
+                {toSafeText(state.user.userMobile, '—')}
+              </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Plan Name</p>
@@ -151,7 +158,7 @@ export function UserAccountBillingView({
             <div className="p-3 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/40">
               <p className="text-[#C2410C] font-bold">Balance Tournaments</p>
               <p className="font-mono font-black text-xl text-[#EA580C] mt-0.5 tabular-nums">
-                {quota.balanceTickets}
+                {toSafeNumber(quota.balanceTickets, 0)}
               </p>
             </div>
           </div>
@@ -410,16 +417,16 @@ export function UserAccountBillingView({
                   </tr>
                 ) : (
                   quota.usage.map((entry, idx) => (
-                    <tr key={entry.id} className="hover:bg-slate-50/60">
+                    <tr key={toSafeText(entry.id, String(idx))} className="hover:bg-slate-50/60">
                       <td className="py-3 px-4 font-mono text-slate-700">{idx + 1}</td>
                       <td className="py-3 px-4 font-bold text-slate-900">
-                        {entry.tournament_name}
+                        {toSafeText(entry.tournament_name, 'Tournament')}
                       </td>
                       <td className="py-3 px-4 text-slate-700">
                         {formatPaymentDateLong(entry.created_at)}
                       </td>
                       <td className="py-3 px-4 font-mono font-bold text-[#EA580C]">
-                        {entry.tickets_used}
+                        {toSafeNumber(entry.tickets_used, 0)}
                       </td>
                     </tr>
                   ))

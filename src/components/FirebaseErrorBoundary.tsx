@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { toSafeErrorMessage, toSafeText } from '../lib/safeRender';
 
 interface Props {
   children: ReactNode;
@@ -16,19 +17,21 @@ export class FirebaseErrorBoundary extends Component<Props, State> {
     message: '',
   };
 
-  public static getDerivedStateFromError(error: Error): State {
-    let displayMsg = error.message || 'Unexpected synchronization error.';
-    try {
-      const parsed = JSON.parse(error.message) as { error?: string; path?: string };
-      if (parsed?.error) {
-        displayMsg = parsed.path
-          ? `${parsed.error} (${parsed.path})`
-          : parsed.error;
+  public static getDerivedStateFromError(error: unknown): State {
+    let displayMsg = toSafeErrorMessage(error, 'Unexpected synchronization error.');
+    if (error instanceof Error && typeof error.message === 'string') {
+      try {
+        const parsed = JSON.parse(error.message) as { error?: unknown; path?: unknown };
+        if (parsed && parsed.error !== undefined && parsed.error !== null) {
+          const errStr = toSafeErrorMessage(parsed.error, displayMsg);
+          const pathStr = toSafeText(parsed.path, '').trim();
+          displayMsg = pathStr ? `${errStr} (${pathStr})` : errStr;
+        }
+      } catch {
+        // Standard error string
       }
-    } catch {
-      // Standard error string
     }
-    return { hasError: true, message: displayMsg };
+    return { hasError: true, message: toSafeText(displayMsg, 'Unexpected synchronization error.') };
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo) {

@@ -36,6 +36,7 @@ import {
   PointTableAuditEntry,
   PointTableEntry,
 } from '../../types/cricketSuite';
+import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { TataIplScoreboardBar } from './TataIplScoreboardBar';
 import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
@@ -362,24 +363,37 @@ export function SidebarToolsViews({
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {state.pointTableAuditLog.map((log) => (
-                <div
-                  key={log.id}
-                  className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <span className="font-bold text-slate-900">{log.teamName}</span>
-                    <span className="text-slate-500"> · {log.summary}</span>
-                    <p className="text-slate-600 mt-0.5">
-                      Reason: <span className="font-medium text-slate-800">{log.reason}</span>
-                    </p>
+              {state.pointTableAuditLog.map((log, idx) => {
+                const tsMs = toSafeTimestampMs(log.timestamp, NaN);
+                const formattedTs = Number.isFinite(tsMs)
+                  ? new Date(tsMs).toLocaleString()
+                  : '—';
+                return (
+                  <div
+                    key={toSafeText(log.id, String(idx))}
+                    className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold text-slate-900">
+                        {toSafeText(log.teamName, 'Team')}
+                      </span>
+                      <span className="text-slate-500"> · {toSafeText(log.summary, '')}</span>
+                      <p className="text-slate-600 mt-0.5">
+                        Reason:{' '}
+                        <span className="font-medium text-slate-800">
+                          {toSafeText(log.reason, '—')}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="text-right text-[11px] text-slate-500">
+                      <p className="font-semibold text-slate-700">
+                        {toSafeText(log.actor, 'Operator')}
+                      </p>
+                      <p>{formattedTs}</p>
+                    </div>
                   </div>
-                  <div className="text-right text-[11px] text-slate-500">
-                    <p className="font-semibold text-slate-700">{log.actor}</p>
-                    <p>{new Date(log.timestamp).toLocaleString()}</p>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

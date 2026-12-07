@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOverlayAccess } from '../context/OverlayAccessContext';
+import { toSafeErrorMessage, toSafeTimestampMs } from './safeRender';
 
 export type PaidThemeId = 'worldcup' | 'lightning-pro';
 
@@ -255,9 +256,16 @@ async function parsePaymentApiResponse<T extends { ok?: boolean; error?: string 
   const trimmed = rawText.trim();
   if (trimmed) {
     try {
-      const json = JSON.parse(trimmed) as T;
+      const json = JSON.parse(trimmed) as T & { message?: unknown };
       if (json && typeof json === 'object') {
-        return { parsed: json, fallbackError: '' };
+        const sanitized = { ...json } as T & { message?: unknown };
+        if (sanitized.error !== undefined && sanitized.error !== null) {
+          sanitized.error = toSafeErrorMessage(sanitized.error, `Payment error while ${actionLabel}.`);
+        }
+        if (sanitized.message !== undefined && sanitized.message !== null) {
+          sanitized.message = toSafeErrorMessage(sanitized.message, '');
+        }
+        return { parsed: sanitized, fallbackError: '' };
       }
     } catch {
       // Non-JSON payload (e.g., HTML SPA rewrite or gateway error page)
@@ -500,9 +508,10 @@ export function useWorldCupServerUnlock(): {
   return { status, refresh };
 }
 
-export function formatUnlockTimestamp(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
+export function formatUnlockTimestamp(iso?: unknown): string {
+  const ms = toSafeTimestampMs(iso, NaN);
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
   if (Number.isNaN(d.getTime())) return '—';
   return d.toLocaleString('en-IN', {
     day: '2-digit',

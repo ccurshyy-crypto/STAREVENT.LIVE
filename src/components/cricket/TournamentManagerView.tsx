@@ -47,6 +47,11 @@ import {
   TournamentGroup,
   TournamentType,
 } from '../../types/cricketSuite';
+import {
+  toSafeErrorMessage,
+  toSafeNumber,
+  toSafeText,
+} from '../../lib/safeRender';
 import { TournamentPaymentModal } from './TournamentPaymentModal';
 
 const RAZORPAY_CHECKOUT_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
@@ -63,9 +68,12 @@ interface RazorpayCheckoutSuccessResponse {
 
 interface RazorpayCheckoutFailureResponse {
   error?: {
-    description?: string;
-    reason?: string;
-  };
+    code?: unknown;
+    description?: unknown;
+    reason?: unknown;
+    message?: unknown;
+    metadata?: unknown;
+  } | unknown;
 }
 
 interface RazorpayCheckoutOptions {
@@ -478,7 +486,7 @@ export function TournamentManagerView({
           },
         },
         handler: async (response) => {
-          const paymentId = String(response?.razorpay_payment_id || '').trim();
+          const paymentId = toSafeText(response?.razorpay_payment_id, '').trim();
           if (!paymentId) {
             setSavingTournament(false);
             setTFormError(
@@ -534,8 +542,9 @@ export function TournamentManagerView({
             if (onFlushCloudSave) {
               const cloudRes = await onFlushCloudSave();
               if (!cloudRes.ok && cloudRes.error) {
+                const cloudNote = toSafeErrorMessage(cloudRes.error, 'Saved locally.');
                 onToast(
-                  `Tournament "${cleanName}" created (PIN: ${pin}, Payment: ${paymentId}). Cloud sync note: ${cloudRes.error}`
+                  `Tournament "${cleanName}" created (PIN: ${pin}, Payment: ${paymentId}). Cloud sync note: ${cloudNote}`
                 );
               } else {
                 onToast(
@@ -552,9 +561,10 @@ export function TournamentManagerView({
             setModalOpen(false);
           } catch (saveErr) {
             setTFormError(
-              saveErr instanceof Error
-                ? saveErr.message
-                : 'Payment succeeded, but saving tournament to Firebase failed.'
+              toSafeErrorMessage(
+                saveErr,
+                'Payment succeeded, but saving tournament to Firebase failed.'
+              )
             );
           } finally {
             setSavingTournament(false);
@@ -564,10 +574,10 @@ export function TournamentManagerView({
 
       rzp.on?.('payment.failed', (failRes) => {
         setSavingTournament(false);
-        const reason =
-          failRes?.error?.description ||
-          failRes?.error?.reason ||
-          'Razorpay payment failed. Please try again.';
+        const reason = toSafeErrorMessage(
+          failRes?.error ?? failRes,
+          'Razorpay payment failed. Please try again.'
+        );
         setTFormError(reason);
       });
 
@@ -575,9 +585,10 @@ export function TournamentManagerView({
     } catch (openErr) {
       setSavingTournament(false);
       setTFormError(
-        openErr instanceof Error
-          ? openErr.message
-          : 'Unable to open Razorpay Checkout. Please try again.'
+        toSafeErrorMessage(
+          openErr,
+          'Unable to open Razorpay Checkout. Please try again.'
+        )
       );
     }
   };
@@ -626,9 +637,9 @@ export function TournamentManagerView({
       const q = search.trim().toLowerCase();
       if (!q) return true;
       return (
-        t.name.toLowerCase().includes(q) ||
-        t.shortName.toLowerCase().includes(q) ||
-        t.location.toLowerCase().includes(q)
+        toSafeText(t.name, '').toLowerCase().includes(q) ||
+        toSafeText(t.shortName, '').toLowerCase().includes(q) ||
+        toSafeText(t.location, '').toLowerCase().includes(q)
       );
     });
 
@@ -737,31 +748,41 @@ export function TournamentManagerView({
               {filtered.map((t) => {
                 const upcoming = isTournamentUpcoming(t);
                 const isActive = t.id === state.activeTournamentId;
-                const datesLabel = formatTournamentDatesDisplay(t);
+                const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                 const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                 const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
+                const safeName = toSafeText(t.name, 'Tournament');
+                const safeShort = toSafeText(t.shortName, safeName.slice(0, 12));
+                const safeLocation = toSafeText(t.location, 'Main Ground');
+                const safeFormat = toSafeText(t.matchFormat, 'T10');
+                const safeBallType = toSafeText(t.ballType, 'Tennis');
+                const safeOvers = toSafeNumber(t.oversPerInnings, 6);
+                const safePin = toSafeText(t.pin, '').trim();
+                const safePaymentId = toSafeText(t.paymentId, '').trim();
+                const safeValidDays = t.validDays ? Math.max(1, Math.trunc(toSafeNumber(t.validDays, 0))) : 0;
+                const safeAmountPaid = toSafeNumber(t.amountPaid, safeValidDays);
 
                 return (
                   <div
-                    key={`mobile-${t.id}`}
+                    key={`mobile-${toSafeText(t.id, safeName)}`}
                     className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 shadow-xs"
                   >
                     <div className="flex items-start gap-3">
-                      {t.logoUrl ? (
+                      {t.logoUrl && typeof t.logoUrl === 'string' ? (
                         <img
                           src={t.logoUrl}
-                          alt={t.name}
+                          alt={safeName}
                           className="w-11 h-11 rounded-lg object-cover border border-slate-200 shrink-0"
                         />
                       ) : (
                         <div className="w-11 h-11 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center font-display font-bold text-xs text-[#FF8C00] shrink-0">
-                          {t.shortName.slice(0, 3).toUpperCase()}
+                          {safeShort.slice(0, 3).toUpperCase()}
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="font-display font-bold text-sm text-slate-900 truncate">
-                            {t.name}
+                            {safeName}
                           </p>
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
@@ -776,20 +797,20 @@ export function TournamentManagerView({
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 truncate">
-                          {t.shortName} · {t.location} · {teamCount} Teams · {matchCount} Matches
+                          {safeShort} · {safeLocation} · {teamCount} Teams · {matchCount} Matches
                         </p>
                         <p className="text-[11px] text-slate-600 tabular-nums mt-0.5">
-                          {t.matchFormat} · {t.oversPerInnings} Overs · {t.ballType}
+                          {safeFormat} · {safeOvers} Overs · {safeBallType}
                         </p>
                         <p className="text-[11px] text-slate-700 font-medium mt-1 leading-snug">
                           {datesLabel}
                         </p>
-                        {(t.paymentId || t.pin) && (
+                        {(safePaymentId || safePin) && (
                           <p className="text-[10px] font-mono text-emerald-700 mt-1">
-                            {t.pin ? `PIN: ${t.pin}` : ''}
-                            {t.pin && t.validDays ? ' · ' : ''}
-                            {t.validDays ? `${t.validDays} Day(s) · ₹${t.amountPaid ?? t.validDays}` : ''}
-                            {t.paymentId ? ` · ${t.paymentId}` : ''}
+                            {safePin ? `PIN: ${safePin}` : ''}
+                            {safePin && safeValidDays ? ' · ' : ''}
+                            {safeValidDays ? `${safeValidDays} Day(s) · ₹${safeAmountPaid}` : ''}
+                            {safePaymentId ? ` · ${safePaymentId}` : ''}
                           </p>
                         )}
                       </div>
@@ -879,48 +900,57 @@ export function TournamentManagerView({
                     {filtered.map((t) => {
                       const upcoming = isTournamentUpcoming(t);
                       const isActive = t.id === state.activeTournamentId;
-                      const datesLabel = formatTournamentDatesDisplay(t);
+                      const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                       const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                       const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
+                      const safeName = toSafeText(t.name, 'Tournament');
+                      const safeShort = toSafeText(t.shortName, safeName.slice(0, 12));
+                      const safeLocation = toSafeText(t.location, 'Main Ground');
+                      const safeFormat = toSafeText(t.matchFormat, 'T10');
+                      const safeOvers = toSafeNumber(t.oversPerInnings, 6);
+                      const safePin = toSafeText(t.pin, '').trim();
+                      const safePaymentId = toSafeText(t.paymentId, '').trim();
+                      const safeValidDays = t.validDays ? Math.max(1, Math.trunc(toSafeNumber(t.validDays, 0))) : 0;
+                      const safeAmountPaid = toSafeNumber(t.amountPaid, safeValidDays);
 
                       return (
                         <tr
-                          key={t.id}
+                          key={toSafeText(t.id, safeName)}
                           className="hover:bg-slate-50/70 transition-colors"
                         >
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
-                              {t.logoUrl ? (
+                              {t.logoUrl && typeof t.logoUrl === 'string' ? (
                                 <img
                                   src={t.logoUrl}
-                                  alt={t.name}
+                                  alt={safeName}
                                   className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
                                 />
                               ) : (
                                 <div className="w-10 h-10 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center font-display font-bold text-xs text-[#FF8C00] shrink-0">
-                                  {t.shortName.slice(0, 3).toUpperCase()}
+                                  {safeShort.slice(0, 3).toUpperCase()}
                                 </div>
                               )}
                               <div>
-                                <p className="font-semibold text-slate-900">{t.name}</p>
+                                <p className="font-semibold text-slate-900">{safeName}</p>
                                 <p className="text-xs text-slate-500">
-                                  {t.matchFormat} · {t.oversPerInnings} Overs · {teamCount} Teams · {matchCount} Matches
+                                  {safeFormat} · {safeOvers} Overs · {teamCount} Teams · {matchCount} Matches
                                 </p>
-                                {(t.paymentId || t.pin) && (
+                                {(safePaymentId || safePin) && (
                                   <p className="text-[10px] font-mono text-emerald-700 mt-0.5">
-                                    {t.pin ? `PIN: ${t.pin}` : ''}
-                                    {t.pin && t.validDays ? ' · ' : ''}
-                                    {t.validDays ? `${t.validDays} Day(s) · ₹${t.amountPaid ?? t.validDays}` : ''}
-                                    {t.paymentId ? ` · ${t.paymentId}` : ''}
+                                    {safePin ? `PIN: ${safePin}` : ''}
+                                    {safePin && safeValidDays ? ' · ' : ''}
+                                    {safeValidDays ? `${safeValidDays} Day(s) · ₹${safeAmountPaid}` : ''}
+                                    {safePaymentId ? ` · ${safePaymentId}` : ''}
                                   </p>
                                 )}
                               </div>
                             </div>
                           </td>
                           <td className="px-4 py-3 text-xs font-semibold text-slate-700">
-                            {t.shortName}
+                            {safeShort}
                           </td>
-                          <td className="px-4 py-3 text-xs text-slate-700">{t.location}</td>
+                          <td className="px-4 py-3 text-xs text-slate-700">{safeLocation}</td>
                           <td className="px-4 py-3 text-xs text-slate-700 max-w-[220px]">
                             <p className="leading-snug font-medium">{datesLabel}</p>
                           </td>
@@ -1127,7 +1157,7 @@ export function TournamentManagerView({
                       className="sm:col-span-2 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-start gap-2"
                     >
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{tFormError}</span>
+                      <span>{toSafeText(tFormError, 'Something went wrong.')}</span>
                     </div>
                   )}
 

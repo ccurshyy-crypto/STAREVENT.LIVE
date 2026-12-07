@@ -25,6 +25,7 @@ import {
   TOURNAMENT_TICKET_PRICE_INR,
   verifyTournamentRazorpayApi,
 } from '../../lib/tournamentQuota';
+import { toSafeErrorMessage, toSafeText } from '../../lib/safeRender';
 
 declare global {
   interface Window {
@@ -43,7 +44,10 @@ declare global {
         razorpay_signature: string;
       }) => void;
       modal?: { ondismiss?: () => void };
-    }) => { open: () => void };
+    }) => {
+      open: () => void;
+      on?: (event: string, cb: (payload: unknown) => void) => void;
+    };
   }
 }
 
@@ -163,7 +167,9 @@ export function TournamentPaymentModal({
         setRazorpayAvailable(statusRes.razorpayConfigured);
 
         if (!orderRes.ok || !orderRes.order || !orderRes.qrDataUrl || !orderRes.upiId) {
-          setErrorMsg(orderRes.error || 'Could not generate ₹1 UPI QR code.');
+          setErrorMsg(
+            toSafeErrorMessage(orderRes.error, 'Could not generate ₹1 UPI QR code.')
+          );
           return;
         }
         setQrState({
@@ -216,7 +222,10 @@ export function TournamentPaymentModal({
         }
         if (match?.payment_status === 'FAILED') {
           setErrorMsg(
-            match.note || 'Payment was rejected by admin. Please verify your UTR or retry.'
+            toSafeErrorMessage(
+              match.note,
+              'Payment was rejected by admin. Please verify your UTR or retry.'
+            )
           );
           setPendingOrder(null);
           return false;
@@ -279,7 +288,7 @@ export function TournamentPaymentModal({
         utr: cleanUtr,
       });
       if (!res.ok || !res.order) {
-        setErrorMsg(res.error || 'Could not submit UTR reference.');
+        setErrorMsg(toSafeErrorMessage(res.error, 'Could not submit UTR reference.'));
         return;
       }
       emitTournamentQuotaRefresh();
@@ -330,7 +339,12 @@ export function TournamentPaymentModal({
         !orderRes.razorpayOrderId ||
         !orderRes.amountPaise
       ) {
-        setErrorMsg(orderRes.error || 'Could not start Razorpay checkout. Use UPI QR instead.');
+        setErrorMsg(
+          toSafeErrorMessage(
+            orderRes.error,
+            'Could not start Razorpay checkout. Use UPI QR instead.'
+          )
+        );
         return;
       }
 
@@ -349,31 +363,47 @@ export function TournamentPaymentModal({
         },
         theme: { color: '#EA580C' },
         handler: async (resp) => {
-          const authHdrs = await getPaymentAuthHeaders();
-          const verifyRes = await verifyTournamentRazorpayApi(authHdrs, {
-            orderId: internalOrderId,
-            razorpayOrderId: resp.razorpay_order_id,
-            razorpayPaymentId: resp.razorpay_payment_id,
-            razorpaySignature: resp.razorpay_signature,
-          });
-          if (verifyRes.ok && verifyRes.order) {
-            emitTournamentQuotaRefresh();
-            const nextBal = verifyRes.balanceTickets ?? ticketsCount;
-            setPaidSuccess({
-              orderId: verifyRes.order.order_id,
-              ticketsCount: verifyRes.order.tickets_count,
-              amount: verifyRes.order.total_amount_inr,
-              balanceTickets: nextBal,
+          try {
+            const authHdrs = await getPaymentAuthHeaders();
+            const verifyRes = await verifyTournamentRazorpayApi(authHdrs, {
+              orderId: internalOrderId,
+              razorpayOrderId: toSafeText(resp?.razorpay_order_id, ''),
+              razorpayPaymentId: toSafeText(resp?.razorpay_payment_id, ''),
+              razorpaySignature: toSafeText(resp?.razorpay_signature, ''),
             });
-            onPaymentVerified?.(nextBal);
-          } else {
-            setErrorMsg(verifyRes.error || 'Razorpay signature verification failed.');
+            if (verifyRes.ok && verifyRes.order) {
+              emitTournamentQuotaRefresh();
+              const nextBal = verifyRes.balanceTickets ?? ticketsCount;
+              setPaidSuccess({
+                orderId: verifyRes.order.order_id,
+                ticketsCount: verifyRes.order.tickets_count,
+                amount: verifyRes.order.total_amount_inr,
+                balanceTickets: nextBal,
+              });
+              onPaymentVerified?.(nextBal);
+            } else {
+              setErrorMsg(
+                toSafeErrorMessage(
+                  verifyRes.error,
+                  'Razorpay signature verification failed.'
+                )
+              );
+            }
+          } catch (verifyErr) {
+            setErrorMsg(
+              toSafeErrorMessage(verifyErr, 'Razorpay verification failed. Please retry.')
+            );
           }
         },
       });
+      rzp.on?.('payment.failed', (failPayload) => {
+        setErrorMsg(
+          toSafeErrorMessage(failPayload, 'Razorpay payment failed. Please try again.')
+        );
+      });
       rzp.open();
-    } catch {
-      setErrorMsg('Could not initialize Razorpay checkout.');
+    } catch (initErr) {
+      setErrorMsg(toSafeErrorMessage(initErr, 'Could not initialize Razorpay checkout.'));
     } finally {
       setStartingRazorpay(false);
     }
@@ -570,12 +600,12 @@ export function TournamentPaymentModal({
 
                 {infoMsg && (
                   <p className="px-3.5 py-2.5 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
-                    {infoMsg}
+                    {toSafeText(infoMsg, '')}
                   </p>
                 )}
                 {errorMsg && (
                   <p className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
-                    {errorMsg}
+                    {toSafeText(errorMsg, 'Payment error.')}
                   </p>
                 )}
 
@@ -747,7 +777,7 @@ export function TournamentPaymentModal({
                             className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-start gap-1.5"
                           >
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                            <span>{errorMsg}</span>
+                            <span>{toSafeText(errorMsg, 'Payment error.')}</span>
                           </div>
                         )}
 
@@ -801,7 +831,7 @@ export function TournamentPaymentModal({
                           role="alert"
                           className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
                         >
-                          {errorMsg}
+                          {toSafeText(errorMsg, 'Payment error.')}
                         </div>
                       )}
 

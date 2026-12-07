@@ -46,6 +46,15 @@ import {
   loadWorkspaceFromIndexedDB,
   saveWorkspaceToIndexedDB,
 } from '../lib/workspaceIndexedDb';
+import {
+  toSafeErrorMessage,
+  toSafeIsoDateString,
+  toSafeNumber,
+  toSafeText,
+  toSafeTimestampMs,
+  toSafeYmdString,
+  unwrapFirestoreValues,
+} from '../lib/safeRender';
 import { CricketSuiteState, OverlayThemeId } from '../types/cricketSuite';
 
 const CACHE_STORAGE_PREFIX = 'starevent_cricket_suite_v2:';
@@ -132,25 +141,27 @@ function getUpdatedAt(state: CricketSuiteState | null | undefined): number {
 }
 
 function normalizeLoadedState(
-  raw: Partial<CricketSuiteState> | null | undefined,
+  rawInput: Partial<CricketSuiteState> | null | undefined,
   uid: string,
   userLabel?: string,
   serverUpdatedAtIso?: string | null
 ): CricketSuiteState | null {
   if (
     !uid ||
-    !raw ||
-    typeof raw !== 'object' ||
-    !Array.isArray(raw.matches) ||
-    !Array.isArray(raw.teams)
+    !rawInput ||
+    typeof rawInput !== 'object' ||
+    !Array.isArray(rawInput.matches) ||
+    !Array.isArray(rawInput.teams)
   ) {
     return null;
   }
 
+  // Recursively unwrap any Firestore Timestamps (`{ seconds, nanoseconds }`) or Date instances
+  const raw = unwrapFirestoreValues(rawInput);
+
   const base = createInitialCricketSuiteState(uid, userLabel);
   const parsedServerTs = serverUpdatedAtIso ? Date.parse(serverUpdatedAtIso) : NaN;
-  const rawUpdatedAt =
-    typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
+  const rawUpdatedAt = toSafeTimestampMs(raw.updatedAt, 0);
   const resolvedUpdatedAt =
     rawUpdatedAt > 0
       ? rawUpdatedAt
@@ -165,9 +176,110 @@ function normalizeLoadedState(
         ? 1
         : 0;
 
-  const normalizedTeams = Array.isArray(raw.teams) ? raw.teams : [];
+  const normalizedTournaments = Array.isArray(raw.tournaments)
+    ? raw.tournaments
+        .filter((t): t is CricketSuiteState['tournaments'][number] => Boolean(t && typeof t === 'object'))
+        .map((t) => {
+          const rawDates = Array.isArray(t.tournamentDates)
+            ? t.tournamentDates
+                .map((d) => toSafeYmdString(d, ''))
+                .filter(Boolean)
+            : undefined;
+          const safeStart = toSafeYmdString(t.startDate, rawDates?.[0] || '');
+          const safeEnd = toSafeYmdString(
+            t.endDate,
+            rawDates?.[rawDates.length - 1] || safeStart
+          );
+          const safeValidDays =
+            t.validDays !== undefined && t.validDays !== null
+              ? Math.max(1, Math.trunc(toSafeNumber(t.validDays, 1)))
+              : undefined;
+          const safeAmountPaid =
+            t.amountPaid !== undefined && t.amountPaid !== null
+              ? Math.max(0, toSafeNumber(t.amountPaid, 0))
+              : undefined;
+          const safePaymentId = toSafeText(t.paymentId, '').trim() || undefined;
+          const safePin = toSafeText(t.pin, '').trim() || undefined;
+          const safeCreatedAt = toSafeIsoDateString(t.createdAt, '') || undefined;
+          const safeExpiresAt = toSafeIsoDateString(t.expiresAt, '') || undefined;
+
+          return {
+            ...t,
+            id: toSafeText(t.id, `tour_${Date.now()}`),
+            name: toSafeText(t.name, 'Tournament'),
+            shortName: toSafeText(t.shortName, toSafeText(t.name, 'TRN').slice(0, 12)),
+            logoUrl: toSafeText(t.logoUrl, ''),
+            location: toSafeText(t.location, 'Main Ground'),
+            oversPerInnings: Math.max(1, Math.trunc(toSafeNumber(t.oversPerInnings, 6))),
+            startDate: safeStart,
+            endDate: safeEnd,
+            tournamentDates: rawDates && rawDates.length > 0 ? rawDates : undefined,
+            paymentId: safePaymentId,
+            validDays: safeValidDays,
+            amountPaid: safeAmountPaid,
+            createdAt: safeCreatedAt,
+            expiresAt: safeExpiresAt,
+            pin: safePin,
+          };
+        })
+    : [];
+
+  const normalizedTeams = Array.isArray(raw.teams)
+    ? raw.teams
+        .filter((tm): tm is CricketSuiteState['teams'][number] => Boolean(tm && typeof tm === 'object'))
+        .map((tm) => ({
+          ...tm,
+          id: toSafeText(tm.id, ''),
+          name: toSafeText(tm.name, 'Team'),
+          shortName: toSafeText(tm.shortName, 'TM'),
+          logoUrl: toSafeText(tm.logoUrl, ''),
+          players: Array.isArray(tm.players)
+            ? tm.players
+                .filter((p) => Boolean(p && typeof p === 'object'))
+                .map((p) => ({
+                  ...p,
+                  id: toSafeText(p.id, ''),
+                  name: toSafeText(p.name, 'Player'),
+                  role: toSafeText(p.role, 'All-Rounder') as typeof p.role,
+                  photoUrl: toSafeText(p.photoUrl, ''),
+                }))
+            : [],
+        }))
+    : [];
+
   const normalizedMatches = Array.isArray(raw.matches)
-    ? raw.matches.map((m) => reconcileMatchCompletion(m, normalizedTeams))
+    ? raw.matches
+        .filter((m): m is CricketSuiteState['matches'][number] => Boolean(m && typeof m === 'object'))
+        .map((m) =>
+          reconcileMatchCompletion(
+            {
+              ...m,
+              id: toSafeText(m.id, ''),
+              dayLabel: toSafeText(m.dayLabel, 'DAY 1'),
+              venue: toSafeText(m.venue, ''),
+              dateLabel: toSafeText(m.dateLabel, ''),
+              startsAt: toSafeText(m.startsAt, ''),
+              endsAt: toSafeText(m.endsAt, ''),
+              resultText: toSafeText(m.resultText, ''),
+              createdAt: toSafeTimestampMs(m.createdAt, 0) || undefined,
+            },
+            normalizedTeams
+          )
+        )
+    : [];
+
+  const normalizedAuditLog = Array.isArray(raw.pointTableAuditLog)
+    ? raw.pointTableAuditLog
+        .filter((entry) => Boolean(entry && typeof entry === 'object'))
+        .map((entry) => ({
+          ...entry,
+          id: toSafeText(entry.id, `audit_${Date.now()}`),
+          teamName: toSafeText(entry.teamName, ''),
+          actor: toSafeText(entry.actor, ''),
+          reason: toSafeText(entry.reason, ''),
+          summary: toSafeText(entry.summary, ''),
+          timestamp: toSafeTimestampMs(entry.timestamp, Date.now()),
+        }))
     : [];
 
   const normalizedTheme: OverlayThemeId =
@@ -180,10 +292,12 @@ function normalizeLoadedState(
       : 'tata-ipl-2022';
   const normalizedThemeUpdatedAt = Math.max(
     0,
-    Number(raw.user?.userThemeUpdatedAt) ||
-      Number(raw.overlay?.themeUpdatedAt) ||
+    toSafeTimestampMs(raw.user?.userThemeUpdatedAt, 0) ||
+      toSafeTimestampMs(raw.overlay?.themeUpdatedAt, 0) ||
       0
   );
+
+  const safeRawUser = raw.user && typeof raw.user === 'object' ? raw.user : undefined;
 
   return {
     ...base,
@@ -196,12 +310,27 @@ function normalizeLoadedState(
       typeof raw.lastModifiedByDevice === 'string' ? raw.lastModifiedByDevice : undefined,
     user: {
       ...base.user,
-      ...(raw.user || {}),
+      ...(safeRawUser || {}),
+      userName: toSafeText(safeRawUser?.userName, base.user.userName),
+      userEmail: toSafeText(safeRawUser?.userEmail, base.user.userEmail),
+      userMobile: toSafeText(safeRawUser?.userMobile, base.user.userMobile),
+      channelTitle: toSafeText(safeRawUser?.channelTitle, base.user.channelTitle),
+      channelLogoUrl: toSafeText(safeRawUser?.channelLogoUrl, base.user.channelLogoUrl),
+      subscriptionStartDate: toSafeText(
+        safeRawUser?.subscriptionStartDate,
+        base.user.subscriptionStartDate
+      ),
+      subscriptionEndDate: toSafeText(
+        safeRawUser?.subscriptionEndDate,
+        base.user.subscriptionEndDate
+      ),
+      worldcupUnlockExpiresAt:
+        toSafeIsoDateString(safeRawUser?.worldcupUnlockExpiresAt, '') || undefined,
       userTheme: normalizedTheme,
       userThemeUpdatedAt: normalizedThemeUpdatedAt || undefined,
       customThemeColors: {
         ...base.user.customThemeColors,
-        ...(raw.user?.customThemeColors || {}),
+        ...(safeRawUser?.customThemeColors || {}),
       },
     },
     overlay: {
@@ -209,12 +338,12 @@ function normalizeLoadedState(
       ...(raw.overlay || {}),
       themeUpdatedAt: normalizedThemeUpdatedAt || undefined,
     },
-    tournaments: Array.isArray(raw.tournaments) ? raw.tournaments : [],
+    tournaments: normalizedTournaments,
     groups: Array.isArray(raw.groups) ? raw.groups : [],
     teams: normalizedTeams,
     matches: normalizedMatches,
     pointTableOverrides: Array.isArray(raw.pointTableOverrides) ? raw.pointTableOverrides : [],
-    pointTableAuditLog: Array.isArray(raw.pointTableAuditLog) ? raw.pointTableAuditLog : [],
+    pointTableAuditLog: normalizedAuditLog,
     fieldPositions:
       Array.isArray(raw.fieldPositions) && raw.fieldPositions.length > 0
         ? raw.fieldPositions
@@ -1507,7 +1636,8 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         serverResult.error ||
         firestoreResult?.error ||
         'Offline — showing saved local data until connection returns.';
-      setLastCloudError(errMsg);
+      const safeErrMsg = toSafeErrorMessage(errMsg, 'Could not reach the cloud database right now.');
+      setLastCloudError(safeErrMsg);
 
       if (bestLocal && (bestLocal.pendingSync || hasMeaningfulUserData(bestLocal.state))) {
         const offlineState = compactStateForPersistence({ ...bestLocal.state, uid });
@@ -1530,7 +1660,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         setIsOffline(offlineFlag);
         setSyncStatus(offlineFlag ? 'offline' : 'error');
         setLoadStatus('offline-cache');
-        setLoadError(errMsg);
+        setLoadError(safeErrMsg);
         return;
       }
 
@@ -1541,7 +1671,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       setIsOffline(offlineFlag);
       setSyncStatus(offlineFlag ? 'offline' : 'error');
       setLoadStatus('offline-cache');
-      setLoadError(errMsg);
+      setLoadError(safeErrMsg);
       return;
     }
 
@@ -1551,7 +1681,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       server: Boolean(serverResult.ok),
       firebase: Boolean(firestoreResult?.ok),
     });
-    setLastCloudError(firebaseError);
+    setLastCloudError(firebaseError ? toSafeErrorMessage(firebaseError, '') : null);
 
     // Combine Server + Firebase cloud states so NO team or match is ever lost across stores
     let cloudState: CricketSuiteState | null = null;

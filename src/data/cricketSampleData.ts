@@ -12,6 +12,7 @@ import {
   Tournament,
   WicketType,
 } from '../types/cricketSuite';
+import { toSafeText, toSafeYmdString } from '../lib/safeRender';
 
 export const TEAM_COLOR_MAP: Record<
   TeamColorTag,
@@ -388,15 +389,17 @@ export function expandDateRange(
   endDate: string,
   maxDays = 60
 ): string[] {
-  if (!isValidIsoDateStr(startDate)) {
-    return isValidIsoDateStr(endDate) ? [endDate] : [];
+  const safeStart = toSafeYmdString(startDate, '');
+  const safeEnd = toSafeYmdString(endDate, '');
+  if (!isValidIsoDateStr(safeStart)) {
+    return isValidIsoDateStr(safeEnd) ? [safeEnd] : [];
   }
-  const effectiveEnd = isValidIsoDateStr(endDate) ? endDate : startDate;
-  const [sy, sm, sd] = startDate.split('-').map(Number);
+  const effectiveEnd = isValidIsoDateStr(safeEnd) ? safeEnd : safeStart;
+  const [sy, sm, sd] = safeStart.split('-').map(Number);
   const [ey, em, ed] = effectiveEnd.split('-').map(Number);
   const startDt = new Date(sy, sm - 1, sd);
   const endDt = new Date(ey, em - 1, ed);
-  if (endDt < startDt) return [startDate];
+  if (endDt < startDt) return [safeStart];
 
   const out: string[] = [];
   const cursor = new Date(sy, sm - 1, sd);
@@ -413,9 +416,10 @@ export function expandDateRange(
   return out;
 }
 
-export function normalizeTournamentDates(dates: string[]): string[] {
+export function normalizeTournamentDates(dates: unknown[]): string[] {
+  if (!Array.isArray(dates)) return [];
   const unique = Array.from(
-    new Set(dates.map((d) => d.trim()).filter(isValidIsoDateStr))
+    new Set(dates.map((d) => toSafeYmdString(d, '').trim()).filter(isValidIsoDateStr))
   );
   unique.sort();
   return unique;
@@ -477,9 +481,10 @@ export function getTournamentRemainingDays(
   return Math.max(0, Math.round((expiryMs - todayMs) / 86_400_000));
 }
 
-export function formatSingleDateHuman(isoDate: string): string {
-  if (!isValidIsoDateStr(isoDate)) return isoDate;
-  const [y, m, d] = isoDate.split('-').map(Number);
+export function formatSingleDateHuman(isoDate: unknown): string {
+  const safeYmd = toSafeYmdString(isoDate, '');
+  if (!isValidIsoDateStr(safeYmd)) return toSafeText(isoDate, '—');
+  const [y, m, d] = safeYmd.split('-').map(Number);
   return `${d} ${SHORT_MONTHS[m - 1]} ${y}`;
 }
 

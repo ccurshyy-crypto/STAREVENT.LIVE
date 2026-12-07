@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { toSafeErrorMessage, toSafeText } from '../lib/safeRender';
 
 interface Props {
   children: ReactNode;
@@ -16,19 +17,22 @@ export class ErrorBoundary extends Component<Props, State> {
     message: '',
   };
 
-  public static getDerivedStateFromError(error: Error): State {
-    let readable = error.message || 'An unexpected error occurred.';
-    try {
-      const parsed = JSON.parse(error.message);
-      if (parsed && typeof parsed.error === 'string') {
-        readable = parsed.error.includes('permission-denied')
-          ? 'Access denied. Please unlock overlays with an active Access ID and Password.'
-          : parsed.error;
+  public static getDerivedStateFromError(error: unknown): State {
+    let readable = toSafeErrorMessage(error, 'An unexpected error occurred.');
+    if (error instanceof Error && typeof error.message === 'string') {
+      try {
+        const parsed = JSON.parse(error.message) as { error?: unknown };
+        if (parsed && parsed.error !== undefined && parsed.error !== null) {
+          const errStr = toSafeErrorMessage(parsed.error, readable);
+          readable = errStr.includes('permission-denied')
+            ? 'Access denied. Please unlock overlays with an active Access ID and Password.'
+            : errStr;
+        }
+      } catch {
+        // Plain error message
       }
-    } catch {
-      // Plain error message
     }
-    return { hasError: true, message: readable };
+    return { hasError: true, message: toSafeText(readable, 'An unexpected error occurred.') };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {

@@ -32,6 +32,7 @@ import {
   TeamColorTag,
 } from '../../types/cricketSuite';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
+import { toSafeErrorMessage, toSafeIsoDateString, toSafeText } from '../../lib/safeRender';
 
 interface MatchListViewProps {
   state: CricketSuiteState;
@@ -342,10 +343,11 @@ function getCurrentTime12h(): string {
   });
 }
 
-function formatMatchCardDate(dateStr: string | undefined): string {
-  if (!dateStr) return '---';
-  const clean = dateStr.trim();
-  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+function formatMatchCardDate(dateStr: unknown): string {
+  const safeStr = toSafeIsoDateString(dateStr, '') || toSafeText(dateStr, '');
+  if (!safeStr.trim()) return '---';
+  const clean = safeStr.trim();
+  const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
   let parsed: Date | null = null;
   if (isoMatch) {
     const [, y, m, d] = isoMatch;
@@ -365,9 +367,10 @@ function formatMatchCardDate(dateStr: string | undefined): string {
   return `${weekday}, ${day} ${month}`;
 }
 
-function formatMatchCardTime(timeStr: string | undefined): string {
-  if (!timeStr || !timeStr.trim()) return '---';
-  const clean = timeStr.trim();
+function formatMatchCardTime(timeStr: unknown): string {
+  const safeStr = toSafeText(timeStr, '').trim();
+  if (!safeStr) return '---';
+  const clean = safeStr;
   if (/am|pm/i.test(clean)) return clean;
   const hhmm = clean.match(/^(\d{1,2}):(\d{2})/);
   if (!hhmm) return clean;
@@ -837,11 +840,13 @@ export function MatchListView({
         if (res.ok) {
           onToast(
             res.error
-              ? `${baseSuccessMsg} (Live cloud synced; Firebase note: ${res.error})`
+              ? `${baseSuccessMsg} (Live cloud synced; Firebase note: ${toSafeErrorMessage(res.error, '')})`
               : `${baseSuccessMsg} Saved to cloud.`
           );
         } else {
-          onToast(`Sync error: ${res.error || 'Could not save match to cloud.'}`);
+          onToast(
+            `Sync error: ${toSafeErrorMessage(res.error, 'Could not save match to cloud.')}`
+          );
         }
       });
     };

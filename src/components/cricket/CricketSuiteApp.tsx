@@ -47,6 +47,7 @@ import { TvOverlayControllerView } from './TvOverlayControllerView';
 import { MatchSummaryStudioView } from './MatchSummaryStudioView';
 import { KabaddiControlDashboard } from '../kabaddi/KabaddiControlDashboard';
 import { FirebaseErrorBoundary } from '../FirebaseErrorBoundary';
+import { toSafeErrorMessage, toSafeText } from '../../lib/safeRender';
 
 interface CricketSuiteAppProps {
   session: UnlockedOverlaySession;
@@ -166,8 +167,10 @@ export function CricketSuiteApp({
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
+  const showToast = useCallback((msg: unknown) => {
+    const safeMsg = toSafeText(msg, '').trim();
+    if (!safeMsg) return;
+    setToastMessage(safeMsg);
     if (toastTimerRef.current) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -294,7 +297,9 @@ export function CricketSuiteApp({
       case 'team':
         return 'Team Management';
       case 'match':
-        return activeTournament ? `Match / ${activeTournament.name}` : 'Match Management';
+        return activeTournament
+          ? `Match / ${toSafeText(activeTournament.name, 'Tournament')}`
+          : 'Match Management';
       case 'match-summary':
         return 'Match Summary';
       case 'scoring':
@@ -346,10 +351,10 @@ export function CricketSuiteApp({
           )}
           <div className="min-w-0">
             <p className="font-display font-bold text-sm text-white truncate">
-              {state.user.channelTitle || 'STAR EVENT LIVE'}
+              {toSafeText(state.user.channelTitle, 'STAR EVENT LIVE') || 'STAR EVENT LIVE'}
             </p>
             <p className="text-[11px] font-mono text-orange-100 truncate">
-              UID: {uid}
+              UID: {toSafeText(uid, '')}
             </p>
           </div>
         </div>
@@ -625,8 +630,12 @@ export function CricketSuiteApp({
               Could Not Load Saved Data
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              {loadError ||
-                'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'}
+              {loadError
+                ? toSafeErrorMessage(
+                    loadError,
+                    'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'
+                  )
+                : 'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
@@ -958,7 +967,7 @@ export function CricketSuiteApp({
       <AnimatePresence>
         {toastMessage && (
           <motion.div
-            key={toastMessage}
+            key={toSafeText(toastMessage, 'toast')}
             initial={{ opacity: 0, y: 20, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 14, scale: 0.95 }}
@@ -967,7 +976,7 @@ export function CricketSuiteApp({
             aria-live="polite"
             className="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl bg-white border-2 border-[#FF8C00] text-slate-900 shadow-2xl text-xs sm:text-sm font-bold"
           >
-            {toastMessage}
+            {toSafeText(toastMessage, '')}
           </motion.div>
         )}
       </AnimatePresence>
