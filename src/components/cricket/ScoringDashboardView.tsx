@@ -51,6 +51,7 @@ import {
   isMatchTournamentExpired,
   isTournamentExpired,
   MATCH_LOCKED_MESSAGE,
+  reconcileMatchCompletion,
   TOURNAMENT_EXPIRED_MESSAGE,
   undoLastDelivery,
 } from '../../data/cricketSampleData';
@@ -967,19 +968,35 @@ export function ScoringDashboardView({
   };
 
   const handleConfirmMatchCompleted = () => {
-    const endTimeStr = new Date().toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-    updateCurrentMatch((m) => ({
-      ...m,
-      status: 'completed',
-      matchCompletedConfirmed: true,
-      endsAt: m.endsAt || endTimeStr,
-    }));
+    updateCurrentMatch((m) =>
+      reconcileMatchCompletion(
+        {
+          ...m,
+          matchCompletedConfirmed: true,
+        },
+        state.teams,
+        { forceComplete: true, useNowForEndsAt: true }
+      )
+    );
     setMatchCompleteModalOpen(false);
     onToast('Match Completed');
+  };
+
+  const handleForceCompleteMatch = () => {
+    if (isSecondInningEnded) return;
+    updateCurrentMatch((m) =>
+      reconcileMatchCompletion(
+        {
+          ...m,
+          matchCompletedConfirmed: true,
+        },
+        state.teams,
+        { forceComplete: true, useNowForEndsAt: true }
+      )
+    );
+    setKeypadPanel('main');
+    setMatchCompleteModalOpen(false);
+    onToast('Match marked as Completed.');
   };
 
   const handleShowSummaryOnOverlay = () => {
@@ -1004,6 +1021,8 @@ export function ScoringDashboardView({
       const cur = nextInnings[m.currentInningsIndex];
       cur.completed = true;
       cur.pendingBowlerChange = false;
+      cur.pendingNewBatter = false;
+      cur.pendingBatterSlot = undefined;
       if (m.currentInningsIndex === 0) {
         nextInnings[1].target = cur.runs + 1;
         return {
@@ -1013,27 +1032,15 @@ export function ScoringDashboardView({
           innings: nextInnings,
         };
       }
-      const t1Name = teamMap.get(nextInnings[0].battingTeamId)?.name || 'Team 1';
-      const t2Name = teamMap.get(nextInnings[1].battingTeamId)?.name || 'Team 2';
-      const diff = nextInnings[0].runs - nextInnings[1].runs;
-      const resultText =
-        diff > 0
-          ? `${t1Name} won by ${diff} runs`
-          : diff < 0
-            ? `${t2Name} won by ${Math.max(1, 10 - nextInnings[1].wickets)} wickets`
-            : 'Match Tied';
-      const endTimeStr = new Date().toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: true,
-      });
-      return {
-        ...m,
-        status: 'completed',
-        endsAt: m.endsAt || endTimeStr,
-        resultText,
-        innings: nextInnings,
-      };
+      return reconcileMatchCompletion(
+        {
+          ...m,
+          matchCompletedConfirmed: true,
+          innings: nextInnings,
+        },
+        state.teams,
+        { forceComplete: true, useNowForEndsAt: true }
+      );
     });
     setKeypadPanel('main');
     onToast(
@@ -1052,6 +1059,16 @@ export function ScoringDashboardView({
         structuredClone(m.innings[1]),
       ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
       nextInnings[1].target = targetVal;
+      if (m.currentInningsIndex === 1 && nextInnings[1].runs >= targetVal) {
+        return reconcileMatchCompletion(
+          {
+            ...m,
+            innings: nextInnings,
+          },
+          state.teams,
+          { forceComplete: true, useNowForEndsAt: true }
+        );
+      }
       const secondBatTeam = teamMap.get(nextInnings[1].battingTeamId);
       const remBalls = Math.max(0, nextInnings[1].maxOvers * 6 - nextInnings[1].legalBalls);
       const need = Math.max(0, targetVal - nextInnings[1].runs);
@@ -1096,8 +1113,24 @@ export function ScoringDashboardView({
         nextStatus = 'live';
         const batTeam = teamMap.get(nextInnings[0].battingTeamId);
         nextResultText = `1st Innings Live · ${batTeam?.shortName || 'Team 1'} ${nextInnings[0].runs}/${nextInnings[0].wickets} (${formatOvers(nextInnings[0].legalBalls)})`;
+      } else if (m.currentInningsIndex === 0 && nextInnings[0].legalBalls >= ovVal * 6) {
+        nextInnings[0].completed = true;
+        nextInnings[1].target = nextInnings[0].runs + 1;
+        nextStatus = 'innings_break';
+        nextResultText = `Innings Break · Target ${nextInnings[0].runs + 1} Runs`;
       } else if (m.currentInningsIndex === 1 && m.status !== 'completed') {
         const targetRuns = nextInnings[1].target ?? nextInnings[0].runs + 1;
+        if (nextInnings[1].legalBalls >= ovVal * 6 || nextInnings[1].runs >= targetRuns) {
+          return reconcileMatchCompletion(
+            {
+              ...m,
+              oversPerInnings: ovVal,
+              innings: nextInnings,
+            },
+            state.teams,
+            { forceComplete: true, useNowForEndsAt: true }
+          );
+        }
         const need = Math.max(0, targetRuns - nextInnings[1].runs);
         const remBalls = Math.max(0, ovVal * 6 - nextInnings[1].legalBalls);
         const batTeam = teamMap.get(nextInnings[1].battingTeamId);
@@ -1124,6 +1157,11 @@ export function ScoringDashboardView({
       return;
     }
     const winnerTeam = teamMap.get(walkOverWinnerId);
+    const endTimeStr = new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
     updateCurrentMatch((m) => {
       const nextInnings = [
         structuredClone(m.innings[0]),
@@ -1138,6 +1176,8 @@ export function ScoringDashboardView({
       return {
         ...m,
         status: 'completed',
+        matchCompletedConfirmed: true,
+        endsAt: m.endsAt || endTimeStr,
         resultText: `${winnerTeam?.name || 'Team'} won by Walk Over`,
         innings: nextInnings,
       };
@@ -1936,8 +1976,48 @@ export function ScoringDashboardView({
       }
       if (editInningsIdx === 1) {
         nextInnings[1].target = targetVal;
+        const effectiveTarget = targetVal ?? nextInnings[0].runs + 1;
+        if (
+          m.currentInningsIndex === 1 &&
+          (runsVal >= effectiveTarget || ballsVal >= maxOvVal * 6 || wktsVal >= 10)
+        ) {
+          return reconcileMatchCompletion(
+            {
+              ...m,
+              oversPerInnings: maxOvVal,
+              innings: nextInnings,
+            },
+            state.teams,
+            { forceComplete: true, useNowForEndsAt: true }
+          );
+        }
+        const secondBatTeam = teamMap.get(nextInnings[1].battingTeamId);
+        const need = Math.max(0, effectiveTarget - runsVal);
+        const remBalls = Math.max(0, maxOvVal * 6 - ballsVal);
+        return {
+          ...m,
+          oversPerInnings: maxOvVal,
+          resultText:
+            m.currentInningsIndex === 1
+              ? `${secondBatTeam?.name || secondBatTeam?.shortName || 'Team 2'} Need ${need} Runs off ${remBalls}`
+              : m.resultText,
+          innings: nextInnings,
+        };
       } else if (nextInnings[0].completed) {
         nextInnings[1].target = runsVal + 1;
+      } else if (
+        m.currentInningsIndex === 0 &&
+        (ballsVal >= maxOvVal * 6 || wktsVal >= 10)
+      ) {
+        nextInnings[0].completed = true;
+        nextInnings[1].target = runsVal + 1;
+        return {
+          ...m,
+          status: 'innings_break',
+          oversPerInnings: maxOvVal,
+          resultText: `Innings Break · Target ${runsVal + 1} Runs`,
+          innings: nextInnings,
+        };
       }
       return {
         ...m,
@@ -3578,7 +3658,7 @@ export function ScoringDashboardView({
                       onClick={handleCompleteInningsOrMatch}
                       className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
                     >
-                      Complete
+                      {innIdx === 0 ? 'End 1st Inning' : 'Complete Match'}
                     </motion.button>
 
                     <motion.button
@@ -3635,7 +3715,7 @@ export function ScoringDashboardView({
                     </motion.button>
                   </div>
 
-                  {/* Row 2: Setting, Walk Over */}
+                  {/* Row 2: Setting, Walk Over, Direct Complete Match */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <motion.button
                       type="button"
@@ -3667,6 +3747,20 @@ export function ScoringDashboardView({
                     >
                       Walk Over
                     </motion.button>
+
+                    {innIdx === 0 && (
+                      <motion.button
+                        type="button"
+                        disabled={isSecondInningEnded}
+                        aria-disabled={isSecondInningEnded ? 'true' : undefined}
+                        whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
+                        whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
+                        onClick={handleForceCompleteMatch}
+                        className="h-12 rounded-[10px] bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base transition-colors"
+                      >
+                        Complete Match
+                      </motion.button>
+                    )}
                   </div>
                 </motion.div>
               )}

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { createInitialCricketSuiteState } from '../data/cricketSampleData';
+import {
+  createInitialCricketSuiteState,
+  reconcileMatchCompletion,
+} from '../data/cricketSampleData';
 import {
   auth,
   signInWithGooglePopup,
@@ -160,6 +163,11 @@ function normalizeLoadedState(
         ? 1
         : 0;
 
+  const normalizedTeams = Array.isArray(raw.teams) ? raw.teams : [];
+  const normalizedMatches = Array.isArray(raw.matches)
+    ? raw.matches.map((m) => reconcileMatchCompletion(m, normalizedTeams))
+    : [];
+
   return {
     ...base,
     ...raw,
@@ -191,8 +199,8 @@ function normalizeLoadedState(
     },
     tournaments: Array.isArray(raw.tournaments) ? raw.tournaments : [],
     groups: Array.isArray(raw.groups) ? raw.groups : [],
-    teams: Array.isArray(raw.teams) ? raw.teams : [],
-    matches: Array.isArray(raw.matches) ? raw.matches : [],
+    teams: normalizedTeams,
+    matches: normalizedMatches,
     pointTableOverrides: Array.isArray(raw.pointTableOverrides) ? raw.pointTableOverrides : [],
     pointTableAuditLog: Array.isArray(raw.pointTableAuditLog) ? raw.pointTableAuditLog : [],
     fieldPositions:

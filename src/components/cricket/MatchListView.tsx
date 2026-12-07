@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CheckCircle2,
   ChevronDown,
   Coins,
   Lock,
@@ -10,11 +11,15 @@ import {
   X,
 } from 'lucide-react';
 import {
+  computeFinalMatchResultText,
+  deriveMatchEndTime,
   getTodayLocalDateStr,
+  isMatchEffectivelyCompleted,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
   isTournamentExpired,
   MATCH_LOCKED_MESSAGE,
+  reconcileMatchCompletion,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import {
@@ -840,6 +845,32 @@ export function MatchListView({
     commitCreateOrUpdateMatch(true);
   };
 
+  const handleMarkMatchCompleted = (matchId: string) => {
+    updateState((prev) => ({
+      ...prev,
+      matches: prev.matches.map((m) =>
+        m.id === matchId
+          ? reconcileMatchCompletion(
+              { ...m, matchCompletedConfirmed: true },
+              prev.teams,
+              { forceComplete: true, useNowForEndsAt: true }
+            )
+          : m
+      ),
+    }));
+    if (onFlushCloudSave) {
+      void onFlushCloudSave().then((res) => {
+        onToast(
+          res.ok
+            ? 'Match marked as Completed.'
+            : `Match marked as Completed locally — Sync error: ${res.error || 'Cloud save failed.'}`
+        );
+      });
+    } else {
+      onToast('Match marked as Completed.');
+    }
+  };
+
   const handleDeleteMatch = (id: string) => {
     updateState((prev) => {
       const nextMatches = prev.matches.filter((m) => m.id !== id);
@@ -938,11 +969,18 @@ export function MatchListView({
               ? TOURNAMENT_EXPIRED_MESSAGE
               : MATCH_LOCKED_MESSAGE;
 
-            const isCompleted = m.status === 'completed';
+            const isCompleted = isMatchEffectivelyCompleted(m);
             const isLatestHighlight = idx === 0 && !isBlocked;
+            const resolvedEndsAt = m.endsAt || (isCompleted ? deriveMatchEndTime(m) : '');
+            const finalResultText = isCompleted
+              ? computeFinalMatchResultText(m, state.teams)
+              : '';
             const bottomBannerText = isCompleted
-              ? m.resultText || 'Match Completed'
+              ? finalResultText && !/^match completed$/i.test(finalResultText)
+                ? `Match Completed · ${finalResultText}`
+                : 'Match Completed'
               : 'Match is going on';
+            const canQuickComplete = !isCompleted && !isTourExpired;
 
             const handleOpenCard = () => {
               if (isBlocked) {
@@ -961,8 +999,14 @@ export function MatchListView({
                     : 'border-orange-200/90'
                 }`}
               >
-                {/* Row 1: Segmented Orange Header Strip + Edit + Delete */}
-                <div className="grid grid-cols-[1fr_1fr_1fr_46px_46px] sm:grid-cols-[1fr_1fr_1fr_52px_52px] items-stretch min-h-[44px]">
+                {/* Row 1: Segmented Orange Header Strip + Complete (if ongoing) + Edit + Delete */}
+                <div
+                  className={`grid items-stretch min-h-[44px] ${
+                    canQuickComplete
+                      ? 'grid-cols-[1fr_1fr_1fr_44px_44px_44px] sm:grid-cols-[1fr_1fr_1fr_50px_50px_50px]'
+                      : 'grid-cols-[1fr_1fr_1fr_46px_46px] sm:grid-cols-[1fr_1fr_1fr_52px_52px]'
+                  }`}
+                >
                   <div
                     className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white border-r border-white/25 ${
                       isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
@@ -984,6 +1028,19 @@ export function MatchListView({
                   >
                     <span className="truncate">{m.matchLabel}</span>
                   </div>
+
+                  {/* Quick Mark Completed Button (for unfinished matches) */}
+                  {canQuickComplete && (
+                    <button
+                      type="button"
+                      onClick={() => handleMarkMatchCompleted(m.id)}
+                      title={`Mark ${m.matchLabel} as Completed`}
+                      aria-label={`Mark ${m.matchLabel} as Completed`}
+                      className="flex items-center justify-center bg-[#16A34A] hover:bg-[#15803D] text-white transition-colors cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
 
                   {/* Edit Button */}
                   <button
@@ -1060,7 +1117,7 @@ export function MatchListView({
                       aria-hidden="true"
                     />
                     <p className="text-xs sm:text-[13px] text-slate-600 text-center px-2 tabular-nums">
-                      Ends : {m.endsAt ? formatMatchCardTime(m.endsAt) : '---'}
+                      Ends : {resolvedEndsAt ? formatMatchCardTime(resolvedEndsAt) : '---'}
                     </p>
                   </div>
                 </div>
@@ -1094,15 +1151,20 @@ export function MatchListView({
                     onClick={handleOpenCard}
                     title={isBlocked ? lockMsg : 'Open Scoring Dashboard'}
                     className={`w-full py-3 px-4 text-center font-display font-bold text-sm sm:text-[15px] text-white flex items-center justify-center gap-2 transition-colors ${
-                      isBlocked
-                        ? 'bg-[#9A3412]/80 cursor-not-allowed'
-                        : isCompleted
-                          ? 'bg-[#C2410C] hover:bg-[#9A3412] cursor-pointer'
+                      isCompleted
+                        ? isBlocked
+                          ? 'bg-[#15803D]/90 cursor-not-allowed'
+                          : 'bg-[#16A34A] hover:bg-[#15803D] cursor-pointer'
+                        : isBlocked
+                          ? 'bg-[#9A3412]/80 cursor-not-allowed'
                           : 'bg-[#EA580C] hover:bg-[#C2410C] cursor-pointer'
                     }`}
                   >
                     {isBlocked && (
                       <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    {isCompleted && !isBlocked && (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{bottomBannerText}</span>
                   </button>

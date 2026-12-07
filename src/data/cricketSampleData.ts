@@ -138,12 +138,185 @@ export function getMatchCreatedTime(match: CricketMatch): number | null {
   return null;
 }
 
+const FINAL_RESULT_PATTERN =
+  /\b(won by|match tied|tied|walk\s*over|match completed|completed|no result|abandoned|draw)\b/i;
+
+export function hasFinalMatchResultText(resultText?: string | null): boolean {
+  if (!resultText || !resultText.trim()) return false;
+  return FINAL_RESULT_PATTERN.test(resultText.trim());
+}
+
+export function formatTime12hFromTimestamp(ts?: number): string {
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return '';
+  return new Date(ts).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function deriveMatchEndTime(match: CricketMatch, useNowFallback = false): string {
+  if (match.endsAt && match.endsAt.trim()) {
+    return match.endsAt.trim();
+  }
+  const inn2Balls = match.innings?.[1]?.balls;
+  if (Array.isArray(inn2Balls) && inn2Balls.length > 0) {
+    const lastTs = inn2Balls[inn2Balls.length - 1]?.timestamp;
+    const formatted = formatTime12hFromTimestamp(lastTs);
+    if (formatted) return formatted;
+  }
+  const inn1Balls = match.innings?.[0]?.balls;
+  if (Array.isArray(inn1Balls) && inn1Balls.length > 0) {
+    const lastTs = inn1Balls[inn1Balls.length - 1]?.timestamp;
+    const formatted = formatTime12hFromTimestamp(lastTs);
+    if (formatted) return formatted;
+  }
+  if (useNowFallback) {
+    return new Date().toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+  return '';
+}
+
+export function isMatchEffectivelyCompleted(match: CricketMatch): boolean {
+  if (!match) return false;
+  if (match.status === 'completed' || Boolean(match.matchCompletedConfirmed)) {
+    return true;
+  }
+  const inn1 = match.innings?.[0];
+  const inn2 = match.innings?.[1];
+  if (inn2?.completed) return true;
+  if (hasFinalMatchResultText(match.resultText)) return true;
+
+  if (inn1 && inn2) {
+    const firstInningsPlayed =
+      Boolean(inn1.completed) ||
+      inn1.balls.length > 0 ||
+      inn1.runs > 0 ||
+      inn2.target !== null;
+    const secondInningsStarted =
+      match.currentInningsIndex === 1 ||
+      inn2.balls.length > 0 ||
+      inn2.runs > 0 ||
+      inn2.wickets > 0 ||
+      inn2.legalBalls > 0;
+    if (firstInningsPlayed && secondInningsStarted) {
+      const target = inn2.target ?? inn1.runs + 1;
+      const maxBalls = Math.max(1, inn2.maxOvers || match.oversPerInnings || 1) * 6;
+      if (inn2.runs >= target || inn2.legalBalls >= maxBalls || inn2.wickets >= 10) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function computeFinalMatchResultText(
+  match: CricketMatch,
+  teams: Team[]
+): string {
+  if (hasFinalMatchResultText(match.resultText)) {
+    return match.resultText.trim();
+  }
+  const inn1 = match.innings?.[0];
+  const inn2 = match.innings?.[1];
+  if (!inn1 || !inn2) return 'Match Completed';
+
+  const inn1Team =
+    teams.find((t) => t.id === inn1.battingTeamId)?.name ||
+    teams.find((t) => t.id === match.team1Id)?.name ||
+    'Team 1';
+  const inn2Team =
+    teams.find((t) => t.id === inn2.battingTeamId)?.name ||
+    teams.find((t) => t.id === match.team2Id)?.name ||
+    'Team 2';
+
+  const hasAnyScore =
+    inn1.runs > 0 ||
+    inn2.runs > 0 ||
+    inn1.balls.length > 0 ||
+    inn2.balls.length > 0 ||
+    inn1.legalBalls > 0 ||
+    inn2.legalBalls > 0;
+
+  if (!hasAnyScore) {
+    return 'Match Completed';
+  }
+
+  const target = inn2.target ?? inn1.runs + 1;
+  if (inn2.runs >= target) {
+    const wktsLeft = Math.max(1, 10 - inn2.wickets);
+    return `${inn2Team} won by ${wktsLeft} ${wktsLeft === 1 ? 'wicket' : 'wickets'}`;
+  }
+  const diff = inn1.runs - inn2.runs;
+  if (diff > 0) {
+    return `${inn1Team} won by ${diff} ${diff === 1 ? 'run' : 'runs'}`;
+  }
+  if (diff === 0) {
+    return 'Match Tied';
+  }
+  const wktsLeft = Math.max(1, 10 - inn2.wickets);
+  return `${inn2Team} won by ${wktsLeft} ${wktsLeft === 1 ? 'wicket' : 'wickets'}`;
+}
+
+export function reconcileMatchCompletion(
+  match: CricketMatch,
+  teams: Team[],
+  options?: { forceComplete?: boolean; useNowForEndsAt?: boolean }
+): CricketMatch {
+  const shouldBeCompleted =
+    Boolean(options?.forceComplete) || isMatchEffectivelyCompleted(match);
+  if (!shouldBeCompleted) return match;
+
+  const nextResultText = computeFinalMatchResultText(match, teams);
+  const nextEndsAt = deriveMatchEndTime(match, Boolean(options?.useNowForEndsAt));
+  const inn1 = match.innings?.[0];
+  const inn2 = match.innings?.[1];
+
+  const needsUpdate =
+    match.status !== 'completed' ||
+    !inn2?.completed ||
+    match.resultText !== nextResultText ||
+    (nextEndsAt && match.endsAt !== nextEndsAt) ||
+    Boolean(inn2?.pendingBowlerChange) ||
+    Boolean(inn2?.pendingNewBatter);
+
+  if (!needsUpdate) return match;
+
+  const nextInnings: [InningsState, InningsState] = [
+    {
+      ...inn1,
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+    {
+      ...inn2,
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+  ];
+
+  return {
+    ...match,
+    status: 'completed',
+    endsAt: nextEndsAt || match.endsAt,
+    resultText: nextResultText,
+    innings: nextInnings,
+  };
+}
+
 export function isMatchLockedByNewerMatch(
   match: CricketMatch,
   allMatches: CricketMatch[]
 ): boolean {
-  const isCompleted =
-    match.status === 'completed' || Boolean(match.matchCompletedConfirmed);
+  const isCompleted = isMatchEffectivelyCompleted(match);
   if (!isCompleted) return false;
 
   const matchIndex = allMatches.findIndex((m) => m.id === match.id);
