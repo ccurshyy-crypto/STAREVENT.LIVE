@@ -24,11 +24,7 @@ import {
   MatchStageBadge,
   TeamColorTag,
 } from '../../types/cricketSuite';
-import type {
-  CloudSaveResult,
-  WorkspaceSyncStatus,
-} from '../../hooks/useCricketSuiteStore';
-import { WorkspaceCloudSyncBanner } from './WorkspaceCloudSyncBanner';
+import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 
 interface MatchListViewProps {
   state: CricketSuiteState;
@@ -36,14 +32,7 @@ interface MatchListViewProps {
   onOpenScoring: (matchId: string) => void;
   onOpenSummary?: (matchId: string) => void;
   onToast: (msg: string) => void;
-  canonicalRoomId?: string;
-  syncStatus?: WorkspaceSyncStatus;
-  lastCloudSavedAt?: number | null;
-  lastCloudError?: string | null;
-  firebaseConnected?: boolean;
-  onSyncNow?: () => void;
   onFlushCloudSave?: () => Promise<CloudSaveResult>;
-  onConnectFirebaseLive?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const STAGE_SELECT_OPTIONS: Array<{ value: MatchStageBadge; label: string }> = [
@@ -106,13 +95,22 @@ function TeamColorDropdown({
 
   useEffect(() => {
     if (!open) return;
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [open]);
 
   const selected =
@@ -188,6 +186,142 @@ function TeamColorDropdown({
   );
 }
 
+interface InlineSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+function InlineSelectDropdown({
+  id,
+  value,
+  onChange,
+  placeholder,
+  options,
+  ariaLabel,
+  variant = 'box',
+}: {
+  id?: string;
+  value: string;
+  onChange: (val: string) => void;
+  placeholder: string;
+  options: InlineSelectOption[];
+  ariaLabel: string;
+  variant?: 'box' | 'underline';
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const selectedOption = options.find((opt) => opt.value === value);
+  const displayLabel = selectedOption ? selectedOption.label : placeholder;
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        id={id}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={
+          variant === 'box'
+            ? `w-full px-3 py-2.5 rounded-[5px] border bg-white text-sm text-slate-800 flex items-center justify-between gap-2 text-left transition-colors ${
+                open
+                  ? 'border-[#FF8C00] ring-1 ring-[#FF8C00]/30'
+                  : 'border-slate-300 focus:border-[#FF8C00] focus:outline-none'
+              }`
+            : `w-full pb-2 pt-1 border-b bg-transparent text-base text-slate-900 flex items-center justify-between gap-2 text-left transition-colors ${
+                open
+                  ? 'border-b-2 border-[#FF8C00]'
+                  : 'border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none'
+              }`
+        }
+      >
+        <span className="truncate">{displayLabel}</span>
+        <ChevronDown
+          className={`w-4 h-4 text-slate-700 shrink-0 transition-transform ${
+            open ? 'rotate-180' : ''
+          }`}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={ariaLabel}
+          className="absolute left-0 top-full z-50 w-full max-h-56 overflow-y-auto rounded-[2px] bg-white border border-slate-400 shadow-lg"
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={value === ''}
+            onClick={() => {
+              onChange('');
+              setOpen(false);
+            }}
+            className={`w-full px-3 py-2 text-left text-sm transition-colors ${
+              value === ''
+                ? 'bg-[#1A73E8] text-white font-medium'
+                : 'text-slate-700 hover:bg-[#1A73E8] hover:text-white'
+            }`}
+          >
+            <span className="block truncate">{placeholder}</span>
+          </button>
+
+          {options.map((opt) => {
+            const isSelected = opt.value === value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                disabled={opt.disabled}
+                aria-selected={isSelected}
+                onClick={() => {
+                  if (opt.disabled) return;
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`w-full px-3 py-2 text-left text-sm transition-colors ${
+                  opt.disabled
+                    ? 'text-slate-400 bg-slate-50 cursor-not-allowed'
+                    : isSelected
+                      ? 'bg-[#1A73E8] text-white font-medium'
+                      : 'text-slate-900 hover:bg-[#1A73E8] hover:text-white'
+                }`}
+              >
+                <span className="block truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function parseTrailingNumber(text: string | undefined, fallback: number): string {
   const m = String(text || '').match(/(\d+)\s*$/);
   return m ? m[1] : String(fallback);
@@ -243,14 +377,7 @@ export function MatchListView({
   onOpenScoring,
   onOpenSummary,
   onToast,
-  canonicalRoomId,
-  syncStatus,
-  lastCloudSavedAt,
-  lastCloudError,
-  firebaseConnected,
-  onSyncNow,
   onFlushCloudSave,
-  onConnectFirebaseLive,
 }: MatchListViewProps) {
   void onOpenSummary;
   const [search, setSearch] = useState('');
@@ -762,18 +889,6 @@ export function MatchListView({
 
   return (
     <div className="max-w-3xl mx-auto space-y-4 pb-6">
-      {/* Cloud Sync Status Strip */}
-      <WorkspaceCloudSyncBanner
-        canonicalRoomId={canonicalRoomId}
-        syncStatus={syncStatus}
-        lastCloudSavedAt={lastCloudSavedAt}
-        lastCloudError={lastCloudError}
-        firebaseConnected={firebaseConnected}
-        onSyncNow={onSyncNow}
-        onConnectFirebaseLive={onConnectFirebaseLive}
-        onToast={onToast}
-      />
-
       {/* Minimal Underline Search Input */}
       <div className="px-1">
         <input
@@ -1202,26 +1317,28 @@ export function MatchListView({
                     {/* Optional Tournament Switcher if multiple active tournaments exist */}
                     {(activeTournaments.length > 1 || editingId) && (
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                        <label
+                          htmlFor="create-match-tournament"
+                          className="block text-[11px] font-medium text-slate-400 mb-1"
+                        >
                           Tournament
                         </label>
-                        <select
-                          required
+                        <InlineSelectDropdown
+                          id="create-match-tournament"
+                          ariaLabel="Tournament"
+                          variant="underline"
                           value={tournamentId}
-                          onChange={(e) => handleTournamentChange(e.target.value)}
-                          className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-[#FF8C00] focus:outline-none bg-transparent text-sm text-slate-900"
-                        >
-                          <option value="">Choose Tournament</option>
-                          {state.tournaments.map((t) => {
+                          onChange={handleTournamentChange}
+                          placeholder="Choose Tournament"
+                          options={state.tournaments.map((t) => {
                             const expired = isTournamentExpired(t);
-                            return (
-                              <option key={t.id} value={t.id} disabled={expired}>
-                                {t.name}
-                                {expired ? ' (Expired)' : ''}
-                              </option>
-                            );
+                            return {
+                              value: t.id,
+                              label: `${t.name}${expired ? ' (Expired)' : ''}`,
+                              disabled: expired,
+                            };
                           })}
-                        </select>
+                        />
                       </div>
                     )}
 
@@ -1273,19 +1390,18 @@ export function MatchListView({
                       >
                         Match Select(General,Quater,Semi-Final,Final)
                       </label>
-                      <select
+                      <InlineSelectDropdown
                         id="create-match-stage"
+                        ariaLabel="Match Select"
+                        variant="underline"
                         value={stageBadge}
-                        onChange={(e) => setStageBadge(e.target.value as MatchStageBadge | '')}
-                        className="w-full pb-2 pt-1 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none bg-transparent text-base text-slate-900"
-                      >
-                        <option value="">Choose your option</option>
-                        {STAGE_SELECT_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setStageBadge(val as MatchStageBadge | '')}
+                        placeholder="Choose your option"
+                        options={STAGE_SELECT_OPTIONS.map((opt) => ({
+                          value: opt.value,
+                          label: opt.label,
+                        }))}
+                      />
                     </div>
 
                     {/* Row 3: Overs */}
@@ -1306,28 +1422,23 @@ export function MatchListView({
 
                     {/* Row 4: Select Team I | Team Color */}
                     <div className="grid grid-cols-[1.35fr_1fr] gap-4 items-end pt-1">
-                      <div>
-                        <select
-                          aria-label="Select Team I"
-                          required
-                          value={team1Id}
-                          onChange={(e) => {
-                            const nextId = e.target.value;
-                            setTeam1Id(nextId);
-                            const tmObj = tourTeams.find((t) => t.id === nextId);
-                            setTeam1Color(matchColorOptionByHex(tmObj?.customColor));
-                            setTossWinnerId('');
-                          }}
-                          className="w-full px-3 py-2.5 rounded-[5px] border border-slate-300 focus:border-[#FF8C00] focus:outline-none bg-white text-sm text-slate-800"
-                        >
-                          <option value="">Select Team I</option>
-                          {tourTeams.map((tm) => (
-                            <option key={tm.id} value={tm.id} disabled={tm.id === team2Id}>
-                              {tm.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <InlineSelectDropdown
+                        ariaLabel="Select Team I"
+                        variant="box"
+                        value={team1Id}
+                        onChange={(nextId) => {
+                          setTeam1Id(nextId);
+                          const tmObj = tourTeams.find((t) => t.id === nextId);
+                          setTeam1Color(matchColorOptionByHex(tmObj?.customColor));
+                          setTossWinnerId('');
+                        }}
+                        placeholder="Select Team I"
+                        options={tourTeams.map((tm) => ({
+                          value: tm.id,
+                          label: tm.name,
+                          disabled: tm.id === team2Id,
+                        }))}
+                      />
 
                       <TeamColorDropdown
                         value={team1Color}
@@ -1338,28 +1449,23 @@ export function MatchListView({
 
                     {/* Row 5: Select Team II | Team Color */}
                     <div className="grid grid-cols-[1.35fr_1fr] gap-4 items-end">
-                      <div>
-                        <select
-                          aria-label="Select Team II"
-                          required
-                          value={team2Id}
-                          onChange={(e) => {
-                            const nextId = e.target.value;
-                            setTeam2Id(nextId);
-                            const tmObj = tourTeams.find((t) => t.id === nextId);
-                            setTeam2Color(matchColorOptionByHex(tmObj?.customColor));
-                            setTossWinnerId('');
-                          }}
-                          className="w-full px-3 py-2.5 rounded-[5px] border border-slate-300 focus:border-[#FF8C00] focus:outline-none bg-white text-sm text-slate-800"
-                        >
-                          <option value="">Select Team II</option>
-                          {tourTeams.map((tm) => (
-                            <option key={tm.id} value={tm.id} disabled={tm.id === team1Id}>
-                              {tm.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      <InlineSelectDropdown
+                        ariaLabel="Select Team II"
+                        variant="box"
+                        value={team2Id}
+                        onChange={(nextId) => {
+                          setTeam2Id(nextId);
+                          const tmObj = tourTeams.find((t) => t.id === nextId);
+                          setTeam2Color(matchColorOptionByHex(tmObj?.customColor));
+                          setTossWinnerId('');
+                        }}
+                        placeholder="Select Team II"
+                        options={tourTeams.map((tm) => ({
+                          value: tm.id,
+                          label: tm.name,
+                          disabled: tm.id === team1Id,
+                        }))}
+                      />
 
                       <TeamColorDropdown
                         value={team2Color}

@@ -28,24 +28,13 @@ import {
   PlayerRole,
   Team,
 } from '../../types/cricketSuite';
-import type {
-  CloudSaveResult,
-  WorkspaceSyncStatus,
-} from '../../hooks/useCricketSuiteStore';
-import { WorkspaceCloudSyncBanner } from './WorkspaceCloudSyncBanner';
+import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 
 interface TeamManagerViewProps {
   state: CricketSuiteState;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onToast: (msg: string) => void;
-  canonicalRoomId?: string;
-  syncStatus?: WorkspaceSyncStatus;
-  lastCloudSavedAt?: number | null;
-  lastCloudError?: string | null;
-  firebaseConnected?: boolean;
-  onSyncNow?: () => void;
   onFlushCloudSave?: () => Promise<CloudSaveResult>;
-  onConnectFirebaseLive?: () => Promise<{ ok: boolean; error?: string }>;
 }
 
 const DEFAULT_TEAM_COLOR = '#FF8C00';
@@ -55,14 +44,7 @@ export function TeamManagerView({
   state,
   updateState,
   onToast,
-  canonicalRoomId,
-  syncStatus,
-  lastCloudSavedAt,
-  lastCloudError,
-  firebaseConnected,
-  onSyncNow,
   onFlushCloudSave,
-  onConnectFirebaseLive,
 }: TeamManagerViewProps) {
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>(
     state.activeTournamentId || 'ALL'
@@ -428,18 +410,6 @@ export function TeamManagerView({
         accept="image/*"
         onChange={handleQuickTeamLogoFile}
         className="hidden"
-      />
-
-      {/* Cloud Sync Status Strip */}
-      <WorkspaceCloudSyncBanner
-        canonicalRoomId={canonicalRoomId}
-        syncStatus={syncStatus}
-        lastCloudSavedAt={lastCloudSavedAt}
-        lastCloudError={lastCloudError}
-        firebaseConnected={firebaseConnected}
-        onSyncNow={onSyncNow}
-        onConnectFirebaseLive={onConnectFirebaseLive}
-        onToast={onToast}
       />
 
       {/* Toolbar */}
