@@ -17,6 +17,7 @@ import {
   PAID_THEME_CATALOG,
   type PaidThemeId,
 } from '../lib/worldCupUnlock';
+import type { TournamentPaymentOrder } from '../lib/tournamentQuota';
 
 interface AdminPaymentRow {
   order_id: string;
@@ -71,6 +72,7 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
   const [cashfreeConfigured, setCashfreeConfigured] = useState(false);
   const [ownerUpiId, setOwnerUpiId] = useState('crushyyphotography@oksbi');
   const [payments, setPayments] = useState<AdminPaymentRow[]>([]);
+  const [tournamentOrders, setTournamentOrders] = useState<TournamentPaymentOrder[]>([]);
   const [unlocks, setUnlocks] = useState<AdminUnlockRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AdminAuditLogRow[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -88,16 +90,21 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await fetch(
-        `/api/admin/payments/worldcup?status=${encodeURIComponent(statusFilter)}`,
-        {
+      const [res, tourRes] = await Promise.all([
+        fetch(`/api/admin/payments/worldcup?status=${encodeURIComponent(statusFilter)}`, {
           cache: 'no-store',
           headers: {
             Authorization: `Bearer ${adminToken}`,
           },
-        }
-      );
-      if (res.status === 401) {
+        }),
+        fetch('/api/admin/payments/tournaments', {
+          cache: 'no-store',
+          headers: {
+            Authorization: `Bearer ${adminToken}`,
+          },
+        }),
+      ]);
+      if (res.status === 401 || tourRes.status === 401) {
         onLockAdmin();
         return;
       }
@@ -119,6 +126,14 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
       setPayments(Array.isArray(json.payments) ? json.payments : []);
       setUnlocks(Array.isArray(json.unlocks) ? json.unlocks : []);
       setAuditLogs(Array.isArray(json.auditLogs) ? json.auditLogs : []);
+
+      const tourJson = (await tourRes.json().catch(() => null)) as {
+        ok?: boolean;
+        orders?: TournamentPaymentOrder[];
+      } | null;
+      if (tourRes.ok && tourJson?.ok && Array.isArray(tourJson.orders)) {
+        setTournamentOrders(tourJson.orders);
+      }
     } catch {
       setErrorMsg('Network error loading payment records.');
     } finally {
@@ -251,9 +266,56 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
     }
   };
 
+  const handleTournamentOrderDecision = async (
+    orderId: string,
+    decision: 'approve' | 'reject'
+  ) => {
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    setProcessingOrderId(orderId);
+    try {
+      const endpoint =
+        decision === 'approve'
+          ? '/api/admin/payments/tournaments/approve'
+          : '/api/admin/payments/tournaments/reject';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ orderId }),
+      });
+      if (res.status === 401) {
+        onLockAdmin();
+        return;
+      }
+      const json = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        balanceTickets?: number;
+        error?: string;
+      } | null;
+      if (!res.ok || !json?.ok) {
+        setErrorMsg(json?.error || `Could not ${decision} tournament payment.`);
+        return;
+      }
+      setFeedbackMsg(
+        decision === 'approve'
+          ? `Approved tournament payment ${orderId}! Customer balance is now ${json.balanceTickets ?? ''}.`
+          : `Rejected tournament payment ${orderId}.`
+      );
+      await loadData();
+    } catch {
+      setErrorMsg(`Network error while trying to ${decision} tournament order.`);
+    } finally {
+      setProcessingOrderId(null);
+    }
+  };
+
   const pendingUpiQrOrders = payments.filter(
     (p) => p.order_id.startsWith('UPI_') && p.payment_status === 'PENDING'
   );
+  const pendingTournamentOrders = tournamentOrders.filter((o) => o.payment_status === 'PENDING');
 
   return (
     <div className="space-y-6">
@@ -312,6 +374,84 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
           <span>{feedbackMsg}</span>
         </div>
       )}
+
+      {/* Pending ₹1 Tournament Quota Payments */}
+      <div className="rounded-2xl border border-emerald-400/35 bg-emerald-950/20 p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <QrCode className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+            <h4 className="font-display font-bold text-sm text-white">
+              Tournament Quota Payments — ₹1 Only ({pendingTournamentOrders.length} Pending)
+            </h4>
+          </div>
+          <span className="text-[11px] text-emerald-200/80">
+            Approve after verifying ₹1/ticket UPI receipt on {ownerUpiId}
+          </span>
+        </div>
+
+        {pendingTournamentOrders.length === 0 ? (
+          <p className="text-xs text-zinc-400 py-1">
+            No pending ₹1 tournament ticket payments right now ({tournamentOrders.length} total
+            orders).
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {pendingTournamentOrders.map((o) => {
+              const busy = processingOrderId === o.order_id;
+              return (
+                <div
+                  key={o.order_id}
+                  className="rounded-xl bg-zinc-950/85 border border-white/15 px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-white">{o.customer_id}</span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-200 font-bold text-[10px]">
+                        {o.tickets_count} Tournament Ticket{o.tickets_count > 1 ? 's' : ''}
+                      </span>
+                      <span className="font-black text-[#FFE600] tabular-nums">
+                        ₹{o.total_amount_inr} INR
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-300">
+                      UTR:{' '}
+                      <span className="font-mono font-bold text-emerald-300">
+                        {o.utr || 'Awaiting UTR'}
+                      </span>
+                      <span className="mx-1.5 text-zinc-500">·</span>
+                      Order: <span className="font-mono text-zinc-400">{o.order_id}</span>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleTournamentOrderDecision(o.order_id, 'approve')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-[11px] font-black uppercase tracking-wider"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {busy
+                          ? 'Working...'
+                          : `Approve +${o.tickets_count} Ticket${o.tickets_count > 1 ? 's' : ''}`}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleTournamentOrderDecision(o.order_id, 'reject')}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-950/90 hover:bg-red-900 disabled:opacity-50 border border-red-500/40 text-red-200 text-[11px] font-bold"
+                    >
+                      <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Reject</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Pending Owner UPI QR Payment Approvals */}
       <div className="rounded-2xl border border-amber-400/35 bg-amber-950/20 p-4 sm:p-5 space-y-3">

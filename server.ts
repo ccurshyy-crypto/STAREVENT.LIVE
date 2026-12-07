@@ -52,6 +52,20 @@ import {
   revokeTournamentUnlockCode,
   TOURNAMENT_PRICE_PER_DAY_INR,
 } from './server/tournamentUnlockCodes.ts';
+import {
+  adminApproveTournamentPayment,
+  adminGrantTournamentTickets,
+  adminRejectTournamentPayment,
+  computeCustomerTournamentQuota,
+  consumeCustomerTournamentTicket,
+  createTournamentRazorpayOrder,
+  createTournamentUpiQrOrder,
+  getRazorpayConfig,
+  listAllTournamentPaymentOrders,
+  submitTournamentUpiProof,
+  TOURNAMENT_TICKET_PRICE_INR,
+  verifyTournamentRazorpayPayment,
+} from './server/tournamentPayments.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3235,6 +3249,324 @@ export function createApiApp(): express.Express {
         error: err instanceof Error ? err.message : 'Could not verify tournament creation pass.',
       });
     }
+  });
+
+  // =========================================================================
+  // 8. TOURNAMENT QUOTA ONLINE PAYMENT (₹1 ONLY PER TOURNAMENT TICKET)
+  //    - Supports Direct Owner UPI QR (with unique 12-digit UTR + Owner Approval)
+  //      and Razorpay HMAC-SHA256 verified checkout when env keys are configured.
+  //    - Price is strictly fixed on the server (₹1/ticket) — never client-controlled.
+  // =========================================================================
+  app.get('/api/tournaments/quota/status', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, false);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          authenticated: false,
+          error: 'Please sign in to view your tournament quota balance.',
+        });
+        return;
+      }
+
+      const quota = computeCustomerTournamentQuota(customer.customerId);
+      const rzCfg = getRazorpayConfig();
+      res.json({
+        ok: true,
+        authenticated: true,
+        customerId: customer.customerId,
+        pricePerTicketInr: TOURNAMENT_TICKET_PRICE_INR,
+        balanceTickets: quota.balanceTickets,
+        totalPurchasedTickets: quota.totalPurchasedTickets,
+        totalUsedTickets: quota.totalUsedTickets,
+        payments: quota.payments,
+        usage: quota.usage,
+        ownerUpiId: OWNER_UPI_ID,
+        ownerUpiName: OWNER_UPI_PAYEE_NAME,
+        razorpayConfigured: Boolean(rzCfg),
+        razorpayKeyId: rzCfg?.keyId ?? null,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not load tournament quota status.',
+      });
+    }
+  });
+
+  app.post('/api/tournaments/quota/create-upi-order', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          error: 'Please sign in again to initiate tournament payment.',
+        });
+        return;
+      }
+
+      const ticketsCount = Number(req.body?.ticketsCount);
+      const customerEmail =
+        typeof req.body?.customerEmail === 'string' ? req.body.customerEmail : customer.customerEmail;
+      const customerMobile =
+        typeof req.body?.customerMobile === 'string' ? req.body.customerMobile : '';
+
+      const intent = await createTournamentUpiQrOrder({
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        customerEmail,
+        customerMobile,
+        ticketsCount,
+      });
+
+      res.status(201).json({
+        ok: true,
+        order: intent.order,
+        upiId: intent.upiId,
+        payeeName: intent.payeeName,
+        upiUri: intent.upiUri,
+        qrDataUrl: intent.qrDataUrl,
+        staticQrImageUrl: intent.staticQrImageUrl,
+      });
+    } catch (err) {
+      res.status(400).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not generate UPI QR order.',
+      });
+    }
+  });
+
+  app.post('/api/tournaments/quota/submit-utr', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          error: 'Please sign in again to submit payment reference.',
+        });
+        return;
+      }
+
+      const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
+      const result = await submitTournamentUpiProof({
+        customerId: customer.customerId,
+        orderId,
+        utrRaw: req.body?.utr,
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({ ok: false, error: result.error });
+        return;
+      }
+
+      const quota = computeCustomerTournamentQuota(customer.customerId);
+      res.json({
+        ok: true,
+        order: result.order,
+        balanceTickets: quota.balanceTickets,
+        message: result.message,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not submit UTR proof.',
+      });
+    }
+  });
+
+  app.post('/api/tournaments/quota/create-razorpay-order', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          error: 'Please sign in again to start Razorpay checkout.',
+        });
+        return;
+      }
+
+      const ticketsCount = Number(req.body?.ticketsCount);
+      const customerEmail =
+        typeof req.body?.customerEmail === 'string' ? req.body.customerEmail : customer.customerEmail;
+      const customerMobile =
+        typeof req.body?.customerMobile === 'string' ? req.body.customerMobile : '';
+
+      const result = await createTournamentRazorpayOrder({
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        customerEmail,
+        customerMobile,
+        ticketsCount,
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({ ok: false, error: result.error });
+        return;
+      }
+
+      res.status(201).json({
+        ok: true,
+        order: result.order,
+        razorpayKeyId: result.razorpayKeyId,
+        razorpayOrderId: result.razorpayOrderId,
+        amountPaise: result.amountPaise,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not create Razorpay order.',
+      });
+    }
+  });
+
+  app.post('/api/tournaments/quota/verify-razorpay', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({ ok: false, error: 'Please sign in again.' });
+        return;
+      }
+
+      const result = await verifyTournamentRazorpayPayment({
+        customerId: customer.customerId,
+        orderId: typeof req.body?.orderId === 'string' ? req.body.orderId : '',
+        razorpayOrderId:
+          typeof req.body?.razorpayOrderId === 'string' ? req.body.razorpayOrderId : '',
+        razorpayPaymentId:
+          typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId : '',
+        razorpaySignature:
+          typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature : '',
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({ ok: false, error: result.error });
+        return;
+      }
+
+      const quota = computeCustomerTournamentQuota(customer.customerId);
+      res.json({
+        ok: true,
+        order: result.order,
+        balanceTickets: quota.balanceTickets,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not verify Razorpay payment.',
+      });
+    }
+  });
+
+  app.post('/api/tournaments/quota/consume', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          error: 'Please sign in again to create a tournament.',
+        });
+        return;
+      }
+
+      const result = await consumeCustomerTournamentTicket({
+        customerId: customer.customerId,
+        tournamentId: typeof req.body?.tournamentId === 'string' ? req.body.tournamentId : '',
+        tournamentName:
+          typeof req.body?.tournamentName === 'string' ? req.body.tournamentName : '',
+        dates: Array.isArray(req.body?.dates) ? (req.body.dates as string[]) : [],
+      });
+
+      if (!result.ok) {
+        res.status(result.status).json({
+          ok: false,
+          error: result.error,
+          balanceTickets: result.balanceTickets,
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        usageEntry: result.usageEntry,
+        balanceTickets: result.balanceTickets,
+      });
+    } catch (err) {
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not consume tournament ticket.',
+      });
+    }
+  });
+
+  app.get('/api/admin/payments/tournaments', requireOwnerAdmin, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      pricePerTicketInr: TOURNAMENT_TICKET_PRICE_INR,
+      orders: listAllTournamentPaymentOrders(),
+    });
+  });
+
+  app.post('/api/admin/payments/tournaments/approve', requireOwnerAdmin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
+    const result = await adminApproveTournamentPayment({
+      orderId,
+      actor: 'OWNER_ADMIN',
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({
+      ok: true,
+      order: result.order,
+      balanceTickets: result.balanceTickets,
+    });
+  });
+
+  app.post('/api/admin/payments/tournaments/reject', requireOwnerAdmin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    const result = await adminRejectTournamentPayment({
+      orderId,
+      actor: 'OWNER_ADMIN',
+      reason,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.json({ ok: true, order: result.order });
+  });
+
+  app.post('/api/admin/payments/tournaments/grant', requireOwnerAdmin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const customerId = typeof req.body?.customerId === 'string' ? req.body.customerId : '';
+    const ticketsCount = Number(req.body?.ticketsCount);
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+    const result = await adminGrantTournamentTickets({
+      customerId,
+      ticketsCount,
+      actor: 'OWNER_ADMIN',
+      reason,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ ok: false, error: result.error });
+      return;
+    }
+    res.status(201).json({
+      ok: true,
+      order: result.order,
+      balanceTickets: result.balanceTickets,
+    });
   });
 
   // Always return JSON for unknown /api/* routes (never fall through to SPA HTML)

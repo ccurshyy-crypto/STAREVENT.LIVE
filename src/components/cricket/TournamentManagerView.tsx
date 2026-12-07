@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Calendar,
   Camera,
+  CreditCard,
   Edit3,
   FolderPlus,
   Gavel,
@@ -17,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import {
   computePointTableRows,
   expandDateRange,
@@ -34,6 +36,12 @@ import {
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import {
+  consumeTournamentTicketApi,
+  emitTournamentQuotaRefresh,
+  TOURNAMENT_TICKET_PRICE_INR,
+  useTournamentQuota,
+} from '../../lib/tournamentQuota';
+import {
   BallType,
   CricketSuiteState,
   MatchFormat,
@@ -41,6 +49,7 @@ import {
   TournamentGroup,
   TournamentType,
 } from '../../types/cricketSuite';
+import { TournamentPaymentModal } from './TournamentPaymentModal';
 
 interface TournamentManagerViewProps {
   mode: 'tournament' | 'tournament-groups' | 'tournament-teams';
@@ -48,6 +57,7 @@ interface TournamentManagerViewProps {
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onOpenScoring?: (matchId: string) => void;
   onOpenAuction?: () => void;
+  onOpenOnlinePayment?: () => void;
   onToast: (msg: string) => void;
 }
 
@@ -69,10 +79,14 @@ export function TournamentManagerView({
   updateState,
   onOpenScoring,
   onOpenAuction,
+  onOpenOnlinePayment,
   onToast,
 }: TournamentManagerViewProps) {
+  const { getPaymentAuthHeaders } = useOverlayAccess();
+  const { quota, refresh: refreshQuota } = useTournamentQuota();
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -115,6 +129,13 @@ export function TournamentManagerView({
   const [savingTournament, setSavingTournament] = useState(false);
 
   const openCreateTournament = () => {
+    if (!quota.loading && quota.balanceTickets < 1) {
+      onToast(
+        `Balance Tournaments is 0. Please pay ₹${TOURNAMENT_TICKET_PRICE_INR} only to unlock tournament creation.`
+      );
+      setPaymentModalOpen(true);
+      return;
+    }
     setEditingId(null);
     setTFormError(null);
     setTName('');
@@ -263,6 +284,25 @@ export function TournamentManagerView({
         const finalDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
         const newId = `tour_${Date.now()}`;
 
+        // Server-verified ₹1 tournament ticket deduction before allowing creation
+        const authHeaders = await getPaymentAuthHeaders();
+        const consumeRes = await consumeTournamentTicketApi(authHeaders, {
+          tournamentId: newId,
+          tournamentName: cleanName,
+          dates: finalDates,
+        });
+
+        if (!consumeRes.ok) {
+          setTFormError(
+            consumeRes.error ||
+              `Please pay ₹${TOURNAMENT_TICKET_PRICE_INR} only to create a new tournament.`
+          );
+          if ((consumeRes.balanceTickets ?? 0) < 1) {
+            setPaymentModalOpen(true);
+          }
+          return;
+        }
+
         const computedStatus: Tournament['status'] =
           firstDate > today ? 'upcoming' : 'active';
         const newTour: Tournament = {
@@ -284,14 +324,23 @@ export function TournamentManagerView({
         updateState((prev) => ({
           ...prev,
           activeTournamentId: newId,
+          user: {
+            ...prev.user,
+            balanceTournaments:
+              typeof consumeRes.balanceTickets === 'number'
+                ? consumeRes.balanceTickets
+                : prev.user.balanceTournaments,
+          },
           tournaments: [
             newTour,
             ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
           ],
         }));
+        emitTournamentQuotaRefresh();
+        void refreshQuota();
         setSelectedTourId(newId);
         setModalOpen(false);
-        onToast(`Tournament "${cleanName}" created.`);
+        onToast(`Tournament "${cleanName}" created! (1 ticket used)`);
       }
     } finally {
       setSavingTournament(false);
@@ -350,25 +399,45 @@ export function TournamentManagerView({
 
     return (
       <div className="space-y-4">
-        {/* Free for Limited Time Banner */}
-        <div className="rounded-xl bg-white border border-emerald-200 p-3.5 sm:p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+        {/* ₹1 Only Tournament Quota & Online Payment Banner */}
+        <div className="rounded-xl bg-white border border-orange-200 p-3.5 sm:p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/35 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                  Free for Limited Time
+                  Tournament Creation · ₹{TOURNAMENT_TICKET_PRICE_INR} Only
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Create tournaments completely free for a limited time — no code required.
+                  Balance Tournaments:{' '}
+                  <strong className="font-mono text-[#EA580C] text-xs">
+                    {quota.balanceTickets}
+                  </strong>{' '}
+                  · Pay ₹{TOURNAMENT_TICKET_PRICE_INR} per tournament ticket to create new tournaments.
                 </p>
               </div>
             </div>
-            <span className="px-2.5 py-1 rounded-md bg-emerald-100 text-emerald-800 text-[11px] font-extrabold uppercase tracking-wider">
-              Free Access
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPaymentModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs cursor-pointer"
+              >
+                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Pay ₹{TOURNAMENT_TICKET_PRICE_INR} · Buy Ticket</span>
+              </button>
+              {onOpenOnlinePayment && (
+                <button
+                  type="button"
+                  onClick={onOpenOnlinePayment}
+                  className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold"
+                >
+                  Online Payment
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -990,6 +1059,27 @@ export function TournamentManagerView({
             </form>
           </div>
         )}
+
+        {/* ₹1 Only Tournament Quota Payment Modal */}
+        <TournamentPaymentModal
+          open={paymentModalOpen}
+          initialTicketsCount={1}
+          allowTicketCountChange
+          customerEmail={state.user.userEmail}
+          customerMobile={state.user.userMobile}
+          customerName={state.user.userName}
+          onClose={() => setPaymentModalOpen(false)}
+          onPaymentVerified={(nextBalance) => {
+            void refreshQuota();
+            onToast(`Payment verified! Balance Tournaments: ${nextBalance}`);
+            if (nextBalance >= 1) {
+              setPaymentModalOpen(false);
+              setEditingId(null);
+              setTFormError(null);
+              setModalOpen(true);
+            }
+          }}
+        />
       </div>
     );
   }

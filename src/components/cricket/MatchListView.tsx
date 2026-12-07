@@ -5,6 +5,7 @@ import {
   Coins,
   Lock,
   Pencil,
+  Plus,
   Radio,
   SendHorizontal,
   Trash2,
@@ -14,6 +15,7 @@ import {
   computeFinalMatchResultText,
   deriveMatchEndTime,
   getTodayLocalDateStr,
+  getTournamentDatesList,
   isMatchEffectivelyCompleted,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
@@ -391,6 +393,27 @@ export function MatchListView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [dateAlertBanner, setDateAlertBanner] = useState<string | null>(null);
+  const dateAlertTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (dateAlertTimerRef.current) {
+        window.clearTimeout(dateAlertTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showDateMismatchBanner = (msg: string) => {
+    setDateAlertBanner(msg);
+    onToast(msg);
+    if (dateAlertTimerRef.current) {
+      window.clearTimeout(dateAlertTimerRef.current);
+    }
+    dateAlertTimerRef.current = window.setTimeout(() => {
+      setDateAlertBanner(null);
+    }, 3600);
+  };
 
   // Match Form Fields
   const [tournamentId, setTournamentId] = useState(
@@ -433,17 +456,34 @@ export function MatchListView({
     tourTeams.find((t) => t.id === team2Id) ?? state.teams.find((t) => t.id === team2Id);
 
   const openCreateMatch = () => {
-    const defaultTour =
-      state.tournaments.find(
-        (t) => t.id === state.activeTournamentId && !isTournamentExpired(t)
-      ) ?? state.tournaments.find((t) => !isTournamentExpired(t));
+    const today = getTodayLocalDateStr();
+    const activeTour =
+      state.tournaments.find((t) => t.id === state.activeTournamentId) ??
+      state.tournaments[0];
 
-    if (state.tournaments.length > 0 && !defaultTour) {
-      onToast('All existing tournaments have expired. Create a new active tournament first.');
+    if (!activeTour) {
+      showDateMismatchBanner('Please create a tournament first.');
       return;
     }
 
-    const tid = defaultTour?.id || '';
+    const activeTourDates = getTournamentDatesList(activeTour);
+    const activeTourMatchesToday =
+      !isTournamentExpired(activeTour) &&
+      (activeTourDates.length === 0 || activeTourDates.includes(today));
+
+    const fallbackTodayTour = state.tournaments.find((t) => {
+      if (isTournamentExpired(t)) return false;
+      const dates = getTournamentDatesList(t);
+      return dates.length === 0 || dates.includes(today);
+    });
+
+    const defaultTour = activeTourMatchesToday ? activeTour : fallbackTodayTour;
+    if (!defaultTour) {
+      showDateMismatchBanner("Tournament Dates not match with today's date");
+      return;
+    }
+
+    const tid = defaultTour.id;
     const tourMatches = state.matches.filter((m) => m.tournamentId === tid);
     const nextMatchNumber = tourMatches.length + 1;
     const latestDayNum =
@@ -919,31 +959,37 @@ export function MatchListView({
   void effectiveMatchLabel;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 pb-6">
-      {/* Minimal Underline Search Input */}
-      <div className="px-1">
+    <div className="w-full space-y-4 pb-20">
+      {/* Top-Right Red Alert Toast (Matching Video @ 00:11) */}
+      {dateAlertBanner && (
+        <div
+          role="alert"
+          className="fixed top-16 right-4 z-50 px-4 py-2.5 rounded-md bg-[#E11D48] text-white text-xs sm:text-sm font-bold shadow-xl border border-red-300/40"
+        >
+          {dateAlertBanner}
+        </div>
+      )}
+
+      {/* Search Bar Row */}
+      <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="search match by team name, or day"
-          className="w-full py-2.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm sm:text-base text-slate-800 placeholder:text-slate-400 transition-colors"
+          placeholder="Search match by team name, stage, or day..."
+          className="flex-1 min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
         />
-      </div>
-
-      {/* Centered CREATE MATCH Button */}
-      <div className="flex justify-center pt-1 pb-1">
         <button
           type="button"
           onClick={openCreateMatch}
-          className="inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-[4px] wo-btn-primary text-white font-display font-bold text-xs sm:text-sm uppercase tracking-wider shadow-md cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md wo-btn-primary text-white font-display font-bold text-xs uppercase tracking-wider shadow-sm cursor-pointer shrink-0"
         >
           <span>CREATE MATCH</span>
-          <SendHorizontal className="w-4 h-4" aria-hidden="true" />
+          <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Match Cards Stack (Exact Screenshot Layout in Orange & White) */}
+      {/* 3-Column Compact Match Cards Grid (Matching Video Layout @ 00:00-00:14) */}
       {filteredMatches.length === 0 ? (
         <div className="rounded-lg bg-white border border-orange-200/80 p-10 text-center space-y-3 shadow-sm">
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center">
@@ -957,7 +1003,7 @@ export function MatchListView({
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filteredMatches.map((m, idx) => {
             const t1 = teamMap.get(m.team1Id);
             const t2 = teamMap.get(m.team2Id);
@@ -976,11 +1022,12 @@ export function MatchListView({
               ? computeFinalMatchResultText(m, state.teams)
               : '';
             const bottomBannerText = isCompleted
-              ? finalResultText && !/^match completed$/i.test(finalResultText)
-                ? `Match Completed · ${finalResultText}`
-                : 'Match Completed'
+              ? finalResultText || 'Match Completed'
               : 'Match is going on';
             const canQuickComplete = !isCompleted && !isTourExpired;
+            const isKnockoutPurple =
+              isCompleted &&
+              (m.stageBadge === 'FINAL' || m.stageBadge === 'SEMI FINAL');
 
             const handleOpenCard = () => {
               if (isBlocked) {
@@ -993,36 +1040,36 @@ export function MatchListView({
             return (
               <div
                 key={m.id}
-                className={`rounded-[5px] bg-white border shadow-md overflow-hidden transition-shadow hover:shadow-lg ${
+                className={`rounded-[5px] bg-white border shadow-sm overflow-hidden transition-shadow hover:shadow-md flex flex-col justify-between ${
                   isBlocked
-                    ? 'border-orange-200/70 opacity-90'
+                    ? 'border-slate-200 opacity-95'
                     : 'border-orange-200/90'
                 }`}
               >
-                {/* Row 1: Segmented Orange Header Strip + Complete (if ongoing) + Edit + Delete */}
+                {/* Row 1: Segmented Compact Header Strip + Edit + Delete */}
                 <div
-                  className={`grid items-stretch min-h-[44px] ${
+                  className={`grid items-stretch min-h-[38px] ${
                     canQuickComplete
-                      ? 'grid-cols-[1fr_1fr_1fr_44px_44px_44px] sm:grid-cols-[1fr_1fr_1fr_50px_50px_50px]'
-                      : 'grid-cols-[1fr_1fr_1fr_46px_46px] sm:grid-cols-[1fr_1fr_1fr_52px_52px]'
+                      ? 'grid-cols-[1fr_1fr_1fr_34px_34px_34px]'
+                      : 'grid-cols-[1fr_1fr_1fr_36px_36px]'
                   }`}
                 >
                   <div
-                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white border-r border-white/25 ${
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white border-r border-white/25 ${
                       isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
                     }`}
                   >
                     <span className="truncate">{m.stageBadge}</span>
                   </div>
                   <div
-                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white border-r border-white/25 ${
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white border-r border-white/25 ${
                       isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
                     }`}
                   >
                     <span className="truncate">{m.dayLabel}</span>
                   </div>
                   <div
-                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[11px] sm:text-xs uppercase tracking-wide text-white ${
+                    className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white ${
                       isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
                     }`}
                   >
@@ -1038,7 +1085,7 @@ export function MatchListView({
                       aria-label={`Mark ${m.matchLabel} as Completed`}
                       className="flex items-center justify-center bg-[#16A34A] hover:bg-[#15803D] text-white transition-colors cursor-pointer"
                     >
-                      <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   )}
 
@@ -1050,11 +1097,11 @@ export function MatchListView({
                     aria-label={`Edit ${m.matchLabel}`}
                     className={`flex items-center justify-center transition-colors ${
                       isBlocked
-                        ? 'bg-[#F59E0B]/60 text-white/80 cursor-not-allowed'
+                        ? 'bg-[#F59E0B]/65 text-white/80 cursor-not-allowed'
                         : 'bg-[#F59E0B] hover:bg-[#D97706] text-white cursor-pointer'
                     }`}
                   >
-                    <Pencil className="w-4 h-4" aria-hidden="true" />
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
 
                   {/* Delete Button */}
@@ -1067,11 +1114,11 @@ export function MatchListView({
                     aria-label={`Delete ${m.matchLabel}`}
                     className="flex items-center justify-center bg-[#EF4444] hover:bg-[#DC2626] text-white transition-colors cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
-                {/* Row 2: White Center Body (Teams | Date | Starts / Ends) */}
+                {/* Row 2: Crisp White Center Body (Teams | Date | Starts / Ends) */}
                 <div
                   role="button"
                   tabIndex={0}
@@ -1082,7 +1129,7 @@ export function MatchListView({
                       handleOpenCard();
                     }
                   }}
-                  className={`px-3 py-3 space-y-1.5 bg-white transition-colors ${
+                  className={`px-2.5 py-3 space-y-1.5 bg-white transition-colors flex-1 flex flex-col justify-center ${
                     isBlocked
                       ? 'cursor-not-allowed'
                       : 'cursor-pointer hover:bg-orange-50/40'
@@ -1090,33 +1137,33 @@ export function MatchListView({
                 >
                   {/* Line 1: Team I | Team II */}
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-                    <p className="font-bold text-sm sm:text-[15px] text-slate-900 text-center truncate px-2">
+                    <p className="font-bold text-xs sm:text-[13px] text-slate-900 text-center truncate px-1.5">
                       {t1?.name || 'Team 1'}
                     </p>
                     <span
-                      className="w-[1.5px] h-5 bg-slate-700 shrink-0"
+                      className="w-[1px] h-4 bg-slate-500 shrink-0"
                       aria-hidden="true"
                     />
-                    <p className="font-bold text-sm sm:text-[15px] text-slate-900 text-center truncate px-2">
+                    <p className="font-bold text-xs sm:text-[13px] text-slate-900 text-center truncate px-1.5">
                       {t2?.name || 'Team 2'}
                     </p>
                   </div>
 
-                  {/* Line 2: Date in Orange */}
-                  <p className="text-xs sm:text-[13px] font-semibold text-[#FF8C00] text-center">
+                  {/* Line 2: Date */}
+                  <p className="text-[11px] sm:text-xs font-semibold text-[#EA580C] text-center">
                     Date - {formatMatchCardDate(m.dateLabel)}
                   </p>
 
                   {/* Line 3: Starts | Ends */}
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-                    <p className="text-xs sm:text-[13px] text-slate-600 text-center px-2 tabular-nums">
+                    <p className="text-[11px] text-slate-600 text-center px-1 tabular-nums truncate">
                       Starts : {formatMatchCardTime(m.startsAt)}
                     </p>
                     <span
-                      className="w-[1.5px] h-5 bg-slate-700 shrink-0"
+                      className="w-[1px] h-4 bg-slate-400 shrink-0"
                       aria-hidden="true"
                     />
-                    <p className="text-xs sm:text-[13px] text-slate-600 text-center px-2 tabular-nums">
+                    <p className="text-[11px] text-slate-600 text-center px-1 tabular-nums truncate">
                       Ends : {resolvedEndsAt ? formatMatchCardTime(resolvedEndsAt) : '---'}
                     </p>
                   </div>
@@ -1124,22 +1171,22 @@ export function MatchListView({
 
                 {/* Row 3: Full-Width Bottom Result / Status Bar */}
                 {deleteConfirmId === m.id ? (
-                  <div className="px-4 py-2.5 bg-red-50 border-t border-red-200 flex items-center justify-between gap-2">
-                    <span className="text-xs sm:text-sm font-bold text-red-700">
+                  <div className="px-3 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-red-700 truncate">
                       Delete {m.matchLabel}?
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleDeleteMatch(m.id)}
-                        className="px-3.5 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wide"
+                        className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold uppercase"
                       >
                         Delete
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeleteConfirmId(null)}
-                        className="px-3.5 py-1.5 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold uppercase tracking-wide"
+                        className="px-2.5 py-1 rounded bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-[11px] font-bold uppercase"
                       >
                         Cancel
                       </button>
@@ -1150,11 +1197,11 @@ export function MatchListView({
                     type="button"
                     onClick={handleOpenCard}
                     title={isBlocked ? lockMsg : 'Open Scoring Dashboard'}
-                    className={`w-full py-3 px-4 text-center font-display font-bold text-sm sm:text-[15px] text-white flex items-center justify-center gap-2 transition-colors ${
+                    className={`w-full py-2.5 px-3 text-center font-display font-bold text-xs sm:text-[13px] text-white flex items-center justify-center gap-1.5 transition-colors ${
                       isCompleted
-                        ? isBlocked
-                          ? 'bg-[#15803D]/90 cursor-not-allowed'
-                          : 'bg-[#16A34A] hover:bg-[#15803D] cursor-pointer'
+                        ? isKnockoutPurple
+                          ? 'bg-[#6D28D9] hover:bg-[#5B21B6] cursor-pointer'
+                          : 'bg-[#0F766E] hover:bg-[#115E59] cursor-pointer'
                         : isBlocked
                           ? 'bg-[#9A3412]/80 cursor-not-allowed'
                           : 'bg-[#EA580C] hover:bg-[#C2410C] cursor-pointer'
@@ -1162,9 +1209,6 @@ export function MatchListView({
                   >
                     {isBlocked && (
                       <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    {isCompleted && !isBlocked && (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{bottomBannerText}</span>
                   </button>
@@ -1174,6 +1218,17 @@ export function MatchListView({
           })}
         </div>
       )}
+
+      {/* Floating Bottom-Right '+' FAB Button (Matching Video @ 00:00-00:14) */}
+      <button
+        type="button"
+        onClick={openCreateMatch}
+        aria-label="Create new match"
+        title="Create new match"
+        className="fixed bottom-6 right-6 z-40 w-13 h-13 rounded-full bg-[#FF8C00] hover:bg-[#EA580C] text-white shadow-xl hover:shadow-2xl flex items-center justify-center transition-transform active:scale-95 cursor-pointer"
+      >
+        <Plus className="w-6 h-6 stroke-[2.6]" aria-hidden="true" />
+      </button>
 
       {/* CREATE / EDIT MATCH MODAL (Step 1) + TOSS MODAL (Step 2) — Orange & White */}
       {modalOpen && (

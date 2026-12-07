@@ -18,7 +18,6 @@ import {
   ShieldCheck,
   Table2,
   Upload,
-  UserCircle,
   X,
 } from 'lucide-react';
 import {
@@ -44,6 +43,10 @@ import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import {
+  type AccountSectionTab,
+  UserAccountBillingView,
+} from './UserAccountBillingView';
+import {
   formatUnlockTimestamp,
   getPaidThemeConfig,
   isPaidThemeId,
@@ -62,16 +65,20 @@ interface SidebarToolsViewsProps {
     | 'setting'
     | 'account';
   state: CricketSuiteState;
+  initialAccountTab?: AccountSectionTab;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onResetDemoData: () => void;
+  onOpenScoringPanel?: () => void;
   onToast: (msg: string) => void;
 }
 
 export function SidebarToolsViews({
   route,
   state,
+  initialAccountTab,
   updateState,
   onResetDemoData,
+  onOpenScoringPanel,
   onToast,
 }: SidebarToolsViewsProps) {
   // ===== PAID THEME UNLOCK PAYMENT MODAL (WORLDCUP ₹149 & LIGHTNING PREMIER ₹79) =====
@@ -1658,114 +1665,14 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 7. USER ACCOUNT =================
+  // ================= 7. USER ACCOUNT & ONLINE PAYMENT =================
   return (
-    <div className="max-w-3xl rounded-xl bg-white border border-slate-200 shadow-xs p-5 space-y-5">
-      <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-xl wo-header text-white flex items-center justify-center">
-          <UserCircle className="w-7 h-7" aria-hidden="true" />
-        </div>
-        <div>
-          <h2 className="font-display font-bold text-base text-slate-900">
-            User Account Profile
-          </h2>
-          <p className="text-xs text-slate-500">
-            Workspace UID: <span className="font-mono font-bold text-slate-800">{state.uid}</span>
-          </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Operator Name
-          </label>
-          <input
-            type="text"
-            value={state.user.userName}
-            onChange={(e) =>
-              updateState((prev) => ({
-                ...prev,
-                user: { ...prev.user, userName: e.target.value },
-              }))
-            }
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Email Address
-          </label>
-          <input
-            type="email"
-            value={state.user.userEmail}
-            onChange={(e) =>
-              updateState((prev) => ({
-                ...prev,
-                user: { ...prev.user, userEmail: e.target.value },
-              }))
-            }
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Mobile Number
-          </label>
-          <input
-            type="text"
-            value={state.user.userMobile}
-            onChange={(e) =>
-              updateState((prev) => ({
-                ...prev,
-                user: { ...prev.user, userMobile: e.target.value },
-              }))
-            }
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-slate-700 mb-1">
-            Active Plan
-          </label>
-          <input
-            type="text"
-            readOnly
-            value={state.user.planName}
-            className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-700"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
-        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-          <p className="text-slate-500">Subscription Start</p>
-          <p className="font-bold text-slate-900 mt-0.5">
-            {state.user.subscriptionStartDate}
-          </p>
-        </div>
-        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-          <p className="text-slate-500">Subscription End</p>
-          <p className="font-bold text-slate-900 mt-0.5">
-            {state.user.subscriptionEndDate}
-          </p>
-        </div>
-        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-          <p className="text-slate-500">Balance Tournaments</p>
-          <p className="font-bold text-[#FF8C00] mt-0.5">
-            {state.user.balanceTournaments}
-          </p>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onToast('Account details saved.')}
-        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider"
-      >
-        <Save className="w-3.5 h-3.5" aria-hidden="true" />
-        <span>Save Profile</span>
-      </button>
-    </div>
+    <UserAccountBillingView
+      state={state}
+      initialTab={initialAccountTab}
+      updateState={updateState}
+      onOpenScoringPanel={onOpenScoringPanel}
+      onToast={onToast}
+    />
   );
 }

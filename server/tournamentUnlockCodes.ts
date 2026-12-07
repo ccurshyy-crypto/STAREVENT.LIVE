@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export const TOURNAMENT_PRICE_PER_DAY_INR = 99;
+export const TOURNAMENT_PRICE_PER_DAY_INR = 1;
 export const MIN_TOURNAMENT_UNLOCK_DAYS = 1;
 export const MAX_TOURNAMENT_UNLOCK_DAYS = 365;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;

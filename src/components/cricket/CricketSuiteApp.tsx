@@ -39,6 +39,7 @@ import { CricketHomeView } from './CricketHomeView';
 import { MatchListView } from './MatchListView';
 import { ScoringDashboardView } from './ScoringDashboardView';
 import { SidebarToolsViews } from './SidebarToolsViews';
+import type { AccountSectionTab } from './UserAccountBillingView';
 import { TeamManagerView } from './TeamManagerView';
 import { TournamentManagerView } from './TournamentManagerView';
 import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
@@ -161,6 +162,7 @@ export function CricketSuiteApp({
     activeRoute === 'tournament-teams'
   );
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [accountTab, setAccountTab] = useState<AccountSectionTab>('dashboard');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -225,6 +227,9 @@ export function CricketSuiteApp({
   );
 
   const navigateTo = useCallback((route: SidebarRoute) => {
+    if (route === 'account') {
+      setAccountTab('dashboard');
+    }
     setActiveRoute(route);
     setDrawerOpen(false);
     if (
@@ -234,6 +239,12 @@ export function CricketSuiteApp({
     ) {
       setTournamentMenuOpen(true);
     }
+  }, []);
+
+  const openOnlinePayment = useCallback(() => {
+    setAccountTab('online-payment');
+    setActiveRoute('account');
+    setDrawerOpen(false);
   }, []);
 
   const handleOpenScoring = useCallback(
@@ -728,6 +739,7 @@ export function CricketSuiteApp({
                     overlayUrl={overlayUrl}
                     onCopyOverlayUrl={handleCopyOverlayUrl}
                     onNavigate={navigateTo}
+                    onOpenOnlinePayment={openOnlinePayment}
                   />
                 )}
 
@@ -748,6 +760,7 @@ export function CricketSuiteApp({
                     updateState={updateState}
                     onOpenScoring={handleOpenScoring}
                     onOpenAuction={() => navigateTo('tournament-auction')}
+                    onOpenOnlinePayment={openOnlinePayment}
                     onToast={showToast}
                   />
                 )}
@@ -833,11 +846,13 @@ export function CricketSuiteApp({
                   <SidebarToolsViews
                     route={activeRoute}
                     state={state}
+                    initialAccountTab={accountTab}
                     updateState={updateState}
                     onResetDemoData={() => {
                       resetDemoData();
                       showToast('Workspace reset to clean blank state.');
                     }}
+                    onOpenScoringPanel={() => navigateTo('match')}
                     onToast={showToast}
                   />
                 )}

@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  CreditCard,
   Palette,
   Radio,
   Trophy,
@@ -7,6 +8,10 @@ import {
   Users,
 } from 'lucide-react';
 import { getThemePalette } from '../../data/cricketSampleData';
+import {
+  TOURNAMENT_TICKET_PRICE_INR,
+  useTournamentQuota,
+} from '../../lib/tournamentQuota';
 import {
   isThemeUnlockedInStatus,
   useWorldCupServerUnlock,
@@ -19,6 +24,7 @@ interface CricketHomeViewProps {
   overlayUrl: string;
   onCopyOverlayUrl: (url?: string, label?: string) => void;
   onNavigate: (route: SidebarRoute) => void;
+  onOpenOnlinePayment?: () => void;
 }
 
 export function CricketHomeView({
@@ -26,8 +32,10 @@ export function CricketHomeView({
   overlayUrl,
   onCopyOverlayUrl,
   onNavigate,
+  onOpenOnlinePayment,
 }: CricketHomeViewProps) {
   const { status: worldCupStatus } = useWorldCupServerUnlock();
+  const { quota } = useTournamentQuota();
 
   const effectiveThemeId = isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
     ? state.user.userTheme
@@ -44,8 +52,8 @@ export function CricketHomeView({
     { label: 'Total Tournaments', value: String(state.tournaments.length) },
     { label: 'Total Teams', value: String(state.teams.length) },
     { label: 'Total Matches', value: String(state.matches.length) },
-    { label: 'Plan Name', value: state.user.planName },
-    { label: 'Balance Tournaments', value: String(state.user.balanceTournaments) },
+    { label: 'Plan Name', value: `₹${TOURNAMENT_TICKET_PRICE_INR} / Tournament` },
+    { label: 'Balance Tournaments', value: String(quota.balanceTickets) },
   ];
 
   const steps: Array<{
@@ -205,9 +213,21 @@ export function CricketHomeView({
           <h2 className="font-display font-bold text-base text-slate-900">
             Account &amp; OBS / vMix Output Details
           </h2>
-          <span className="font-mono text-xs font-semibold text-slate-600">
-            UID: {state.uid}
-          </span>
+          <div className="flex items-center gap-2">
+            {onOpenOnlinePayment && (
+              <button
+                type="button"
+                onClick={onOpenOnlinePayment}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors"
+              >
+                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Buy Tournament (₹{TOURNAMENT_TICKET_PRICE_INR})</span>
+              </button>
+            )}
+            <span className="font-mono text-xs font-semibold text-slate-600">
+              UID: {state.uid}
+            </span>
+          </div>
         </div>
 
         <div className="divide-y divide-slate-100">
