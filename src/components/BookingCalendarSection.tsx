@@ -12,12 +12,11 @@ import {
 import { Language, STUDIO_CONTACT } from '../data/content';
 
 export const BOOKED_MONTH_INDEX = 11; // December (0-indexed)
-export const BOOKED_DAY_NUMBERS: readonly number[] = [6, 9, 10, 11, 12, 13, 14, 18, 19, 20];
-export const BOOKED_NOVEMBER_MONTH_INDEX = 10; // November (0-indexed)
-export const BOOKED_NOVEMBER_DAY_NUMBERS: readonly number[] = [2, 3, 4, 5, 6];
+export const BOOKED_DAY_NUMBERS: readonly number[] = [
+  2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 18, 19, 20,
+];
 
 const BOOKED_DAYS_BY_MONTH: Record<number, ReadonlySet<number>> = {
-  [BOOKED_NOVEMBER_MONTH_INDEX]: new Set<number>(BOOKED_NOVEMBER_DAY_NUMBERS),
   [BOOKED_MONTH_INDEX]: new Set<number>(BOOKED_DAY_NUMBERS),
 };
 
