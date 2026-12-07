@@ -38,6 +38,23 @@ export interface ServerWorkspaceEvent {
   workspace: CricketSuiteState;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Fetches the latest shared cloud workspace (all tournaments, teams, matches, groups)
  * from the server sync store using the canonical uppercase room ID.
@@ -54,14 +71,15 @@ export async function fetchServerWorkspace(
 
   const cleanRoomId = sanitizeLiveRoomId(roomId);
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `/api/workspace-sync/${encodeURIComponent(cleanRoomId)}`,
       {
         method: 'GET',
         credentials: 'include',
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      }
+      },
+      8000
     );
 
     if (!res.ok) {
@@ -170,18 +188,18 @@ export async function pushServerWorkspace(params: {
       allowDestructiveReset: Boolean(params.allowDestructiveReset),
     });
 
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `/api/workspace-sync/${encodeURIComponent(cleanRoomId)}`,
       {
         method: 'POST',
         credentials: 'include',
-        keepalive: bodyStr.length < 60_000,
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'XMLHttpRequest',
         },
         body: bodyStr,
-      }
+      },
+      9000
     );
 
     const data = (await res.json().catch(() => null)) as {

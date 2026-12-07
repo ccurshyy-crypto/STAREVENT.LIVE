@@ -349,69 +349,96 @@ export async function commitLiveScoreboardTransaction(params: {
   }
 
   const cleanRoomId = sanitizeLiveFirestoreRoomId(params.roomId);
-  const prevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
-  const nextRevision = Math.max(prevRev + 1, Math.max(1, params.state.revision || 1));
-
-  const built = buildCoreScoreboardPayload(
-    params.state,
-    cleanRoomId,
-    currentUser.uid,
-    params.actionId,
-    params.deviceId,
-    nextRevision
-  );
-  if (!built) {
+  const activeMatchPreview =
+    params.state.matches.find((m) => m.id === params.state.activeMatchId) ??
+    params.state.matches[0];
+  if (!activeMatchPreview) {
     return { ok: true, skippedNoMatch: true };
   }
 
-  const cleanMatchId = built.activeMatchId;
+  const cleanMatchId = sanitizeLiveFirestoreRoomId(activeMatchPreview.id);
   const matchCacheKey = `${cleanRoomId}/${cleanMatchId}`;
   const roomPath = `liveScoreboards/${cleanRoomId}`;
   const roomRef = doc(db, 'liveScoreboards', cleanRoomId);
   const matchRef = doc(db, 'liveScoreboards', cleanRoomId, 'matches', cleanMatchId);
   const startedAt = performance.now();
 
-  const fullRoomFields: Record<string, unknown> = {
-    ...built.core,
-    activeMatchId: cleanMatchId,
-    revision: nextRevision,
-  };
-
-  const fullMatchFields: Record<string, unknown> = {
-    ...built.core,
-    matchId: cleanMatchId,
-    revision: nextRevision,
-  };
-
   const prevRoomSnap = lastSyncedRoomSnapshot.get(cleanRoomId);
-  if (prevRoomSnap && prevRoomSnap.lastActionId === built.core.lastActionId) {
+  if (prevRoomSnap && prevRoomSnap.lastActionId === params.actionId) {
     return {
       ok: true,
       deduplicated: true,
-      committedRevision: prevRev || nextRevision,
+      committedRevision: lastSyncedRoomRevision.get(cleanRoomId) || Math.max(1, params.state.revision || 1),
       latencyMs: 1,
     };
   }
 
+  const withTimeout = <T,>(promise: Promise<T>, ms: number, label: string): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer =
+        typeof window !== 'undefined'
+          ? window.setTimeout(() => reject(new Error(`Firestore ${label} timeout (offline)`)), ms)
+          : setTimeout(() => reject(new Error(`Firestore ${label} timeout (offline)`)), ms);
+      promise.then(
+        (val) => {
+          clearTimeout(timer);
+          resolve(val);
+        },
+        (err) => {
+          clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+
   try {
     // One-time existence checks per room & match (zero reads on subsequent ball pushes!)
     if (!knownExistingRooms.has(cleanRoomId)) {
-      const existingRoom = await getDoc(roomRef);
+      const existingRoom = await withTimeout(getDoc(roomRef), 8000, 'room lookup');
       if (existingRoom.exists()) {
         knownExistingRooms.add(cleanRoomId);
         const remoteRev = Number(existingRoom.data()?.revision || 0);
-        if (Number.isFinite(remoteRev) && remoteRev > prevRev) {
+        const curPrevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
+        if (Number.isFinite(remoteRev) && remoteRev > curPrevRev) {
           lastSyncedRoomRevision.set(cleanRoomId, remoteRev);
         }
       }
     }
 
     if (!knownExistingMatches.has(matchCacheKey)) {
-      const existingMatch = await getDoc(matchRef);
+      const existingMatch = await withTimeout(getDoc(matchRef), 8000, 'match lookup');
       if (existingMatch.exists()) {
         knownExistingMatches.add(matchCacheKey);
       }
     }
+
+    const prevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
+    const stateRev = Math.max(1, params.state.revision || 1);
+    const nextRevision = stateRev > prevRev ? stateRev : prevRev + 1;
+
+    const built = buildCoreScoreboardPayload(
+      params.state,
+      cleanRoomId,
+      currentUser.uid,
+      params.actionId,
+      params.deviceId,
+      nextRevision
+    );
+    if (!built) {
+      return { ok: true, skippedNoMatch: true };
+    }
+
+    const fullRoomFields: Record<string, unknown> = {
+      ...built.core,
+      activeMatchId: cleanMatchId,
+      revision: nextRevision,
+    };
+
+    const fullMatchFields: Record<string, unknown> = {
+      ...built.core,
+      matchId: cleanMatchId,
+      revision: nextRevision,
+    };
 
     const nowStamp = serverTimestamp();
     const batch = writeBatch(db);
@@ -485,7 +512,7 @@ export async function commitLiveScoreboardTransaction(params: {
       };
     }
 
-    await batch.commit();
+    await withTimeout(batch.commit(), 9000, 'batch commit');
 
     knownExistingRooms.add(cleanRoomId);
     knownExistingMatches.add(matchCacheKey);

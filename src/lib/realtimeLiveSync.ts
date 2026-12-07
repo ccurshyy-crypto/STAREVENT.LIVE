@@ -246,8 +246,27 @@ export function applyCompactLiveSnapshotToSuiteState(
   };
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  if (typeof AbortController === 'undefined') {
+    return fetch(url, init);
+  }
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 /**
  * Generic room payload publisher for Cricket, Kabaddi, and Auction SSE rooms.
+ * Never uses `keepalive: true` on active scoring pushes because browsers enforce a
+ * strict 64 KB global in-flight keepalive quota that fails mid-match once payloads grow.
  */
 export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>(params: {
   roomId: string;
@@ -270,16 +289,19 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
   });
 
   try {
-    const res = await fetch(`/api/live-sync/${encodeURIComponent(cleanRoomId)}`, {
-      method: 'POST',
-      credentials: 'include',
-      keepalive: bodyStr.length < 60_000,
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
+    const res = await fetchWithTimeout(
+      `/api/live-sync/${encodeURIComponent(cleanRoomId)}`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: bodyStr,
       },
-      body: bodyStr,
-    });
+      6000
+    );
 
     if (!res.ok) {
       return { ok: false, status: res.status };
@@ -322,13 +344,14 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
   const cleanRoomId = sanitizeLiveRoomId(roomId);
   const qs = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
   try {
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `/api/live-sync/${encodeURIComponent(cleanRoomId)}/latest${qs}`,
       {
         method: 'GET',
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      }
+      },
+      5000
     );
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as {
@@ -369,7 +392,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
   let retryDelayMs = 600;
   let hasConnectedOnce = false;
 
-  const WATCHDOG_TIMEOUT_MS = 30_000;
+  const WATCHDOG_TIMEOUT_MS = 18_000;
 
   const clearRetry = () => {
     if (retryTimer !== null) {
@@ -534,8 +557,19 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     params.onStatusChange?.('offline');
   };
 
+  const onVisibility = () => {
+    if (closed || document.visibilityState !== 'visible') return;
+    pullLatestSafely();
+    if (!es || es.readyState === EventSource.CLOSED) {
+      retryDelayMs = 600;
+      clearRetry();
+      connect();
+    }
+  };
+
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
+  document.addEventListener('visibilitychange', onVisibility);
 
   connect();
 
@@ -545,6 +579,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     clearWatchdog();
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
+    document.removeEventListener('visibilitychange', onVisibility);
     try {
       es?.close();
     } catch {

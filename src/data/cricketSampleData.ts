@@ -139,7 +139,7 @@ export function getMatchCreatedTime(match: CricketMatch): number | null {
 }
 
 const FINAL_RESULT_PATTERN =
-  /\b(won by|match tied|tied|walk\s*over|match completed|completed|no result|abandoned|draw)\b/i;
+  /\b(won by|match tied|walk\s*over|match completed|no result|abandoned|match drawn)\b/i;
 
 export function hasFinalMatchResultText(resultText?: string | null): boolean {
   if (!resultText || !resultText.trim()) return false;
@@ -204,7 +204,10 @@ export function isMatchEffectivelyCompleted(match: CricketMatch): boolean {
       inn2.wickets > 0 ||
       inn2.legalBalls > 0;
     if (firstInningsPlayed && secondInningsStarted) {
-      const target = inn2.target ?? inn1.runs + 1;
+      const target =
+        typeof inn2.target === 'number' && inn2.target > 0
+          ? inn2.target
+          : inn1.runs + 1;
       const maxBalls = Math.max(1, inn2.maxOvers || match.oversPerInnings || 1) * 6;
       if (inn2.runs >= target || inn2.legalBalls >= maxBalls || inn2.wickets >= 10) {
         return true;
@@ -246,7 +249,8 @@ export function computeFinalMatchResultText(
     return 'Match Completed';
   }
 
-  const target = inn2.target ?? inn1.runs + 1;
+  const target =
+    typeof inn2.target === 'number' && inn2.target > 0 ? inn2.target : inn1.runs + 1;
   if (inn2.runs >= target) {
     const wktsLeft = Math.max(1, 10 - inn2.wickets);
     return `${inn2Team} won by ${wktsLeft} ${wktsLeft === 1 ? 'wicket' : 'wickets'}`;
@@ -1307,7 +1311,10 @@ export function applyDeliveryToMatch(
       nextMatch.resultText = `1st Innings Live · ${battingTeamObj?.shortName || 'Team 1'} ${inn.runs}/${inn.wickets} (${formatOvers(inn.legalBalls)})`;
     }
   } else {
-    const target = inn.target ?? nextMatch.innings[0].runs + 1;
+    const target =
+      typeof inn.target === 'number' && inn.target > 0
+        ? inn.target
+        : nextMatch.innings[0].runs + 1;
     const nowEndTime = new Date().toLocaleTimeString('en-US', {
       hour: 'numeric',
       minute: '2-digit',

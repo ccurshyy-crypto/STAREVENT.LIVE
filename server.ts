@@ -715,6 +715,7 @@ export function createApiApp(): express.Express {
     latestSnapshot: Record<string, unknown>;
     byMatchId: Map<string, Record<string, unknown>>;
     revision: number;
+    deviceRevisions: Map<string, number>;
     recentActionIds: string[];
     updatedAt: number;
   }
@@ -784,8 +785,10 @@ export function createApiApp(): express.Express {
     eventName: string,
     payload: unknown
   ): boolean {
+    if (res.writableEnded || res.destroyed) return false;
     try {
       res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+      (res as express.Response & { flush?: () => void }).flush?.();
       return true;
     } catch {
       return false;
@@ -809,7 +812,14 @@ export function createApiApp(): express.Express {
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    req.socket?.setKeepAlive?.(true, 10_000);
+    req.socket?.setNoDelay?.(true);
     res.flushHeaders?.();
+    try {
+      res.write('retry: 1500\n\n');
+    } catch {
+      // ignore
+    }
 
     const subscriber = { res, matchId: matchFilter };
     let subs = liveSyncSubscribers.get(roomKey);
@@ -836,8 +846,8 @@ export function createApiApp(): express.Express {
       }
     }
 
-    // Emit an observable SSE `ping` event every 12s so vMix CEF & mobile browsers
-    // can detect silently stalled TCP streams via a client-side watchdog timer.
+    // Emit an observable SSE `ping` event every 8s so vMix CEF & mobile browsers
+    // detect silently stalled TCP streams fast via a client-side watchdog timer.
     const heartbeat = setInterval(() => {
       const ok = emitSseEvent(res, 'ping', {
         roomId: roomKey,
@@ -846,7 +856,7 @@ export function createApiApp(): express.Express {
       if (!ok) {
         clearInterval(heartbeat);
       }
-    }, 12_000);
+    }, 8_000);
 
     req.on('close', () => {
       clearInterval(heartbeat);
@@ -914,6 +924,10 @@ export function createApiApp(): express.Express {
       typeof snapshot.actionId === 'string' && snapshot.actionId.trim()
         ? snapshot.actionId.trim().slice(0, 80)
         : `act_${Date.now()}`;
+    const deviceId =
+      typeof snapshot.deviceId === 'string' && snapshot.deviceId.trim()
+        ? snapshot.deviceId.trim().slice(0, 80)
+        : '';
     const incomingRev = Math.max(1, Math.floor(Number(snapshot.revision) || 1));
     const activeMatchId =
       typeof snapshot.activeMatchId === 'string' ? snapshot.activeMatchId.trim().slice(0, 128) : '';
@@ -931,8 +945,33 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const committedRevision =
-      room && !body.forceReset ? Math.max(room.revision + 1, incomingRev) : incomingRev;
+    // Reject stale out-of-order deliveries from the same device so a slow retry
+    // NEVER overwrites a newer ball score on the live hub or connected overlays.
+    if (room && !body.forceReset && deviceId) {
+      const lastDeviceRev = room.deviceRevisions.get(deviceId) ?? 0;
+      if (incomingRev < lastDeviceRev) {
+        res.json({
+          ok: true,
+          deduplicated: true,
+          stale: true,
+          roomId: roomKey,
+          revision: room.revision,
+          updatedAt: room.updatedAt,
+          subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
+        });
+        return;
+      }
+    }
+
+    // Keep client/server revisions aligned when incomingRev already advances room.revision;
+    // only bump when another device or reconnect submits a <= revision.
+    const committedRevision = body.forceReset
+      ? incomingRev
+      : room
+        ? incomingRev > room.revision
+          ? incomingRev
+          : room.revision + 1
+        : incomingRev;
     const nowTs = Date.now();
 
     const committedSnapshot: Record<string, unknown> = {
@@ -949,11 +988,14 @@ export function createApiApp(): express.Express {
         const oldestKey = liveSyncRooms.keys().next().value;
         if (oldestKey) liveSyncRooms.delete(oldestKey);
       }
+      const deviceRevisions = new Map<string, number>();
+      if (deviceId) deviceRevisions.set(deviceId, incomingRev);
       room = {
         roomId: roomKey,
         latestSnapshot: committedSnapshot,
         byMatchId: new Map(),
         revision: committedRevision,
+        deviceRevisions,
         recentActionIds: [actionId],
         updatedAt: nowTs,
       };
@@ -962,6 +1004,10 @@ export function createApiApp(): express.Express {
       room.latestSnapshot = committedSnapshot;
       room.revision = committedRevision;
       room.updatedAt = nowTs;
+      if (deviceId) {
+        const prevDevRev = body.forceReset ? 0 : room.deviceRevisions.get(deviceId) ?? 0;
+        room.deviceRevisions.set(deviceId, Math.max(prevDevRev, incomingRev));
+      }
       room.recentActionIds.push(actionId);
       if (room.recentActionIds.length > 100) {
         room.recentActionIds.splice(0, room.recentActionIds.length - 100);
@@ -1016,6 +1062,7 @@ export function createApiApp(): express.Express {
     revision: number;
     updatedAt: number;
     lastModifiedByDevice: string;
+    deviceRevisions: Map<string, number>;
     recentActionIds: string[];
   }
 
@@ -1023,6 +1070,7 @@ export function createApiApp(): express.Express {
   const MAX_WORKSPACE_ROOMS = 500;
   const workspaceSyncRooms = new Map<string, WorkspaceSyncRecord>();
   const workspaceSyncSubscribers = new Map<string, Set<express.Response>>();
+  const workspaceWriteQueues = new Map<string, Promise<void>>();
 
   try {
     fs.mkdirSync(WORKSPACE_STORE_DIR, { recursive: true });
@@ -1064,6 +1112,7 @@ export function createApiApp(): express.Express {
           typeof parsed.lastModifiedByDevice === 'string'
             ? parsed.lastModifiedByDevice.slice(0, 80)
             : 'server_disk',
+        deviceRevisions: new Map<string, number>(),
         recentActionIds: Array.isArray(parsed.recentActionIds)
           ? parsed.recentActionIds.filter((x): x is string => typeof x === 'string').slice(-60)
           : [],
@@ -1095,6 +1144,24 @@ export function createApiApp(): express.Express {
     await fs.promises.rename(tmpPath, filePath);
   }
 
+  function enqueueSerializedWorkspacePersist(roomKey: string): Promise<void> {
+    const prev = workspaceWriteQueues.get(roomKey) ?? Promise.resolve();
+    const next = prev
+      .catch(() => {})
+      .then(async () => {
+        const latest = workspaceSyncRooms.get(roomKey);
+        if (!latest) return;
+        await persistWorkspaceToDisk(latest);
+      });
+    workspaceWriteQueues.set(roomKey, next);
+    next.finally(() => {
+      if (workspaceWriteQueues.get(roomKey) === next) {
+        workspaceWriteQueues.delete(roomKey);
+      }
+    }).catch(() => {});
+    return next;
+  }
+
   app.get('/api/workspace-sync/:roomId/stream', (req, res) => {
     const rawRoom = String(req.params.roomId || '').trim();
     if (!isValidSyncRoomParam(rawRoom)) {
@@ -1107,7 +1174,14 @@ export function createApiApp(): express.Express {
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    req.socket?.setKeepAlive?.(true, 10_000);
+    req.socket?.setNoDelay?.(true);
     res.flushHeaders?.();
+    try {
+      res.write('retry: 1500\n\n');
+    } catch {
+      // ignore
+    }
 
     let subs = workspaceSyncSubscribers.get(roomKey);
     if (!subs) {
@@ -1259,9 +1333,31 @@ export function createApiApp(): express.Express {
     }
 
     const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
-    const committedRevision =
-      existing && !body.allowDestructiveReset
-        ? Math.max(existing.revision + 1, incomingRev)
+
+    // Reject stale out-of-order workspace writes from the same device
+    if (existing && !body.allowDestructiveReset && deviceId) {
+      const lastDevRev = existing.deviceRevisions.get(deviceId) ?? 0;
+      if (incomingRev < lastDevRev) {
+        res.json({
+          ok: true,
+          deduplicated: true,
+          stale: true,
+          roomId: roomKey,
+          revision: existing.revision,
+          updatedAt: existing.updatedAt,
+          subscribers: workspaceSyncSubscribers.get(roomKey)?.size ?? 0,
+          serverTime: Date.now(),
+        });
+        return;
+      }
+    }
+
+    const committedRevision = body.allowDestructiveReset
+      ? incomingRev
+      : existing
+        ? incomingRev > existing.revision
+          ? incomingRev
+          : existing.revision + 1
         : incomingRev;
     const nowTs = Date.now();
 
@@ -1275,12 +1371,20 @@ export function createApiApp(): express.Express {
     };
 
     const recentIds = existing ? [...existing.recentActionIds, actionId].slice(-60) : [actionId];
+    const nextDeviceRevisions = existing
+      ? new Map(existing.deviceRevisions)
+      : new Map<string, number>();
+    if (deviceId) {
+      const prevDevRev = body.allowDestructiveReset ? 0 : nextDeviceRevisions.get(deviceId) ?? 0;
+      nextDeviceRevisions.set(deviceId, Math.max(prevDevRev, incomingRev));
+    }
     const nextRecord: WorkspaceSyncRecord = {
       roomId: roomKey,
       workspace: committedWorkspace,
       revision: committedRevision,
       updatedAt: nowTs,
       lastModifiedByDevice: deviceId,
+      deviceRevisions: nextDeviceRevisions,
       recentActionIds: recentIds,
     };
 
@@ -1291,7 +1395,7 @@ export function createApiApp(): express.Express {
     workspaceSyncRooms.set(roomKey, nextRecord);
 
     try {
-      await persistWorkspaceToDisk(nextRecord);
+      await enqueueSerializedWorkspacePersist(roomKey);
     } catch (diskErr) {
       res.status(500).json({
         ok: false,

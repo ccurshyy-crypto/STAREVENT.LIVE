@@ -637,7 +637,12 @@ export function ScoringDashboardView({
   const crr = calcRunRate(activeInn.runs, activeInn.legalBalls);
   const maxBalls = activeInn.maxOvers * 6;
   const remainingBalls = Math.max(0, maxBalls - activeInn.legalBalls);
-  const target = innIdx === 1 ? activeInn.target ?? inn1.runs + 1 : null;
+  const target =
+    innIdx === 1
+      ? typeof activeInn.target === 'number' && activeInn.target > 0
+        ? activeInn.target
+        : inn1.runs + 1
+      : null;
   const runsRequired = target !== null ? Math.max(0, target - activeInn.runs) : null;
   const rrr =
     runsRequired !== null && remainingBalls > 0
@@ -724,7 +729,7 @@ export function ScoringDashboardView({
     needsOpeningSetup;
 
   const updateCurrentMatch = (
-    updater: (m: CricketMatch) => CricketMatch,
+    updater: (m: CricketMatch, latestTeams: Team[]) => CricketMatch,
     transitionType?: TransitionOverlayType,
     actionId?: string
   ) => {
@@ -736,7 +741,7 @@ export function ScoringDashboardView({
       (prev) => ({
         ...prev,
         matches: prev.matches.map((item) =>
-          item.id === match.id ? updater(item) : item
+          item.id === match.id ? updater(item, prev.teams) : item
         ),
         overlay:
           transitionType &&
@@ -766,7 +771,7 @@ export function ScoringDashboardView({
   const recordDelivery = (input: DeliveryInput, label?: string) => {
     if (isSecondInningEnded) return;
     const nowTs = performance.now();
-    if (nowTs - lastScoringActionTsRef.current < 180) {
+    if (nowTs - lastScoringActionTsRef.current < 80) {
       return;
     }
     lastScoringActionTsRef.current = nowTs;
@@ -828,7 +833,7 @@ export function ScoringDashboardView({
 
     const actionId = generateActionId('ball');
     updateCurrentMatch(
-      (m) => applyDeliveryToMatch(m, input, state.teams),
+      (m, latestTeams) => applyDeliveryToMatch(m, input, latestTeams),
       autoTrans,
       actionId
     );
@@ -859,7 +864,7 @@ export function ScoringDashboardView({
   const handleUndo = () => {
     if (isSecondInningEnded) return;
     const nowTs = performance.now();
-    if (nowTs - lastUndoActionTsRef.current < 180) {
+    if (nowTs - lastUndoActionTsRef.current < 80) {
       return;
     }
     lastUndoActionTsRef.current = nowTs;
