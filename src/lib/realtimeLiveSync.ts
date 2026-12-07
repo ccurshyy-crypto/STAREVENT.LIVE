@@ -47,6 +47,7 @@ export interface CompactLiveScoreboardSnapshot {
   crr: string;
   target: number;
   themeId: OverlayThemeId;
+  themeUpdatedAt?: number;
   watermarkText?: string;
   channelTitle?: string;
   customThemeColors?: CustomThemeColors;
@@ -149,12 +150,26 @@ export function buildCompactLiveSnapshot(params: {
     crr: inn ? calcRunRate(inn.runs, inn.legalBalls) : '0.00',
     target: targetVal,
     themeId: state.user?.userTheme || 'tata-ipl-2022',
+    themeUpdatedAt: Math.max(
+      0,
+      Number(state.user?.userThemeUpdatedAt) ||
+        Number(state.overlay?.themeUpdatedAt) ||
+        0
+    ),
     watermarkText: state.user?.watermarkText,
     channelTitle: state.user?.channelTitle,
     customThemeColors: state.user?.customThemeColors,
     matchState: leanMatch,
     teams: playingTeams,
-    overlayState: state.overlay,
+    overlayState: {
+      ...state.overlay,
+      themeUpdatedAt: Math.max(
+        0,
+        Number(state.user?.userThemeUpdatedAt) ||
+          Number(state.overlay?.themeUpdatedAt) ||
+          0
+      ),
+    },
     tournamentSummary,
   };
 }
@@ -220,6 +235,34 @@ export function applyCompactLiveSnapshotToSuiteState(
       ? Math.max(1, snap.revision || 1)
       : Math.max(base.revision || 0, snap.revision || 1);
 
+  const baseThemeTs = Math.max(
+    0,
+    Number(base.user?.userThemeUpdatedAt) ||
+      Number(base.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const incomingThemeTs = Math.max(
+    0,
+    Number(snap.themeUpdatedAt) ||
+      Number(snap.overlayState?.themeUpdatedAt) ||
+      0
+  );
+  const shouldAdoptIncomingTheme =
+    Boolean(snap.forceReset) ||
+    !prevState ||
+    incomingThemeTs > baseThemeTs ||
+    (baseThemeTs === 0 && incomingThemeTs === 0 && Boolean(snap.themeId));
+
+  const resolvedTheme = shouldAdoptIncomingTheme
+    ? snap.themeId || base.user.userTheme
+    : base.user.userTheme;
+  const resolvedThemeTs = shouldAdoptIncomingTheme
+    ? Math.max(baseThemeTs, incomingThemeTs)
+    : baseThemeTs;
+  const resolvedCustomColors = shouldAdoptIncomingTheme
+    ? snap.customThemeColors ?? base.user.customThemeColors
+    : base.user.customThemeColors;
+
   return {
     ...base,
     version: 2,
@@ -234,14 +277,16 @@ export function applyCompactLiveSnapshotToSuiteState(
     matches: Array.from(nextMatchesMap.values()),
     user: {
       ...base.user,
-      userTheme: snap.themeId || base.user.userTheme,
+      userTheme: resolvedTheme,
+      userThemeUpdatedAt: resolvedThemeTs || undefined,
       watermarkText: snap.watermarkText ?? base.user.watermarkText,
       channelTitle: snap.channelTitle ?? base.user.channelTitle,
-      customThemeColors: snap.customThemeColors ?? base.user.customThemeColors,
+      customThemeColors: resolvedCustomColors,
     },
     overlay: {
       ...base.overlay,
       ...(snap.overlayState || {}),
+      themeUpdatedAt: resolvedThemeTs || undefined,
     },
   };
 }

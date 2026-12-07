@@ -72,6 +72,7 @@ export interface UserAccountDetails {
   userEmail: string;
   userMobile: string;
   userTheme: OverlayThemeId;
+  userThemeUpdatedAt?: number;
   customThemeColors: CustomThemeColors;
   subscriptionStartDate: string;
   subscriptionEndDate: string;
@@ -428,6 +429,7 @@ export interface OverlayControlState {
   customMsgTab: 'CUSTOM MSG' | 'OTHER';
   customMsgHeading: string;
   customMsgDescription: string;
+  themeUpdatedAt?: number;
 }
 
 export interface CricketSuiteState {

@@ -168,6 +168,21 @@ function normalizeLoadedState(
     ? raw.matches.map((m) => reconcileMatchCompletion(m, normalizedTeams))
     : [];
 
+  const normalizedTheme: OverlayThemeId =
+    raw.user?.userTheme === 'worldcup' ||
+    raw.user?.userTheme === 'lightning-pro' ||
+    raw.user?.userTheme === 'star-navy-orange' ||
+    raw.user?.userTheme === 'carbon-red-pro' ||
+    raw.user?.userTheme === 'tata-ipl-2022'
+      ? (raw.user.userTheme as OverlayThemeId)
+      : 'tata-ipl-2022';
+  const normalizedThemeUpdatedAt = Math.max(
+    0,
+    Number(raw.user?.userThemeUpdatedAt) ||
+      Number(raw.overlay?.themeUpdatedAt) ||
+      0
+  );
+
   return {
     ...base,
     ...raw,
@@ -180,14 +195,8 @@ function normalizeLoadedState(
     user: {
       ...base.user,
       ...(raw.user || {}),
-      userTheme:
-        raw.user?.userTheme === 'worldcup' ||
-        raw.user?.userTheme === 'lightning-pro' ||
-        raw.user?.userTheme === 'star-navy-orange' ||
-        raw.user?.userTheme === 'carbon-red-pro' ||
-        raw.user?.userTheme === 'tata-ipl-2022'
-          ? (raw.user.userTheme as OverlayThemeId)
-          : 'tata-ipl-2022',
+      userTheme: normalizedTheme,
+      userThemeUpdatedAt: normalizedThemeUpdatedAt || undefined,
       customThemeColors: {
         ...base.user.customThemeColors,
         ...(raw.user?.customThemeColors || {}),
@@ -196,6 +205,7 @@ function normalizeLoadedState(
     overlay: {
       ...base.overlay,
       ...(raw.overlay || {}),
+      themeUpdatedAt: normalizedThemeUpdatedAt || undefined,
     },
     tournaments: Array.isArray(raw.tournaments) ? raw.tournaments : [],
     groups: Array.isArray(raw.groups) ? raw.groups : [],
@@ -396,6 +406,27 @@ function mergeStatesNonDestructively(
     (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
   );
 
+  const remoteThemeTs = Math.max(
+    0,
+    Number(remote.user?.userThemeUpdatedAt) ||
+      Number(remote.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const localThemeTs = Math.max(
+    0,
+    Number(hydratedLocal.user?.userThemeUpdatedAt) ||
+      Number(hydratedLocal.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const preferRemoteTheme = remoteThemeTs > localThemeTs;
+  const resolvedTheme = preferRemoteTheme
+    ? remote.user.userTheme
+    : hydratedLocal.user.userTheme;
+  const resolvedThemeTs = Math.max(remoteThemeTs, localThemeTs);
+  const resolvedCustomThemeColors = preferRemoteTheme
+    ? remote.user.customThemeColors
+    : hydratedLocal.user.customThemeColors;
+
   return compactStateForPersistence({
     ...remote,
     ...hydratedLocal,
@@ -404,6 +435,18 @@ function mergeStatesNonDestructively(
     revision: Math.max(getRevision(remote), getRevision(hydratedLocal)) + 1,
     updatedAt: Math.max(Date.now(), getUpdatedAt(remote) + 1),
     lastModifiedByDevice: CLIENT_DEVICE_ID,
+    user: {
+      ...remote.user,
+      ...hydratedLocal.user,
+      userTheme: resolvedTheme,
+      userThemeUpdatedAt: resolvedThemeTs || undefined,
+      customThemeColors: resolvedCustomThemeColors,
+    },
+    overlay: {
+      ...remote.overlay,
+      ...hydratedLocal.overlay,
+      themeUpdatedAt: resolvedThemeTs || undefined,
+    },
     tournaments: mergedTournaments,
     groups: mergedGroups,
     teams: mergedTeams,
@@ -419,6 +462,99 @@ function mergeStatesNonDestructively(
       mergedMatches[0]?.id ||
       '',
   });
+}
+
+function getLockedThemeStorageKey(uid: string): string {
+  return `cricket_suite_locked_theme_${sanitizeLiveRoomId(uid)}`;
+}
+
+function saveLockedTheme(uid: string, theme: OverlayThemeId, updatedAt: number): void {
+  if (typeof window === 'undefined' || !uid || !updatedAt) return;
+  try {
+    window.localStorage.setItem(
+      getLockedThemeStorageKey(uid),
+      JSON.stringify({ theme, updatedAt })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function loadLockedTheme(uid: string): { theme: OverlayThemeId; updatedAt: number } | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  try {
+    const raw = window.localStorage.getItem(getLockedThemeStorageKey(uid));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { theme?: string; updatedAt?: number } | null;
+    if (
+      parsed &&
+      (parsed.theme === 'tata-ipl-2022' ||
+        parsed.theme === 'worldcup' ||
+        parsed.theme === 'lightning-pro' ||
+        parsed.theme === 'star-navy-orange' ||
+        parsed.theme === 'carbon-red-pro') &&
+      typeof parsed.updatedAt === 'number' &&
+      parsed.updatedAt > 0
+    ) {
+      return { theme: parsed.theme, updatedAt: parsed.updatedAt };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function preserveNewerTheme(
+  incoming: CricketSuiteState,
+  reference: CricketSuiteState | null | undefined,
+  uid?: string
+): CricketSuiteState {
+  const incomingTs = Math.max(
+    0,
+    Number(incoming.user?.userThemeUpdatedAt) ||
+      Number(incoming.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const refTs = Math.max(
+    0,
+    Number(reference?.user?.userThemeUpdatedAt) ||
+      Number(reference?.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const locked = uid ? loadLockedTheme(uid) : null;
+  const lockedTs = locked?.updatedAt ?? 0;
+
+  let bestTheme = incoming.user.userTheme;
+  let bestTs = incomingTs;
+  let bestCustom = incoming.user.customThemeColors;
+
+  if (reference && refTs > bestTs) {
+    bestTheme = reference.user.userTheme;
+    bestTs = refTs;
+    bestCustom = reference.user.customThemeColors;
+  }
+  if (locked && lockedTs > bestTs) {
+    bestTheme = locked.theme;
+    bestTs = lockedTs;
+  }
+
+  if (bestTheme === incoming.user.userTheme && bestTs === incomingTs) {
+    return incoming;
+  }
+
+  return {
+    ...incoming,
+    user: {
+      ...incoming.user,
+      userTheme: bestTheme,
+      userThemeUpdatedAt: bestTs || undefined,
+      customThemeColors: bestCustom,
+    },
+    overlay: {
+      ...incoming.overlay,
+      themeUpdatedAt: bestTs || undefined,
+    },
+  };
 }
 
 function loadFromLocalCache(uid: string, userLabel?: string): CricketSuiteState | null {
@@ -1500,6 +1636,8 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           restoreMissingMedia(resolvedState, bestLocal.state)
         );
       }
+      // Never let a stale cloud snapshot revert a theme explicitly selected more recently
+      resolvedState = preserveNewerTheme(resolvedState, bestLocal?.state, uid);
 
       isHydratedRef.current = true;
       stateRef.current = resolvedState;
@@ -2000,57 +2138,68 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       },
     });
 
-    // Also keep single-document Firebase Cloud Firestore listener active in parallel
-    const unsubscribeFirestore = subscribeLiveScoreboardDoc({
-      roomId: uid,
-      onStatusChange: (status) => {
-        if (!mounted) return;
-        fsConnectedRef.current = status === 'connected' && Boolean(auth.currentUser?.emailVerified);
-      },
-      onData: ({ doc: liveDoc }) => {
-        if (!mounted || !isHydratedRef.current) return;
-        // CRITICAL: Unconditionally ignore our own browser tab's Firestore echo!
-        if (
-          liveDoc.deviceId === CLIENT_DEVICE_ID ||
-          (liveDoc.lastActionId &&
-            (liveDoc.lastActionId === lastCommittedActionIdRef.current ||
-              recentLocalActionIdsRef.current.has(liveDoc.lastActionId)))
-        ) {
-          return;
-        }
-        if (
-          (sseInFlightRef.current || Boolean(sseQueuedCommitRef.current)) &&
-          liveDoc.revision <= getRevision(stateRef.current)
-        ) {
-          return;
-        }
-        setState((prev) => {
-          const currentRev = getRevision(prev);
-          if (liveDoc.revision < currentRev && currentRev > 0) {
-            return prev;
-          }
-          const merged = applyLiveDocToSuiteState(prev, liveDoc, uid);
-          stateRef.current = merged;
-          remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(merged));
-          remoteHasDataRef.current =
-            remoteHasDataRef.current || hasMeaningfulUserData(merged);
-          saveToLocalCache(uid, merged);
-          try {
-            channelRef.current?.postMessage(merged);
-          } catch {
-            // ignore
-          }
-          return merged;
-        });
-      },
-    });
+    // Only subscribe to Firestore live doc on the scorer dashboard when Firebase Auth is verified;
+    // otherwise a stale Firestore doc from an older session can overwrite the user's selected theme!
+    const unsubscribeFirestore = firebaseUser?.emailVerified
+      ? subscribeLiveScoreboardDoc({
+          roomId: uid,
+          onStatusChange: (status) => {
+            if (!mounted) return;
+            fsConnectedRef.current =
+              status === 'connected' && Boolean(auth.currentUser?.emailVerified);
+          },
+          onData: ({ doc: liveDoc }) => {
+            if (!mounted || !isHydratedRef.current) return;
+            // CRITICAL: Unconditionally ignore our own browser tab's Firestore echo!
+            if (
+              liveDoc.deviceId === CLIENT_DEVICE_ID ||
+              (liveDoc.lastActionId &&
+                (liveDoc.lastActionId === lastCommittedActionIdRef.current ||
+                  recentLocalActionIdsRef.current.has(liveDoc.lastActionId)))
+            ) {
+              return;
+            }
+            if (
+              (sseInFlightRef.current || Boolean(sseQueuedCommitRef.current)) &&
+              liveDoc.revision <= getRevision(stateRef.current)
+            ) {
+              return;
+            }
+            setState((prev) => {
+              const currentRev = getRevision(prev);
+              if (liveDoc.revision < currentRev && currentRev > 0) {
+                return prev;
+              }
+              const merged = preserveNewerTheme(
+                applyLiveDocToSuiteState(prev, liveDoc, uid),
+                prev,
+                uid
+              );
+              stateRef.current = merged;
+              remoteRevisionRef.current = Math.max(
+                remoteRevisionRef.current,
+                getRevision(merged)
+              );
+              remoteHasDataRef.current =
+                remoteHasDataRef.current || hasMeaningfulUserData(merged);
+              saveToLocalCache(uid, merged);
+              try {
+                channelRef.current?.postMessage(merged);
+              } catch {
+                // ignore
+              }
+              return merged;
+            });
+          },
+        })
+      : () => {};
 
     return () => {
       mounted = false;
       unsubscribeStream();
       unsubscribeFirestore();
     };
-  }, [uid, flushRealtimeQueue]);
+  }, [uid, firebaseUser, flushRealtimeQueue]);
 
   // Same-browser instant cross-tab sync (Dashboard <-> /overlay?id=<access_id>)
   useEffect(() => {
@@ -2068,11 +2217,13 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       if (!incoming) return;
       setState((prev) => {
         if (!shouldAcceptRemoteUpdate(incoming, prev)) return prev;
-        remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(incoming));
+        const themeSafe = preserveNewerTheme(incoming, prev, uid);
+        stateRef.current = themeSafe;
+        remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(themeSafe));
         remoteHasDataRef.current =
-          remoteHasDataRef.current || hasMeaningfulUserData(incoming);
-        saveToLocalCache(uid, incoming);
-        return incoming;
+          remoteHasDataRef.current || hasMeaningfulUserData(themeSafe);
+        saveToLocalCache(uid, themeSafe);
+        return themeSafe;
       });
     };
 
@@ -2133,7 +2284,11 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
         if (!shouldAcceptRemoteUpdate(incoming, prev, fromServerHub)) return prev;
         applied = true;
-        const withLocalMedia = restoreMissingMedia(incoming, prev);
+        const withLocalMedia = preserveNewerTheme(
+          restoreMissingMedia(incoming, prev),
+          prev,
+          uid
+        );
         remoteRevisionRef.current = Math.max(
           remoteRevisionRef.current,
           getRevision(withLocalMedia)
@@ -2362,6 +2517,21 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       const nextRaw = updater(prev);
       if (nextRaw === prev) return;
 
+      const nowMs = Date.now();
+      const themeChanged =
+        nextRaw.user.userTheme !== prev.user.userTheme ||
+        Boolean(nextRaw.user.customThemeColors?.enabled) !==
+          Boolean(prev.user.customThemeColors?.enabled);
+      const nextThemeUpdatedAt = themeChanged
+        ? nowMs
+        : Math.max(
+            0,
+            Number(nextRaw.user.userThemeUpdatedAt) ||
+              Number(prev.user.userThemeUpdatedAt) ||
+              Number(prev.overlay.themeUpdatedAt) ||
+              0
+          );
+
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
@@ -2370,9 +2540,21 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         version: 2,
         uid,
         revision: nextRevision,
-        updatedAt: Date.now(),
+        updatedAt: nowMs,
         lastModifiedByDevice: CLIENT_DEVICE_ID,
+        user: {
+          ...nextRaw.user,
+          userThemeUpdatedAt: nextThemeUpdatedAt || undefined,
+        },
+        overlay: {
+          ...nextRaw.overlay,
+          themeUpdatedAt: nextThemeUpdatedAt || undefined,
+        },
       });
+
+      if (themeChanged && nextThemeUpdatedAt > 0) {
+        saveLockedTheme(uid, next.user.userTheme, nextThemeUpdatedAt);
+      }
 
       const matchCompletionChanged = next.matches.some((nm) => {
         const pm = prev.matches.find((m) => m.id === nm.id);
@@ -2386,6 +2568,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       });
 
       const isImmediateFlush =
+        themeChanged ||
         next.matches.length !== prev.matches.length ||
         next.tournaments.length !== prev.tournaments.length ||
         next.teams.length !== prev.teams.length ||
@@ -2520,6 +2703,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     firestoreActiveRef.current = false;
     let sseStreamConnected = false;
     let lastSseFrameAt = Date.now();
+    let lastSseUpdatedAt = 0;
 
     const shouldAcceptOverlayUpdate = (
       prev: CricketSuiteState | null,
@@ -2577,6 +2761,9 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     const applySseSnapshot = (snap: Parameters<typeof applyCompactLiveSnapshotToSuiteState>[1]) => {
       if (!mounted) return;
+      if (typeof snap.updatedAt === 'number' && snap.updatedAt > lastSseUpdatedAt) {
+        lastSseUpdatedAt = snap.updatedAt;
+      }
       let applied = false;
       setState((prev) => {
         const decision = shouldAcceptOverlayUpdate(prev, {
@@ -2664,7 +2851,16 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
           liveDoc.updatedAt &&
           typeof (liveDoc.updatedAt as { toMillis?: () => number }).toMillis === 'function'
             ? (liveDoc.updatedAt as { toMillis: () => number }).toMillis()
-            : Date.now();
+            : 0;
+        // CRITICAL: Never let an older Firestore snapshot overwrite a fresher live SSE stream
+        // (prevents OBS/vMix scoreboard theme from flipping back to an older Firestore theme!)
+        if (
+          sseStreamConnected &&
+          lastSseUpdatedAt > 0 &&
+          (docUpdatedAt === 0 || docUpdatedAt < lastSseUpdatedAt - 1000)
+        ) {
+          return;
+        }
         const docActiveMatchId =
           'activeMatchId' in liveDoc && liveDoc.activeMatchId
             ? liveDoc.activeMatchId
@@ -2710,7 +2906,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
             activeMatchId: incoming.activeMatchId,
           });
           if (!decision.accept) return prev;
-          return incoming;
+          return preserveNewerTheme(incoming, prev, canonicalRoomId);
         });
         setLastUpdatedAt(incoming.updatedAt || Date.now());
         setLastSyncSource('local');
@@ -2732,7 +2928,9 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         );
         if (parsed) {
           setState((prev) => {
-            if (!prev || getRevision(parsed) >= getRevision(prev)) return parsed;
+            if (!prev || getRevision(parsed) >= getRevision(prev)) {
+              return preserveNewerTheme(parsed, prev, canonicalRoomId);
+            }
             return prev;
           });
           setLastUpdatedAt(parsed.updatedAt || Date.now());

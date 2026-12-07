@@ -236,7 +236,16 @@ function buildCoreScoreboardPayload(
 
   const cleanMatch = stripUndefinedDeep(leanMatch);
   const cleanTeams = stripUndefinedDeep(playingTeams);
-  const cleanOverlay = stripUndefinedDeep(state.overlay);
+  const resolvedThemeUpdatedAt = Math.max(
+    0,
+    Number(state.user?.userThemeUpdatedAt) ||
+      Number(state.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const cleanOverlay = stripUndefinedDeep({
+    ...state.overlay,
+    ...(resolvedThemeUpdatedAt > 0 ? { themeUpdatedAt: resolvedThemeUpdatedAt } : {}),
+  });
 
   return {
     activeMatchId,
@@ -621,6 +630,28 @@ export function applyLiveDocToSuiteState(
     ? Math.max(1, liveDoc.revision || 1)
     : Math.max(base.revision || 0, liveDoc.revision || 1);
 
+  const baseThemeTs = Math.max(
+    0,
+    Number(base.user?.userThemeUpdatedAt) ||
+      Number(base.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const incomingThemeTs = Math.max(
+    0,
+    Number(liveDoc.overlayState?.themeUpdatedAt) || 0
+  );
+  const shouldAdoptIncomingTheme =
+    !prevState ||
+    incomingThemeTs > baseThemeTs ||
+    (baseThemeTs === 0 && incomingThemeTs === 0);
+
+  const resolvedTheme = shouldAdoptIncomingTheme
+    ? resolveThemeId(liveDoc.themeId)
+    : base.user.userTheme;
+  const resolvedThemeTs = shouldAdoptIncomingTheme
+    ? Math.max(baseThemeTs, incomingThemeTs)
+    : baseThemeTs;
+
   return {
     ...base,
     version: 2,
@@ -635,11 +666,13 @@ export function applyLiveDocToSuiteState(
     matches: Array.from(nextMatchesMap.values()),
     user: {
       ...base.user,
-      userTheme: resolveThemeId(liveDoc.themeId),
+      userTheme: resolvedTheme,
+      userThemeUpdatedAt: resolvedThemeTs || undefined,
     },
     overlay: {
       ...base.overlay,
       ...(liveDoc.overlayState || {}),
+      themeUpdatedAt: resolvedThemeTs || undefined,
     },
   };
 }
