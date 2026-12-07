@@ -157,7 +157,7 @@ function TeamColorDropdown({
       {open && (
         <div
           role="listbox"
-          className="absolute right-0 top-full mt-1 z-50 w-full min-w-[148px] max-h-56 overflow-y-auto rounded-md bg-white border border-slate-200 shadow-xl py-1"
+          className="absolute right-0 top-full mt-1 z-50 w-full min-w-[148px] max-h-56 overflow-y-auto overflow-x-hidden rounded-md bg-white border border-slate-200 shadow-xl py-1"
         >
           {TEAM_COLOR_OPTIONS.map((opt) => {
             const isSelected = opt.value === value;
@@ -278,7 +278,7 @@ function InlineSelectDropdown({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className="absolute left-0 top-full z-50 w-full max-h-56 overflow-y-auto rounded-[2px] bg-white border border-slate-400 shadow-lg"
+          className="absolute left-0 top-full z-50 w-full max-h-56 overflow-y-auto overflow-x-hidden rounded-[2px] bg-white border border-slate-400 shadow-lg"
         >
           <button
             type="button"

@@ -23,7 +23,6 @@ import { StandaloneAuctionOverlayPage } from './components/cricket/StandaloneAuc
 import { StandaloneAuctionTvPage } from './components/cricket/StandaloneAuctionTvPage';
 import { KabaddiControlDashboard } from './components/kabaddi/KabaddiControlDashboard';
 import { StandaloneKabaddiOverlayPage } from './components/kabaddi/StandaloneKabaddiOverlayPage';
-import { ScrollDotNav } from './components/ScrollDotNav';
 import { useOverlayAccess } from './context/OverlayAccessContext';
 import { EventCategoryId, Language } from './data/content';
 import type { KabaddiOverlayThemeId } from './types/kabaddi';
@@ -501,15 +500,6 @@ export default function App() {
           onOpenOwnerAdmin={isOwnerAccount ? navigateToOwnerAdmin : undefined}
         />
       )}
-
-      <ScrollDotNav
-        pageKey={`${currentPage}-${isDashboardFullscreen ? 'suite' : 'site'}`}
-        variant={
-          isDashboardFullscreen || currentPage === 'kabaddi'
-            ? 'orange-suite'
-            : 'crimson-gold'
-        }
-      />
 
       <OverlayAccessModal
         open={accessModalOpen}
