@@ -133,6 +133,12 @@ export interface Tournament {
   tournamentDates?: string[];
   isActive: boolean;
   status: 'active' | 'completed' | 'upcoming' | 'expired';
+  paymentId?: string;
+  validDays?: number;
+  amountPaid?: number;
+  createdAt?: string;
+  expiresAt?: string;
+  pin?: string;
 }
 
 export interface BallEvent {

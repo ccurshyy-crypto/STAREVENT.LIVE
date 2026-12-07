@@ -18,7 +18,6 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import {
   computePointTableRows,
   expandDateRange,
@@ -35,9 +34,8 @@ import {
   normalizeTournamentDates,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
+import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 import {
-  consumeTournamentTicketApi,
-  emitTournamentQuotaRefresh,
   TOURNAMENT_TICKET_PRICE_INR,
   useTournamentQuota,
 } from '../../lib/tournamentQuota';
@@ -51,6 +49,112 @@ import {
 } from '../../types/cricketSuite';
 import { TournamentPaymentModal } from './TournamentPaymentModal';
 
+const RAZORPAY_CHECKOUT_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
+const RAZORPAY_TOURNAMENT_KEY_ID =
+  (import.meta.env.VITE_RAZORPAY_KEY_ID as string | undefined)?.trim() ||
+  'rzp_test_U9FyjmtFfLY6PVY';
+const HOSTING_PRICE_PER_DAY_INR = 1;
+
+interface RazorpayCheckoutSuccessResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id?: string;
+  razorpay_signature?: string;
+}
+
+interface RazorpayCheckoutFailureResponse {
+  error?: {
+    description?: string;
+    reason?: string;
+  };
+}
+
+interface RazorpayCheckoutOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  prefill?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  theme?: {
+    color?: string;
+  };
+  modal?: {
+    ondismiss?: () => void;
+  };
+  handler: (response: RazorpayCheckoutSuccessResponse) => void | Promise<void>;
+}
+
+interface RazorpayCheckoutInstance {
+  open: () => void;
+  on?: (
+    event: 'payment.failed',
+    callback: (response: RazorpayCheckoutFailureResponse) => void
+  ) => void;
+}
+
+type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayCheckoutInstance;
+
+function getWindowRazorpay(): RazorpayConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const ctor = (window as unknown as { Razorpay?: RazorpayConstructor }).Razorpay;
+  return typeof ctor === 'function' ? ctor : null;
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (getWindowRazorpay()) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      `script[src="${RAZORPAY_CHECKOUT_SCRIPT_URL}"]`
+    );
+
+    const handleReady = () => resolve(Boolean(getWindowRazorpay()));
+    const handleError = () => resolve(false);
+
+    if (existing) {
+      if (getWindowRazorpay()) {
+        resolve(true);
+        return;
+      }
+      existing.addEventListener('load', handleReady, { once: true });
+      existing.addEventListener('error', handleError, { once: true });
+      // Fallback poll in case defer script already fired load before listener attached
+      window.setTimeout(() => {
+        if (getWindowRazorpay()) resolve(true);
+      }, 300);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = RAZORPAY_CHECKOUT_SCRIPT_URL;
+    script.async = true;
+    script.onload = handleReady;
+    script.onerror = handleError;
+    document.head.appendChild(script);
+  });
+}
+
+function generateSixDigitPin(): string {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return String(100000 + (arr[0] % 900000));
+  }
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function addDaysToIsoDate(isoDate: string, offsetDays: number): string {
+  const base = isValidIsoDateStr(isoDate) ? isoDate : getTodayLocalDateStr();
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(y, m - 1, d + offsetDays);
+  return getTodayLocalDateStr(dt);
+}
+
 interface TournamentManagerViewProps {
   mode: 'tournament' | 'tournament-groups' | 'tournament-teams';
   state: CricketSuiteState;
@@ -58,6 +162,7 @@ interface TournamentManagerViewProps {
   onOpenScoring?: (matchId: string) => void;
   onOpenAuction?: () => void;
   onOpenOnlinePayment?: () => void;
+  onFlushCloudSave?: () => Promise<CloudSaveResult>;
   onToast: (msg: string) => void;
 }
 
@@ -80,9 +185,9 @@ export function TournamentManagerView({
   onOpenScoring,
   onOpenAuction,
   onOpenOnlinePayment,
+  onFlushCloudSave,
   onToast,
 }: TournamentManagerViewProps) {
-  const { getPaymentAuthHeaders } = useOverlayAccess();
   const { quota, refresh: refreshQuota } = useTournamentQuota();
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -104,6 +209,7 @@ export function TournamentManagerView({
   const [tEndDate, setTEndDate] = useState(() => getTodayLocalDateStr());
   const [tSelectedDates, setTSelectedDates] = useState<string[]>(() => [getTodayLocalDateStr()]);
   const [tAddDateInput, setTAddDateInput] = useState(() => getTodayLocalDateStr());
+  const [tDaysInput, setTDaysInput] = useState('1');
   const [tFormError, setTFormError] = useState<string | null>(null);
   const [tStatus, setTStatus] = useState<Tournament['status']>('active');
 
@@ -128,14 +234,13 @@ export function TournamentManagerView({
 
   const [savingTournament, setSavingTournament] = useState(false);
 
+  const parsedDaysRaw = Number.parseInt(tDaysInput, 10);
+  const validDays = Number.isFinite(parsedDaysRaw)
+    ? Math.max(1, Math.min(365, parsedDaysRaw))
+    : 1;
+  const totalHostingAmountInr = validDays * HOSTING_PRICE_PER_DAY_INR;
+
   const openCreateTournament = () => {
-    if (!quota.loading && quota.balanceTickets < 1) {
-      onToast(
-        `Balance Tournaments is 0. Please pay ₹${TOURNAMENT_TICKET_PRICE_INR} only to unlock tournament creation.`
-      );
-      setPaymentModalOpen(true);
-      return;
-    }
     setEditingId(null);
     setTFormError(null);
     setTName('');
@@ -151,6 +256,7 @@ export function TournamentManagerView({
     setTEndDate(today);
     setTSelectedDates([today]);
     setTAddDateInput(today);
+    setTDaysInput('1');
     setTStatus('active');
     setModalOpen(true);
   };
@@ -171,18 +277,38 @@ export function TournamentManagerView({
     setTEndDate(datesList[datesList.length - 1] || t.endDate);
     setTSelectedDates(datesList);
     setTAddDateInput(datesList[datesList.length - 1] || getTodayLocalDateStr());
+    setTDaysInput(String(Math.max(1, t.validDays || datesList.length || 1)));
     setTStatus(t.status);
     setModalOpen(true);
+  };
+
+  const handleDaysChange = (rawValue: string) => {
+    setTFormError(null);
+    setTDaysInput(rawValue);
+    const parsed = Number.parseInt(rawValue, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) return;
+    const clampedDays = Math.min(365, parsed);
+    const baseStart = isValidIsoDateStr(tStartDate) ? tStartDate : getTodayLocalDateStr();
+    const nextEnd = addDaysToIsoDate(baseStart, clampedDays - 1);
+    setTStartDate(baseStart);
+    setTEndDate(nextEnd);
+    setTSelectedDates(expandDateRange(baseStart, nextEnd, 365));
   };
 
   const handleStartDateChange = (nextStart: string) => {
     setTFormError(null);
     setTStartDate(nextStart);
     if (!isValidIsoDateStr(nextStart)) return;
+    if (!editingId) {
+      const nextEnd = addDaysToIsoDate(nextStart, validDays - 1);
+      setTEndDate(nextEnd);
+      setTSelectedDates(expandDateRange(nextStart, nextEnd, 365));
+      return;
+    }
     const nextEnd = tEndDate && tEndDate < nextStart ? nextStart : tEndDate || nextStart;
     setTEndDate(nextEnd);
     if (isValidIsoDateStr(nextEnd)) {
-      setTSelectedDates(expandDateRange(nextStart, nextEnd));
+      setTSelectedDates(expandDateRange(nextStart, nextEnd, 365));
     }
   };
 
@@ -192,7 +318,11 @@ export function TournamentManagerView({
     const nextStart = tStartDate && nextEnd && nextEnd < tStartDate ? nextEnd : tStartDate || nextEnd;
     setTStartDate(nextStart);
     if (isValidIsoDateStr(nextStart) && isValidIsoDateStr(nextEnd)) {
-      setTSelectedDates(expandDateRange(nextStart, nextEnd));
+      const expanded = expandDateRange(nextStart, nextEnd, 365);
+      setTSelectedDates(expanded);
+      if (!editingId && expanded.length > 0) {
+        setTDaysInput(String(expanded.length));
+      }
     }
   };
 
@@ -204,6 +334,9 @@ export function TournamentManagerView({
     if (merged.length > 0) {
       setTStartDate(merged[0]);
       setTEndDate(merged[merged.length - 1]);
+      if (!editingId) {
+        setTDaysInput(String(merged.length));
+      }
     }
   };
 
@@ -214,6 +347,9 @@ export function TournamentManagerView({
     if (remaining.length > 0) {
       setTStartDate(remaining[0]);
       setTEndDate(remaining[remaining.length - 1]);
+      if (!editingId) {
+        setTDaysInput(String(remaining.length));
+      }
     }
   };
 
@@ -237,21 +373,25 @@ export function TournamentManagerView({
     e.preventDefault();
     setTFormError(null);
     const cleanName = tName.trim();
-    if (!cleanName) return;
+    if (!cleanName) {
+      setTFormError('Please enter a Tournament Name.');
+      return;
+    }
+    const cleanVenue = tVenue.trim() || 'Main Ground';
     const overs = Math.max(1, Math.min(50, Number(tOvers) || 6));
 
     const normalizedDates = normalizeTournamentDates(
       tSelectedDates.length > 0
         ? tSelectedDates
-        : expandDateRange(tStartDate, tEndDate)
+        : expandDateRange(tStartDate, tEndDate, 365)
     );
     const today = getTodayLocalDateStr();
     const firstDate = normalizedDates[0] || tStartDate || today;
     const lastDate = normalizedDates[normalizedDates.length - 1] || tEndDate || firstDate;
 
-    setSavingTournament(true);
-    try {
-      if (editingId) {
+    if (editingId) {
+      setSavingTournament(true);
+      try {
         const existing = state.tournaments.find((t) => t.id === editingId);
         if (!existing) {
           setModalOpen(false);
@@ -262,7 +402,7 @@ export function TournamentManagerView({
           name: cleanName,
           shortName: tShort.trim() || cleanName.slice(0, 12),
           logoUrl: tLogoUrl,
-          location: tVenue.trim() || 'Main Ground',
+          location: cleanVenue,
           tournamentType: tType,
           oversPerInnings: overs,
           ballType: tBallType,
@@ -278,72 +418,167 @@ export function TournamentManagerView({
             t.id === editingId ? updatedTour : t
           ),
         }));
+        if (onFlushCloudSave) {
+          await onFlushCloudSave();
+        }
         onToast(`Tournament "${cleanName}" updated.`);
         setModalOpen(false);
-      } else {
-        const finalDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
-        const newId = `tour_${Date.now()}`;
-
-        // Server-verified ₹1 tournament ticket deduction before allowing creation
-        const authHeaders = await getPaymentAuthHeaders();
-        const consumeRes = await consumeTournamentTicketApi(authHeaders, {
-          tournamentId: newId,
-          tournamentName: cleanName,
-          dates: finalDates,
-        });
-
-        if (!consumeRes.ok) {
-          setTFormError(
-            consumeRes.error ||
-              `Please pay ₹${TOURNAMENT_TICKET_PRICE_INR} only to create a new tournament.`
-          );
-          if ((consumeRes.balanceTickets ?? 0) < 1) {
-            setPaymentModalOpen(true);
-          }
-          return;
-        }
-
-        const computedStatus: Tournament['status'] =
-          firstDate > today ? 'upcoming' : 'active';
-        const newTour: Tournament = {
-          id: newId,
-          name: cleanName,
-          shortName: tShort.trim() || cleanName.slice(0, 12),
-          logoUrl: tLogoUrl,
-          location: tVenue.trim() || 'Main Ground',
-          tournamentType: tType,
-          oversPerInnings: overs,
-          ballType: tBallType,
-          matchFormat: tFormat,
-          startDate: firstDate,
-          endDate: lastDate,
-          tournamentDates: finalDates,
-          isActive: true,
-          status: computedStatus,
-        };
-        updateState((prev) => ({
-          ...prev,
-          activeTournamentId: newId,
-          user: {
-            ...prev.user,
-            balanceTournaments:
-              typeof consumeRes.balanceTickets === 'number'
-                ? consumeRes.balanceTickets
-                : prev.user.balanceTournaments,
-          },
-          tournaments: [
-            newTour,
-            ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
-          ],
-        }));
-        emitTournamentQuotaRefresh();
-        void refreshQuota();
-        setSelectedTourId(newId);
-        setModalOpen(false);
-        onToast(`Tournament "${cleanName}" created! (1 ticket used)`);
+      } finally {
+        setSavingTournament(false);
       }
-    } finally {
+      return;
+    }
+
+    // Validate Number of Days (min: 1) before launching Razorpay Checkout
+    const daysCount = Number.parseInt(tDaysInput, 10);
+    if (!Number.isFinite(daysCount) || daysCount < 1 || daysCount > 365) {
+      setTFormError('Please enter a valid Number of Days (minimum 1 day).');
+      return;
+    }
+
+    const finalDates =
+      normalizedDates.length > 0
+        ? normalizedDates
+        : expandDateRange(firstDate, addDaysToIsoDate(firstDate, daysCount - 1), 365);
+    const finalStartDate = finalDates[0] || firstDate;
+    const finalEndDate = finalDates[finalDates.length - 1] || lastDate;
+
+    setSavingTournament(true);
+    const scriptReady = await loadRazorpayCheckoutScript();
+    const RazorpayCtor = getWindowRazorpay();
+    if (!scriptReady || !RazorpayCtor) {
       setSavingTournament(false);
+      setTFormError(
+        'Could not load Razorpay Checkout script. Please check your internet connection and try again.'
+      );
+      return;
+    }
+
+    try {
+      const rzp = new RazorpayCtor({
+        key: RAZORPAY_TOURNAMENT_KEY_ID,
+        amount: daysCount * 100,
+        currency: 'INR',
+        name: 'Star Event Live',
+        description: `Tournament Hosting for ${daysCount} Day(s)`,
+        prefill: {
+          name: state.user.userName || undefined,
+          email: state.user.userEmail || undefined,
+          contact: state.user.userMobile || undefined,
+        },
+        theme: {
+          color: '#FF8C00',
+        },
+        modal: {
+          ondismiss: () => {
+            setSavingTournament(false);
+            setTFormError(
+              'Payment was cancelled. Complete Razorpay payment to create your tournament.'
+            );
+          },
+        },
+        handler: async (response) => {
+          const paymentId = String(response?.razorpay_payment_id || '').trim();
+          if (!paymentId) {
+            setSavingTournament(false);
+            setTFormError(
+              'Payment verification failed (missing Razorpay Payment ID). Tournament was not saved.'
+            );
+            return;
+          }
+
+          try {
+            const nowDate = new Date();
+            const createdAt = nowDate.toISOString();
+            const expiresAt = new Date(
+              nowDate.getTime() + daysCount * 24 * 60 * 60 * 1000
+            ).toISOString();
+            const amountPaid = daysCount * HOSTING_PRICE_PER_DAY_INR;
+            const pin = generateSixDigitPin();
+            const newId = `tour_${Date.now()}`;
+            const computedStatus: Tournament['status'] =
+              finalStartDate > today ? 'upcoming' : 'active';
+
+            const newTour: Tournament = {
+              id: newId,
+              name: cleanName,
+              shortName: tShort.trim() || cleanName.slice(0, 12),
+              logoUrl: tLogoUrl,
+              location: cleanVenue,
+              tournamentType: tType,
+              oversPerInnings: overs,
+              ballType: tBallType,
+              matchFormat: tFormat,
+              startDate: finalStartDate,
+              endDate: finalEndDate,
+              tournamentDates: finalDates,
+              isActive: true,
+              status: computedStatus,
+              paymentId,
+              validDays: daysCount,
+              amountPaid,
+              createdAt,
+              expiresAt,
+              pin,
+            };
+
+            updateState((prev) => ({
+              ...prev,
+              activeTournamentId: newId,
+              tournaments: [
+                newTour,
+                ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
+              ],
+            }));
+
+            if (onFlushCloudSave) {
+              const cloudRes = await onFlushCloudSave();
+              if (!cloudRes.ok && cloudRes.error) {
+                onToast(
+                  `Tournament "${cleanName}" created (PIN: ${pin}, Payment: ${paymentId}). Cloud sync note: ${cloudRes.error}`
+                );
+              } else {
+                onToast(
+                  `Tournament "${cleanName}" created & saved to Firebase! PIN: ${pin} · Paid ₹${amountPaid}`
+                );
+              }
+            } else {
+              onToast(
+                `Tournament "${cleanName}" created! PIN: ${pin} · Paid ₹${amountPaid}`
+              );
+            }
+
+            setSelectedTourId(newId);
+            setModalOpen(false);
+          } catch (saveErr) {
+            setTFormError(
+              saveErr instanceof Error
+                ? saveErr.message
+                : 'Payment succeeded, but saving tournament to Firebase failed.'
+            );
+          } finally {
+            setSavingTournament(false);
+          }
+        },
+      });
+
+      rzp.on?.('payment.failed', (failRes) => {
+        setSavingTournament(false);
+        const reason =
+          failRes?.error?.description ||
+          failRes?.error?.reason ||
+          'Razorpay payment failed. Please try again.';
+        setTFormError(reason);
+      });
+
+      rzp.open();
+    } catch (openErr) {
+      setSavingTournament(false);
+      setTFormError(
+        openErr instanceof Error
+          ? openErr.message
+          : 'Unable to open Razorpay Checkout. Please try again.'
+      );
     }
   };
 
@@ -408,14 +643,13 @@ export function TournamentManagerView({
               </div>
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                  Tournament Creation · ₹{TOURNAMENT_TICKET_PRICE_INR} Only
+                  Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR} Per Day
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Balance Tournaments:{' '}
+                  Pay ₹{HOSTING_PRICE_PER_DAY_INR}/day via Razorpay Checkout when creating a tournament · Balance Tickets:{' '}
                   <strong className="font-mono text-[#EA580C] text-xs">
                     {quota.balanceTickets}
-                  </strong>{' '}
-                  · Pay ₹{TOURNAMENT_TICKET_PRICE_INR} per tournament ticket to create new tournaments.
+                  </strong>
                 </p>
               </div>
             </div>
@@ -550,6 +784,14 @@ export function TournamentManagerView({
                         <p className="text-[11px] text-slate-700 font-medium mt-1 leading-snug">
                           {datesLabel}
                         </p>
+                        {(t.paymentId || t.pin) && (
+                          <p className="text-[10px] font-mono text-emerald-700 mt-1">
+                            {t.pin ? `PIN: ${t.pin}` : ''}
+                            {t.pin && t.validDays ? ' · ' : ''}
+                            {t.validDays ? `${t.validDays} Day(s) · ₹${t.amountPaid ?? t.validDays}` : ''}
+                            {t.paymentId ? ` · ${t.paymentId}` : ''}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -664,6 +906,14 @@ export function TournamentManagerView({
                                 <p className="text-xs text-slate-500">
                                   {t.matchFormat} · {t.oversPerInnings} Overs · {teamCount} Teams · {matchCount} Matches
                                 </p>
+                                {(t.paymentId || t.pin) && (
+                                  <p className="text-[10px] font-mono text-emerald-700 mt-0.5">
+                                    {t.pin ? `PIN: ${t.pin}` : ''}
+                                    {t.pin && t.validDays ? ' · ' : ''}
+                                    {t.validDays ? `${t.validDays} Day(s) · ₹${t.amountPaid ?? t.validDays}` : ''}
+                                    {t.paymentId ? ` · ${t.paymentId}` : ''}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </td>
@@ -782,14 +1032,50 @@ export function TournamentManagerView({
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
                 {!editingId && (
-                  <div className="rounded-xl border bg-emerald-50/75 border-emerald-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-emerald-900">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-                      <span>Free for Limited Time</span>
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-700">
-                      No code required
-                    </span>
+                  <div className="rounded-xl border border-orange-200 bg-orange-50/75 p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-orange-950">
+                        <CreditCard className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                        <span>Razorpay Tournament Hosting (₹{HOSTING_PRICE_PER_DAY_INR} / Day)</span>
+                      </span>
+                      <span className="text-xs font-extrabold text-[#0F766E] tabular-nums">
+                        Total Amount: ₹{totalHostingAmountInr}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="tournament-number-of-days"
+                          className="block text-xs font-semibold text-slate-700"
+                        >
+                          Number of Days *
+                        </label>
+                        <input
+                          id="tournament-number-of-days"
+                          type="number"
+                          min={1}
+                          max={365}
+                          step={1}
+                          required
+                          value={tDaysInput}
+                          onChange={(e) => handleDaysChange(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-white border border-orange-300 focus:border-[#FF8C00] focus:outline-none text-sm font-bold text-slate-900 tabular-nums"
+                        />
+                      </div>
+
+                      <div className="rounded-lg bg-white border border-orange-200 px-3.5 py-2 flex items-center justify-between">
+                        <div>
+                          <p className="text-[11px] font-semibold text-slate-500">
+                            ₹{HOSTING_PRICE_PER_DAY_INR} per day × {validDays} day(s)
+                          </p>
+                          <p className="text-sm font-extrabold text-slate-900 tabular-nums">
+                            Total Amount: ₹{totalHostingAmountInr}
+                          </p>
+                        </div>
+                        <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
+                      </div>
+                    </div>
                   </div>
                 )}
 
@@ -1046,13 +1332,19 @@ export function TournamentManagerView({
                   disabled={savingTournament}
                   className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-55 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
                 >
-                  {savingTournament && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {savingTournament ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : !editingId ? (
+                    <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : null}
                   <span>
                     {savingTournament
-                      ? 'Saving...'
+                      ? editingId
+                        ? 'Saving...'
+                        : 'Processing Payment...'
                       : editingId
                         ? 'Save Changes'
-                        : 'Save Tournament'}
+                        : `Pay & Create Tournament (₹${totalHostingAmountInr})`}
                   </span>
                 </button>
               </div>

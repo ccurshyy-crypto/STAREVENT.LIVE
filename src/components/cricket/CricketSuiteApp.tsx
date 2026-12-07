@@ -761,6 +761,7 @@ export function CricketSuiteApp({
                     onOpenScoring={handleOpenScoring}
                     onOpenAuction={() => navigateTo('tournament-auction')}
                     onOpenOnlinePayment={openOnlinePayment}
+                    onFlushCloudSave={flushCloudSave}
                     onToast={showToast}
                   />
                 )}
