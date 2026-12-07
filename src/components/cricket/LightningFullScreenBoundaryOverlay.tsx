@@ -15,7 +15,45 @@ const LIGHTNING_FULLSCREEN_BOUNDARY_ASSETS = {
 } as const;
 
 const SAFETY_AUTO_HIDE_MS = 4000;
-const INITIAL_HYDRATION_FRESH_MS = 6000;
+const MOUNT_HYDRATION_GUARD_MS = 2500;
+const STATE_HYDRATION_GUARD_MS = 1500;
+const SEEN_BOUNDARY_STORAGE_KEY = 'starevent_seen_boundary_keys_v1';
+const MAX_SEEN_KEYS = 60;
+
+function readSeenBoundaryKeys(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      window.localStorage.getItem(SEEN_BOUNDARY_STORAGE_KEY) ??
+      window.sessionStorage.getItem(SEEN_BOUNDARY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function hasSeenBoundaryKey(eventKey: string): boolean {
+  if (!eventKey) return false;
+  return readSeenBoundaryKeys().includes(eventKey);
+}
+
+function markSeenBoundaryKey(eventKey: string): void {
+  if (typeof window === 'undefined' || !eventKey) return;
+  try {
+    const existing = readSeenBoundaryKeys().filter((k) => k !== eventKey);
+    existing.push(eventKey);
+    const trimmed = existing.slice(-MAX_SEEN_KEYS);
+    const serialized = JSON.stringify(trimmed);
+    window.localStorage.setItem(SEEN_BOUNDARY_STORAGE_KEY, serialized);
+    window.sessionStorage.setItem(SEEN_BOUNDARY_STORAGE_KEY, serialized);
+  } catch {
+    // Ignore storage quota / private-mode restrictions
+  }
+}
 
 export function isLightningPremierTheme(
   state: CricketSuiteState | null | undefined
@@ -49,7 +87,8 @@ export const LightningFullScreenBoundaryOverlay = memo(
     contained = false,
   }: LightningFullScreenBoundaryOverlayProps) {
     const [playback, setPlayback] = useState<ActiveBoundaryPlayback | null>(null);
-    const initializedRef = useRef(false);
+    const mountedAtRef = useRef<number>(Date.now());
+    const stateHydratedAtRef = useRef<number | null>(null);
     const lastEventKeyRef = useRef<string>('');
     const hideTimerRef = useRef<number | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -94,23 +133,25 @@ export const LightningFullScreenBoundaryOverlay = memo(
         }
       };
 
+      const now = Date.now();
+      const isFirstHydratedState = hasState && stateHydratedAtRef.current === null;
+      if (isFirstHydratedState) {
+        stateHydratedAtRef.current = now;
+      }
+
       // If theme switches away from Lightning Premier Theme, immediately hide and do not trigger
       if (!isLightningActive) {
         clearTimer();
         setPlayback(null);
         if (hasActiveTransition) {
-          lastEventKeyRef.current = `${transitionId}:${transitionNonce}:${transitionType ?? ''}`;
-        }
-        if (hasState) {
-          initializedRef.current = true;
+          const eventKey = `${transitionId}:${transitionNonce}:${transitionType ?? ''}`;
+          lastEventKeyRef.current = eventKey;
+          markSeenBoundaryKey(eventKey);
         }
         return;
       }
 
       if (!hasActiveTransition) {
-        if (hasState) {
-          initializedRef.current = true;
-        }
         return;
       }
 
@@ -119,29 +160,38 @@ export const LightningFullScreenBoundaryOverlay = memo(
       // Gate: only trigger for 4 or 6 boundary events
       if (transitionType !== 'Four' && transitionType !== 'Six') {
         lastEventKeyRef.current = eventKey;
-        initializedRef.current = true;
         return;
       }
 
       // Secondary theme guard: if the event payload explicitly stamped a non-Lightning theme, ignore it
       if (transitionThemeId && transitionThemeId !== LIGHTNING_PREMIER_THEME_ID) {
         lastEventKeyRef.current = eventKey;
-        initializedRef.current = true;
+        markSeenBoundaryKey(eventKey);
         return;
       }
 
-      // Deduplicate already-played events so subsequent non-boundary balls never replay it
-      if (eventKey === lastEventKeyRef.current) {
+      // Deduplicate already-seen/played events in memory AND across page refreshes
+      if (eventKey === lastEventKeyRef.current || hasSeenBoundaryKey(eventKey)) {
+        lastEventKeyRef.current = eventKey;
         return;
       }
 
-      const isInitialMount = !initializedRef.current;
-      initializedRef.current = true;
       lastEventKeyRef.current = eventKey;
+      markSeenBoundaryKey(eventKey);
 
-      // On first mount/open of vMix URL, skip old historical boundary events (>6s old)
-      // Once live/mounted, ANY newly arriving synced event plays immediately regardless of device clock skew!
-      if (isInitialMount && Math.abs(Date.now() - transitionId) > INITIAL_HYDRATION_FRESH_MS) {
+      // Never replay a pre-existing boundary event present on initial load/refresh
+      if (isFirstHydratedState) {
+        return;
+      }
+
+      const withinMountHydration = now - mountedAtRef.current < MOUNT_HYDRATION_GUARD_MS;
+      const withinInitialStateHydration =
+        stateHydratedAtRef.current === null ||
+        now - stateHydratedAtRef.current < STATE_HYDRATION_GUARD_MS;
+      const isFreshSameDevicePostMountEvent =
+        transitionId >= mountedAtRef.current + 150 && transitionId <= now + 1500;
+
+      if ((withinMountHydration || withinInitialStateHydration) && !isFreshSameDevicePostMountEvent) {
         return;
       }
 

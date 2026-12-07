@@ -102,6 +102,45 @@ function CenteredMatchSummaryStage({ children }: { children: ReactNode }) {
   );
 }
 
+const SEEN_CANVAS_TRANSITION_KEY = 'starevent_seen_canvas_transitions_v1';
+const MAX_SEEN_CANVAS_KEYS = 60;
+const CANVAS_MOUNT_HYDRATION_MS = 2500;
+const CANVAS_STATE_HYDRATION_MS = 1500;
+
+function readSeenCanvasTransitions(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw =
+      window.localStorage.getItem(SEEN_CANVAS_TRANSITION_KEY) ??
+      window.sessionStorage.getItem(SEEN_CANVAS_TRANSITION_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function hasSeenCanvasTransition(eventKey: string): boolean {
+  if (!eventKey) return false;
+  return readSeenCanvasTransitions().includes(eventKey);
+}
+
+function markSeenCanvasTransition(eventKey: string): void {
+  if (typeof window === 'undefined' || !eventKey) return;
+  try {
+    const existing = readSeenCanvasTransitions().filter((k) => k !== eventKey);
+    existing.push(eventKey);
+    const serialized = JSON.stringify(existing.slice(-MAX_SEEN_CANVAS_KEYS));
+    window.localStorage.setItem(SEEN_CANVAS_TRANSITION_KEY, serialized);
+    window.sessionStorage.setItem(SEEN_CANVAS_TRANSITION_KEY, serialized);
+  } catch {
+    // Ignore storage quota / private-mode errors
+  }
+}
+
 export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   state,
   matchId,
@@ -109,7 +148,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   suppressFullScreenBoundaryOverlay = false,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
-  const transitionInitializedRef = useRef(false);
+  const mountedAtRef = useRef<number>(Date.now());
+  const stateHydratedAtRef = useRef<number | null>(null);
   const lastSeenTransitionKeyRef = useRef<string>('');
 
   const hasState = Boolean(state);
@@ -119,38 +159,49 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const activeTransitionType = activeTransition?.type ?? '';
 
   useEffect(() => {
+    const now = Date.now();
+    const isFirstHydratedState = hasState && stateHydratedAtRef.current === null;
+    if (isFirstHydratedState) {
+      stateHydratedAtRef.current = now;
+    }
+
     if (!activeTransitionId || !activeTransitionType) {
       setVisibleTransitionId(null);
-      if (hasState) {
-        transitionInitializedRef.current = true;
-      }
       return;
     }
 
     const eventKey = `${activeTransitionId}:${activeTransitionNonce}:${activeTransitionType}`;
-    if (eventKey === lastSeenTransitionKeyRef.current) {
+    if (eventKey === lastSeenTransitionKeyRef.current || hasSeenCanvasTransition(eventKey)) {
+      lastSeenTransitionKeyRef.current = eventKey;
+      setVisibleTransitionId(null);
       return;
     }
 
-    const isInitialMount = !transitionInitializedRef.current;
-    transitionInitializedRef.current = true;
     lastSeenTransitionKeyRef.current = eventKey;
+    markSeenCanvasTransition(eventKey);
 
-    const ageMs = Date.now() - activeTransitionId;
-    // Skip stale historical transitions on initial mount; always play brand-new live transitions
-    // regardless of Mobile-vs-PC clock skew!
-    if (isInitialMount && Math.abs(ageMs) > 6000) {
+    // Never replay a pre-existing transition present on initial load/refresh
+    if (isFirstHydratedState) {
+      setVisibleTransitionId(null);
+      return;
+    }
+
+    const withinMountHydration = now - mountedAtRef.current < CANVAS_MOUNT_HYDRATION_MS;
+    const withinInitialStateHydration =
+      stateHydratedAtRef.current === null ||
+      now - stateHydratedAtRef.current < CANVAS_STATE_HYDRATION_MS;
+    const isFreshSameDevicePostMountEvent =
+      activeTransitionId >= mountedAtRef.current + 150 && activeTransitionId <= now + 1500;
+
+    if ((withinMountHydration || withinInitialStateHydration) && !isFreshSameDevicePostMountEvent) {
       setVisibleTransitionId(null);
       return;
     }
 
     setVisibleTransitionId(activeTransitionId);
-    const durationMs = isInitialMount
-      ? Math.max(1400, 3600 - Math.max(0, ageMs))
-      : 3600;
     const timer = window.setTimeout(() => {
       setVisibleTransitionId(null);
-    }, durationMs);
+    }, 3600);
     return () => window.clearTimeout(timer);
   }, [hasState, activeTransitionId, activeTransitionNonce, activeTransitionType]);
 
