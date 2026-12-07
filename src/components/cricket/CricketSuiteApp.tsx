@@ -7,7 +7,6 @@ import {
   Calculator,
   ChevronDown,
   ChevronRight,
-  Cloud,
   Crosshair,
   Gavel,
   Home,
@@ -214,12 +213,6 @@ export function CricketSuiteApp({
       state.tournaments.find((t) => t.id === state.activeTournamentId) ??
       state.tournaments[0],
     [state.tournaments, state.activeTournamentId]
-  );
-
-  const activeMatch = useMemo(
-    () =>
-      state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0],
-    [state.matches, state.activeMatchId]
   );
 
   const overlayUrl = useMemo(() => {
@@ -705,26 +698,6 @@ export function CricketSuiteApp({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-            {!firebaseUser?.emailVerified && (
-              <button
-                type="button"
-                onClick={() => {
-                  void connectFirebaseLive().then((res) => {
-                    if (res.ok) {
-                      showToast('Connected! All matches are now also backed up to Firebase.');
-                    } else if (res.error) {
-                      showToast(res.error);
-                    }
-                  });
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
-              >
-                <Cloud className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Link Firebase</span>
-                <span className="sm:hidden">Firebase</span>
-              </button>
-            )}
-
             {onOpenOwnerAdmin && (
               <button
                 type="button"
@@ -735,33 +708,6 @@ export function CricketSuiteApp({
                 <span>Admin Panel</span>
               </button>
             )}
-
-            {activeRoute !== 'kabaddi' && (
-              <button
-                type="button"
-                onClick={() => navigateTo('kabaddi')}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg wo-btn-primary text-[11px] sm:text-xs font-extrabold whitespace-nowrap"
-              >
-                <Tv className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span className="sm:hidden">Kabaddi</span>
-                <span className="hidden sm:inline">Kabaddi Scoreboard</span>
-              </button>
-            )}
-
-            {activeMatch &&
-              activeRoute !== 'scoring' &&
-              !isMatchTournamentExpired(activeMatch, state.tournaments) &&
-              !isMatchLockedByNewerMatch(activeMatch, state.matches) && (
-                <button
-                  type="button"
-                  onClick={() => handleOpenScoring(activeMatch.id)}
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg wo-btn-soft text-[11px] sm:text-xs font-bold whitespace-nowrap"
-                >
-                  <Radio className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="sm:hidden">Scoring</span>
-                  <span className="hidden sm:inline">Open Scoring ({activeMatch.matchLabel})</span>
-                </button>
-              )}
 
             <button
               type="button"
