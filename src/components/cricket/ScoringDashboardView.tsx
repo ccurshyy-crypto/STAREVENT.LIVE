@@ -97,7 +97,7 @@ interface ScoringDashboardViewProps {
   firestoreStatus?: FirestoreConnectionStatus;
   lastSyncLatencyMs?: number | null;
   lastSyncedAt?: number | null;
-  lastSyncSource?: 'sse' | 'firestore' | 'both' | 'local';
+  lastSyncSource?: 'supabase' | 'sse' | 'firestore' | 'both' | 'local';
   canonicalRoomId?: string;
   firebaseUserEmail?: string | null;
   onConnectFirebaseLive?: () => Promise<unknown>;

@@ -7,7 +7,7 @@ interface SyncDebugHudProps {
   status: FirestoreConnectionStatus;
   lastUpdatedAt: number | null;
   revision?: number;
-  source?: 'sse' | 'firestore' | 'both' | 'local' | 'none';
+  source?: 'supabase' | 'sse' | 'firestore' | 'both' | 'local' | 'none';
   label?: string;
 }
 
