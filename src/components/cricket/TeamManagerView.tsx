@@ -106,7 +106,7 @@ export function TeamManagerView({
     setEditingTeamId(null);
     setName('');
     setShortName('');
-    setPlace('');
+    setPlace((activeTour.location || '').trim());
     setTeamColorHex(DEFAULT_TEAM_COLOR);
     setTextColorHex(DEFAULT_TEXT_COLOR);
     setTeamTourId(activeTour.id);
@@ -216,6 +216,8 @@ export function TeamManagerView({
       });
     };
 
+    const resolvedPlace = place.trim() || (targetTour?.location || '').trim();
+
     if (editingTeamId) {
       updateState((prev) => ({
         ...prev,
@@ -225,7 +227,7 @@ export function TeamManagerView({
                 ...tm,
                 name: cleanName,
                 shortName: cleanShort,
-                place: place.trim(),
+                place: resolvedPlace,
                 customColor: resolvedTeamColor,
                 textColor: resolvedTextColor,
                 tournamentId: teamTourId,
@@ -244,7 +246,7 @@ export function TeamManagerView({
         tournamentId: teamTourId,
         name: cleanName,
         shortName: cleanShort,
-        place: place.trim(),
+        place: resolvedPlace,
         colorTag: 'Defoult',
         customColor: resolvedTeamColor,
         textColor: resolvedTextColor,
@@ -844,7 +846,16 @@ export function TeamManagerView({
                   <select
                     required
                     value={teamTourId || activeTourId}
-                    onChange={(e) => setTeamTourId(e.target.value)}
+                    onChange={(e) => {
+                      const nextTid = e.target.value;
+                      setTeamTourId(nextTid);
+                      if (!editingTeamId) {
+                        const nextTour = tourObjMap.get(nextTid);
+                        if (nextTour?.location) {
+                          setPlace(nextTour.location.trim());
+                        }
+                      }
+                    }}
                     className="w-full bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] py-2 text-[15px] text-slate-900 focus:outline-none transition-colors"
                   >
                     {activeOnlyTournaments.map((t) => (
@@ -882,16 +893,49 @@ export function TeamManagerView({
                 </div>
               </div>
 
-              {/* Row 2: Place & (Team Color + Text Color) */}
+              {/* Row 2: Place / Ground & (Team Color + Text Color) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-7 items-end">
                 <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                    Place / Ground
+                  </label>
                   <input
                     type="text"
+                    list="team-ground-suggestions"
                     value={place}
                     onChange={(e) => setPlace(e.target.value)}
-                    placeholder="Place"
+                    placeholder={activeTour?.location || 'Place / Ground Name'}
                     className="w-full bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] py-2 text-[15px] text-slate-900 placeholder:text-slate-400 focus:outline-none transition-colors"
                   />
+                  <datalist id="team-ground-suggestions">
+                    {Array.from(
+                      new Set(
+                        [
+                          (tourObjMap.get(teamTourId || activeTourId)?.location || '').trim(),
+                          ...state.teams
+                            .filter((tm) => tm.tournamentId === (teamTourId || activeTourId))
+                            .map((tm) => (tm.place || '').trim()),
+                        ].filter(Boolean)
+                      )
+                    ).map((loc) => (
+                      <option key={loc} value={loc} />
+                    ))}
+                  </datalist>
+                  {(() => {
+                    const tourGround = (
+                      tourObjMap.get(teamTourId || activeTourId)?.location || ''
+                    ).trim();
+                    if (!tourGround || place.trim() === tourGround) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setPlace(tourGround)}
+                        className="mt-1.5 text-[11px] font-semibold text-[#E87500] hover:text-[#C2410C] underline underline-offset-2"
+                      >
+                        Use Tournament Ground: {tourGround}
+                      </button>
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
