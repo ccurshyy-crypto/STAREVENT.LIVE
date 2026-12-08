@@ -1,8 +1,9 @@
-import { ChangeEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
   Camera,
+  Clock,
   CreditCard,
   Edit3,
   FolderPlus,
@@ -11,6 +12,7 @@ import {
   Lock,
   Play,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -23,9 +25,11 @@ import {
   expandDateRange,
   formatOvers,
   formatSingleDateHuman,
+  formatTournamentCountdown,
   formatTournamentDatesDisplay,
   getTodayLocalDateStr,
   getTournamentDatesList,
+  getTournamentExpiresAtMs,
   isMatchLockedByNewerMatch,
   isTournamentExpired,
   isTournamentUpcoming,
@@ -36,6 +40,9 @@ import {
 } from '../../data/cricketSampleData';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 import {
+  clampTournamentDays,
+  TOURNAMENT_MAX_DAYS,
+  TOURNAMENT_MIN_DAYS,
   TOURNAMENT_TICKET_PRICE_INR,
   useTournamentQuota,
 } from '../../lib/tournamentQuota';
@@ -53,15 +60,28 @@ import {
   toSafeText,
 } from '../../lib/safeRender';
 import {
-  extractRazorpayFailureMessage,
-  getRazorpayKeyId,
-  getWindowRazorpay,
-  loadRazorpayCheckoutScript,
-  sanitizeRazorpayPrefill,
-} from '../../lib/razorpayCheckout';
-import { TournamentPaymentModal } from './TournamentPaymentModal';
+  TournamentPaymentModal,
+  type VerifiedTournamentPaymentResult,
+} from './TournamentPaymentModal';
+import { TournamentValiditySelector } from './TournamentValiditySelector';
 
 const HOSTING_PRICE_PER_DAY_INR = 1;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+interface PendingTournamentDraft {
+  name: string;
+  shortName: string;
+  logoUrl: string;
+  location: string;
+  tournamentType: TournamentType;
+  oversPerInnings: number;
+  ballType: BallType;
+  matchFormat: MatchFormat;
+  startDate: string;
+  endDate: string;
+  tournamentDates: string[];
+  selectedDays: number;
+}
 
 function generateSixDigitPin(): string {
   if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
@@ -116,9 +136,29 @@ export function TournamentManagerView({
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentModalMode, setPaymentModalMode] = useState<'quota' | 'create' | 'renew'>('quota');
+  const [paymentModalDays, setPaymentModalDays] = useState<number>(1);
+  const [pendingCreateDraft, setPendingCreateDraft] = useState<PendingTournamentDraft | null>(null);
+  const [renewTargetTournament, setRenewTargetTournament] = useState<Tournament | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Live countdown ticker for tournament validity badges
+  useEffect(() => {
+    const hasSubHourCountdown = state.tournaments.some((t) => {
+      const expMs = getTournamentExpiresAtMs(t);
+      if (expMs === null) return false;
+      const rem = expMs - Date.now();
+      return rem > 0 && rem <= 3600 * 1000;
+    });
+    const timer = window.setInterval(
+      () => setNowMs(Date.now()),
+      hasSubHourCountdown ? 1000 : 15_000
+    );
+    return () => window.clearInterval(timer);
+  }, [state.tournaments]);
 
   // Tournament Form
   const [tName, setTName] = useState('');
@@ -154,14 +194,11 @@ export function TournamentManagerView({
       : state.activeTournamentId || state.tournaments[0]?.id || '';
 
   const effectiveTour = state.tournaments.find((t) => t.id === effectiveTourId);
-  const isEffectiveTourExpired = isTournamentExpired(effectiveTour);
+  const isEffectiveTourExpired = isTournamentExpired(effectiveTour, new Date(nowMs));
 
   const [savingTournament, setSavingTournament] = useState(false);
 
-  const parsedDaysRaw = Number.parseInt(tDaysInput, 10);
-  const validDays = Number.isFinite(parsedDaysRaw)
-    ? Math.max(1, Math.min(365, parsedDaysRaw))
-    : 1;
+  const validDays = clampTournamentDays(Number.parseInt(tDaysInput, 10), 1);
   const totalHostingAmountInr = validDays * HOSTING_PRICE_PER_DAY_INR;
 
   const openCreateTournament = () => {
@@ -186,6 +223,10 @@ export function TournamentManagerView({
   };
 
   const openEditTournament = (t: Tournament) => {
+    if (isTournamentExpired(t, new Date(nowMs))) {
+      onToast('This tournament has expired. Click "Renew Tournament (₹1/Day)" to extend validity and unlock editing.');
+      return;
+    }
     setEditingId(t.id);
     setTFormError(null);
     setTName(t.name);
@@ -201,22 +242,28 @@ export function TournamentManagerView({
     setTEndDate(datesList[datesList.length - 1] || t.endDate);
     setTSelectedDates(datesList);
     setTAddDateInput(datesList[datesList.length - 1] || getTodayLocalDateStr());
-    setTDaysInput(String(Math.max(1, t.validDays || datesList.length || 1)));
+    setTDaysInput(String(clampTournamentDays(t.validDays || datesList.length || 1, 1)));
     setTStatus(t.status);
     setModalOpen(true);
   };
 
-  const handleDaysChange = (rawValue: string) => {
+  const openRenewTournament = (t: Tournament) => {
+    setPendingCreateDraft(null);
+    setRenewTargetTournament(t);
+    setPaymentModalMode('renew');
+    setPaymentModalDays(clampTournamentDays(t.validDays || 1, 1));
+    setPaymentModalOpen(true);
+  };
+
+  const handleValidityDaysChange = (days: number) => {
     setTFormError(null);
-    setTDaysInput(rawValue);
-    const parsed = Number.parseInt(rawValue, 10);
-    if (!Number.isFinite(parsed) || parsed < 1) return;
-    const clampedDays = Math.min(365, parsed);
+    const clampedDays = clampTournamentDays(days, 1);
+    setTDaysInput(String(clampedDays));
     const baseStart = isValidIsoDateStr(tStartDate) ? tStartDate : getTodayLocalDateStr();
     const nextEnd = addDaysToIsoDate(baseStart, clampedDays - 1);
     setTStartDate(baseStart);
     setTEndDate(nextEnd);
-    setTSelectedDates(expandDateRange(baseStart, nextEnd, 365));
+    setTSelectedDates(expandDateRange(baseStart, nextEnd, TOURNAMENT_MAX_DAYS));
   };
 
   const handleStartDateChange = (nextStart: string) => {
@@ -353,184 +400,174 @@ export function TournamentManagerView({
       return;
     }
 
-    // Validate Number of Days (min: 1) before launching Razorpay Checkout
-    const daysCount = Number.parseInt(tDaysInput, 10);
-    if (!Number.isFinite(daysCount) || daysCount < 1 || daysCount > 365) {
-      setTFormError('Please enter a valid Number of Days (minimum 1 day).');
+    // Validate selected validity (1 to 30 Days at ₹1/Day) and open UPI QR + Razorpay payment checkout
+    const daysCount = clampTournamentDays(Number.parseInt(tDaysInput, 10), 1);
+    if (daysCount < TOURNAMENT_MIN_DAYS || daysCount > TOURNAMENT_MAX_DAYS) {
+      setTFormError(`Please select between ${TOURNAMENT_MIN_DAYS} and ${TOURNAMENT_MAX_DAYS} days.`);
       return;
     }
 
     const finalDates =
       normalizedDates.length > 0
-        ? normalizedDates
-        : expandDateRange(firstDate, addDaysToIsoDate(firstDate, daysCount - 1), 365);
+        ? normalizedDates.slice(0, daysCount)
+        : expandDateRange(firstDate, addDaysToIsoDate(firstDate, daysCount - 1), TOURNAMENT_MAX_DAYS);
     const finalStartDate = finalDates[0] || firstDate;
-    const finalEndDate = finalDates[finalDates.length - 1] || lastDate;
+    const finalEndDate = finalDates[finalDates.length - 1] || addDaysToIsoDate(finalStartDate, daysCount - 1);
 
-    setSavingTournament(true);
-    const scriptReady = await loadRazorpayCheckoutScript(10_000);
-    const RazorpayCtor = getWindowRazorpay();
-    if (!scriptReady || !RazorpayCtor) {
-      setSavingTournament(false);
-      setTFormError(
-        'Could not load Razorpay Checkout script. Please check your internet connection or disable ad-blockers and try again.'
+    setPendingCreateDraft({
+      name: cleanName,
+      shortName: tShort.trim() || cleanName.slice(0, 12),
+      logoUrl: tLogoUrl,
+      location: cleanVenue,
+      tournamentType: tType,
+      oversPerInnings: overs,
+      ballType: tBallType,
+      matchFormat: tFormat,
+      startDate: finalStartDate,
+      endDate: finalEndDate,
+      tournamentDates: finalDates,
+      selectedDays: daysCount,
+    });
+    setRenewTargetTournament(null);
+    setPaymentModalMode('create');
+    setPaymentModalDays(daysCount);
+    setPaymentModalOpen(true);
+  };
+
+  const handlePaymentModalVerified = async (
+    nextBalance: number,
+    details?: VerifiedTournamentPaymentResult
+  ) => {
+    void refreshQuota();
+
+    // 1. Complete Tournament Creation right after UPI UTR or Razorpay confirmation
+    if (paymentModalMode === 'create' && pendingCreateDraft) {
+      const draft = pendingCreateDraft;
+      const paidDays = clampTournamentDays(details?.validDays ?? draft.selectedDays, 1);
+      const createdAt = details?.createdAt || new Date().toISOString();
+      const createdMs = Date.parse(createdAt) || Date.now();
+      const expiresAt =
+        details?.expiresAt || new Date(createdMs + paidDays * MS_PER_DAY).toISOString();
+      const amountPaid = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
+      const paymentId = details?.paymentId || details?.orderId || `PAY_${Date.now()}`;
+      const utr = details?.utr || undefined;
+      const pin = generateSixDigitPin();
+      const newId = `tour_${Date.now()}`;
+      const finalStartDate = draft.startDate || getTodayLocalDateStr();
+      const finalEndDate = addDaysToIsoDate(finalStartDate, Math.max(0, paidDays - 1));
+      const finalDates = expandDateRange(finalStartDate, finalEndDate, TOURNAMENT_MAX_DAYS);
+
+      const newTour: Tournament = {
+        id: newId,
+        name: draft.name,
+        shortName: draft.shortName,
+        logoUrl: draft.logoUrl,
+        location: draft.location,
+        tournamentType: draft.tournamentType,
+        oversPerInnings: draft.oversPerInnings,
+        ballType: draft.ballType,
+        matchFormat: draft.matchFormat,
+        startDate: finalStartDate,
+        endDate: finalEndDate,
+        tournamentDates: finalDates,
+        isActive: true,
+        status: 'active',
+        paymentId,
+        utr,
+        validDays: paidDays,
+        amountPaid,
+        createdAt,
+        expiresAt,
+        pin,
+      };
+
+      updateState((prev) => ({
+        ...prev,
+        activeTournamentId: newId,
+        tournaments: [
+          newTour,
+          ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
+        ],
+      }));
+
+      setPendingCreateDraft(null);
+      setSelectedTourId(newId);
+      setModalOpen(false);
+      setNowMs(Date.now());
+
+      if (onFlushCloudSave) {
+        const cloudRes = await onFlushCloudSave();
+        if (!cloudRes.ok && cloudRes.error) {
+          onToast(
+            `Tournament "${draft.name}" created (${paidDays}d · ₹${amountPaid} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+          );
+          return;
+        }
+      }
+      onToast(
+        `Tournament "${draft.name}" active for ${paidDays} Day${paidDays > 1 ? 's' : ''}! PIN: ${pin} · Paid ₹${amountPaid}`
       );
       return;
     }
 
-    const razorpayKeyId = getRazorpayKeyId();
-    const safePrefill = sanitizeRazorpayPrefill({
-      name: state.user.userName,
-      email: state.user.userEmail,
-      contact: state.user.userMobile,
-    });
-    const amountPaise = Math.max(1, Math.round(daysCount * HOSTING_PRICE_PER_DAY_INR * 100));
-
-    let paymentSettled = false;
-
-    try {
-      const rzp = new RazorpayCtor({
-        key: razorpayKeyId,
-        amount: amountPaise,
-        currency: 'INR',
-        name: 'Star Event Live',
-        description: `Tournament Hosting for ${daysCount} Day(s)`,
-        ...(safePrefill ? { prefill: safePrefill } : {}),
-        notes: {
-          tournament_name: cleanName.slice(0, 80),
-          valid_days: String(daysCount),
-        },
-        theme: {
-          color: '#FF8C00',
-        },
-        retry: {
-          enabled: true,
-          max_count: 2,
-        },
-        modal: {
-          escape: true,
-          backdropclose: false,
-          ondismiss: () => {
-            if (paymentSettled) return;
-            paymentSettled = true;
-            setSavingTournament(false);
-            setTFormError(
-              'Payment was cancelled. Complete Razorpay payment to create your tournament.'
-            );
-          },
-        },
-        handler: async (response) => {
-          if (paymentSettled) return;
-          paymentSettled = true;
-
-          const paymentId = toSafeText(response?.razorpay_payment_id, '').trim();
-          if (!paymentId) {
-            setSavingTournament(false);
-            setTFormError(
-              'Payment verification failed (missing Razorpay Payment ID). Tournament was not saved.'
-            );
-            return;
-          }
-
-          try {
-            const nowDate = new Date();
-            const createdAt = nowDate.toISOString();
-            const expiresAt = new Date(
-              nowDate.getTime() + daysCount * 24 * 60 * 60 * 1000
-            ).toISOString();
-            const amountPaid = daysCount * HOSTING_PRICE_PER_DAY_INR;
-            const pin = generateSixDigitPin();
-            const newId = `tour_${Date.now()}`;
-            const computedStatus: Tournament['status'] =
-              finalStartDate > today ? 'upcoming' : 'active';
-
-            const newTour: Tournament = {
-              id: newId,
-              name: cleanName,
-              shortName: tShort.trim() || cleanName.slice(0, 12),
-              logoUrl: tLogoUrl,
-              location: cleanVenue,
-              tournamentType: tType,
-              oversPerInnings: overs,
-              ballType: tBallType,
-              matchFormat: tFormat,
-              startDate: finalStartDate,
-              endDate: finalEndDate,
-              tournamentDates: finalDates,
-              isActive: true,
-              status: computedStatus,
-              paymentId,
-              validDays: daysCount,
-              amountPaid,
-              createdAt,
-              expiresAt,
-              pin,
-            };
-
-            updateState((prev) => ({
-              ...prev,
-              activeTournamentId: newId,
-              tournaments: [
-                newTour,
-                ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
-              ],
-            }));
-
-            if (onFlushCloudSave) {
-              const cloudRes = await onFlushCloudSave();
-              if (!cloudRes.ok && cloudRes.error) {
-                const cloudNote = toSafeErrorMessage(cloudRes.error, 'Saved locally.');
-                onToast(
-                  `Tournament "${cleanName}" created (PIN: ${pin}, Payment: ${paymentId}). Cloud sync note: ${cloudNote}`
-                );
-              } else {
-                onToast(
-                  `Tournament "${cleanName}" created & saved to Firebase! PIN: ${pin} · Paid ₹${amountPaid}`
-                );
-              }
-            } else {
-              onToast(
-                `Tournament "${cleanName}" created! PIN: ${pin} · Paid ₹${amountPaid}`
-              );
-            }
-
-            setSelectedTourId(newId);
-            setModalOpen(false);
-          } catch (saveErr) {
-            setTFormError(
-              toSafeErrorMessage(
-                saveErr,
-                'Payment succeeded, but saving tournament to Firebase failed.'
-              )
-            );
-          } finally {
-            setSavingTournament(false);
-          }
-        },
-      });
-
-      rzp.on?.('payment.failed', (failRes) => {
-        if (paymentSettled) return;
-        paymentSettled = true;
-        setSavingTournament(false);
-        setTFormError(
-          extractRazorpayFailureMessage(
-            failRes,
-            'Razorpay payment failed. Please try again.'
-          )
-        );
-      });
-
-      rzp.open();
-    } catch (openErr) {
-      paymentSettled = true;
-      setSavingTournament(false);
-      setTFormError(
-        toSafeErrorMessage(
-          openErr,
-          'Unable to open Razorpay Checkout. Please try again.'
-        )
+    // 2. Complete Tournament Renewal (extends expiresAt and unlocks expired tournament)
+    if (paymentModalMode === 'renew' && renewTargetTournament) {
+      const target = renewTargetTournament;
+      const paidDays = clampTournamentDays(details?.validDays ?? paymentModalDays, 1);
+      const nowTime = Date.now();
+      const currentExpiryMs = getTournamentExpiresAtMs(target);
+      const baseMs =
+        currentExpiryMs !== null && currentExpiryMs > nowTime ? currentExpiryMs : nowTime;
+      const nextExpiresAt =
+        currentExpiryMs !== null && currentExpiryMs > nowTime
+          ? new Date(baseMs + paidDays * MS_PER_DAY).toISOString()
+          : details?.expiresAt || new Date(nowTime + paidDays * MS_PER_DAY).toISOString();
+      const paidAmount = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
+      const nextEndDate = getTodayLocalDateStr(new Date(Date.parse(nextExpiresAt)));
+      const nextDates = expandDateRange(
+        target.startDate || getTodayLocalDateStr(),
+        nextEndDate,
+        60
       );
+
+      updateState((prev) => ({
+        ...prev,
+        activeTournamentId: target.id,
+        tournaments: prev.tournaments.map((t) =>
+          t.id === target.id
+            ? {
+                ...t,
+                status: 'active',
+                isActive: true,
+                validDays: paidDays,
+                expiresAt: nextExpiresAt,
+                endDate: nextEndDate,
+                tournamentDates: nextDates.length > 0 ? nextDates : t.tournamentDates,
+                amountPaid: (t.amountPaid || 0) + paidAmount,
+                paymentId: details?.paymentId || details?.orderId || t.paymentId,
+                utr: details?.utr || t.utr,
+              }
+            : { ...t, isActive: false }
+        ),
+      }));
+
+      setRenewTargetTournament(null);
+      setNowMs(Date.now());
+
+      if (onFlushCloudSave) {
+        await onFlushCloudSave();
+      }
+      onToast(
+        `"${target.name}" renewed for ${paidDays} Day${paidDays > 1 ? 's' : ''} (₹${paidAmount})! Live scoring & editing unlocked.`
+      );
+      return;
+    }
+
+    // 3. Quota top-up mode
+    onToast(`Payment verified! Balance Tournaments: ${nextBalance}`);
+    if (nextBalance >= 1) {
+      setPaymentModalOpen(false);
+      openCreateTournament();
     }
   };
 
@@ -558,6 +595,10 @@ export function TournamentManagerView({
   const handleSetActiveTournament = (id: string) => {
     const target = state.tournaments.find((t) => t.id === id);
     if (!target) return;
+    if (isTournamentExpired(target, new Date(nowMs))) {
+      onToast('This tournament has expired. Renew it (₹1/Day) to activate and resume live scoring.');
+      return;
+    }
     updateState((prev) => ({
       ...prev,
       activeTournamentId: target.id,
@@ -595,10 +636,10 @@ export function TournamentManagerView({
               </div>
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                  Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR} Per Day
+                  Pay-Per-Day Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR}/Day (1–30 Days)
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Pay ₹{HOSTING_PRICE_PER_DAY_INR}/day via Razorpay Checkout when creating a tournament · Balance Tickets:{' '}
+                  Choose 1 to 30 days at ₹{HOSTING_PRICE_PER_DAY_INR}/day via UPI QR (12-digit UTR) or Razorpay · Balance Tickets:{' '}
                   <strong className="font-mono text-[#EA580C] text-xs">
                     {quota.balanceTickets}
                   </strong>
@@ -608,11 +649,17 @@ export function TournamentManagerView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPaymentModalOpen(true)}
+                onClick={() => {
+                  setPendingCreateDraft(null);
+                  setRenewTargetTournament(null);
+                  setPaymentModalMode('quota');
+                  setPaymentModalDays(1);
+                  setPaymentModalOpen(true);
+                }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs cursor-pointer"
               >
                 <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pay ₹{TOURNAMENT_TICKET_PRICE_INR} · Buy Ticket</span>
+                <span>Pay ₹{TOURNAMENT_TICKET_PRICE_INR}/Day · Top Up</span>
               </button>
               {onOpenOnlinePayment && (
                 <button
@@ -687,8 +734,11 @@ export function TournamentManagerView({
             {/* Mobile Tournament Cards */}
             <div className="md:hidden space-y-3">
               {filtered.map((t) => {
-                const upcoming = isTournamentUpcoming(t);
-                const isActive = t.id === state.activeTournamentId;
+                const nowDate = new Date(nowMs);
+                const expired = isTournamentExpired(t, nowDate);
+                const countdown = formatTournamentCountdown(t, nowMs);
+                const upcoming = !expired && isTournamentUpcoming(t, nowDate);
+                const isActive = !expired && t.id === state.activeTournamentId;
                 const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                 const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                 const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
@@ -706,7 +756,11 @@ export function TournamentManagerView({
                 return (
                   <div
                     key={`mobile-${toSafeText(t.id, safeName)}`}
-                    className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 shadow-xs"
+                    className={`rounded-xl border p-3.5 space-y-3 shadow-xs ${
+                      expired
+                        ? 'border-red-200 bg-red-50/40'
+                        : 'border-slate-200 bg-white'
+                    }`}
                   >
                     <div className="flex items-start gap-3">
                       {t.logoUrl && typeof t.logoUrl === 'string' ? (
@@ -727,14 +781,16 @@ export function TournamentManagerView({
                           </p>
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                              isActive
-                                ? 'bg-emerald-600 text-white'
-                                : upcoming
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-slate-200 text-slate-700'
+                              expired
+                                ? 'bg-red-600 text-white'
+                                : isActive
+                                  ? 'bg-emerald-600 text-white'
+                                  : upcoming
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
+                            {expired ? 'Expired' : isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 truncate">
@@ -746,6 +802,31 @@ export function TournamentManagerView({
                         <p className="text-[11px] text-slate-700 font-medium mt-1 leading-snug">
                           {datesLabel}
                         </p>
+
+                        {/* Live Countdown Badge */}
+                        {countdown.hasExpiry && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
+                                countdown.isExpired
+                                  ? 'bg-red-100 text-red-700 border-red-300'
+                                  : countdown.urgency === 'critical'
+                                    ? 'bg-orange-100 text-orange-800 border-orange-300'
+                                    : countdown.urgency === 'warning'
+                                      ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              }`}
+                            >
+                              {countdown.isExpired ? (
+                                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              )}
+                              <span>{countdown.label}</span>
+                            </span>
+                          </div>
+                        )}
+
                         {(safePaymentId || safePin) && (
                           <p className="text-[10px] font-mono text-emerald-700 mt-1">
                             {safePin ? `PIN: ${safePin}` : ''}
@@ -757,13 +838,31 @@ export function TournamentManagerView({
                       </div>
                     </div>
 
+                    {expired && (
+                      <div className="rounded-lg bg-red-100/80 border border-red-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-red-800 inline-flex items-center gap-1">
+                          <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>Scoring, editing &amp; new matches locked</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openRenewTournament(t)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-extrabold uppercase tracking-wider shadow-xs"
+                        >
+                          <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                          <span>Renew Tournament (₹1/Day)</span>
+                        </button>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
                       <button
                         type="button"
                         role="switch"
                         aria-checked={isActive}
+                        disabled={expired}
                         onClick={() => handleSetActiveTournament(t.id)}
-                        className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700"
+                        className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         <span
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
@@ -776,16 +875,27 @@ export function TournamentManagerView({
                             }`}
                           />
                         </span>
-                        <span>{isActive ? 'Activated' : 'Activate'}</span>
+                        <span>{expired ? 'Locked' : isActive ? 'Activated' : 'Activate'}</span>
                       </button>
 
                       <div className="flex items-center gap-1.5">
+                        {!expired && countdown.hasExpiry && (
+                          <button
+                            type="button"
+                            onClick={() => openRenewTournament(t)}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200"
+                          >
+                            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                            <span>Extend</span>
+                          </button>
+                        )}
                         <button
                           type="button"
+                          disabled={expired}
                           onClick={() => openEditTournament(t)}
-                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]"
+                          className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500] disabled:opacity-45 disabled:cursor-not-allowed"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          {expired ? <Lock className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
                           <span>Edit</span>
                         </button>
                         {deleteConfirmId !== t.id ? (
@@ -829,9 +939,8 @@ export function TournamentManagerView({
                   <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                     <tr>
                       <th className="px-4 py-3">Name</th>
-                      <th className="px-4 py-3">Short Name</th>
                       <th className="px-4 py-3">Place</th>
-                      <th className="px-4 py-3">Tournament Dates</th>
+                      <th className="px-4 py-3">Validity &amp; Countdown</th>
                       <th className="px-4 py-3 text-center">Activate</th>
                       <th className="px-4 py-3 text-center">Status</th>
                       <th className="px-4 py-3 text-right">Action</th>
@@ -839,8 +948,11 @@ export function TournamentManagerView({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filtered.map((t) => {
-                      const upcoming = isTournamentUpcoming(t);
-                      const isActive = t.id === state.activeTournamentId;
+                      const nowDate = new Date(nowMs);
+                      const expired = isTournamentExpired(t, nowDate);
+                      const countdown = formatTournamentCountdown(t, nowMs);
+                      const upcoming = !expired && isTournamentUpcoming(t, nowDate);
+                      const isActive = !expired && t.id === state.activeTournamentId;
                       const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                       const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                       const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
@@ -857,7 +969,11 @@ export function TournamentManagerView({
                       return (
                         <tr
                           key={toSafeText(t.id, safeName)}
-                          className="hover:bg-slate-50/70 transition-colors"
+                          className={
+                            expired
+                              ? 'bg-red-50/40 hover:bg-red-50/70 transition-colors'
+                              : 'hover:bg-slate-50/70 transition-colors'
+                          }
                         >
                           <td className="px-4 py-3">
                             <div className="flex items-center gap-3">
@@ -873,7 +989,12 @@ export function TournamentManagerView({
                                 </div>
                               )}
                               <div>
-                                <p className="font-semibold text-slate-900">{safeName}</p>
+                                <p className="font-semibold text-slate-900">
+                                  {safeName}{' '}
+                                  <span className="text-[11px] font-medium text-slate-400">
+                                    ({safeShort})
+                                  </span>
+                                </p>
                                 <p className="text-xs text-slate-500">
                                   {safeFormat} · {safeOvers} Overs · {teamCount} Teams · {matchCount} Matches
                                 </p>
@@ -888,24 +1009,44 @@ export function TournamentManagerView({
                               </div>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-xs font-semibold text-slate-700">
-                            {safeShort}
-                          </td>
                           <td className="px-4 py-3 text-xs text-slate-700">{safeLocation}</td>
-                          <td className="px-4 py-3 text-xs text-slate-700 max-w-[220px]">
+                          <td className="px-4 py-3 text-xs text-slate-700 max-w-[230px] space-y-1">
                             <p className="leading-snug font-medium">{datesLabel}</p>
+                            {countdown.hasExpiry && (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
+                                  countdown.isExpired
+                                    ? 'bg-red-100 text-red-700 border-red-300'
+                                    : countdown.urgency === 'critical'
+                                      ? 'bg-orange-100 text-orange-800 border-orange-300'
+                                      : countdown.urgency === 'warning'
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {countdown.isExpired ? (
+                                  <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                ) : (
+                                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                )}
+                                <span>{countdown.label}</span>
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-center">
                             <button
                               type="button"
                               role="switch"
                               aria-checked={isActive}
+                              disabled={expired}
                               aria-label={`Activate ${t.name}`}
                               onClick={() => handleSetActiveTournament(t.id)}
-                              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors cursor-pointer ${
-                                isActive
-                                  ? 'bg-emerald-500'
-                                  : 'bg-slate-300 hover:bg-slate-400'
+                              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors ${
+                                expired
+                                  ? 'bg-slate-200 cursor-not-allowed opacity-60'
+                                  : isActive
+                                    ? 'bg-emerald-500 cursor-pointer'
+                                    : 'bg-slate-300 hover:bg-slate-400 cursor-pointer'
                               }`}
                             >
                               <span
@@ -918,26 +1059,51 @@ export function TournamentManagerView({
                           <td className="px-4 py-3 text-center">
                             <span
                               className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold ${
-                                isActive
-                                  ? 'bg-emerald-600 text-white'
-                                  : upcoming
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-200 text-slate-700'
+                                expired
+                                  ? 'bg-red-600 text-white'
+                                  : isActive
+                                    ? 'bg-emerald-600 text-white'
+                                    : upcoming
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-slate-200 text-slate-700'
                               }`}
                             >
-                              {isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
+                              {expired ? 'Expired' : isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
                             </span>
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => openEditTournament(t)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                                <span>Edit</span>
-                              </button>
+                              {expired ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openRenewTournament(t)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-extrabold bg-[#EA580C] hover:bg-[#C2410C] text-white shadow-xs whitespace-nowrap"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Renew Tournament (₹1/Day)</span>
+                                </button>
+                              ) : (
+                                <>
+                                  {countdown.hasExpiry && (
+                                    <button
+                                      type="button"
+                                      onClick={() => openRenewTournament(t)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 whitespace-nowrap"
+                                    >
+                                      <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                                      <span>Extend</span>
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditTournament(t)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#FFF3E0] hover:bg-orange-100 text-[#E87500]"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>Edit</span>
+                                  </button>
+                                </>
+                              )}
                               {deleteConfirmId !== t.id ? (
                                 <button
                                   type="button"
@@ -1003,51 +1169,12 @@ export function TournamentManagerView({
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
                 {!editingId && (
-                  <div className="rounded-xl border border-orange-200 bg-orange-50/75 p-3.5 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-orange-950">
-                        <CreditCard className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
-                        <span>Razorpay Tournament Hosting (₹{HOSTING_PRICE_PER_DAY_INR} / Day)</span>
-                      </span>
-                      <span className="text-xs font-extrabold text-[#0F766E] tabular-nums">
-                        Total Amount: ₹{totalHostingAmountInr}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
-                      <div className="space-y-1">
-                        <label
-                          htmlFor="tournament-number-of-days"
-                          className="block text-xs font-semibold text-slate-700"
-                        >
-                          Number of Days *
-                        </label>
-                        <input
-                          id="tournament-number-of-days"
-                          type="number"
-                          min={1}
-                          max={365}
-                          step={1}
-                          required
-                          value={tDaysInput}
-                          onChange={(e) => handleDaysChange(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-white border border-orange-300 focus:border-[#FF8C00] focus:outline-none text-sm font-bold text-slate-900 tabular-nums"
-                        />
-                      </div>
-
-                      <div className="rounded-lg bg-white border border-orange-200 px-3.5 py-2 flex items-center justify-between">
-                        <div>
-                          <p className="text-[11px] font-semibold text-slate-500">
-                            ₹{HOSTING_PRICE_PER_DAY_INR} per day × {validDays} day(s)
-                          </p>
-                          <p className="text-sm font-extrabold text-slate-900 tabular-nums">
-                            Total Amount: ₹{totalHostingAmountInr}
-                          </p>
-                        </div>
-                        <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
-                      </div>
-                    </div>
-                  </div>
+                  <TournamentValiditySelector
+                    selectedDays={validDays}
+                    onChange={handleValidityDaysChange}
+                    title="Select Tournament Validity"
+                    subtitle="₹1/Day (1 to 30 Days) · Pay via UPI QR (12-digit UTR) or Razorpay"
+                  />
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1323,24 +1450,36 @@ export function TournamentManagerView({
           </div>
         )}
 
-        {/* ₹1 Only Tournament Quota Payment Modal */}
+        {/* Unified UPI QR + Razorpay Payment Modal (Create / Renew / Top-Up) */}
         <TournamentPaymentModal
           open={paymentModalOpen}
-          initialTicketsCount={1}
+          mode={paymentModalMode}
+          tournamentName={
+            paymentModalMode === 'create'
+              ? pendingCreateDraft?.name
+              : paymentModalMode === 'renew'
+                ? renewTargetTournament?.name
+                : undefined
+          }
+          scopeKey={
+            paymentModalMode === 'renew' && renewTargetTournament
+              ? `renew:${renewTargetTournament.id}`
+              : paymentModalMode === 'create'
+                ? `create:${pendingCreateDraft?.name || 'new'}`
+                : 'quota:topup'
+          }
+          initialTicketsCount={paymentModalDays}
           allowTicketCountChange
           customerEmail={state.user.userEmail}
           customerMobile={state.user.userMobile}
           customerName={state.user.userName}
-          onClose={() => setPaymentModalOpen(false)}
-          onPaymentVerified={(nextBalance) => {
-            void refreshQuota();
-            onToast(`Payment verified! Balance Tournaments: ${nextBalance}`);
-            if (nextBalance >= 1) {
-              setPaymentModalOpen(false);
-              setEditingId(null);
-              setTFormError(null);
-              setModalOpen(true);
-            }
+          onClose={() => {
+            setPaymentModalOpen(false);
+            setPendingCreateDraft(null);
+            setRenewTargetTournament(null);
+          }}
+          onPaymentVerified={(nextBalance, details) => {
+            void handlePaymentModalVerified(nextBalance, details);
           }}
         />
       </div>

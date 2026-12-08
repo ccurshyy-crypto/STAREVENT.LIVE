@@ -3,11 +3,16 @@ import { useOverlayAccess } from '../context/OverlayAccessContext';
 import { toSafeErrorMessage, toSafeTimestampMs } from './safeRender';
 
 export const TOURNAMENT_TICKET_PRICE_INR = 1;
+export const TOURNAMENT_MIN_DAYS = 1;
+export const TOURNAMENT_MAX_DAYS = 30;
+export const TOURNAMENT_VALIDITY_PRESETS = [1, 2, 3, 7, 15, 30] as const;
+export const QR_SESSION_TTL_MS = 30 * 60 * 1000;
 export const TOURNAMENT_QUOTA_REFRESH_EVENT = 'starevent:tournament-quota-refresh';
 
 export type TournamentPaymentMethod = 'upi_qr' | 'razorpay' | 'cashfree' | 'admin_grant';
 export type TournamentPaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
 export type TournamentOrderQuotaStatus = 'PENDING' | 'UNLOCKED' | 'FAILED' | 'CANCELLED';
+export type QrOrderStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
 
 export interface TournamentPaymentOrder {
   order_id: string;
@@ -16,13 +21,16 @@ export interface TournamentPaymentOrder {
   customer_email: string;
   customer_mobile: string;
   tickets_count: number;
+  selectedDays?: number;
   unit_price_inr: number;
   total_amount_inr: number;
   currency: 'INR';
   payment_method: TournamentPaymentMethod;
   payment_status: TournamentPaymentStatus;
   status?: TournamentOrderQuotaStatus;
+  qrOrderStatus?: QrOrderStatus;
   validDays?: number;
+  qrExpiresAt?: string | null;
   expiresAt?: string | null;
   utr: string | null;
   gateway_order_id: string | null;
@@ -36,12 +44,103 @@ export interface TournamentPaymentOrder {
 export interface TournamentQuotaUnlockSummary {
   orderId: string;
   utr: string | null;
+  paymentId?: string | null;
   validDays: number;
+  createdAt?: string;
   expiresAt: string;
   status: 'UNLOCKED';
+  orderStatus?: 'paid';
+  tournamentStatus?: 'active';
   ticketsCount: number;
   amountPaid: number;
   unlockedAt: string;
+}
+
+export interface ActiveQrOrderSession {
+  orderId: string;
+  orderToken: string | null;
+  selectedDays: number;
+  amount: number;
+  upiId: string;
+  payeeName: string;
+  upiUri: string;
+  qrDataUrl: string;
+  staticQrImageUrl: string;
+  createdAt: string;
+  qrExpiresAt: string;
+}
+
+const ACTIVE_QR_ORDER_STORAGE_PREFIX = 'starevent_active_qr_order_v2:';
+
+export function clampTournamentDays(raw: unknown, fallback = 1): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(TOURNAMENT_MAX_DAYS, Math.max(TOURNAMENT_MIN_DAYS, Math.floor(num)));
+}
+
+export function saveActiveQrOrderSession(scopeKey: string, session: ActiveQrOrderSession): void {
+  if (typeof window === 'undefined' || !scopeKey) return;
+  try {
+    window.localStorage.setItem(
+      `${ACTIVE_QR_ORDER_STORAGE_PREFIX}${scopeKey}`,
+      JSON.stringify(session)
+    );
+  } catch {
+    // Ignore storage quota or private mode errors
+  }
+}
+
+export function loadActiveQrOrderSession(scopeKey: string): ActiveQrOrderSession | null {
+  if (typeof window === 'undefined' || !scopeKey) return null;
+  try {
+    const raw = window.localStorage.getItem(`${ACTIVE_QR_ORDER_STORAGE_PREFIX}${scopeKey}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveQrOrderSession> | null;
+    if (
+      !parsed ||
+      typeof parsed.orderId !== 'string' ||
+      !parsed.orderId ||
+      typeof parsed.qrExpiresAt !== 'string'
+    ) {
+      return null;
+    }
+    const expiresMs = Date.parse(parsed.qrExpiresAt);
+    if (!Number.isFinite(expiresMs) || Date.now() >= expiresMs) {
+      window.localStorage.removeItem(`${ACTIVE_QR_ORDER_STORAGE_PREFIX}${scopeKey}`);
+      return null;
+    }
+    return {
+      orderId: parsed.orderId,
+      orderToken: typeof parsed.orderToken === 'string' ? parsed.orderToken : null,
+      selectedDays: clampTournamentDays(parsed.selectedDays, 1),
+      amount:
+        typeof parsed.amount === 'number' && Number.isFinite(parsed.amount)
+          ? parsed.amount
+          : clampTournamentDays(parsed.selectedDays, 1) * TOURNAMENT_TICKET_PRICE_INR,
+      upiId: typeof parsed.upiId === 'string' ? parsed.upiId : 'crushyyphotography@oksbi',
+      payeeName: typeof parsed.payeeName === 'string' ? parsed.payeeName : 'Crushyyphotography',
+      upiUri: typeof parsed.upiUri === 'string' ? parsed.upiUri : '',
+      qrDataUrl: typeof parsed.qrDataUrl === 'string' ? parsed.qrDataUrl : '',
+      staticQrImageUrl:
+        typeof parsed.staticQrImageUrl === 'string'
+          ? parsed.staticQrImageUrl
+          : '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg',
+      createdAt:
+        typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
+      qrExpiresAt: parsed.qrExpiresAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearActiveQrOrderSession(scopeKey: string): void {
+  if (typeof window === 'undefined' || !scopeKey) return;
+  try {
+    window.localStorage.removeItem(`${ACTIVE_QR_ORDER_STORAGE_PREFIX}${scopeKey}`);
+  } catch {
+    // Ignore
+  }
 }
 
 export interface TournamentTicketUsage {
@@ -77,6 +176,9 @@ export interface CreateTournamentUpiOrderResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
   orderToken?: string | null;
+  selectedDays?: number;
+  amount?: number;
+  qrExpiresAt?: string;
   upiId?: string;
   payeeName?: string;
   upiUri?: string;
@@ -105,6 +207,7 @@ export interface SubmitTournamentUtrResponse {
 export interface CreateTournamentRazorpayOrderResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
+  selectedDays?: number;
   razorpayKeyId?: string;
   razorpayOrderId?: string;
   amountPaise?: number;
@@ -117,6 +220,7 @@ export interface CreateTournamentRazorpayOrderResponse {
 export interface VerifyTournamentRazorpayResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
+  quotaUnlock?: TournamentQuotaUnlockSummary;
   balanceTickets?: number;
   code?: string;
   details?: string;
@@ -310,11 +414,13 @@ export async function createTournamentUpiOrderApi(
   authHeaders: Record<string, string>,
   payload: {
     ticketsCount: number;
+    selectedDays?: number;
     customerEmail?: string;
     customerMobile?: string;
   }
 ): Promise<CreateTournamentUpiOrderResponse> {
   const endpoint = '/api/tournaments/quota/create-upi-order';
+  const days = clampTournamentDays(payload.selectedDays ?? payload.ticketsCount, 1);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -324,7 +430,11 @@ export async function createTournamentUpiOrderApi(
         Accept: 'application/json',
         ...authHeaders,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        ticketsCount: days,
+        selectedDays: days,
+      }),
     });
     const parsed = await parseQuotaApiResponse<CreateTournamentUpiOrderResponse>(
       res,
@@ -359,9 +469,16 @@ export async function createTournamentUpiOrderApi(
 
 export async function submitTournamentUtrApi(
   authHeaders: Record<string, string>,
-  payload: { orderId: string; utr: string; orderToken?: string | null }
+  payload: {
+    orderId?: string;
+    utr: string;
+    selectedDays?: number;
+    ticketsCount?: number;
+    orderToken?: string | null;
+  }
 ): Promise<SubmitTournamentUtrResponse> {
   const endpoint = '/api/tournaments/quota/submit-utr';
+  const days = clampTournamentDays(payload.selectedDays ?? payload.ticketsCount ?? 1, 1);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -371,7 +488,11 @@ export async function submitTournamentUtrApi(
         Accept: 'application/json',
         ...authHeaders,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        selectedDays: days,
+        ticketsCount: days,
+      }),
     });
     const parsed = await parseQuotaApiResponse<SubmitTournamentUtrResponse>(
       res,
@@ -410,11 +531,13 @@ export async function createTournamentRazorpayOrderApi(
   authHeaders: Record<string, string>,
   payload: {
     ticketsCount: number;
+    selectedDays?: number;
     customerEmail?: string;
     customerMobile?: string;
   }
 ): Promise<CreateTournamentRazorpayOrderResponse> {
   const endpoint = '/api/tournaments/quota/create-razorpay-order';
+  const days = clampTournamentDays(payload.selectedDays ?? payload.ticketsCount, 1);
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -424,7 +547,11 @@ export async function createTournamentRazorpayOrderApi(
         Accept: 'application/json',
         ...authHeaders,
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        ticketsCount: days,
+        selectedDays: days,
+      }),
     });
     const parsed = await parseQuotaApiResponse<CreateTournamentRazorpayOrderResponse>(
       res,
@@ -464,6 +591,7 @@ export async function verifyTournamentRazorpayApi(
     razorpayOrderId: string;
     razorpayPaymentId: string;
     razorpaySignature: string;
+    selectedDays?: number;
   }
 ): Promise<VerifyTournamentRazorpayResponse> {
   const endpoint = '/api/tournaments/quota/verify-razorpay';

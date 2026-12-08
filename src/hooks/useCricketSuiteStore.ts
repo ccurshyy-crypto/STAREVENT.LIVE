@@ -205,9 +205,14 @@ function normalizeLoadedState(
               ? Math.max(0, toSafeNumber(t.amountPaid, 0))
               : undefined;
           const safePaymentId = toSafeText(t.paymentId, '').trim() || undefined;
+          const safeUtr = toSafeText(t.utr, '').trim() || undefined;
           const safePin = toSafeText(t.pin, '').trim() || undefined;
           const safeCreatedAt = toSafeIsoDateString(t.createdAt, '') || undefined;
           const safeExpiresAt = toSafeIsoDateString(t.expiresAt, '') || undefined;
+          const expiresAtMs = safeExpiresAt ? Date.parse(safeExpiresAt) : NaN;
+          const isPastExpiry = Number.isFinite(expiresAtMs) && Date.now() >= expiresAtMs;
+          const resolvedStatus = isPastExpiry ? 'expired' : t.status;
+          const resolvedIsActive = isPastExpiry ? false : Boolean(t.isActive);
 
           return {
             ...t,
@@ -220,7 +225,10 @@ function normalizeLoadedState(
             startDate: safeStart,
             endDate: safeEnd,
             tournamentDates: rawDates && rawDates.length > 0 ? rawDates : undefined,
+            status: resolvedStatus,
+            isActive: resolvedIsActive,
             paymentId: safePaymentId,
+            utr: safeUtr,
             validDays: safeValidDays,
             amountPaid: safeAmountPaid,
             createdAt: safeCreatedAt,
@@ -2833,6 +2841,49 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
     return flushPendingToCloud();
   }, [flushPendingToCloud]);
+
+  // Automatic Tournament Expiry Watcher: runs on load & every 15s to transition
+  // any tournament whose expiresAt has passed into `status: 'expired'`.
+  useEffect(() => {
+    if (!uid || (loadStatus !== 'ready' && loadStatus !== 'offline-cache')) return;
+
+    const enforceTournamentExpirations = () => {
+      const nowMs = Date.now();
+      const currentTournaments = stateRef.current.tournaments;
+      let hasNewlyExpired = false;
+      for (const t of currentTournaments) {
+        if (!t.expiresAt || t.status === 'expired') continue;
+        const expMs = Date.parse(t.expiresAt);
+        if (Number.isFinite(expMs) && nowMs >= expMs) {
+          hasNewlyExpired = true;
+          break;
+        }
+      }
+      if (!hasNewlyExpired) return;
+
+      updateState((prev) => {
+        let changed = false;
+        const nextTournaments = prev.tournaments.map((t) => {
+          if (!t.expiresAt || t.status === 'expired') return t;
+          const expMs = Date.parse(t.expiresAt);
+          if (Number.isFinite(expMs) && nowMs >= expMs) {
+            changed = true;
+            return {
+              ...t,
+              status: 'expired' as const,
+              isActive: false,
+            };
+          }
+          return t;
+        });
+        return changed ? { ...prev, tournaments: nextTournaments } : prev;
+      });
+    };
+
+    enforceTournamentExpirations();
+    const timer = window.setInterval(enforceTournamentExpirations, 15_000);
+    return () => window.clearInterval(timer);
+  }, [uid, loadStatus, updateState]);
 
   return {
     uid,

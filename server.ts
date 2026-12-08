@@ -3643,7 +3643,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const ticketsCount = Number(req.body?.ticketsCount ?? 1);
+      const selectedDays = Number(req.body?.selectedDays ?? req.body?.ticketsCount ?? 1);
       const customerEmail =
         typeof req.body?.customerEmail === 'string' ? req.body.customerEmail : customer.customerEmail;
       const customerMobile =
@@ -3654,7 +3654,8 @@ export function createApiApp(): express.Express {
         customerName: customer.customerName,
         customerEmail,
         customerMobile,
-        ticketsCount,
+        selectedDays,
+        ticketsCount: selectedDays,
         supabaseAdmin: getSupabaseAdminClient(),
         signingSecret: SESSION_SIGNING_SECRET,
       });
@@ -3663,6 +3664,9 @@ export function createApiApp(): express.Express {
         ok: true,
         order: intent.order,
         orderToken: intent.orderToken,
+        selectedDays: intent.selectedDays,
+        amount: intent.amount,
+        qrExpiresAt: intent.qrExpiresAt,
         upiId: intent.upiId,
         payeeName: intent.payeeName,
         upiUri: intent.upiUri,
@@ -3699,13 +3703,21 @@ export function createApiApp(): express.Express {
 
       const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
       const orderToken = typeof req.body?.orderToken === 'string' ? req.body.orderToken : undefined;
+      const selectedDays =
+        req.body?.selectedDays !== undefined || req.body?.ticketsCount !== undefined
+          ? Number(req.body?.selectedDays ?? req.body?.ticketsCount)
+          : undefined;
       const supabaseAdmin = getSupabaseAdminClient();
 
       const result = await submitTournamentUpiProof({
         customerId: customer.customerId,
+        customerName: customer.customerName,
+        customerEmail: customer.customerEmail,
         orderId,
         utrRaw: req.body?.utr,
         orderToken,
+        selectedDays,
+        ticketsCountFallback: selectedDays,
         supabaseAdmin,
         signingSecret: SESSION_SIGNING_SECRET,
       });
@@ -3778,7 +3790,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const ticketsCount = Number(req.body?.ticketsCount);
+      const selectedDays = Number(req.body?.selectedDays ?? req.body?.ticketsCount ?? 1);
       const customerEmail =
         typeof req.body?.customerEmail === 'string' ? req.body.customerEmail : customer.customerEmail;
       const customerMobile =
@@ -3789,7 +3801,8 @@ export function createApiApp(): express.Express {
         customerName: customer.customerName,
         customerEmail,
         customerMobile,
-        ticketsCount,
+        selectedDays,
+        ticketsCount: selectedDays,
         supabaseAdmin: getSupabaseAdminClient(),
       });
 
@@ -3801,6 +3814,7 @@ export function createApiApp(): express.Express {
       res.status(201).json({
         ok: true,
         order: result.order,
+        selectedDays: result.selectedDays,
         razorpayKeyId: result.razorpayKeyId,
         razorpayOrderId: result.razorpayOrderId,
         amountPaise: result.amountPaise,
@@ -3827,6 +3841,10 @@ export function createApiApp(): express.Express {
       }
 
       const supabaseAdmin = getSupabaseAdminClient();
+      const selectedDays =
+        req.body?.selectedDays !== undefined || req.body?.ticketsCount !== undefined
+          ? Number(req.body?.selectedDays ?? req.body?.ticketsCount)
+          : undefined;
       const result = await verifyTournamentRazorpayPayment({
         customerId: customer.customerId,
         orderId: typeof req.body?.orderId === 'string' ? req.body.orderId : '',
@@ -3836,6 +3854,7 @@ export function createApiApp(): express.Express {
           typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId : '',
         razorpaySignature:
           typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature : '',
+        selectedDays,
         supabaseAdmin,
       });
 
@@ -3868,6 +3887,7 @@ export function createApiApp(): express.Express {
       res.json({
         ok: true,
         order: result.order,
+        quotaUnlock: result.quotaUnlock,
         balanceTickets: quota.balanceTickets,
       });
     } catch (err) {

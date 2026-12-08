@@ -449,15 +449,128 @@ export function getTournamentExpiryDate(
   return null;
 }
 
+export function getTournamentExpiresAtMs(
+  tournament?: Pick<Tournament, 'expiresAt'> | null
+): number | null {
+  if (!tournament?.expiresAt) return null;
+  const parsed = Date.parse(String(tournament.expiresAt));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function isTournamentExpired(
-  _tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status'> | null,
-  _now: Date = new Date()
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
+  now: Date = new Date()
 ): boolean {
+  if (!tournament) return false;
+  if (tournament.status === 'expired') return true;
+  const expiresAtMs = getTournamentExpiresAtMs(tournament);
+  if (expiresAtMs !== null && now.getTime() >= expiresAtMs) {
+    return true;
+  }
   return false;
 }
 
+export interface TournamentCountdownInfo {
+  hasExpiry: boolean;
+  isExpired: boolean;
+  remainingMs: number;
+  label: string;
+  shortLabel: string;
+  urgency: 'none' | 'active' | 'warning' | 'critical' | 'expired';
+}
+
+export function formatTournamentCountdown(
+  tournament?: Pick<Tournament, 'status' | 'expiresAt' | 'validDays'> | null,
+  nowMs: number = Date.now()
+): TournamentCountdownInfo {
+  if (!tournament) {
+    return {
+      hasExpiry: false,
+      isExpired: false,
+      remainingMs: 0,
+      label: '',
+      shortLabel: '',
+      urgency: 'none',
+    };
+  }
+
+  const expiresAtMs = getTournamentExpiresAtMs(tournament);
+  if (tournament.status === 'expired') {
+    return {
+      hasExpiry: true,
+      isExpired: true,
+      remainingMs: 0,
+      label: 'Expired',
+      shortLabel: 'Expired',
+      urgency: 'expired',
+    };
+  }
+
+  if (expiresAtMs === null) {
+    return {
+      hasExpiry: false,
+      isExpired: false,
+      remainingMs: 0,
+      label: '',
+      shortLabel: '',
+      urgency: 'none',
+    };
+  }
+
+  const remainingMs = expiresAtMs - nowMs;
+  if (remainingMs <= 0) {
+    return {
+      hasExpiry: true,
+      isExpired: true,
+      remainingMs: 0,
+      label: 'Expired',
+      shortLabel: 'Expired',
+      urgency: 'expired',
+    };
+  }
+
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  let label = '';
+  let shortLabel = '';
+  if (days >= 1) {
+    const dayUnit = days === 1 ? 'Day' : 'Days';
+    label = hours > 0 ? `${days} ${dayUnit} ${hours}h left` : `${days} ${dayUnit} ${minutes}m left`;
+    shortLabel = `${days}d ${hours}h left`;
+  } else if (hours >= 1) {
+    label = `Expires in ${hours}h ${minutes}m`;
+    shortLabel = `${hours}h ${minutes}m left`;
+  } else if (minutes >= 1) {
+    label = `Expires in ${minutes}m ${seconds}s`;
+    shortLabel = `${minutes}m left`;
+  } else {
+    label = `Expires in ${Math.max(1, seconds)}s`;
+    shortLabel = `${Math.max(1, seconds)}s left`;
+  }
+
+  const urgency: TournamentCountdownInfo['urgency'] =
+    remainingMs <= 6 * 3600 * 1000
+      ? 'critical'
+      : remainingMs <= 24 * 3600 * 1000
+        ? 'warning'
+        : 'active';
+
+  return {
+    hasExpiry: true,
+    isExpired: false,
+    remainingMs,
+    label,
+    shortLabel,
+    urgency,
+  };
+}
+
 export function isTournamentUpcoming(
-  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status'> | null,
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
   now: Date = new Date()
 ): boolean {
   if (!tournament || isTournamentExpired(tournament, now)) return false;
@@ -467,10 +580,14 @@ export function isTournamentUpcoming(
 }
 
 export function getTournamentRemainingDays(
-  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status'> | null,
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
   now: Date = new Date()
 ): number {
   if (!tournament || isTournamentExpired(tournament, now)) return -1;
+  const expiresAtMs = getTournamentExpiresAtMs(tournament);
+  if (expiresAtMs !== null) {
+    return Math.max(0, Math.ceil((expiresAtMs - now.getTime()) / 86_400_000));
+  }
   const expiryDate = getTournamentExpiryDate(tournament);
   if (!expiryDate) return 0;
   const todayStr = getTodayLocalDateStr(now);

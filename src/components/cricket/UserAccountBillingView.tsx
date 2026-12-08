@@ -17,6 +17,7 @@ import {
 import { CricketSuiteState } from '../../types/cricketSuite';
 import { toSafeNumber, toSafeText } from '../../lib/safeRender';
 import { TournamentPaymentModal } from './TournamentPaymentModal';
+import { TournamentValiditySelector } from './TournamentValiditySelector';
 
 export type AccountSectionTab = 'dashboard' | 'online-payment' | 'user-plans' | 'tickets-usage';
 
@@ -223,62 +224,28 @@ export function UserAccountBillingView({
             </span>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-8">
+          <div className="p-6 sm:p-8 space-y-6">
+            <TournamentValiditySelector
+              selectedDays={selectedTicketsCount}
+              onChange={setSelectedTicketsCount}
+              title="Select Tournament Validity"
+              subtitle={`Pay ₹${unitPrice} per day · Choose any duration from 1 to 30 days`}
+            />
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {/* Field 1: No of Tournament Exceed (Dropdown 1-10) */}
               <div>
-                <label
-                  htmlFor="exceed-tournament-count"
-                  className="block text-[11px] font-semibold text-slate-500 mb-1.5"
-                >
-                  No of Tournament Exceed
-                </label>
-                <select
-                  id="exceed-tournament-count"
-                  value={selectedTicketsCount}
-                  onChange={(e) => setSelectedTicketsCount(Number(e.target.value) || 1)}
-                  className="w-full pb-2 pt-1 bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm sm:text-base font-semibold text-slate-900"
-                >
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
-                    <option key={num} value={num}>
-                      {num}
-                    </option>
-                  ))}
-                </select>
+                <p className="text-[11px] font-semibold text-slate-500 mb-1">Selected Duration</p>
+                <p className="text-base font-bold text-slate-900">
+                  {selectedTicketsCount} {selectedTicketsCount === 1 ? 'Day' : 'Days'}
+                </p>
               </div>
-
-              {/* Field 2: Per Day Price (Fixed ₹1) */}
               <div>
-                <label
-                  htmlFor="exceed-per-day-price"
-                  className="block text-[11px] font-semibold text-slate-500 mb-1.5"
-                >
-                  Per Day Price
-                </label>
-                <input
-                  id="exceed-per-day-price"
-                  type="text"
-                  readOnly
-                  value={`₹${unitPrice}`}
-                  className="w-full pb-2 pt-1 bg-transparent border-0 border-b border-slate-300 text-sm sm:text-base font-semibold text-slate-700 focus:outline-none cursor-default"
-                />
+                <p className="text-[11px] font-semibold text-slate-500 mb-1">Per Day Price</p>
+                <p className="text-base font-bold text-slate-700">₹{unitPrice} / Day</p>
               </div>
-
-              {/* Field 3: Total Price (Auto-calculated count * ₹1) */}
               <div>
-                <label
-                  htmlFor="exceed-total-price"
-                  className="block text-[11px] font-semibold text-slate-500 mb-1.5"
-                >
-                  Total Price
-                </label>
-                <input
-                  id="exceed-total-price"
-                  type="text"
-                  readOnly
-                  value={`₹${totalPrice}`}
-                  className="w-full pb-2 pt-1 bg-transparent border-0 border-b border-slate-300 text-sm sm:text-base font-extrabold text-[#EA580C] focus:outline-none cursor-default"
-                />
+                <p className="text-[11px] font-semibold text-slate-500 mb-1">Total Amount</p>
+                <p className="text-lg font-extrabold text-[#EA580C] font-mono">₹{totalPrice}</p>
               </div>
             </div>
 
@@ -288,12 +255,11 @@ export function UserAccountBillingView({
                 onClick={() => setPaymentModalOpen(true)}
                 className="inline-flex items-center justify-center gap-2.5 px-7 py-3 rounded-[4px] bg-[#0D9488] hover:bg-[#0F766E] text-white font-display font-bold text-xs sm:text-sm uppercase tracking-wider shadow-md transition-colors cursor-pointer"
               >
-                <span>MAKE PAYMENT</span>
+                <span>MAKE PAYMENT (₹{totalPrice})</span>
                 <SendHorizontal className="w-4 h-4" aria-hidden="true" />
               </button>
               <p className="text-[11px] text-slate-500">
-                1 Tournament Ticket = <strong>₹{unitPrice} ONLY</strong> · Pay via UPI QR (GPay /
-                PhonePe / Paytm)
+                ₹{unitPrice}/Day (1–30 Days) · Pay via UPI QR (GPay / PhonePe / Paytm) or Razorpay
               </p>
             </div>
           </div>

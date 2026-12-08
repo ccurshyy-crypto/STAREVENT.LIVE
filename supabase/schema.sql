@@ -620,7 +620,7 @@ create index if not exists idx_tournament_unlock_codes_redeemed_by
 alter table public.tournament_unlock_codes enable row level security;
 
 -- =============================================================================
--- 9. TOURNAMENT QUOTA ONLINE PAYMENTS (₹1 / TICKET) & USAGE LEDGER
+-- 9. TOURNAMENT QUOTA ONLINE PAYMENTS (₹1 / DAY, 1 TO 30 DAYS) & QR ORDERS
 --    Strictly backend service_role managed; no direct client writes.
 -- =============================================================================
 create table if not exists public.tournament_payment_orders (
@@ -629,7 +629,7 @@ create table if not exists public.tournament_payment_orders (
   customer_name text not null default '',
   customer_email text not null default '',
   customer_mobile text not null default '',
-  tickets_count integer not null check (tickets_count >= 1 and tickets_count <= 10),
+  tickets_count integer not null check (tickets_count >= 1 and tickets_count <= 30),
   unit_price_inr integer not null default 1 check (unit_price_inr = 1),
   total_amount_inr integer not null check (total_amount_inr = tickets_count * unit_price_inr),
   currency text not null default 'INR' check (currency = 'INR'),
@@ -637,6 +637,7 @@ create table if not exists public.tournament_payment_orders (
   payment_status text not null check (payment_status in ('PENDING', 'PAID', 'FAILED', 'CANCELLED')) default 'PENDING',
   status text not null check (status in ('PENDING', 'UNLOCKED', 'FAILED', 'CANCELLED')) default 'PENDING',
   valid_days integer not null default 1 check (valid_days >= 1 and valid_days <= 365),
+  qr_expires_at timestamptz,
   expires_at timestamptz,
   utr text unique,
   gateway_order_id text,
@@ -647,8 +648,40 @@ create table if not exists public.tournament_payment_orders (
   updated_at timestamptz not null default now()
 );
 
+-- Safe migration for existing deployments expanding 10 -> 30 days & adding qr_expires_at
+alter table public.tournament_payment_orders
+  drop constraint if exists tournament_payment_orders_tickets_count_check;
+alter table public.tournament_payment_orders
+  add constraint tournament_payment_orders_tickets_count_check check (tickets_count >= 1 and tickets_count <= 30);
+alter table public.tournament_payment_orders
+  add column if not exists qr_expires_at timestamptz;
+
 create index if not exists idx_tournament_payment_orders_customer
   on public.tournament_payment_orders (customer_id, created_at desc);
+
+-- Dedicated QR & Pay-Per-Day Tournament Orders table (30-min QR session timeout + duplicate UTR protection)
+create table if not exists public.qr_orders (
+  order_id text primary key,
+  user_id text not null,
+  selected_days integer not null check (selected_days >= 1 and selected_days <= 30),
+  amount integer not null check (amount = selected_days * 1),
+  status text not null check (status in ('pending', 'paid', 'failed', 'cancelled')) default 'pending',
+  utr text unique,
+  payment_method text not null check (payment_method in ('upi_qr', 'razorpay', 'admin_grant')) default 'upi_qr',
+  gateway_order_id text,
+  gateway_payment_id text,
+  created_at timestamptz not null default now(),
+  qr_expires_at timestamptz not null default (now() + interval '30 minutes'),
+  paid_at timestamptz,
+  expires_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_qr_orders_user_created
+  on public.qr_orders (user_id, created_at desc);
+
+create index if not exists idx_qr_orders_utr
+  on public.qr_orders (utr) where utr is not null;
 
 create table if not exists public.tournament_ticket_usage (
   id text primary key,
@@ -664,6 +697,7 @@ create index if not exists idx_tournament_ticket_usage_customer
   on public.tournament_ticket_usage (customer_id, created_at desc);
 
 alter table public.tournament_payment_orders enable row level security;
+alter table public.qr_orders enable row level security;
 alter table public.tournament_ticket_usage enable row level security;
 
 

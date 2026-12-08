@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Building2,
@@ -17,11 +17,16 @@ import {
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import {
+  clampTournamentDays,
+  clearActiveQrOrderSession,
   createTournamentRazorpayOrderApi,
   createTournamentUpiOrderApi,
   emitTournamentQuotaRefresh,
   fetchTournamentQuotaStatus,
   formatPaymentDateLong,
+  loadActiveQrOrderSession,
+  QR_SESSION_TTL_MS,
+  saveActiveQrOrderSession,
   submitTournamentUtrApi,
   TOURNAMENT_TICKET_PRICE_INR,
   verifyTournamentRazorpayApi,
@@ -34,16 +39,38 @@ import {
   loadRazorpayCheckoutScript,
   sanitizeRazorpayPrefill,
 } from '../../lib/razorpayCheckout';
+import { TournamentValiditySelector } from './TournamentValiditySelector';
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+export interface VerifiedTournamentPaymentResult {
+  balanceTickets: number;
+  orderId: string;
+  paymentMethod: 'upi_qr' | 'razorpay';
+  paymentId: string;
+  utr?: string | null;
+  validDays: number;
+  amountPaid: number;
+  createdAt: string;
+  expiresAt: string;
+  status: 'active';
+}
 
 export interface TournamentPaymentModalProps {
   open: boolean;
+  mode?: 'quota' | 'create' | 'renew';
+  tournamentName?: string;
+  scopeKey?: string;
   initialTicketsCount?: number;
   allowTicketCountChange?: boolean;
   customerEmail?: string;
   customerMobile?: string;
   customerName?: string;
   onClose: () => void;
-  onPaymentVerified?: (balanceTickets: number) => void;
+  onPaymentVerified?: (
+    balanceTickets: number,
+    details?: VerifiedTournamentPaymentResult
+  ) => void;
 }
 
 type CheckoutMethodTab = 'upi' | 'cards' | 'netbanking' | 'wallet';
@@ -58,21 +85,36 @@ interface GeneratedQrState {
   upiUri: string;
   qrDataUrl: string;
   staticQrImageUrl: string;
+  qrExpiresAt: string;
+}
+
+function formatQrSessionRemaining(expiresIso: string | null | undefined, nowMs: number): string {
+  if (!expiresIso) return '30m 00s';
+  const expMs = Date.parse(expiresIso);
+  if (!Number.isFinite(expMs)) return '30m 00s';
+  const diff = Math.max(0, expMs - nowMs);
+  if (diff <= 0) return 'Refreshing...';
+  const mins = Math.floor(diff / 60_000);
+  const secs = Math.floor((diff % 60_000) / 1000);
+  return `${mins}m ${String(secs).padStart(2, '0')}s`;
 }
 
 export function TournamentPaymentModal({
   open,
+  mode = 'quota',
+  tournamentName,
+  scopeKey,
   initialTicketsCount = 1,
-  allowTicketCountChange = false,
+  allowTicketCountChange = true,
   customerEmail = '',
   customerMobile = '',
   customerName = '',
   onClose,
   onPaymentVerified,
 }: TournamentPaymentModalProps) {
-  const { getPaymentAuthHeaders } = useOverlayAccess();
-  const [ticketsCount, setTicketsCount] = useState<number>(
-    Math.max(1, Math.min(10, Math.floor(initialTicketsCount || 1)))
+  const { session, getPaymentAuthHeaders } = useOverlayAccess();
+  const [selectedDays, setSelectedDays] = useState<number>(() =>
+    clampTournamentDays(initialTicketsCount, 1)
   );
   const [methodTab, setMethodTab] = useState<CheckoutMethodTab>('upi');
   const [qrLoading, setQrLoading] = useState(false);
@@ -83,6 +125,7 @@ export function TournamentPaymentModal({
   const [submittingUtr, setSubmittingUtr] = useState(false);
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [pendingOrder, setPendingOrder] = useState<{
     orderId: string;
     utr: string;
@@ -95,18 +138,28 @@ export function TournamentPaymentModal({
     amount: number;
     balanceTickets: number;
     utr?: string | null;
-    validDays?: number;
-    expiresAt?: string | null;
-    status?: string;
+    paymentId?: string | null;
+    validDays: number;
+    expiresAt: string;
+    status: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
-  const totalAmount = ticketsCount * TOURNAMENT_TICKET_PRICE_INR;
+  const safeDays = clampTournamentDays(selectedDays, 1);
+  const totalAmount = safeDays * TOURNAMENT_TICKET_PRICE_INR;
+  const resolvedScopeKey = useMemo(() => {
+    const baseUser = (session?.accessId || customerEmail || 'guest').replace(/[^A-Za-z0-9_-]/g, '');
+    const custom = (scopeKey || `${mode}:${tournamentName || 'default'}`)
+      .replace(/[^A-Za-z0-9_:-]/g, '')
+      .slice(0, 64);
+    return `${baseUser}:${custom}`;
+  }, [session?.accessId, customerEmail, scopeKey, mode, tournamentName]);
 
+  // Reset modal state whenever opened
   useEffect(() => {
     if (!open) return;
-    setTicketsCount(Math.max(1, Math.min(10, Math.floor(initialTicketsCount || 1))));
+    setSelectedDays(clampTournamentDays(initialTicketsCount, 1));
     setMethodTab('upi');
     setUtrInput('');
     setPendingOrder(null);
@@ -115,17 +168,57 @@ export function TournamentPaymentModal({
     setInfoMsg(null);
   }, [open, initialTicketsCount]);
 
+  // Live 1s clock while modal is open for QR session validity countdown
+  useEffect(() => {
+    if (!open || paidSuccess) return;
+    const t = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [open, paidSuccess]);
+
   const generateUpiOrder = useCallback(
-    async (countToUse: number) => {
-      setQrLoading(true);
+    async (daysToUse: number, forceFresh = false) => {
+      const cleanDays = clampTournamentDays(daysToUse, 1);
       setErrorMsg(null);
       setInfoMsg(null);
+
+      // Restore active pending QR order from localStorage when returning from GPay/PhonePe/Paytm
+      if (!forceFresh) {
+        const cached = loadActiveQrOrderSession(resolvedScopeKey);
+        if (
+          cached &&
+          cached.selectedDays === cleanDays &&
+          cached.qrDataUrl &&
+          Date.parse(cached.qrExpiresAt) > Date.now() + 15_000
+        ) {
+          setQrState({
+            orderId: cached.orderId,
+            orderToken: cached.orderToken,
+            ticketsCount: cached.selectedDays,
+            totalAmountInr: cached.amount,
+            upiId: cached.upiId,
+            payeeName: cached.payeeName,
+            upiUri: cached.upiUri,
+            qrDataUrl: cached.qrDataUrl,
+            staticQrImageUrl: cached.staticQrImageUrl,
+            qrExpiresAt: cached.qrExpiresAt,
+          });
+          // Refresh Razorpay availability quietly in background
+          void getPaymentAuthHeaders()
+            .then((headers) => fetchTournamentQuotaStatus(headers))
+            .then((statusRes) => setRazorpayAvailable(statusRes.razorpayConfigured))
+            .catch(() => undefined);
+          return;
+        }
+      }
+
+      setQrLoading(true);
       try {
         const headers = await getPaymentAuthHeaders();
         const [statusRes, orderRes] = await Promise.all([
           fetchTournamentQuotaStatus(headers),
           createTournamentUpiOrderApi(headers, {
-            ticketsCount: countToUse,
+            ticketsCount: cleanDays,
+            selectedDays: cleanDays,
             customerEmail,
             customerMobile,
           }),
@@ -141,20 +234,44 @@ export function TournamentPaymentModal({
           });
           setQrState(null);
           setErrorMsg(
-            toSafeErrorMessage(orderRes.error, 'Could not generate ₹1 UPI QR code. Please retry.')
+            toSafeErrorMessage(
+              orderRes.error,
+              `Could not generate ₹${cleanDays} UPI QR code. Please click Retry QR.`
+            )
           );
           return;
         }
-        setQrState({
+
+        const qrExpiresAt =
+          orderRes.qrExpiresAt ||
+          orderRes.order.qrExpiresAt ||
+          new Date(Date.now() + QR_SESSION_TTL_MS).toISOString();
+
+        const nextQr: GeneratedQrState = {
           orderId: orderRes.order.order_id,
           orderToken: orderRes.orderToken ?? null,
-          ticketsCount: orderRes.order.tickets_count,
-          totalAmountInr: orderRes.order.total_amount_inr,
+          ticketsCount: cleanDays,
+          totalAmountInr: orderRes.order.total_amount_inr || cleanDays * TOURNAMENT_TICKET_PRICE_INR,
           upiId: orderRes.upiId,
           payeeName: orderRes.payeeName || 'Crushyyphotography',
           upiUri: orderRes.upiUri || '',
           qrDataUrl: orderRes.qrDataUrl,
           staticQrImageUrl: orderRes.staticQrImageUrl || '',
+          qrExpiresAt,
+        };
+        setQrState(nextQr);
+        saveActiveQrOrderSession(resolvedScopeKey, {
+          orderId: nextQr.orderId,
+          orderToken: nextQr.orderToken,
+          selectedDays: cleanDays,
+          amount: nextQr.totalAmountInr,
+          upiId: nextQr.upiId,
+          payeeName: nextQr.payeeName,
+          upiUri: nextQr.upiUri,
+          qrDataUrl: nextQr.qrDataUrl,
+          staticQrImageUrl: nextQr.staticQrImageUrl,
+          createdAt: orderRes.order.created_at || new Date().toISOString(),
+          qrExpiresAt,
         });
       } catch (err) {
         console.error('[TournamentPaymentModal] Unexpected error generating UPI QR:', err);
@@ -166,13 +283,17 @@ export function TournamentPaymentModal({
         setQrLoading(false);
       }
     },
-    [customerEmail, customerMobile, getPaymentAuthHeaders]
+    [customerEmail, customerMobile, getPaymentAuthHeaders, resolvedScopeKey]
   );
 
+  // Debounce QR generation slightly while dragging slider so we don't spam server calls
   useEffect(() => {
     if (!open || pendingOrder || paidSuccess) return;
-    void generateUpiOrder(ticketsCount);
-  }, [open, ticketsCount, pendingOrder, paidSuccess, generateUpiOrder]);
+    const timer = window.setTimeout(() => {
+      void generateUpiOrder(safeDays, false);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [open, safeDays, pendingOrder, paidSuccess, generateUpiOrder]);
 
   const checkPendingOrderNow = useCallback(
     async (silent = false) => {
@@ -186,23 +307,46 @@ export function TournamentPaymentModal({
         const statusRes = await fetchTournamentQuotaStatus(headers);
         const match = statusRes.payments.find((p) => p.order_id === pendingOrder.orderId);
         if (match?.payment_status === 'PAID') {
+          clearActiveQrOrderSession(resolvedScopeKey);
           emitTournamentQuotaRefresh();
+          const nowIso = match.paid_at || new Date().toISOString();
+          const validDays = clampTournamentDays(match.validDays ?? match.tickets_count, safeDays);
+          const expiresAt =
+            match.expiresAt ||
+            new Date((Date.parse(nowIso) || Date.now()) + validDays * MS_PER_DAY).toISOString();
+          const verifiedPayload: VerifiedTournamentPaymentResult = {
+            balanceTickets: statusRes.balanceTickets,
+            orderId: match.order_id,
+            paymentMethod: 'upi_qr',
+            paymentId: match.utr ? `UPI_${match.utr}` : match.order_id,
+            utr: match.utr || pendingOrder.utr,
+            validDays,
+            amountPaid: match.total_amount_inr,
+            createdAt: nowIso,
+            expiresAt,
+            status: 'active',
+          };
           setPaidSuccess({
             orderId: match.order_id,
-            ticketsCount: match.tickets_count,
+            ticketsCount: validDays,
             amount: match.total_amount_inr,
             balanceTickets: statusRes.balanceTickets,
+            utr: verifiedPayload.utr,
+            paymentId: verifiedPayload.paymentId,
+            validDays,
+            expiresAt,
+            status: 'ACTIVE',
           });
           setPendingOrder(null);
           setInfoMsg(null);
-          onPaymentVerified?.(statusRes.balanceTickets);
+          onPaymentVerified?.(statusRes.balanceTickets, verifiedPayload);
           return true;
         }
         if (match?.payment_status === 'FAILED') {
           setErrorMsg(
             toSafeErrorMessage(
               match.note,
-              'Payment was rejected by admin. Please verify your UTR or retry.'
+              'Payment was rejected. Please verify your UTR or retry.'
             )
           );
           setPendingOrder(null);
@@ -210,7 +354,7 @@ export function TournamentPaymentModal({
         }
         if (!silent) {
           setInfoMsg(
-            'Still awaiting verification on Crushyyphotography UPI. Once approved, tickets are credited automatically.'
+            'Still awaiting verification on Crushyyphotography UPI. Once approved, validity unlocks automatically.'
           );
         }
       } catch {
@@ -220,7 +364,7 @@ export function TournamentPaymentModal({
       }
       return false;
     },
-    [getPaymentAuthHeaders, onPaymentVerified, pendingOrder]
+    [getPaymentAuthHeaders, onPaymentVerified, pendingOrder, resolvedScopeKey, safeDays]
   );
 
   useEffect(() => {
@@ -248,23 +392,27 @@ export function TournamentPaymentModal({
     e.preventDefault();
     setErrorMsg(null);
     setInfoMsg(null);
-    if (!qrState?.orderId) {
-      setErrorMsg('Please wait for the UPI QR order to load or click Retry QR first.');
-      return;
-    }
+
     const cleanUtr = utrInput.replace(/\D/g, '');
     if (cleanUtr.length !== 12) {
       setErrorMsg('Enter the exact 12-digit numeric UPI UTR / Reference number after paying.');
       return;
     }
 
+    // Recover orderId from state or localStorage so switching to GPay/PhonePe/Paytm never breaks submit
+    const cachedSession = loadActiveQrOrderSession(resolvedScopeKey);
+    const activeOrderId = qrState?.orderId || cachedSession?.orderId || '';
+    const activeOrderToken = qrState?.orderToken ?? cachedSession?.orderToken ?? null;
+
     setSubmittingUtr(true);
     try {
       const headers = await getPaymentAuthHeaders();
       const res = await submitTournamentUtrApi(headers, {
-        orderId: qrState.orderId,
+        orderId: activeOrderId,
         utr: cleanUtr,
-        orderToken: qrState.orderToken,
+        selectedDays: safeDays,
+        ticketsCount: safeDays,
+        orderToken: activeOrderToken,
       });
       if (!res.ok || !res.order) {
         console.error('[TournamentPaymentModal] UTR submission failed:', {
@@ -273,32 +421,62 @@ export function TournamentPaymentModal({
           error: res.error,
           details: res.details,
         });
-        setErrorMsg(toSafeErrorMessage(res.error, 'Could not submit UTR reference.'));
+        setErrorMsg(toSafeErrorMessage(res.error, 'Could not confirm payment UTR.'));
         return;
       }
+
+      clearActiveQrOrderSession(resolvedScopeKey);
       emitTournamentQuotaRefresh();
+
       const unlocked =
         res.order.payment_status === 'PAID' ||
         res.order.status === 'UNLOCKED' ||
         res.quotaUnlock?.status === 'UNLOCKED';
+
       if (unlocked) {
-        const nextBalance = res.balanceTickets ?? ticketsCount;
-        const unlockedDays =
-          res.quotaUnlock?.validDays ?? res.order.validDays ?? res.order.tickets_count;
-        const unlockedExpiresAt = res.quotaUnlock?.expiresAt ?? res.order.expiresAt ?? null;
+        const nextBalance = res.balanceTickets ?? safeDays;
+        const unlockedDays = clampTournamentDays(
+          res.quotaUnlock?.validDays ?? res.order.validDays ?? res.order.tickets_count,
+          safeDays
+        );
+        const createdAt =
+          res.quotaUnlock?.createdAt ||
+          res.quotaUnlock?.unlockedAt ||
+          res.order.paid_at ||
+          new Date().toISOString();
+        const expiresAt =
+          res.quotaUnlock?.expiresAt ||
+          res.order.expiresAt ||
+          new Date((Date.parse(createdAt) || Date.now()) + unlockedDays * MS_PER_DAY).toISOString();
+        const verifiedUtr = res.quotaUnlock?.utr ?? res.order.utr ?? cleanUtr;
+        const verifiedPayload: VerifiedTournamentPaymentResult = {
+          balanceTickets: nextBalance,
+          orderId: res.order.order_id,
+          paymentMethod: 'upi_qr',
+          paymentId: res.quotaUnlock?.paymentId || `UPI_${verifiedUtr}`,
+          utr: verifiedUtr,
+          validDays: unlockedDays,
+          amountPaid: res.order.total_amount_inr || unlockedDays * TOURNAMENT_TICKET_PRICE_INR,
+          createdAt,
+          expiresAt,
+          status: 'active',
+        };
+
         setPaidSuccess({
           orderId: res.order.order_id,
-          ticketsCount: res.order.tickets_count,
-          amount: res.order.total_amount_inr,
+          ticketsCount: unlockedDays,
+          amount: verifiedPayload.amountPaid,
           balanceTickets: nextBalance,
-          utr: res.quotaUnlock?.utr ?? res.order.utr ?? cleanUtr,
+          utr: verifiedUtr,
+          paymentId: verifiedPayload.paymentId,
           validDays: unlockedDays,
-          expiresAt: unlockedExpiresAt,
-          status: 'UNLOCKED',
+          expiresAt,
+          status: 'ACTIVE',
         });
-        onPaymentVerified?.(nextBalance);
+        onPaymentVerified?.(nextBalance, verifiedPayload);
         return;
       }
+
       setPendingOrder({
         orderId: res.order.order_id,
         utr: cleanUtr,
@@ -307,7 +485,7 @@ export function TournamentPaymentModal({
       });
     } catch (err) {
       console.error('[TournamentPaymentModal] Unexpected error submitting UTR:', err);
-      setErrorMsg(toSafeErrorMessage(err, 'Network error submitting UTR reference.'));
+      setErrorMsg(toSafeErrorMessage(err, 'Network error confirming payment UTR.'));
     } finally {
       setSubmittingUtr(false);
     }
@@ -331,14 +509,15 @@ export function TournamentPaymentModal({
       });
 
       let keyToUse = getRazorpayKeyId();
-      let amountPaise = Math.max(100, Math.round(totalAmount * 100));
+      let amountPaise = Math.max(100, Math.round(safeDays * TOURNAMENT_TICKET_PRICE_INR * 100));
       let internalOrderId: string | null = null;
       let razorpayOrderId: string | undefined;
 
       if (razorpayAvailable) {
         const headers = await getPaymentAuthHeaders();
         const orderRes = await createTournamentRazorpayOrderApi(headers, {
-          ticketsCount,
+          ticketsCount: safeDays,
+          selectedDays: safeDays,
           customerEmail,
           customerMobile,
         });
@@ -363,7 +542,10 @@ export function TournamentPaymentModal({
         amount: amountPaise,
         currency: 'INR',
         name: 'Star Event Live',
-        description: `${ticketsCount} Tournament Ticket${ticketsCount > 1 ? 's' : ''} (₹${TOURNAMENT_TICKET_PRICE_INR} each)`,
+        description:
+          mode === 'renew'
+            ? `Renew Tournament Validity for ${safeDays} Day${safeDays > 1 ? 's' : ''}`
+            : `Tournament Hosting for ${safeDays} Day${safeDays > 1 ? 's' : ''}`,
         ...(razorpayOrderId ? { order_id: razorpayOrderId } : {}),
         ...(safePrefill ? { prefill: safePrefill } : {}),
         theme: { color: '#EA580C' },
@@ -394,17 +576,52 @@ export function TournamentPaymentModal({
                 razorpayOrderId: toSafeText(resp.razorpay_order_id, ''),
                 razorpayPaymentId: paymentId,
                 razorpaySignature: toSafeText(resp.razorpay_signature, ''),
+                selectedDays: safeDays,
               });
               if (verifyRes.ok && verifyRes.order) {
+                clearActiveQrOrderSession(resolvedScopeKey);
                 emitTournamentQuotaRefresh();
-                const nextBal = verifyRes.balanceTickets ?? ticketsCount;
+                const nextBal = verifyRes.balanceTickets ?? safeDays;
+                const validDays = clampTournamentDays(
+                  verifyRes.quotaUnlock?.validDays ??
+                    verifyRes.order.validDays ??
+                    verifyRes.order.tickets_count,
+                  safeDays
+                );
+                const createdAt =
+                  verifyRes.quotaUnlock?.createdAt ||
+                  verifyRes.order.paid_at ||
+                  new Date().toISOString();
+                const expiresAt =
+                  verifyRes.quotaUnlock?.expiresAt ||
+                  verifyRes.order.expiresAt ||
+                  new Date(
+                    (Date.parse(createdAt) || Date.now()) + validDays * MS_PER_DAY
+                  ).toISOString();
+
+                const verifiedPayload: VerifiedTournamentPaymentResult = {
+                  balanceTickets: nextBal,
+                  orderId: verifyRes.order.order_id,
+                  paymentMethod: 'razorpay',
+                  paymentId,
+                  utr: null,
+                  validDays,
+                  amountPaid: verifyRes.order.total_amount_inr || validDays * TOURNAMENT_TICKET_PRICE_INR,
+                  createdAt,
+                  expiresAt,
+                  status: 'active',
+                };
                 setPaidSuccess({
                   orderId: verifyRes.order.order_id,
-                  ticketsCount: verifyRes.order.tickets_count,
-                  amount: verifyRes.order.total_amount_inr,
+                  ticketsCount: validDays,
+                  amount: verifiedPayload.amountPaid,
                   balanceTickets: nextBal,
+                  paymentId,
+                  validDays,
+                  expiresAt,
+                  status: 'ACTIVE',
                 });
-                onPaymentVerified?.(nextBal);
+                onPaymentVerified?.(nextBal, verifiedPayload);
               } else {
                 setErrorMsg(
                   toSafeErrorMessage(
@@ -421,14 +638,34 @@ export function TournamentPaymentModal({
             return;
           }
 
+          clearActiveQrOrderSession(resolvedScopeKey);
           emitTournamentQuotaRefresh();
+          const nowMsVal = Date.now();
+          const createdAt = new Date(nowMsVal).toISOString();
+          const expiresAt = new Date(nowMsVal + safeDays * MS_PER_DAY).toISOString();
+          const verifiedPayload: VerifiedTournamentPaymentResult = {
+            balanceTickets: safeDays,
+            orderId: paymentId,
+            paymentMethod: 'razorpay',
+            paymentId,
+            utr: null,
+            validDays: safeDays,
+            amountPaid: totalAmount,
+            createdAt,
+            expiresAt,
+            status: 'active',
+          };
           setPaidSuccess({
             orderId: paymentId,
-            ticketsCount,
+            ticketsCount: safeDays,
             amount: totalAmount,
-            balanceTickets: ticketsCount,
+            balanceTickets: safeDays,
+            paymentId,
+            validDays: safeDays,
+            expiresAt,
+            status: 'ACTIVE',
           });
-          onPaymentVerified?.(ticketsCount);
+          onPaymentVerified?.(safeDays, verifiedPayload);
         },
       });
       rzp.on?.('payment.failed', (failPayload) => {
@@ -461,6 +698,27 @@ export function TournamentPaymentModal({
     { id: 'wallet', label: 'Wallet', sub: 'Paytm · PhonePe · Amazon', icon: Wallet },
   ];
 
+  const modalHeading =
+    mode === 'renew'
+      ? 'Renew Tournament'
+      : mode === 'create'
+        ? 'Tournament Hosting Pass'
+        : 'Exceed Tournament Quota';
+
+  const successHeading =
+    mode === 'renew'
+      ? 'Tournament Renewed!'
+      : mode === 'create'
+        ? 'Tournament Created & Active!'
+        : 'Tournament Validity Unlocked!';
+
+  const successCtaLabel =
+    mode === 'renew'
+      ? 'Return to Live Tournament'
+      : mode === 'create'
+        ? 'Done'
+        : 'Continue to Create Tournament';
+
   return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto"
@@ -468,26 +726,26 @@ export function TournamentPaymentModal({
       aria-modal="true"
       aria-labelledby="tournament-payment-modal-title"
     >
-      <div className="w-full max-w-[780px] rounded-2xl bg-white shadow-2xl overflow-hidden my-auto border border-orange-200">
+      <div className="w-full max-w-[820px] rounded-2xl bg-white shadow-2xl overflow-hidden my-auto border border-orange-200">
         {/* Split Razorpay-Style Checkout Container */}
-        <div className="grid grid-cols-1 md:grid-cols-[270px_1fr]">
+        <div className="grid grid-cols-1 md:grid-cols-[290px_1fr]">
           {/* Left Coral / Orange Brand Summary Panel */}
-          <div className="bg-gradient-to-b from-[#EA580C] via-[#DC4C1A] to-[#C2410C] text-white p-5 flex flex-col justify-between gap-5">
-            <div className="space-y-4">
+          <div className="bg-gradient-to-b from-[#EA580C] via-[#DC4C1A] to-[#C2410C] text-white p-5 flex flex-col justify-between gap-4">
+            <div className="space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-lg bg-white text-[#EA580C] font-display font-black text-base flex items-center justify-center shadow-sm shrink-0">
-                    E
+                    S
                   </div>
                   <div className="min-w-0">
                     <h3
                       id="tournament-payment-modal-title"
                       className="font-display font-bold text-sm leading-tight truncate text-white"
                     >
-                      Exceed Tournament Quota
+                      {modalHeading}
                     </h3>
-                    <p className="text-[10px] text-orange-100/90 font-medium">
-                      Star Event Live · ₹{TOURNAMENT_TICKET_PRICE_INR}/Tournament
+                    <p className="text-[10px] text-orange-100/90 font-medium truncate">
+                      {tournamentName ? toSafeText(tournamentName, 'Star Event Live') : `Star Event Live · ₹${TOURNAMENT_TICKET_PRICE_INR}/Day`}
                     </p>
                   </div>
                 </div>
@@ -502,48 +760,36 @@ export function TournamentPaymentModal({
               </div>
 
               {/* Price Summary Box */}
-              <div className="rounded-xl bg-white text-slate-900 p-4 shadow-md space-y-2">
-                <p className="text-[11px] font-semibold text-slate-500">Price Summary</p>
+              <div className="rounded-xl bg-white text-slate-900 p-3.5 shadow-md space-y-1.5">
+                <p className="text-[11px] font-semibold text-slate-500">Total Amount</p>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-display font-black text-3xl text-slate-900 tabular-nums">
                     ₹{totalAmount}
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                    ₹{TOURNAMENT_TICKET_PRICE_INR} ONLY
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                    ₹{TOURNAMENT_TICKET_PRICE_INR} / DAY
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  {ticketsCount} Tournament Ticket{ticketsCount > 1 ? 's' : ''} × ₹
-                  {TOURNAMENT_TICKET_PRICE_INR}
+                <p className="text-[11px] text-slate-600 font-medium">
+                  Validity: <strong className="text-slate-900">{safeDays} {safeDays === 1 ? 'Day' : 'Days'}</strong> ({safeDays * 24} hours)
                 </p>
-
-                {allowTicketCountChange && !pendingOrder && !paidSuccess && (
-                  <div className="pt-2 border-t border-slate-100">
-                    <label
-                      htmlFor="modal-ticket-count"
-                      className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1"
-                    >
-                      No of Tournament Exceed
-                    </label>
-                    <select
-                      id="modal-ticket-count"
-                      value={ticketsCount}
-                      onChange={(e) => setTicketsCount(Number(e.target.value) || 1)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-bold text-slate-900 focus:border-[#EA580C] focus:outline-none"
-                    >
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
-                        <option key={n} value={n}>
-                          {n} Tournament{n > 1 ? 's' : ''} (₹{n * TOURNAMENT_TICKET_PRICE_INR})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
+
+              {/* 1 to 30 Days Validity Selector */}
+              {allowTicketCountChange && !pendingOrder && !paidSuccess && (
+                <TournamentValiditySelector
+                  selectedDays={safeDays}
+                  onChange={setSelectedDays}
+                  title="Select Tournament Validity"
+                  compact
+                  darkSurface
+                  disabled={submittingUtr || startingRazorpay}
+                />
+              )}
 
               {/* Customer Contact Pill */}
               {(customerMobile || customerEmail) && (
-                <div className="rounded-xl bg-white/15 border border-white/20 px-3.5 py-2.5 text-xs text-white flex items-center gap-2">
+                <div className="rounded-xl bg-white/15 border border-white/20 px-3 py-2 text-[11px] text-white flex items-center gap-2">
                   <Smartphone className="w-3.5 h-3.5 text-orange-100 shrink-0" aria-hidden="true" />
                   <span className="truncate font-medium">
                     Using as {customerMobile || customerEmail}
@@ -554,12 +800,12 @@ export function TournamentPaymentModal({
 
             <div className="pt-3 border-t border-white/20 flex items-center gap-2 text-[11px] text-orange-100/90">
               <ShieldCheck className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
-              <span>100% Server-Verified Secure Payment</span>
+              <span>30-min QR Session · Instant Auto-Unlock</span>
             </div>
           </div>
 
           {/* Right White Payment Options Panel */}
-          <div className="bg-white flex flex-col min-h-[420px]">
+          <div className="bg-white flex flex-col min-h-[440px]">
             {/* Top Bar */}
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
               <h4 className="font-display font-bold text-sm text-slate-900">Payment Options</h4>
@@ -580,47 +826,47 @@ export function TournamentPaymentModal({
                 </div>
                 <div className="space-y-1">
                   <h4 className="font-display font-black text-xl text-slate-900">
-                    Tournament Quota Unlocked!
+                    {successHeading}
                   </h4>
                   <p className="text-xs text-slate-600">
-                    ₹{paidSuccess.amount} confirmed · {paidSuccess.ticketsCount} tournament ticket
-                    {paidSuccess.ticketsCount > 1 ? 's' : ''} added to your account.
+                    ₹{paidSuccess.amount} confirmed · Active for{' '}
+                    <strong>
+                      {paidSuccess.validDays} Day{paidSuccess.validDays > 1 ? 's' : ''}
+                    </strong>
+                    .
                   </p>
                 </div>
                 <div className="w-full max-w-xs rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 space-y-1 text-left">
                   <p className="font-bold">
                     Status:{' '}
                     <span className="font-mono font-black text-emerald-700">
-                      {toSafeText(paidSuccess.status, 'UNLOCKED')}
+                      {toSafeText(paidSuccess.status, 'ACTIVE')}
                     </span>
                   </p>
                   <p className="font-bold">
-                    Order ID: <span className="font-mono">{toSafeText(paidSuccess.orderId, '—')}</span>
+                    Order ID:{' '}
+                    <span className="font-mono">{toSafeText(paidSuccess.orderId, '—')}</span>
                   </p>
                   {paidSuccess.utr && (
                     <p className="font-bold">
                       UPI UTR: <span className="font-mono">{toSafeText(paidSuccess.utr, '—')}</span>
                     </p>
                   )}
-                  {typeof paidSuccess.validDays === 'number' && paidSuccess.validDays > 0 && (
+                  {paidSuccess.paymentId && !paidSuccess.utr && (
                     <p className="font-bold">
-                      Valid Days:{' '}
-                      <span className="font-mono">
-                        {paidSuccess.validDays} Day{paidSuccess.validDays > 1 ? 's' : ''}
-                      </span>
-                    </p>
-                  )}
-                  {paidSuccess.expiresAt && (
-                    <p className="font-bold">
-                      Expires On:{' '}
-                      <span className="font-mono">{formatPaymentDateLong(paidSuccess.expiresAt)}</span>
+                      Payment ID:{' '}
+                      <span className="font-mono">{toSafeText(paidSuccess.paymentId, '—')}</span>
                     </p>
                   )}
                   <p className="font-bold">
-                    Balance Tournaments:{' '}
-                    <span className="text-emerald-700 font-black">
-                      {paidSuccess.balanceTickets}
+                    Valid Days:{' '}
+                    <span className="font-mono">
+                      {paidSuccess.validDays} Day{paidSuccess.validDays > 1 ? 's' : ''}
                     </span>
+                  </p>
+                  <p className="font-bold">
+                    Expires On:{' '}
+                    <span className="font-mono">{formatPaymentDateLong(paidSuccess.expiresAt)}</span>
                   </p>
                 </div>
                 <button
@@ -628,7 +874,7 @@ export function TournamentPaymentModal({
                   onClick={onClose}
                   className="px-6 py-2.5 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider"
                 >
-                  Continue to Create Tournament
+                  {successCtaLabel}
                 </button>
               </div>
             ) : pendingOrder ? (
@@ -642,9 +888,8 @@ export function TournamentPaymentModal({
                   </h4>
                   <p className="text-xs text-slate-600">
                     Your 12-digit UTR for <strong>₹{pendingOrder.amount}</strong> (
-                    {pendingOrder.ticketsCount} ticket{pendingOrder.ticketsCount > 1 ? 's' : ''}) is
-                    queued for verification. Once approved, your Balance Tournaments updates
-                    automatically.
+                    {pendingOrder.ticketsCount} day{pendingOrder.ticketsCount > 1 ? 's' : ''}) is
+                    queued for verification.
                   </p>
                 </div>
 
@@ -656,10 +901,6 @@ export function TournamentPaymentModal({
                   <p>
                     <span className="font-bold text-slate-900">UTR Ref:</span>{' '}
                     <span className="font-mono font-bold text-emerald-700">{pendingOrder.utr}</span>
-                  </p>
-                  <p>
-                    <span className="font-bold text-slate-900">Status:</span>{' '}
-                    <span className="font-bold text-amber-700">Pending Verification</span>
                   </p>
                 </div>
 
@@ -697,8 +938,8 @@ export function TournamentPaymentModal({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 grid grid-cols-1 sm:grid-cols-[155px_1fr]">
-                {/* Payment Method Sidebar Tabs (UPI, Cards, Netbanking, Wallet) */}
+              <div className="flex-1 grid grid-cols-1 sm:grid-cols-[150px_1fr]">
+                {/* Payment Method Sidebar Tabs */}
                 <div className="border-b sm:border-b-0 sm:border-r border-slate-200 bg-slate-50/70 p-2 flex sm:flex-col gap-1 overflow-x-auto">
                   {methodTabs.map((tab) => {
                     const Icon = tab.icon;
@@ -730,28 +971,50 @@ export function TournamentPaymentModal({
                 <div className="p-4 sm:p-5 space-y-3.5">
                   {methodTab === 'upi' ? (
                     <>
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-slate-800">UPI QR</p>
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyUpi()}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-700"
-                        >
-                          {copiedUpi ? (
-                            <>
-                              <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
-                              <span>Copied UPI</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" aria-hidden="true" />
-                              <span>{qrState?.upiId || 'crushyyphotography@oksbi'}</span>
-                            </>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <p className="text-xs font-bold text-slate-800">UPI QR</p>
+                          {qrState?.qrExpiresAt && (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-mono font-bold text-emerald-700">
+                              <Clock className="w-2.5 h-2.5" aria-hidden="true" />
+                              {formatQrSessionRemaining(qrState.qrExpiresAt, nowMs)}
+                            </span>
                           )}
-                        </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void generateUpiOrder(safeDays, true)}
+                            disabled={qrLoading}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-orange-50 hover:bg-orange-100 border border-orange-200 text-[10px] font-bold text-[#C2410C] disabled:opacity-50"
+                          >
+                            <RefreshCw
+                              className={`w-3 h-3 ${qrLoading ? 'animate-spin' : ''}`}
+                              aria-hidden="true"
+                            />
+                            <span>Retry QR</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyUpi()}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-[10px] font-bold text-slate-700"
+                          >
+                            {copiedUpi ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                                <span>Copied</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" aria-hidden="true" />
+                                <span>{qrState?.upiId || 'crushyyphotography@oksbi'}</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Scannable QR Box (Razorpay UPI QR Style) */}
+                      {/* Scannable QR Box */}
                       <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex flex-col sm:flex-row items-center gap-3.5">
                         <div className="w-36 h-36 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 p-1.5">
                           {qrLoading ? (
@@ -768,7 +1031,7 @@ export function TournamentPaymentModal({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => void generateUpiOrder(ticketsCount)}
+                              onClick={() => void generateUpiOrder(safeDays, true)}
                               className="px-2.5 py-1.5 rounded bg-slate-900 text-white text-[11px] font-bold"
                             >
                               Retry QR
@@ -778,7 +1041,8 @@ export function TournamentPaymentModal({
 
                         <div className="space-y-2 text-center sm:text-left min-w-0 flex-1">
                           <p className="text-xs font-bold text-slate-900">
-                            Scan the QR using any UPI App
+                            Scan &amp; Pay ₹{totalAmount} ({safeDays}{' '}
+                            {safeDays === 1 ? 'Day' : 'Days'})
                           </p>
                           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5 text-[10px] font-extrabold">
                             <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
@@ -800,6 +1064,11 @@ export function TournamentPaymentModal({
                               {qrState?.payeeName || 'Crushyyphotography'}
                             </strong>
                           </p>
+                          {qrState?.orderId && (
+                            <p className="text-[10px] font-mono text-slate-400 truncate">
+                              Order: {qrState.orderId}
+                            </p>
+                          )}
                           {qrState?.upiUri && (
                             <a
                               href={qrState.upiUri}
@@ -836,6 +1105,12 @@ export function TournamentPaymentModal({
                           />
                         </div>
 
+                        {infoMsg && (
+                          <div className="px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium">
+                            {toSafeText(infoMsg, '')}
+                          </div>
+                        )}
+
                         {errorMsg && (
                           <div
                             role="alert"
@@ -848,18 +1123,18 @@ export function TournamentPaymentModal({
 
                         <button
                           type="submit"
-                          disabled={submittingUtr || qrLoading || !qrState}
+                          disabled={submittingUtr || qrLoading}
                           className="w-full py-2.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-sm transition-colors"
                         >
                           {submittingUtr ? (
                             <>
                               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                              <span>Submitting Payment Proof...</span>
+                              <span>Confirming Payment...</span>
                             </>
                           ) : (
                             <>
                               <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                              <span>Confirm ₹{totalAmount} Payment</span>
+                              <span>Confirm Payment (₹{totalAmount})</span>
                             </>
                           )}
                         </button>
@@ -880,10 +1155,13 @@ export function TournamentPaymentModal({
                     <div className="h-full flex flex-col justify-center space-y-4 py-4">
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
                         <p className="text-sm font-bold text-slate-900 capitalize">
-                          {methodTab} Payment — ₹{totalAmount}
+                          {methodTab} Payment — ₹{totalAmount} ({safeDays}{' '}
+                          {safeDays === 1 ? 'Day' : 'Days'})
                         </p>
                         <p className="text-xs text-slate-600">
-                          Proceed with Razorpay secure checkout to pay ₹{totalAmount} via {methodTab} (UPI, Cards, Netbanking &amp; Wallets).
+                          Proceed with Razorpay secure checkout to pay ₹{totalAmount} (
+                          {safeDays * 100} paise) via {methodTab} and unlock your tournament
+                          instantly.
                         </p>
                       </div>
 
@@ -904,7 +1182,7 @@ export function TournamentPaymentModal({
                       >
                         {startingRazorpay
                           ? 'Opening Razorpay Checkout...'
-                          : `Pay ₹${totalAmount} with Razorpay`}
+                          : `Pay ₹${totalAmount} Instantly via Razorpay`}
                       </button>
                     </div>
                   )}

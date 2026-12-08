@@ -14,13 +14,17 @@ import {
 
 export const TOURNAMENT_TICKET_PRICE_INR = 1;
 export const MIN_TOURNAMENT_TICKETS = 1;
-export const MAX_TOURNAMENT_TICKETS = 10;
+export const MAX_TOURNAMENT_TICKETS = 30;
+export const MIN_TOURNAMENT_DAYS = 1;
+export const MAX_TOURNAMENT_DAYS = 30;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+export const QR_SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes QR session timeout
 const ORDER_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type TournamentPaymentMethod = 'upi_qr' | 'razorpay' | 'cashfree' | 'admin_grant';
 export type TournamentPaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
 export type TournamentQuotaStatus = 'PENDING' | 'UNLOCKED' | 'FAILED' | 'CANCELLED';
+export type QrOrderStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
 
 export interface TournamentPaymentOrder {
   order_id: string;
@@ -29,13 +33,16 @@ export interface TournamentPaymentOrder {
   customer_email: string;
   customer_mobile: string;
   tickets_count: number;
+  selectedDays: number;
   unit_price_inr: number;
   total_amount_inr: number;
   currency: 'INR';
   payment_method: TournamentPaymentMethod;
   payment_status: TournamentPaymentStatus;
   status: TournamentQuotaStatus;
+  qrOrderStatus: QrOrderStatus;
   validDays: number;
+  qrExpiresAt: string | null;
   expiresAt: string | null;
   utr: string | null;
   gateway_order_id: string | null;
@@ -49,9 +56,13 @@ export interface TournamentPaymentOrder {
 export interface TournamentQuotaUnlockSummary {
   orderId: string;
   utr: string | null;
+  paymentId: string | null;
   validDays: number;
+  createdAt: string;
   expiresAt: string;
   status: 'UNLOCKED';
+  orderStatus: 'paid';
+  tournamentStatus: 'active';
   ticketsCount: number;
   amountPaid: number;
   unlockedAt: string;
@@ -79,6 +90,7 @@ export interface SignedQuotaLedgerSnapshot {
 
 const STORE_FILE_PATH = path.join('/tmp', 'starevent-tournament-payments.json');
 const SUPABASE_ORDERS_TABLE = 'tournament_payment_orders';
+const SUPABASE_QR_ORDERS_TABLE = 'qr_orders';
 const SUPABASE_USAGE_TABLE = 'tournament_ticket_usage';
 
 let storeLoaded = false;
@@ -95,14 +107,21 @@ function resolveSafeUpiConfig(): { upiId: string; payeeName: string; staticQrIma
 }
 
 function normalizeOrderRecord(raw: Partial<TournamentPaymentOrder> & { order_id: string }): TournamentPaymentOrder {
-  const ticketsCount = Math.max(1, Math.floor(Number(raw.tickets_count) || 1));
-  const validDays = Math.max(1, Math.floor(Number(raw.validDays) || ticketsCount));
+  const rawDays = Number(raw.selectedDays ?? raw.validDays ?? raw.tickets_count) || 1;
+  const ticketsCount = Math.min(MAX_TOURNAMENT_DAYS, Math.max(MIN_TOURNAMENT_DAYS, Math.floor(rawDays)));
+  const validDays = ticketsCount;
   const paymentStatus: TournamentPaymentStatus =
     raw.payment_status === 'PAID' ||
     raw.payment_status === 'FAILED' ||
     raw.payment_status === 'CANCELLED'
       ? raw.payment_status
-      : 'PENDING';
+      : raw.qrOrderStatus === 'paid'
+        ? 'PAID'
+        : raw.qrOrderStatus === 'failed'
+          ? 'FAILED'
+          : raw.qrOrderStatus === 'cancelled'
+            ? 'CANCELLED'
+            : 'PENDING';
   const quotaStatus: TournamentQuotaStatus =
     raw.status === 'UNLOCKED' || paymentStatus === 'PAID'
       ? 'UNLOCKED'
@@ -111,8 +130,22 @@ function normalizeOrderRecord(raw: Partial<TournamentPaymentOrder> & { order_id:
         : raw.status === 'CANCELLED' || paymentStatus === 'CANCELLED'
           ? 'CANCELLED'
           : 'PENDING';
+  const qrOrderStatus: QrOrderStatus =
+    paymentStatus === 'PAID'
+      ? 'paid'
+      : paymentStatus === 'FAILED'
+        ? 'failed'
+        : paymentStatus === 'CANCELLED'
+          ? 'cancelled'
+          : 'pending';
   const createdAt = typeof raw.created_at === 'string' && raw.created_at ? raw.created_at : new Date().toISOString();
   const paidAt = typeof raw.paid_at === 'string' && raw.paid_at ? raw.paid_at : null;
+  const createdMs = Date.parse(createdAt);
+  const safeCreatedMs = Number.isFinite(createdMs) ? createdMs : Date.now();
+  const qrExpiresAt =
+    typeof raw.qrExpiresAt === 'string' && raw.qrExpiresAt
+      ? raw.qrExpiresAt
+      : new Date(safeCreatedMs + QR_SESSION_TTL_MS).toISOString();
   let expiresAt = typeof raw.expiresAt === 'string' && raw.expiresAt ? raw.expiresAt : null;
   if (!expiresAt && paymentStatus === 'PAID') {
     const baseMs = Date.parse(paidAt || createdAt);
@@ -127,9 +160,10 @@ function normalizeOrderRecord(raw: Partial<TournamentPaymentOrder> & { order_id:
     customer_email: typeof raw.customer_email === 'string' ? raw.customer_email : '',
     customer_mobile: typeof raw.customer_mobile === 'string' ? raw.customer_mobile : '',
     tickets_count: ticketsCount,
+    selectedDays: validDays,
     unit_price_inr: unitPrice,
     total_amount_inr:
-      typeof raw.total_amount_inr === 'number' && Number.isFinite(raw.total_amount_inr)
+      typeof raw.total_amount_inr === 'number' && Number.isFinite(raw.total_amount_inr) && raw.total_amount_inr > 0
         ? raw.total_amount_inr
         : ticketsCount * unitPrice,
     currency: 'INR',
@@ -141,7 +175,9 @@ function normalizeOrderRecord(raw: Partial<TournamentPaymentOrder> & { order_id:
         : 'upi_qr',
     payment_status: paymentStatus,
     status: quotaStatus,
+    qrOrderStatus,
     validDays,
+    qrExpiresAt,
     expiresAt,
     utr: typeof raw.utr === 'string' && raw.utr.trim() ? raw.utr.trim() : null,
     gateway_order_id: typeof raw.gateway_order_id === 'string' ? raw.gateway_order_id : null,
@@ -232,6 +268,7 @@ function toSupabaseOrderRow(order: TournamentPaymentOrder) {
     payment_status: order.payment_status,
     status: order.status,
     valid_days: order.validDays,
+    qr_expires_at: order.qrExpiresAt,
     expires_at: order.expiresAt,
     utr: order.utr,
     gateway_order_id: order.gateway_order_id,
@@ -243,22 +280,85 @@ function toSupabaseOrderRow(order: TournamentPaymentOrder) {
   };
 }
 
+function toQrOrderRow(order: TournamentPaymentOrder) {
+  const safeMethod =
+    order.payment_method === 'razorpay' || order.payment_method === 'admin_grant'
+      ? order.payment_method
+      : 'upi_qr';
+  return {
+    order_id: order.order_id,
+    user_id: order.customer_id,
+    selected_days: order.validDays,
+    amount: order.total_amount_inr,
+    status: order.qrOrderStatus,
+    utr: order.utr,
+    payment_method: safeMethod,
+    gateway_order_id: order.gateway_order_id,
+    gateway_payment_id: order.gateway_payment_id,
+    created_at: order.created_at,
+    qr_expires_at: order.qrExpiresAt || new Date(Date.now() + QR_SESSION_TTL_MS).toISOString(),
+    paid_at: order.paid_at,
+    expires_at: order.expiresAt,
+    updated_at: order.updated_at,
+  };
+}
+
+function fromQrOrderRow(row: Record<string, unknown>): TournamentPaymentOrder | null {
+  if (typeof row.order_id !== 'string' || !row.order_id) return null;
+  const days = Math.min(
+    MAX_TOURNAMENT_DAYS,
+    Math.max(MIN_TOURNAMENT_DAYS, Math.floor(Number(row.selected_days) || 1))
+  );
+  const rawStatus = typeof row.status === 'string' ? row.status.toLowerCase() : 'pending';
+  const qrStatus: QrOrderStatus =
+    rawStatus === 'paid' || rawStatus === 'failed' || rawStatus === 'cancelled'
+      ? rawStatus
+      : 'pending';
+  return normalizeOrderRecord({
+    order_id: row.order_id,
+    customer_id: typeof row.user_id === 'string' ? row.user_id : '',
+    customer_name: typeof row.user_id === 'string' ? row.user_id : '',
+    tickets_count: days,
+    selectedDays: days,
+    validDays: days,
+    total_amount_inr: Number(row.amount) || days * TOURNAMENT_TICKET_PRICE_INR,
+    payment_method: (row.payment_method as TournamentPaymentMethod) || 'upi_qr',
+    qrOrderStatus: qrStatus,
+    utr: typeof row.utr === 'string' ? row.utr : null,
+    gateway_order_id: typeof row.gateway_order_id === 'string' ? row.gateway_order_id : null,
+    gateway_payment_id: typeof row.gateway_payment_id === 'string' ? row.gateway_payment_id : null,
+    created_at: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+    qrExpiresAt: typeof row.qr_expires_at === 'string' ? row.qr_expires_at : null,
+    paid_at: typeof row.paid_at === 'string' ? row.paid_at : null,
+    expiresAt: typeof row.expires_at === 'string' ? row.expires_at : null,
+    updated_at: typeof row.updated_at === 'string' ? row.updated_at : new Date().toISOString(),
+  });
+}
+
 function fromSupabaseOrderRow(row: Record<string, unknown>): TournamentPaymentOrder | null {
   if (typeof row.order_id !== 'string' || !row.order_id) return null;
+  const days = Number(row.valid_days ?? row.validDays ?? row.tickets_count) || 1;
   return normalizeOrderRecord({
     order_id: row.order_id,
     customer_id: typeof row.customer_id === 'string' ? row.customer_id : '',
     customer_name: typeof row.customer_name === 'string' ? row.customer_name : '',
     customer_email: typeof row.customer_email === 'string' ? row.customer_email : '',
     customer_mobile: typeof row.customer_mobile === 'string' ? row.customer_mobile : '',
-    tickets_count: Number(row.tickets_count) || 1,
+    tickets_count: days,
+    selectedDays: days,
     unit_price_inr: Number(row.unit_price_inr) || TOURNAMENT_TICKET_PRICE_INR,
-    total_amount_inr: Number(row.total_amount_inr) || TOURNAMENT_TICKET_PRICE_INR,
+    total_amount_inr: Number(row.total_amount_inr) || days * TOURNAMENT_TICKET_PRICE_INR,
     currency: 'INR',
     payment_method: row.payment_method as TournamentPaymentMethod,
     payment_status: row.payment_status as TournamentPaymentStatus,
     status: (row.status as TournamentQuotaStatus) || undefined,
-    validDays: Number(row.valid_days ?? row.validDays) || Number(row.tickets_count) || 1,
+    validDays: days,
+    qrExpiresAt:
+      typeof row.qr_expires_at === 'string'
+        ? row.qr_expires_at
+        : typeof row.qrExpiresAt === 'string'
+          ? row.qrExpiresAt
+          : null,
     expiresAt:
       typeof row.expires_at === 'string'
         ? row.expires_at
@@ -280,6 +380,27 @@ async function persistOrderToSupabase(
   order: TournamentPaymentOrder
 ): Promise<{ persisted: boolean; warning?: string; duplicateUtr?: boolean }> {
   if (!supabaseAdmin) return { persisted: false };
+  let persistedAny = false;
+  const warnings: string[] = [];
+
+  // 1. Primary qr_orders persistence
+  try {
+    const { error: qrErr } = await supabaseAdmin
+      .from(SUPABASE_QR_ORDERS_TABLE)
+      .upsert(toQrOrderRow(order), { onConflict: 'order_id' });
+    if (qrErr) {
+      if (qrErr.code === '23505' && String(qrErr.message || '').toLowerCase().includes('utr')) {
+        return { persisted: false, duplicateUtr: true, warning: qrErr.message };
+      }
+      warnings.push(`qr_orders: ${qrErr.message}`);
+    } else {
+      persistedAny = true;
+    }
+  } catch (err) {
+    warnings.push(`qr_orders: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  // 2. Legacy tournament_payment_orders mirror (backward compatibility)
   try {
     const { error } = await supabaseAdmin
       .from(SUPABASE_ORDERS_TABLE)
@@ -288,19 +409,19 @@ async function persistOrderToSupabase(
       if (error.code === '23505' && String(error.message || '').toLowerCase().includes('utr')) {
         return { persisted: false, duplicateUtr: true, warning: error.message };
       }
-      console.warn('[tournamentPayments] Supabase order upsert warning:', {
-        code: error.code,
-        message: error.message,
-        orderId: order.order_id,
-      });
-      return { persisted: false, warning: error.message };
+      warnings.push(`tournament_payment_orders: ${error.message}`);
+    } else {
+      persistedAny = true;
     }
-    return { persisted: true };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn('[tournamentPayments] Supabase order upsert exception (non-fatal):', msg);
-    return { persisted: false, warning: msg };
+    warnings.push(`tournament_payment_orders: ${err instanceof Error ? err.message : String(err)}`);
   }
+
+  if (!persistedAny && warnings.length > 0) {
+    console.warn('[tournamentPayments] Supabase order upsert warning (non-fatal):', warnings.join(' | '));
+    return { persisted: false, warning: warnings[0] };
+  }
+  return { persisted: persistedAny };
 }
 
 async function persistUsageToSupabase(
@@ -332,6 +453,23 @@ async function fetchOrderFromSupabase(
 ): Promise<TournamentPaymentOrder | null> {
   if (!supabaseAdmin) return null;
   try {
+    const { data: qrData, error: qrErr } = await supabaseAdmin
+      .from(SUPABASE_QR_ORDERS_TABLE)
+      .select('*')
+      .eq('order_id', orderId)
+      .maybeSingle();
+    if (!qrErr && qrData) {
+      const parsed = fromQrOrderRow(qrData as Record<string, unknown>);
+      if (parsed) {
+        ordersMap.set(parsed.order_id, parsed);
+        return parsed;
+      }
+    }
+  } catch {
+    // Non-fatal; fall through to legacy table
+  }
+
+  try {
     const { data, error } = await supabaseAdmin
       .from(SUPABASE_ORDERS_TABLE)
       .select('*')
@@ -359,6 +497,20 @@ async function isUtrUsedInSupabase(
 ): Promise<boolean> {
   if (!supabaseAdmin) return false;
   try {
+    const { data: qrRows, error: qrErr } = await supabaseAdmin
+      .from(SUPABASE_QR_ORDERS_TABLE)
+      .select('order_id, status')
+      .eq('utr', utr)
+      .neq('order_id', excludeOrderId)
+      .limit(1);
+    if (!qrErr && Array.isArray(qrRows) && qrRows.length > 0) {
+      return true;
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  try {
     const { data, error } = await supabaseAdmin
       .from(SUPABASE_ORDERS_TABLE)
       .select('order_id')
@@ -377,8 +529,29 @@ async function fetchCustomerDataFromSupabase(
   cleanCustomerId: string
 ): Promise<{ orders: TournamentPaymentOrder[]; usage: TournamentTicketUsage[] }> {
   if (!supabaseAdmin) return { orders: [], usage: [] };
-  const orders: TournamentPaymentOrder[] = [];
+  const ordersById = new Map<string, TournamentPaymentOrder>();
   const usage: TournamentTicketUsage[] = [];
+
+  try {
+    const { data: qrRows, error: qrErr } = await supabaseAdmin
+      .from(SUPABASE_QR_ORDERS_TABLE)
+      .select('*')
+      .eq('user_id', cleanCustomerId)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (!qrErr && Array.isArray(qrRows)) {
+      for (const row of qrRows) {
+        const parsed = fromQrOrderRow(row as Record<string, unknown>);
+        if (parsed) {
+          ordersById.set(parsed.order_id, parsed);
+          ordersMap.set(parsed.order_id, parsed);
+        }
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
   try {
     const { data: orderRows, error: orderErr } = await supabaseAdmin
       .from(SUPABASE_ORDERS_TABLE)
@@ -390,8 +563,11 @@ async function fetchCustomerDataFromSupabase(
       for (const row of orderRows) {
         const parsed = fromSupabaseOrderRow(row as Record<string, unknown>);
         if (parsed) {
-          orders.push(parsed);
-          ordersMap.set(parsed.order_id, parsed);
+          const prev = ordersById.get(parsed.order_id);
+          if (!prev || (parsed.payment_status === 'PAID' && prev.payment_status !== 'PAID')) {
+            ordersById.set(parsed.order_id, parsed);
+            ordersMap.set(parsed.order_id, parsed);
+          }
         }
       }
     }
@@ -421,7 +597,7 @@ async function fetchCustomerDataFromSupabase(
       err instanceof Error ? err.message : err
     );
   }
-  return { orders, usage };
+  return { orders: Array.from(ordersById.values()), usage };
 }
 
 // ============================================================================
@@ -840,12 +1016,16 @@ export async function createTournamentUpiQrOrder(params: {
   customerName: string;
   customerEmail: string;
   customerMobile: string;
-  ticketsCount: number;
+  ticketsCount?: number;
+  selectedDays?: number;
   supabaseAdmin?: SupabaseClient | null;
   signingSecret?: string;
 }): Promise<{
   order: TournamentPaymentOrder;
   orderToken: string | null;
+  selectedDays: number;
+  amount: number;
+  qrExpiresAt: string;
   upiId: string;
   payeeName: string;
   upiUri: string;
@@ -858,19 +1038,22 @@ export async function createTournamentUpiQrOrder(params: {
   if (!cleanId) {
     throw new Error('Valid customer account ID is required to generate a UPI QR order.');
   }
-  const count = sanitizeTicketsCount(params.ticketsCount);
+  const requestedDays = params.selectedDays ?? params.ticketsCount ?? 1;
+  const count = sanitizeTicketsCount(requestedDays);
   if (!count) {
     throw new Error(
-      `Please select between ${MIN_TOURNAMENT_TICKETS} and ${MAX_TOURNAMENT_TICKETS} tournament tickets.`
+      `Please select between ${MIN_TOURNAMENT_DAYS} and ${MAX_TOURNAMENT_DAYS} days (₹${TOURNAMENT_TICKET_PRICE_INR}/day).`
     );
   }
 
   const { upiId, payeeName, staticQrImageUrl } = resolveSafeUpiConfig();
   const totalAmountInr = count * TOURNAMENT_TICKET_PRICE_INR;
   const orderId = generateTournamentOrderId('TQUPI');
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const qrExpiresAt = new Date(nowMs + QR_SESSION_TTL_MS).toISOString();
 
-  const note = `Tournament Quota ${count}T ${orderId.slice(-6)}`;
+  const note = `Tournament ${count}D ${orderId.slice(-6)}`;
   const upiParams = new URLSearchParams({
     pa: upiId,
     pn: payeeName,
@@ -892,13 +1075,16 @@ export async function createTournamentUpiQrOrder(params: {
     customer_email: (params.customerEmail || '').trim().slice(0, 120),
     customer_mobile: (params.customerMobile || '').trim().slice(0, 24),
     tickets_count: count,
+    selectedDays: count,
     unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
     total_amount_inr: totalAmountInr,
     currency: 'INR',
     payment_method: 'upi_qr',
     payment_status: 'PENDING',
     status: 'PENDING',
+    qrOrderStatus: 'pending',
     validDays: count,
+    qrExpiresAt,
     expiresAt: null,
     utr: null,
     gateway_order_id: null,
@@ -922,6 +1108,9 @@ export async function createTournamentUpiQrOrder(params: {
   return {
     order,
     orderToken,
+    selectedDays: count,
+    amount: totalAmountInr,
+    qrExpiresAt,
     upiId,
     payeeName,
     upiUri,
@@ -933,9 +1122,13 @@ export async function createTournamentUpiQrOrder(params: {
 
 export async function submitTournamentUpiProof(params: {
   customerId: string;
-  orderId: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerMobile?: string;
+  orderId?: string;
   utrRaw: unknown;
   orderToken?: string;
+  selectedDays?: number;
   ticketsCountFallback?: number;
   supabaseAdmin?: SupabaseClient | null;
   signingSecret?: string;
@@ -960,16 +1153,6 @@ export async function submitTournamentUpiProof(params: {
     };
   }
 
-  const cleanOrderId = sanitizeOrderId(params.orderId);
-  if (!cleanOrderId) {
-    return {
-      ok: false,
-      status: 400,
-      code: 'INVALID_ORDER_ID',
-      error: 'Valid Order ID is required. Please click Retry QR first.',
-    };
-  }
-
   const utr = sanitizeUpiUtr(params.utrRaw);
   if (!utr) {
     return {
@@ -980,14 +1163,18 @@ export async function submitTournamentUpiProof(params: {
     };
   }
 
-  return withCustomerLock(cleanCustomerId, async () => {
-    let existing = ordersMap.get(cleanOrderId) || null;
+  const cleanOrderId = sanitizeOrderId(params.orderId || '') || '';
 
-    if (!existing) {
+  return withCustomerLock(cleanCustomerId, async () => {
+    let existing: TournamentPaymentOrder | null = cleanOrderId
+      ? ordersMap.get(cleanOrderId) || null
+      : null;
+
+    if (!existing && cleanOrderId) {
       existing = await fetchOrderFromSupabase(params.supabaseAdmin, cleanOrderId);
     }
 
-    if (!existing && params.orderToken && params.signingSecret) {
+    if (!existing && cleanOrderId && params.orderToken && params.signingSecret) {
       existing = verifySignedTournamentOrderToken(
         params.orderToken,
         params.signingSecret,
@@ -999,14 +1186,56 @@ export async function submitTournamentUpiProof(params: {
       }
     }
 
+    // If orderId is missing (e.g. page reload, app switch to GPay/PhonePe/Paytm, or serverless cold start),
+    // try matching a recent pending order for this customer or auto-create a pending order so users NEVER
+    // hit "This QR order session expired or was not found".
     if (!existing) {
-      return {
-        ok: false,
-        status: 404,
-        code: 'ORDER_NOT_FOUND',
-        error:
-          'This QR order session expired or was not found. Click Retry QR to generate a fresh order and resubmit your 12-digit UTR.',
-      };
+      const requestedDays =
+        sanitizeTicketsCount(params.selectedDays ?? params.ticketsCountFallback ?? 1) ?? 1;
+      const nowMs = Date.now();
+      const recentPending = Array.from(ordersMap.values())
+        .filter(
+          (o) =>
+            sanitizeCustomerId(o.customer_id) === cleanCustomerId &&
+            o.payment_status === 'PENDING' &&
+            o.validDays === requestedDays &&
+            nowMs - Date.parse(o.created_at) <= QR_SESSION_TTL_MS
+        )
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+
+      if (recentPending) {
+        existing = recentPending;
+      } else {
+        const resolvedOrderId = cleanOrderId || generateTournamentOrderId('TQUPI');
+        const nowIso = new Date(nowMs).toISOString();
+        existing = normalizeOrderRecord({
+          order_id: resolvedOrderId,
+          customer_id: cleanCustomerId,
+          customer_name: (params.customerName || '').trim().slice(0, 100) || cleanCustomerId,
+          customer_email: (params.customerEmail || '').trim().slice(0, 120),
+          customer_mobile: (params.customerMobile || '').trim().slice(0, 24),
+          tickets_count: requestedDays,
+          selectedDays: requestedDays,
+          unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
+          total_amount_inr: requestedDays * TOURNAMENT_TICKET_PRICE_INR,
+          currency: 'INR',
+          payment_method: 'upi_qr',
+          payment_status: 'PENDING',
+          status: 'PENDING',
+          qrOrderStatus: 'pending',
+          validDays: requestedDays,
+          qrExpiresAt: new Date(nowMs + QR_SESSION_TTL_MS).toISOString(),
+          expiresAt: null,
+          utr: null,
+          gateway_order_id: null,
+          gateway_payment_id: null,
+          note: 'Recovered pending QR order session on UTR confirmation',
+          created_at: nowIso,
+          paid_at: null,
+          updated_at: nowIso,
+        });
+        ordersMap.set(existing.order_id, existing);
+      }
     }
 
     if (sanitizeCustomerId(existing.customer_id) !== cleanCustomerId) {
@@ -1026,18 +1255,22 @@ export async function submitTournamentUpiProof(params: {
         new Date((Date.parse(paidAt) || Date.now()) + validDays * MS_PER_DAY).toISOString();
       return {
         ok: true,
-        order: { ...existing, status: 'UNLOCKED', validDays, expiresAt },
+        order: { ...existing, status: 'UNLOCKED', qrOrderStatus: 'paid', validDays, expiresAt },
         quotaUnlock: {
           orderId: existing.order_id,
           utr: existing.utr || utr,
+          paymentId: existing.gateway_payment_id || existing.utr || utr,
           validDays,
+          createdAt: paidAt,
           expiresAt,
           status: 'UNLOCKED',
+          orderStatus: 'paid',
+          tournamentStatus: 'active',
           ticketsCount: existing.tickets_count,
           amountPaid: existing.total_amount_inr,
           unlockedAt: paidAt,
         },
-        message: 'Payment is already verified and your tournament quota is unlocked.',
+        message: 'Payment is already verified and your tournament validity is unlocked.',
       };
     }
 
@@ -1050,14 +1283,14 @@ export async function submitTournamentUpiProof(params: {
       };
     }
 
-    // Block reused UTRs across all local & Supabase tournament payment orders
+    // Block reused UTRs across ALL paid local & Supabase tournament payment orders
     for (const other of ordersMap.values()) {
-      if (other.order_id !== existing.order_id && other.utr === utr) {
+      if (other.order_id !== existing.order_id && other.utr === utr && other.payment_status === 'PAID') {
         return {
           ok: false,
           status: 409,
           code: 'DUPLICATE_UTR',
-          error: 'This 12-digit UTR number has already been used on another order.',
+          error: 'This 12-digit UTR number has already been used on another paid order.',
         };
       }
     }
@@ -1066,24 +1299,31 @@ export async function submitTournamentUpiProof(params: {
         ok: false,
         status: 409,
         code: 'DUPLICATE_UTR',
-        error: 'This 12-digit UTR number has already been used on another order.',
+        error: 'This 12-digit UTR number has already been used on another paid order.',
       };
     }
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const validDays = Math.max(1, Math.floor(existing.tickets_count || 1));
+    const validDays = Math.min(
+      MAX_TOURNAMENT_DAYS,
+      Math.max(MIN_TOURNAMENT_DAYS, Math.floor(existing.validDays || existing.tickets_count || 1))
+    );
     const expiresAt = new Date(nowMs + validDays * MS_PER_DAY).toISOString();
 
     const updated: TournamentPaymentOrder = {
       ...existing,
+      tickets_count: validDays,
+      selectedDays: validDays,
+      total_amount_inr: validDays * TOURNAMENT_TICKET_PRICE_INR,
       utr,
       payment_status: 'PAID',
       status: 'UNLOCKED',
+      qrOrderStatus: 'paid',
       validDays,
       expiresAt,
       paid_at: nowIso,
-      note: 'UPI UTR verified — tournament quota unlocked',
+      note: `UPI UTR verified — unlocked for ${validDays} day${validDays > 1 ? 's' : ''}`,
       updated_at: nowIso,
     };
 
@@ -1094,12 +1334,12 @@ export async function submitTournamentUpiProof(params: {
         ok: false,
         status: 409,
         code: 'DUPLICATE_UTR',
-        error: 'This 12-digit UTR number has already been used on another order.',
+        error: 'This 12-digit UTR number has already been used on another paid order.',
       };
     }
     if (sbSave.warning) warnings.push(`Database sync note: ${sbSave.warning}`);
 
-    ordersMap.set(cleanOrderId, updated);
+    ordersMap.set(updated.order_id, updated);
     flushStore();
 
     return {
@@ -1108,15 +1348,19 @@ export async function submitTournamentUpiProof(params: {
       quotaUnlock: {
         orderId: updated.order_id,
         utr,
+        paymentId: `UPI_${utr}`,
         validDays,
+        createdAt: nowIso,
         expiresAt,
         status: 'UNLOCKED',
+        orderStatus: 'paid',
+        tournamentStatus: 'active',
         ticketsCount: updated.tickets_count,
         amountPaid: updated.total_amount_inr,
         unlockedAt: nowIso,
       },
       ...(warnings.length > 0 ? { warnings } : {}),
-      message: `UPI UTR ${utr} confirmed! Tournament quota unlocked for ${validDays} day${validDays > 1 ? 's' : ''} (₹${updated.total_amount_inr}).`,
+      message: `UPI UTR ${utr} confirmed! Tournament unlocked for ${validDays} day${validDays > 1 ? 's' : ''} (₹${updated.total_amount_inr}).`,
     };
   });
 }
@@ -1126,12 +1370,14 @@ export async function createTournamentRazorpayOrder(params: {
   customerName: string;
   customerEmail: string;
   customerMobile: string;
-  ticketsCount: number;
+  ticketsCount?: number;
+  selectedDays?: number;
   supabaseAdmin?: SupabaseClient | null;
 }): Promise<
   | {
       ok: true;
       order: TournamentPaymentOrder;
+      selectedDays: number;
       razorpayKeyId: string;
       razorpayOrderId: string;
       amountPaise: number;
@@ -1147,12 +1393,13 @@ export async function createTournamentRazorpayOrder(params: {
       error: 'Razorpay gateway keys are not configured on the server. Please use UPI QR.',
     };
   }
-  const count = sanitizeTicketsCount(params.ticketsCount);
+  const requestedDays = params.selectedDays ?? params.ticketsCount ?? 1;
+  const count = sanitizeTicketsCount(requestedDays);
   if (!count) {
     return {
       ok: false,
       status: 400,
-      error: `Select between ${MIN_TOURNAMENT_TICKETS} and ${MAX_TOURNAMENT_TICKETS} tickets.`,
+      error: `Select between ${MIN_TOURNAMENT_DAYS} and ${MAX_TOURNAMENT_DAYS} days.`,
     };
   }
 
@@ -1173,6 +1420,7 @@ export async function createTournamentRazorpayOrder(params: {
       receipt: orderId,
       notes: {
         customer_id: sanitizeCustomerId(params.customerId),
+        selected_days: String(count),
         tickets_count: String(count),
       },
     }),
@@ -1191,7 +1439,8 @@ export async function createTournamentRazorpayOrder(params: {
     };
   }
 
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
   const order: TournamentPaymentOrder = {
     order_id: orderId,
     customer_id: sanitizeCustomerId(params.customerId),
@@ -1199,13 +1448,16 @@ export async function createTournamentRazorpayOrder(params: {
     customer_email: params.customerEmail.trim().slice(0, 120),
     customer_mobile: params.customerMobile.trim().slice(0, 24),
     tickets_count: count,
+    selectedDays: count,
     unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
     total_amount_inr: totalAmountInr,
     currency: 'INR',
     payment_method: 'razorpay',
     payment_status: 'PENDING',
     status: 'PENDING',
+    qrOrderStatus: 'pending',
     validDays: count,
+    qrExpiresAt: new Date(nowMs + QR_SESSION_TTL_MS).toISOString(),
     expiresAt: null,
     utr: null,
     gateway_order_id: rzJson.id,
@@ -1223,6 +1475,7 @@ export async function createTournamentRazorpayOrder(params: {
   return {
     ok: true,
     order,
+    selectedDays: count,
     razorpayKeyId: cfg.keyId,
     razorpayOrderId: rzJson.id,
     amountPaise,
@@ -1235,9 +1488,10 @@ export async function verifyTournamentRazorpayPayment(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
+  selectedDays?: number;
   supabaseAdmin?: SupabaseClient | null;
 }): Promise<
-  | { ok: true; order: TournamentPaymentOrder }
+  | { ok: true; order: TournamentPaymentOrder; quotaUnlock: TournamentQuotaUnlockSummary }
   | { ok: false; status: number; error: string }
 > {
   ensureStoreLoaded();
@@ -1246,64 +1500,121 @@ export async function verifyTournamentRazorpayPayment(params: {
     return { ok: false, status: 503, error: 'Razorpay is not configured on the server.' };
   }
 
-  const cleanOrderId = sanitizeOrderId(params.orderId);
-  if (!cleanOrderId) {
-    return { ok: false, status: 400, error: 'Valid Order ID is required.' };
+  const cleanCustomerId = sanitizeCustomerId(params.customerId);
+  const cleanOrderId = sanitizeOrderId(params.orderId) || generateTournamentOrderId('TQRZP');
+  if (!params.razorpayOrderId || !params.razorpayPaymentId || !params.razorpaySignature) {
+    return { ok: false, status: 400, error: 'Razorpay payment verification fields are required.' };
   }
 
-  return withCustomerLock(params.customerId, async () => {
+  // Always verify cryptographic HMAC-SHA256 Razorpay signature first
+  const expectedSig = crypto
+    .createHmac('sha256', cfg.keySecret)
+    .update(`${params.razorpayOrderId}|${params.razorpayPaymentId}`)
+    .digest('hex');
+
+  const providedBuf = Buffer.from(String(params.razorpaySignature || ''), 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return { ok: false, status: 400, error: 'Invalid Razorpay payment signature.' };
+  }
+
+  return withCustomerLock(cleanCustomerId, async () => {
     let existing = ordersMap.get(cleanOrderId) || null;
     if (!existing) {
       existing = await fetchOrderFromSupabase(params.supabaseAdmin, cleanOrderId);
     }
-    if (!existing) {
-      return { ok: false, status: 404, error: 'Order not found.' };
-    }
-    if (sanitizeCustomerId(existing.customer_id) !== sanitizeCustomerId(params.customerId)) {
+
+    if (existing && sanitizeCustomerId(existing.customer_id) !== cleanCustomerId) {
       return { ok: false, status: 403, error: 'Order belongs to another customer.' };
     }
-    if (existing.payment_status === 'PAID') {
-      return { ok: true, order: existing };
-    }
-    if (!existing.gateway_order_id || existing.gateway_order_id !== params.razorpayOrderId) {
+    if (existing && existing.gateway_order_id && existing.gateway_order_id !== params.razorpayOrderId) {
       return { ok: false, status: 400, error: 'Razorpay order mismatch.' };
     }
 
-    const expectedSig = crypto
-      .createHmac('sha256', cfg.keySecret)
-      .update(`${params.razorpayOrderId}|${params.razorpayPaymentId}`)
-      .digest('hex');
-
-    const providedBuf = Buffer.from(String(params.razorpaySignature || ''), 'utf8');
-    const expectedBuf = Buffer.from(expectedSig, 'utf8');
-    if (
-      providedBuf.length !== expectedBuf.length ||
-      !crypto.timingSafeEqual(providedBuf, expectedBuf)
-    ) {
-      return { ok: false, status: 400, error: 'Invalid Razorpay payment signature.' };
+    if (existing && existing.payment_status === 'PAID') {
+      const validDays = Math.max(1, existing.validDays || existing.tickets_count || 1);
+      const paidAt = existing.paid_at || existing.updated_at || new Date().toISOString();
+      const expiresAt =
+        existing.expiresAt ||
+        new Date((Date.parse(paidAt) || Date.now()) + validDays * MS_PER_DAY).toISOString();
+      return {
+        ok: true,
+        order: existing,
+        quotaUnlock: {
+          orderId: existing.order_id,
+          utr: existing.utr,
+          paymentId: existing.gateway_payment_id || params.razorpayPaymentId,
+          validDays,
+          createdAt: paidAt,
+          expiresAt,
+          status: 'UNLOCKED',
+          orderStatus: 'paid',
+          tournamentStatus: 'active',
+          ticketsCount: existing.tickets_count,
+          amountPaid: existing.total_amount_inr,
+          unlockedAt: paidAt,
+        },
+      };
     }
 
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const validDays = Math.max(1, existing.validDays || existing.tickets_count || 1);
-    const expiresAt = new Date(nowMs + validDays * MS_PER_DAY).toISOString();
+    const resolvedDays =
+      sanitizeTicketsCount(
+        existing?.validDays ?? existing?.tickets_count ?? params.selectedDays ?? 1
+      ) ?? 1;
+    const expiresAt = new Date(nowMs + resolvedDays * MS_PER_DAY).toISOString();
 
-    const paidOrder: TournamentPaymentOrder = {
-      ...existing,
+    const paidOrder: TournamentPaymentOrder = normalizeOrderRecord({
+      ...(existing || {}),
+      order_id: existing?.order_id || cleanOrderId,
+      customer_id: cleanCustomerId,
+      customer_name: existing?.customer_name || cleanCustomerId,
+      customer_email: existing?.customer_email || '',
+      customer_mobile: existing?.customer_mobile || '',
+      tickets_count: resolvedDays,
+      selectedDays: resolvedDays,
+      unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
+      total_amount_inr: resolvedDays * TOURNAMENT_TICKET_PRICE_INR,
+      currency: 'INR',
+      payment_method: 'razorpay',
       payment_status: 'PAID',
       status: 'UNLOCKED',
-      validDays,
+      qrOrderStatus: 'paid',
+      validDays: resolvedDays,
       expiresAt,
+      gateway_order_id: params.razorpayOrderId.slice(0, 120),
       gateway_payment_id: params.razorpayPaymentId.slice(0, 120),
       note: 'Verified via Razorpay HMAC signature',
+      created_at: existing?.created_at || nowIso,
       paid_at: nowIso,
       updated_at: nowIso,
-    };
-    ordersMap.set(cleanOrderId, paidOrder);
+    });
+    ordersMap.set(paidOrder.order_id, paidOrder);
     flushStore();
     await persistOrderToSupabase(params.supabaseAdmin, paidOrder);
 
-    return { ok: true, order: paidOrder };
+    return {
+      ok: true,
+      order: paidOrder,
+      quotaUnlock: {
+        orderId: paidOrder.order_id,
+        utr: null,
+        paymentId: paidOrder.gateway_payment_id,
+        validDays: resolvedDays,
+        createdAt: nowIso,
+        expiresAt,
+        status: 'UNLOCKED',
+        orderStatus: 'paid',
+        tournamentStatus: 'active',
+        ticketsCount: resolvedDays,
+        amountPaid: paidOrder.total_amount_inr,
+        unlockedAt: nowIso,
+      },
+    };
   });
 }
 
@@ -1550,13 +1861,16 @@ export async function adminGrantTournamentTickets(params: {
       customer_email: '',
       customer_mobile: '',
       tickets_count: count,
+      selectedDays: count,
       unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
       total_amount_inr: count * TOURNAMENT_TICKET_PRICE_INR,
       currency: 'INR',
       payment_method: 'admin_grant',
       payment_status: 'PAID',
       status: 'UNLOCKED',
+      qrOrderStatus: 'paid',
       validDays: count,
+      qrExpiresAt: null,
       expiresAt,
       utr: null,
       gateway_order_id: null,

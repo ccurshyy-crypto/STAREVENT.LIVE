@@ -1,12 +1,15 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Coins,
   Lock,
   Pencil,
   Plus,
   Radio,
+  RefreshCw,
   SendHorizontal,
   Trash2,
   X,
@@ -14,8 +17,11 @@ import {
 import {
   computeFinalMatchResultText,
   deriveMatchEndTime,
+  expandDateRange,
+  formatTournamentCountdown,
   getTodayLocalDateStr,
   getTournamentDatesList,
+  getTournamentExpiresAtMs,
   isMatchEffectivelyCompleted,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
@@ -33,6 +39,11 @@ import {
 } from '../../types/cricketSuite';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 import { toSafeErrorMessage, toSafeIsoDateString, toSafeText } from '../../lib/safeRender';
+import { clampTournamentDays } from '../../lib/tournamentQuota';
+import {
+  TournamentPaymentModal,
+  type VerifiedTournamentPaymentResult,
+} from './TournamentPaymentModal';
 
 interface MatchListViewProps {
   state: CricketSuiteState;
@@ -443,10 +454,41 @@ export function MatchListView({
   const [draftCreatedMatchId, setDraftCreatedMatchId] = useState<string | null>(null);
   const [tossSavedNotice, setTossSavedNotice] = useState<string | null>(null);
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [renewTargetTournamentId, setRenewTargetTournamentId] = useState<string | null>(null);
+
+  const activeTourForBanner =
+    state.tournaments.find((t) => t.id === state.activeTournamentId) ?? state.tournaments[0];
+  const activeTourCountdown = useMemo(
+    () => formatTournamentCountdown(activeTourForBanner, nowMs),
+    [activeTourForBanner, nowMs]
+  );
+  const isActiveTourExpired = isTournamentExpired(activeTourForBanner, new Date(nowMs));
+  const renewTargetTournament = renewTargetTournamentId
+    ? state.tournaments.find((t) => t.id === renewTargetTournamentId) ?? null
+    : null;
+
+  useEffect(() => {
+    const tickMs =
+      activeTourCountdown.hasExpiry &&
+      !activeTourCountdown.isExpired &&
+      activeTourCountdown.remainingMs <= 60 * 60 * 1000
+        ? 1000
+        : 15000;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, tickMs);
+    return () => window.clearInterval(timer);
+  }, [
+    activeTourCountdown.hasExpiry,
+    activeTourCountdown.isExpired,
+    activeTourCountdown.remainingMs,
+  ]);
+
   const selectedTour = state.tournaments.find((t) => t.id === tournamentId);
   const activeTournaments = useMemo(
-    () => state.tournaments.filter((t) => !isTournamentExpired(t)),
-    [state.tournaments]
+    () => state.tournaments.filter((t) => !isTournamentExpired(t, new Date(nowMs))),
+    [state.tournaments, nowMs]
   );
   const tourTeams = useMemo(
     () => state.teams.filter((tm) => tm.tournamentId === tournamentId),
@@ -459,6 +501,7 @@ export function MatchListView({
     tourTeams.find((t) => t.id === team2Id) ?? state.teams.find((t) => t.id === team2Id);
 
   const openCreateMatch = () => {
+    const nowDate = new Date(nowMs);
     const today = getTodayLocalDateStr();
     const activeTour =
       state.tournaments.find((t) => t.id === state.activeTournamentId) ??
@@ -469,13 +512,22 @@ export function MatchListView({
       return;
     }
 
+    if (isTournamentExpired(activeTour, nowDate)) {
+      const hasAnyActive = state.tournaments.some((t) => !isTournamentExpired(t, nowDate));
+      if (!hasAnyActive) {
+        showDateMismatchBanner('Tournament expired — Renew (₹1/Day) to create new matches.');
+        setRenewTargetTournamentId(activeTour.id);
+        return;
+      }
+    }
+
     const activeTourDates = getTournamentDatesList(activeTour);
     const activeTourMatchesToday =
-      !isTournamentExpired(activeTour) &&
+      !isTournamentExpired(activeTour, nowDate) &&
       (activeTourDates.length === 0 || activeTourDates.includes(today));
 
     const fallbackTodayTour = state.tournaments.find((t) => {
-      if (isTournamentExpired(t)) return false;
+      if (isTournamentExpired(t, nowDate)) return false;
       const dates = getTournamentDatesList(t);
       return dates.length === 0 || dates.includes(today);
     });
@@ -579,7 +631,7 @@ export function MatchListView({
       return false;
     }
     const targetTour = state.tournaments.find((t) => t.id === tournamentId);
-    if (isTournamentExpired(targetTour)) {
+    if (isTournamentExpired(targetTour, new Date(nowMs))) {
       setFormError(TOURNAMENT_EXPIRED_MESSAGE);
       return false;
     }
@@ -975,6 +1027,34 @@ export function MatchListView({
         </div>
       )}
 
+      {/* Active Tournament Expired Alert Banner with 1-Click Renewal */}
+      {activeTourForBanner && isActiveTourExpired && (
+        <div
+          role="alert"
+          className="rounded-xl bg-red-600 text-white px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-display font-bold text-sm">
+                &ldquo;{activeTourForBanner.name}&rdquo; Has Expired
+              </p>
+              <p className="text-xs text-red-100 mt-0.5">
+                New match creation, editing, and live scoring are locked until validity is renewed.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setRenewTargetTournamentId(activeTourForBanner.id)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Renew Tournament (₹1/Day)</span>
+          </button>
+        </div>
+      )}
+
       {/* Search Bar Row */}
       <div className="rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-3">
         <input
@@ -984,14 +1064,31 @@ export function MatchListView({
           placeholder="Search match by team name, stage, or day..."
           className="flex-1 min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
         />
-        <button
-          type="button"
-          onClick={openCreateMatch}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md wo-btn-primary text-white font-display font-bold text-xs uppercase tracking-wider shadow-sm cursor-pointer shrink-0"
-        >
-          <span>CREATE MATCH</span>
-          <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {activeTourForBanner && activeTourCountdown.hasExpiry && !isActiveTourExpired && (
+            <button
+              type="button"
+              onClick={() => setRenewTargetTournamentId(activeTourForBanner.id)}
+              title="Click to extend tournament validity (₹1/Day)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold tabular-nums border transition-colors cursor-pointer ${
+                activeTourCountdown.urgency === 'critical'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{activeTourCountdown.label}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreateMatch}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md wo-btn-primary text-white font-display font-bold text-xs uppercase tracking-wider shadow-sm cursor-pointer shrink-0"
+          >
+            <span>CREATE MATCH</span>
+            <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
       </div>
 
       {/* 3-Column Compact Match Cards Grid (Matching Video Layout @ 00:00-00:14) */}
@@ -1013,7 +1110,7 @@ export function MatchListView({
             const t1 = teamMap.get(m.team1Id);
             const t2 = teamMap.get(m.team2Id);
             const tour = tourMap.get(m.tournamentId);
-            const isTourExpired = isTournamentExpired(tour);
+            const isTourExpired = isTournamentExpired(tour, new Date(nowMs));
             const isLocked = isMatchLockedByNewerMatch(m, state.matches);
             const isBlocked = isTourExpired || isLocked;
             const lockMsg = isTourExpired
@@ -1026,15 +1123,22 @@ export function MatchListView({
             const finalResultText = isCompleted
               ? computeFinalMatchResultText(m, state.teams)
               : '';
-            const bottomBannerText = isCompleted
-              ? finalResultText || 'Match Completed'
-              : 'Match is going on';
+            const bottomBannerText = isTourExpired
+              ? 'Tournament Expired — Renew (₹1/Day)'
+              : isCompleted
+                ? finalResultText || 'Match Completed'
+                : 'Match is going on';
             const canQuickComplete = !isCompleted && !isTourExpired;
             const isKnockoutPurple =
               isCompleted &&
               (m.stageBadge === 'FINAL' || m.stageBadge === 'SEMI FINAL');
 
             const handleOpenCard = () => {
+              if (isTourExpired && tour) {
+                setRenewTargetTournamentId(tour.id);
+                onToast(TOURNAMENT_EXPIRED_MESSAGE);
+                return;
+              }
               if (isBlocked) {
                 onToast(lockMsg);
                 return;
@@ -1661,6 +1765,74 @@ export function MatchListView({
             </form>
           )}
         </div>
+      )}
+
+      {renewTargetTournament && (
+        <TournamentPaymentModal
+          open={Boolean(renewTargetTournament)}
+          mode="renew"
+          tournamentName={renewTargetTournament.name}
+          initialTicketsCount={clampTournamentDays(renewTargetTournament.validDays || 1, 1)}
+          allowTicketCountChange
+          customerEmail={state.user.userEmail}
+          customerMobile={state.user.userMobile}
+          customerName={state.user.userName}
+          onClose={() => setRenewTargetTournamentId(null)}
+          onPaymentVerified={(
+            _balanceTickets: number,
+            details?: VerifiedTournamentPaymentResult
+          ) => {
+            const addedDays = clampTournamentDays(details?.validDays || 1, 1);
+            const nowTs = Date.now();
+            const existingExpMs = getTournamentExpiresAtMs(renewTargetTournament);
+            const baseMs =
+              existingExpMs !== null && existingExpMs > nowTs ? existingExpMs : nowTs;
+            const newExpiresMs = baseMs + addedDays * 24 * 60 * 60 * 1000;
+            const newExpiresAtIso = new Date(newExpiresMs).toISOString();
+            const todayStr = getTodayLocalDateStr();
+            const newEndDateStr = new Date(newExpiresMs).toISOString().slice(0, 10);
+
+            updateState((prev) => ({
+              ...prev,
+              tournaments: prev.tournaments.map((t) => {
+                if (t.id !== renewTargetTournament.id) return t;
+                const baseStart = t.startDate && t.startDate <= todayStr ? t.startDate : todayStr;
+                const extendedDates = expandDateRange(baseStart, newEndDateStr);
+                return {
+                  ...t,
+                  status: 'active',
+                  isActive: true,
+                  endDate: newEndDateStr,
+                  tournamentDates:
+                    extendedDates.length > 0 ? extendedDates : t.tournamentDates,
+                  validDays: (t.validDays || 0) + addedDays,
+                  amountPaid: (t.amountPaid || 0) + (details?.amountPaid ?? addedDays),
+                  paymentId: details?.paymentId || t.paymentId,
+                  utr: details?.utr || t.utr,
+                  expiresAt: newExpiresAtIso,
+                };
+              }),
+            }));
+
+            setNowMs(Date.now());
+            const renewedName = renewTargetTournament.name;
+            setRenewTargetTournamentId(null);
+
+            if (onFlushCloudSave) {
+              void onFlushCloudSave().then((res) => {
+                onToast(
+                  res.ok
+                    ? `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays}) and synced!`
+                    : `"${renewedName}" renewed locally (+${addedDays}d) — Sync notice: ${toSafeErrorMessage(res.error, 'Retry sync')}`
+                );
+              });
+            } else {
+              onToast(
+                `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays})!`
+              );
+            }
+          }}
+        />
       )}
     </div>
   );

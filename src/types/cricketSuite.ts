@@ -134,6 +134,7 @@ export interface Tournament {
   isActive: boolean;
   status: 'active' | 'completed' | 'upcoming' | 'expired';
   paymentId?: string;
+  utr?: string;
   validDays?: number;
   amountPaid?: number;
   createdAt?: string;

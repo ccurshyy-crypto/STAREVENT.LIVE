@@ -10,11 +10,13 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Clock,
   Edit3,
   Pencil,
   Play,
   Plus,
   Radio,
+  RefreshCw,
   RotateCcw,
   Send,
   Trash2,
@@ -41,9 +43,13 @@ import {
   computeOversBreakdown,
   computePartnershipsList,
   DeliveryInput,
+  expandDateRange,
   formatOvers,
   formatSingleDateHuman,
+  formatTournamentCountdown,
   getBallPillLabel,
+  getTodayLocalDateStr,
+  getTournamentExpiresAtMs,
   getTournamentExpiryDate,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
@@ -73,6 +79,11 @@ import {
 } from './MatchSummaryStudioView';
 import { QuickOverlayBottomSheet } from './QuickOverlayBottomSheet';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
+import {
+  TournamentPaymentModal,
+  type VerifiedTournamentPaymentResult,
+} from './TournamentPaymentModal';
+import { clampTournamentDays } from '../../lib/tournamentQuota';
 import {
   getPaidThemeConfig,
   isPaidThemeId,
@@ -518,6 +529,33 @@ export function ScoringDashboardView({
     };
   }, []);
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [renewModalOpen, setRenewModalOpen] = useState(false);
+
+  const tournamentCountdown = useMemo(
+    () => formatTournamentCountdown(tournament, nowMs),
+    [tournament, nowMs]
+  );
+
+  useEffect(() => {
+    if (!tournament) return;
+    const tickMs =
+      tournamentCountdown.hasExpiry &&
+      !tournamentCountdown.isExpired &&
+      tournamentCountdown.remainingMs <= 60 * 60 * 1000
+        ? 1000
+        : 15000;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, tickMs);
+    return () => window.clearInterval(timer);
+  }, [
+    tournament,
+    tournamentCountdown.hasExpiry,
+    tournamentCountdown.isExpired,
+    tournamentCountdown.remainingMs,
+  ]);
+
   if (!match) {
     return (
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-10 text-center space-y-4">
@@ -713,7 +751,7 @@ export function ScoringDashboardView({
     !activeInn.completed &&
     match.status !== 'completed' &&
     (!activeInn.strikerId || !activeInn.nonStrikerId || !activeInn.bowlerId);
-  const isTournamentExpiredFlag = isTournamentExpired(tournament);
+  const isTournamentExpiredFlag = isTournamentExpired(tournament, new Date(nowMs));
   const isSecondInningEnded = Boolean(
     match.status === 'completed' || match.innings[1]?.completed
   );
@@ -2154,30 +2192,42 @@ export function ScoringDashboardView({
             <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="min-w-0">
               <p className="font-display font-bold text-sm">
-                Tournament Expired — Live Scoring Disabled
+                Tournament Expired — Live Scoring Locked
               </p>
               <p className="text-xs text-red-100 mt-0.5">
-                &ldquo;{tournament.name}&rdquo; expired after{' '}
-                {formatSingleDateHuman(getTournamentExpiryDate(tournament) || tournament.endDate)}.
-                All scoring actions and broadcast updates are locked for expired tournaments.
+                &ldquo;{tournament.name}&rdquo; expired
+                {getTournamentExpiryDate(tournament) || tournament.endDate
+                  ? ` (${formatSingleDateHuman(getTournamentExpiryDate(tournament) || tournament.endDate)})`
+                  : ''}
+                . Renew validity at ₹1/day to immediately unlock live scoring and broadcast updates.
               </p>
             </div>
           </div>
-          {onNavigateToMatches && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onNavigateToMatches}
-              className="px-3.5 py-1.5 rounded-lg bg-white text-red-700 hover:bg-red-50 text-xs font-extrabold uppercase tracking-wider shrink-0"
+              onClick={() => setRenewModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
             >
-              Back to Matches
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Renew Tournament (₹1/Day)</span>
             </button>
-          )}
+            {onNavigateToMatches && (
+              <button
+                type="button"
+                onClick={onNavigateToMatches}
+                className="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Back to Matches
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {/* Top Bar: Match Context + Quick Switcher + Overlay Control */}
       <div className="rounded-xl wo-card overflow-hidden">
-        <div className="wo-header text-white px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2">
+        <div className="wo-header text-white px-3 py-2 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             {onNavigateToMatches && (
               <button
@@ -2190,7 +2240,7 @@ export function ScoringDashboardView({
               </button>
             )}
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <span className="font-display font-black text-xs sm:text-base text-white truncate">
                   {team1?.name || 'Team 1'} vs {team2?.name || 'Team 2'}
                 </span>
@@ -2219,6 +2269,33 @@ export function ScoringDashboardView({
               </p>
             </div>
           </div>
+
+          {tournament && tournamentCountdown.hasExpiry && (
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold tabular-nums border ${
+                  tournamentCountdown.isExpired
+                    ? 'bg-red-600 text-white border-red-300/60'
+                    : tournamentCountdown.urgency === 'critical'
+                      ? 'bg-amber-300 text-slate-950 border-amber-200'
+                      : 'bg-black/20 text-white border-white/25'
+                }`}
+              >
+                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                <span>{tournamentCountdown.label}</span>
+              </span>
+              {(tournamentCountdown.isExpired || tournamentCountdown.urgency === 'critical') && (
+                <button
+                  type="button"
+                  onClick={() => setRenewModalOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#C2410C] hover:bg-orange-50 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                  <span>{tournamentCountdown.isExpired ? 'Renew ₹1/Day' : 'Extend'}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 4 Main Tabs: SCORING PANEL | SCORECARD | OVERS | OVERLAY */}
@@ -6757,6 +6834,62 @@ export function ScoringDashboardView({
         updateState={updateState}
         onToast={onToast}
       />
+
+      {tournament && (
+        <TournamentPaymentModal
+          open={renewModalOpen}
+          mode="renew"
+          tournamentName={tournament.name}
+          initialTicketsCount={clampTournamentDays(tournament.validDays || 1, 1)}
+          allowTicketCountChange
+          customerEmail={state.user.userEmail}
+          customerMobile={state.user.userMobile}
+          customerName={state.user.userName}
+          onClose={() => setRenewModalOpen(false)}
+          onPaymentVerified={(
+            _balanceTickets: number,
+            details?: VerifiedTournamentPaymentResult
+          ) => {
+            const addedDays = clampTournamentDays(details?.validDays || 1, 1);
+            const nowTs = Date.now();
+            const existingExpMs = getTournamentExpiresAtMs(tournament);
+            const baseMs =
+              existingExpMs !== null && existingExpMs > nowTs ? existingExpMs : nowTs;
+            const newExpiresMs = baseMs + addedDays * 24 * 60 * 60 * 1000;
+            const newExpiresAtIso = new Date(newExpiresMs).toISOString();
+            const todayStr = getTodayLocalDateStr();
+            const newEndDateStr = new Date(newExpiresMs).toISOString().slice(0, 10);
+
+            updateState((prev) => ({
+              ...prev,
+              tournaments: prev.tournaments.map((t) => {
+                if (t.id !== tournament.id) return t;
+                const baseStart = t.startDate && t.startDate <= todayStr ? t.startDate : todayStr;
+                const extendedDates = expandDateRange(baseStart, newEndDateStr);
+                return {
+                  ...t,
+                  status: 'active',
+                  isActive: true,
+                  endDate: newEndDateStr,
+                  tournamentDates:
+                    extendedDates.length > 0 ? extendedDates : t.tournamentDates,
+                  validDays: (t.validDays || 0) + addedDays,
+                  amountPaid: (t.amountPaid || 0) + (details?.amountPaid ?? addedDays),
+                  paymentId: details?.paymentId || t.paymentId,
+                  utr: details?.utr || t.utr,
+                  expiresAt: newExpiresAtIso,
+                };
+              }),
+            }));
+
+            setNowMs(Date.now());
+            setRenewModalOpen(false);
+            onToast(
+              `"${tournament.name}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays}). Live scoring unlocked!`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }
