@@ -13,6 +13,7 @@ import {
   createInitialCricketSuiteState,
   formatOvers,
 } from '../data/cricketSampleData';
+import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
   CricketMatch,
   CricketSuiteState,
@@ -365,7 +366,7 @@ export async function commitLiveScoreboardTransaction(params: {
     return { ok: true, skippedNoMatch: true };
   }
 
-  const cleanMatchId = sanitizeLiveFirestoreRoomId(activeMatchPreview.id);
+  const cleanMatchId = sanitizeFirestoreDocId(activeMatchPreview.id, 128);
   const matchCacheKey = `${cleanRoomId}/${cleanMatchId}`;
   const roomPath = `liveScoreboards/${cleanRoomId}`;
   const roomRef = doc(db, 'liveScoreboards', cleanRoomId);
@@ -573,8 +574,12 @@ export function applyLiveDocToSuiteState(
 ): CricketSuiteState {
   const canonicalRoom = sanitizeLiveFirestoreRoomId(roomId);
   const base = prevState ?? createInitialCricketSuiteState(canonicalRoom);
-  const liveMatch = liveDoc.matchState;
-  const liveTeams = Array.isArray(liveDoc.teams) ? liveDoc.teams : [];
+  const updatedAtMs = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+  const unwrapped = unwrapFirestoreValues(liveDoc) as
+    | FirestoreLiveScoreboardDoc
+    | FirestoreLiveMatchDoc;
+  const liveMatch = unwrapped.matchState;
+  const liveTeams = Array.isArray(unwrapped.teams) ? unwrapped.teams : [];
 
   const nextTeamsMap = new Map<string, Team>();
   for (const t of base.teams) {
@@ -594,10 +599,10 @@ export function applyLiveDocToSuiteState(
 
   const nextTournaments = [...base.tournaments];
   if (
-    liveDoc.tournamentSummary?.id &&
-    !nextTournaments.some((t) => t.id === liveDoc.tournamentSummary.id)
+    unwrapped.tournamentSummary?.id &&
+    !nextTournaments.some((t) => t.id === unwrapped.tournamentSummary.id)
   ) {
-    const sum = liveDoc.tournamentSummary;
+    const sum = unwrapped.tournamentSummary;
     const synthesized: Tournament = {
       id: sum.id,
       name: sum.name || 'Live Tournament',
@@ -616,19 +621,15 @@ export function applyLiveDocToSuiteState(
     nextTournaments.push(synthesized);
   }
 
-  const updatedAtMs =
-    liveDoc.updatedAt && typeof (liveDoc.updatedAt as Timestamp).toMillis === 'function'
-      ? (liveDoc.updatedAt as Timestamp).toMillis()
-      : Date.now();
-
   const resolvedActiveMatchId =
-    'activeMatchId' in liveDoc && liveDoc.activeMatchId
-      ? liveDoc.activeMatchId
-      : liveMatch?.id || base.activeMatchId;
+    liveMatch?.id ||
+    ('activeMatchId' in unwrapped && unwrapped.activeMatchId
+      ? unwrapped.activeMatchId
+      : base.activeMatchId);
 
   const adoptedRevision = options?.allowRevisionAdopt
-    ? Math.max(1, liveDoc.revision || 1)
-    : Math.max(base.revision || 0, liveDoc.revision || 1);
+    ? Math.max(1, Number(unwrapped.revision) || 1)
+    : Math.max(base.revision || 0, Number(unwrapped.revision) || 1);
 
   const baseThemeTs = Math.max(
     0,
@@ -638,7 +639,7 @@ export function applyLiveDocToSuiteState(
   );
   const incomingThemeTs = Math.max(
     0,
-    Number(liveDoc.overlayState?.themeUpdatedAt) || 0
+    Number(unwrapped.overlayState?.themeUpdatedAt) || 0
   );
   const shouldAdoptIncomingTheme =
     !prevState ||
@@ -646,7 +647,7 @@ export function applyLiveDocToSuiteState(
     (baseThemeTs === 0 && incomingThemeTs === 0);
 
   const resolvedTheme = shouldAdoptIncomingTheme
-    ? resolveThemeId(liveDoc.themeId)
+    ? resolveThemeId(unwrapped.themeId)
     : base.user.userTheme;
   const resolvedThemeTs = shouldAdoptIncomingTheme
     ? Math.max(baseThemeTs, incomingThemeTs)
@@ -658,7 +659,7 @@ export function applyLiveDocToSuiteState(
     uid: canonicalRoom,
     revision: adoptedRevision,
     updatedAt: Math.max(base.updatedAt || 0, updatedAtMs),
-    lastModifiedByDevice: liveDoc.deviceId,
+    lastModifiedByDevice: unwrapped.deviceId,
     activeMatchId: resolvedActiveMatchId,
     activeTournamentId: liveMatch?.tournamentId || base.activeTournamentId,
     tournaments: nextTournaments,
@@ -671,7 +672,7 @@ export function applyLiveDocToSuiteState(
     },
     overlay: {
       ...base.overlay,
-      ...(liveDoc.overlayState || {}),
+      ...(unwrapped.overlayState || {}),
       themeUpdatedAt: resolvedThemeTs || undefined,
     },
   };
@@ -756,4 +757,31 @@ export function subscribeLiveScoreboardDoc(params: {
   );
 
   return unsubscribe;
+}
+
+/**
+ * Public one-shot Firestore `getDoc` read for vMix / OBS cold-start & recovery
+ * (works without Firebase Auth per `/liveScoreboards/{roomId}` public exact-key rule).
+ */
+export async function fetchLiveScoreboardDocOnce(
+  roomId: string,
+  matchId?: string
+): Promise<FirestoreLiveScoreboardDoc | FirestoreLiveMatchDoc | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  const cleanRoomId = sanitizeLiveFirestoreRoomId(roomId);
+  if (!cleanRoomId) return null;
+  const cleanMatchId = matchId ? sanitizeFirestoreDocId(matchId, 128) : undefined;
+  const docRef = cleanMatchId
+    ? doc(db, 'liveScoreboards', cleanRoomId, 'matches', cleanMatchId)
+    : doc(db, 'liveScoreboards', cleanRoomId);
+
+  try {
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return null;
+    const raw = snap.data() as FirestoreLiveScoreboardDoc | FirestoreLiveMatchDoc;
+    if (!raw || typeof raw !== 'object' || !raw.matchState) return null;
+    return raw;
+  } catch {
+    return null;
+  }
 }

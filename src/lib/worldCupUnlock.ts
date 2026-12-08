@@ -47,9 +47,9 @@ export function getPaidThemeConfig(themeId: PaidThemeId): PaidThemeCatalogItem {
 
 export interface ThemeEntitlementDetail {
   unlocked: boolean;
-  grantSource: 'cashfree' | 'admin_manual' | null;
+  grantSource: 'razorpay' | 'admin_manual' | null;
   orderId: string | null;
-  cfPaymentId: string | null;
+  paymentId: string | null;
   unlockedAt: string | null;
   expiresAt: string | null;
 }
@@ -60,37 +60,38 @@ export interface ServerWorldCupStatus {
   unlockedThemes: Record<PaidThemeId, boolean>;
   themeEntitlements: Record<PaidThemeId, ThemeEntitlementDetail>;
   authenticated: boolean;
-  cashfreeConfigured: boolean;
+  razorpayConfigured: boolean;
   customerId: string | null;
-  grantSource: 'cashfree' | 'admin_manual' | null;
+  grantSource: 'razorpay' | 'admin_manual' | null;
   orderId: string | null;
-  cfPaymentId: string | null;
+  paymentId: string | null;
   unlockedAt: string | null;
   expiresAt: string | null;
 }
 
-export interface CreateCashfreeOrderResponse {
+export interface CreateRazorpayThemeOrderResponse {
   ok: boolean;
   alreadyUnlocked?: boolean;
   unlocked?: boolean;
   themeId?: PaidThemeId;
   orderId?: string;
-  paymentSessionId?: string;
+  razorpayKeyId?: string;
+  razorpayOrderId?: string;
+  amountPaise?: number;
   amount?: number;
   currency?: string;
-  mode?: 'production';
   configRequired?: boolean;
   error?: string;
 }
 
-export interface VerifyCashfreeOrderResponse {
+export interface VerifyRazorpayThemeOrderResponse {
   ok: boolean;
   unlocked: boolean;
   themeId?: PaidThemeId;
   unlockedThemes?: Record<PaidThemeId, boolean>;
   paymentStatus?: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
   orderId?: string;
-  cfPaymentId?: string | null;
+  paymentId?: string | null;
   amount?: number;
   currency?: string;
   verifiedAt?: string | null;
@@ -102,7 +103,7 @@ const UNLOCKED_FREE_DETAIL: ThemeEntitlementDetail = {
   unlocked: true,
   grantSource: null,
   orderId: null,
-  cfPaymentId: null,
+  paymentId: null,
   unlockedAt: null,
   expiresAt: null,
 };
@@ -120,11 +121,11 @@ function makeEmptyStatus(authenticated = false, loading = false): ServerWorldCup
       'lightning-pro': { ...UNLOCKED_FREE_DETAIL },
     },
     authenticated,
-    cashfreeConfigured: false,
+    razorpayConfigured: false,
     customerId: null,
     grantSource: null,
     orderId: null,
-    cfPaymentId: null,
+    paymentId: null,
     unlockedAt: null,
     expiresAt: null,
   };
@@ -136,11 +137,16 @@ function parseEntitlementDetail(raw: unknown): ThemeEntitlementDetail {
   return {
     unlocked: true,
     grantSource:
-      obj.grantSource === 'cashfree' || obj.grantSource === 'admin_manual'
+      obj.grantSource === 'razorpay' || obj.grantSource === 'admin_manual'
         ? obj.grantSource
         : null,
     orderId: typeof obj.orderId === 'string' ? obj.orderId : null,
-    cfPaymentId: typeof obj.cfPaymentId === 'string' ? obj.cfPaymentId : null,
+    paymentId:
+      typeof obj.paymentId === 'string'
+        ? obj.paymentId
+        : typeof obj.cfPaymentId === 'string'
+          ? obj.cfPaymentId
+          : null,
     unlockedAt: typeof obj.unlockedAt === 'string' ? obj.unlockedAt : null,
     expiresAt: typeof obj.expiresAt === 'string' ? obj.expiresAt : null,
   };
@@ -197,11 +203,16 @@ export async function fetchServerWorldCupStatus(
       : {
           unlocked: true,
           grantSource:
-            json.grantSource === 'cashfree' || json.grantSource === 'admin_manual'
+            json.grantSource === 'razorpay' || json.grantSource === 'admin_manual'
               ? json.grantSource
               : null,
           orderId: typeof json.orderId === 'string' ? json.orderId : null,
-          cfPaymentId: typeof json.cfPaymentId === 'string' ? json.cfPaymentId : null,
+          paymentId:
+            typeof json.paymentId === 'string'
+              ? json.paymentId
+              : typeof json.cfPaymentId === 'string'
+                ? json.cfPaymentId
+                : null,
           unlockedAt: typeof json.unlockedAt === 'string' ? json.unlockedAt : null,
           expiresAt: typeof json.expiresAt === 'string' ? json.expiresAt : null,
         };
@@ -222,11 +233,11 @@ export async function fetchServerWorldCupStatus(
         'lightning-pro': lpDetail,
       },
       authenticated: true,
-      cashfreeConfigured: json.cashfreeConfigured === true,
+      razorpayConfigured: json.razorpayConfigured === true,
       customerId: typeof json.customerId === 'string' ? json.customerId : null,
       grantSource: wcDetail.grantSource,
       orderId: wcDetail.orderId,
-      cfPaymentId: wcDetail.cfPaymentId,
+      paymentId: wcDetail.paymentId,
       unlockedAt: wcDetail.unlockedAt,
       expiresAt: wcDetail.expiresAt,
     };
@@ -292,15 +303,15 @@ async function parsePaymentApiResponse<T extends { ok?: boolean; error?: string 
   };
 }
 
-export async function createCashfreeWorldCupOrder(
+export async function createRazorpayWorldCupOrder(
   authHeaders: Record<string, string>,
   customerContact?: {
     themeId?: PaidThemeId;
     customerEmail?: string;
     customerPhone?: string;
   }
-): Promise<CreateCashfreeOrderResponse> {
-  const res = await fetch('/api/payments/worldcup/create-order', {
+): Promise<CreateRazorpayThemeOrderResponse> {
+  const res = await fetch('/api/payments/worldcup/razorpay/create-order', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -314,10 +325,11 @@ export async function createCashfreeWorldCupOrder(
       customerPhone: customerContact?.customerPhone || '',
     }),
   });
-  const { parsed, fallbackError } = await parsePaymentApiResponse<CreateCashfreeOrderResponse>(
-    res,
-    'creating Cashfree order'
-  );
+  const { parsed, fallbackError } =
+    await parsePaymentApiResponse<CreateRazorpayThemeOrderResponse>(
+      res,
+      'creating Razorpay order'
+    );
   if (!parsed) {
     return { ok: false, error: fallbackError };
   }
@@ -325,17 +337,22 @@ export async function createCashfreeWorldCupOrder(
     return {
       ...parsed,
       ok: false,
-      error: parsed.error || `Cashfree order creation failed (HTTP ${res.status}).`,
+      error: parsed.error || `Razorpay order creation failed (HTTP ${res.status}).`,
     };
   }
   return parsed;
 }
 
-export async function verifyCashfreeWorldCupOrder(
+export async function verifyRazorpayWorldCupOrder(
   authHeaders: Record<string, string>,
-  orderId: string
-): Promise<VerifyCashfreeOrderResponse> {
-  const res = await fetch('/api/payments/worldcup/verify', {
+  payload: {
+    orderId: string;
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }
+): Promise<VerifyRazorpayThemeOrderResponse> {
+  const res = await fetch('/api/payments/worldcup/razorpay/verify', {
     method: 'POST',
     credentials: 'include',
     headers: {
@@ -343,12 +360,13 @@ export async function verifyCashfreeWorldCupOrder(
       Accept: 'application/json',
       ...authHeaders,
     },
-    body: JSON.stringify({ orderId }),
+    body: JSON.stringify(payload),
   });
-  const { parsed, fallbackError } = await parsePaymentApiResponse<VerifyCashfreeOrderResponse>(
-    res,
-    'verifying Cashfree payment'
-  );
+  const { parsed, fallbackError } =
+    await parsePaymentApiResponse<VerifyRazorpayThemeOrderResponse>(
+      res,
+      'verifying Razorpay payment'
+    );
   if (!parsed) {
     return {
       ok: false,
@@ -477,17 +495,6 @@ export function useWorldCupServerUnlock(): {
     let active = true;
     const load = async () => {
       const headers = await getPaymentAuthHeaders();
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        const returnedOrderId = params.get('cf_order_id')?.trim();
-        if (returnedOrderId) {
-          await verifyCashfreeWorldCupOrder(headers, returnedOrderId).catch(() => null);
-          params.delete('cf_order_id');
-          const cleanSearch = params.toString();
-          const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
-          window.history.replaceState({}, '', nextUrl);
-        }
-      }
       const next = await fetchServerWorldCupStatus(headers);
       if (active) setStatus(next);
     };

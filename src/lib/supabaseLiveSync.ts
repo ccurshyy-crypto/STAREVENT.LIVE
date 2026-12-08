@@ -6,6 +6,7 @@ import {
   sanitizeLiveRoomId,
   type CompactLiveScoreboardSnapshot,
 } from './realtimeLiveSync';
+import { unwrapFirestoreValues } from './safeRender';
 import { getSupabaseClient, SUPABASE_SCOREBOARD_TABLE } from './supabaseClient';
 
 export interface SupabaseLivePushResult {
@@ -22,7 +23,7 @@ export interface SupabaseLivePushResult {
 }
 
 const MAX_INLINE_DATA_URI_CHARS = 6_000;
-const QUOTA_BACKOFF_MS = 60_000;
+const QUOTA_BACKOFF_MS = 45_000;
 
 let supabaseTableRestrictedUntil = 0;
 
@@ -90,7 +91,9 @@ function parseSupabasePayloadToSnapshot(
   rowUpdatedAt?: string | null
 ): CompactLiveScoreboardSnapshot | null {
   if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
+  const safeRaw = unwrapFirestoreValues(raw);
+  if (!safeRaw || typeof safeRaw !== 'object') return null;
+  const obj = safeRaw as Record<string, unknown>;
 
   // Already a CompactLiveScoreboardSnapshot
   if ('matchState' in obj && 'overlayState' in obj) {
@@ -138,18 +141,42 @@ interface RoomListener {
 
 interface SharedRoomChannel {
   roomId: string;
-  channel: RealtimeChannel;
+  channel: RealtimeChannel | null;
   subscribed: boolean;
+  connecting: boolean;
+  failed: boolean;
+  retryDelayMs: number;
+  reconnectTimer: number | null;
   readyPromise: Promise<boolean>;
   listeners: Set<RoomListener>;
+  connect: () => void;
+  destroy: () => void;
 }
 
 const roomChannels = new Map<string, SharedRoomChannel>();
 
+function matchesOptionalMatchId(
+  requestedMatchId: string | undefined,
+  snap: CompactLiveScoreboardSnapshot
+): boolean {
+  if (!requestedMatchId) return true;
+  const target = requestedMatchId.trim().toLowerCase();
+  const active = (snap.activeMatchId || '').trim().toLowerCase();
+  const stateId = (snap.matchState?.id || '').trim().toLowerCase();
+  if (!active && !stateId) return true;
+  return active === target || stateId === target;
+}
+
 function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
   const cleanRoom = sanitizeLiveRoomId(roomId);
   const existing = roomChannels.get(cleanRoom);
-  if (existing) return existing;
+  if (existing) {
+    // If previous socket failed and no reconnect is in flight, revive immediately
+    if (!existing.subscribed && !existing.connecting && existing.failed) {
+      existing.connect();
+    }
+    return existing;
+  }
 
   const supabase = getSupabaseClient();
   const listeners = new Set<RoomListener>();
@@ -157,84 +184,176 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
   const deliverToAll = (snap: CompactLiveScoreboardSnapshot | null) => {
     if (!snap) return;
     listeners.forEach((listener) => {
-      if (
-        listener.matchId &&
-        snap.activeMatchId &&
-        snap.activeMatchId !== listener.matchId &&
-        snap.matchState &&
-        snap.matchState.id !== listener.matchId
-      ) {
+      if (!matchesOptionalMatchId(listener.matchId, snap)) {
         return;
       }
       listener.onSnapshot(snap);
     });
   };
 
-  let resolveReady: (ok: boolean) => void = () => {};
-  const readyPromise = new Promise<boolean>((resolve) => {
-    resolveReady = resolve;
-  });
-
-  const channel = supabase
-    .channel(`cricket-live:${cleanRoom}`, {
-      config: {
-        broadcast: { self: false, ack: false },
-      },
-    })
-    .on('broadcast', { event: 'score_update' }, (msg) => {
-      deliverToAll(parseSupabasePayloadToSnapshot(msg?.payload, cleanRoom));
-    })
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: SUPABASE_SCOREBOARD_TABLE,
-        filter: `match_id=eq.${cleanRoom}`,
-      },
-      (payload) => {
-        const nextRow = (payload?.new ?? null) as {
-          data?: unknown;
-          updated_at?: string | null;
-        } | null;
-        if (!nextRow?.data) return;
-        deliverToAll(
-          parseSupabasePayloadToSnapshot(
-            nextRow.data,
-            cleanRoom,
-            nextRow.updated_at ?? null
-          )
-        );
-      }
-    );
+  let closed = false;
+  let connectSeq = 0;
 
   const entry: SharedRoomChannel = {
     roomId: cleanRoom,
-    channel,
+    channel: null,
     subscribed: false,
-    readyPromise,
+    connecting: false,
+    failed: false,
+    retryDelayMs: 1200,
+    reconnectTimer: null,
+    readyPromise: Promise.resolve(false),
     listeners,
+    connect: () => {},
+    destroy: () => {},
   };
-  roomChannels.set(cleanRoom, entry);
 
-  channel.subscribe((status) => {
-    if (status === 'SUBSCRIBED') {
-      entry.subscribed = true;
-      resolveReady(true);
-      entry.listeners.forEach((l) => l.onStatusChange?.('connected'));
-    } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-      entry.subscribed = false;
-      resolveReady(false);
-      entry.listeners.forEach((l) => l.onStatusChange?.('reconnecting'));
+  const clearReconnectTimer = () => {
+    if (entry.reconnectTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(entry.reconnectTimer);
+      entry.reconnectTimer = null;
     }
-  });
+  };
 
-  // Never block rapid scoring taps waiting on WebSocket handshake
-  if (typeof window !== 'undefined') {
-    window.setTimeout(() => {
-      resolveReady(entry.subscribed);
-    }, 1500);
-  }
+  const scheduleReconnect = () => {
+    if (closed || typeof window === 'undefined') return;
+    if (entry.listeners.size === 0) return;
+    if (entry.reconnectTimer !== null) return;
+    const delay = entry.retryDelayMs;
+    entry.retryDelayMs = Math.min(8_000, Math.round(entry.retryDelayMs * 1.6));
+    entry.reconnectTimer = window.setTimeout(() => {
+      entry.reconnectTimer = null;
+      if (closed || entry.listeners.size === 0) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        entry.listeners.forEach((l) => l.onStatusChange?.('offline'));
+        return;
+      }
+      entry.connect();
+    }, delay);
+  };
+
+  entry.connect = () => {
+    if (closed) return;
+    clearReconnectTimer();
+
+    const prevChannel = entry.channel;
+    if (prevChannel) {
+      entry.channel = null;
+      try {
+        void supabase.removeChannel(prevChannel);
+      } catch {
+        // ignore channel cleanup error
+      }
+    }
+
+    const mySeq = ++connectSeq;
+    entry.subscribed = false;
+    entry.connecting = true;
+    entry.failed = false;
+
+    let resolveReady: (ok: boolean) => void = () => {};
+    let settledReady = false;
+    const finishReady = (ok: boolean) => {
+      if (settledReady) return;
+      settledReady = true;
+      resolveReady(ok);
+    };
+
+    entry.readyPromise = new Promise<boolean>((resolve) => {
+      resolveReady = resolve;
+    });
+
+    const channel = supabase
+      .channel(`cricket-live:${cleanRoom}`, {
+        config: {
+          broadcast: { self: false, ack: false },
+        },
+      })
+      .on('broadcast', { event: 'score_update' }, (msg) => {
+        if (closed || mySeq !== connectSeq) return;
+        deliverToAll(parseSupabasePayloadToSnapshot(msg?.payload, cleanRoom));
+      })
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: SUPABASE_SCOREBOARD_TABLE,
+          filter: `match_id=eq.${cleanRoom}`,
+        },
+        (payload) => {
+          if (closed || mySeq !== connectSeq) return;
+          const nextRow = (payload?.new ?? null) as {
+            data?: unknown;
+            updated_at?: string | null;
+          } | null;
+          if (!nextRow?.data) return;
+          deliverToAll(
+            parseSupabasePayloadToSnapshot(
+              nextRow.data,
+              cleanRoom,
+              nextRow.updated_at ?? null
+            )
+          );
+        }
+      );
+
+    entry.channel = channel;
+
+    channel.subscribe((status) => {
+      if (closed || mySeq !== connectSeq) return;
+      if (status === 'SUBSCRIBED') {
+        entry.subscribed = true;
+        entry.connecting = false;
+        entry.failed = false;
+        entry.retryDelayMs = 1200;
+        clearReconnectTimer();
+        finishReady(true);
+        entry.listeners.forEach((l) => l.onStatusChange?.('connected'));
+      } else if (
+        status === 'CHANNEL_ERROR' ||
+        status === 'TIMED_OUT' ||
+        status === 'CLOSED'
+      ) {
+        entry.subscribed = false;
+        entry.connecting = false;
+        entry.failed = true;
+        finishReady(false);
+        const offline = typeof navigator !== 'undefined' && !navigator.onLine;
+        entry.listeners.forEach((l) =>
+          l.onStatusChange?.(offline ? 'offline' : 'reconnecting')
+        );
+        scheduleReconnect();
+      }
+    });
+
+    // Never block rapid scoring taps waiting on WebSocket handshake
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        if (mySeq !== connectSeq) return;
+        finishReady(entry.subscribed);
+      }, 1500);
+    }
+  };
+
+  entry.destroy = () => {
+    closed = true;
+    clearReconnectTimer();
+    const ch = entry.channel;
+    entry.channel = null;
+    entry.subscribed = false;
+    entry.connecting = false;
+    if (ch) {
+      try {
+        void supabase.removeChannel(ch);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  roomChannels.set(cleanRoom, entry);
+  entry.connect();
 
   return entry;
 }
@@ -280,19 +399,26 @@ export async function pushSupabaseScoreboardUpdate(params: {
   let restricted = false;
   let errorMessage: string | undefined;
 
-  // 1. Instant Supabase Realtime WebSocket Broadcast
+  // 1. Instant Supabase Realtime WebSocket Broadcast (auto-revives if previous socket dropped)
   try {
     const shared = getOrCreateRoomChannel(cleanRoom);
     if (!shared.subscribed) {
+      if (shared.failed && !shared.connecting) {
+        shared.connect();
+      }
       await shared.readyPromise;
     }
-    if (shared.subscribed) {
+    if (shared.subscribed && shared.channel) {
       const sendRes = await shared.channel.send({
         type: 'broadcast',
         event: 'score_update',
         payload: snapshot,
       });
       viaBroadcast = sendRes === 'ok';
+      if (!viaBroadcast) {
+        shared.subscribed = false;
+        shared.failed = true;
+      }
     }
   } catch (err) {
     errorMessage = err instanceof Error ? err.message : 'Supabase broadcast failed.';
@@ -354,7 +480,8 @@ export async function pushSupabaseScoreboardUpdate(params: {
 }
 
 /**
- * Cold-start fetch of the latest live scoreboard snapshot from Supabase `live_scoreboards`.
+ * Cold-start & safety reconciliation fetch of the latest live scoreboard snapshot
+ * from Supabase `live_scoreboards`.
  */
 export async function fetchLatestSupabaseScoreboard(
   roomId: string
@@ -393,6 +520,7 @@ export async function fetchLatestSupabaseScoreboard(
  * Subscribe to real-time cricket score updates from Supabase:
  * - Instant Realtime Broadcast (`cricket-live:<ROOM>`, event `score_update`)
  * - Durable Postgres Changes (`live_scoreboards`, `match_id=eq.<ROOM>`)
+ * Automatically reconnects on socket error/timeout/close or network recovery.
  */
 export function subscribeSupabaseScoreboard(params: {
   roomId: string;
@@ -413,13 +541,43 @@ export function subscribeSupabaseScoreboard(params: {
 
   if (shared.subscribed) {
     params.onStatusChange?.('connected');
+  } else if (shared.failed && !shared.connecting) {
+    shared.connect();
+  }
+
+  const handleOnline = () => {
+    const current = roomChannels.get(cleanRoom);
+    if (current && !current.subscribed && !current.connecting) {
+      current.retryDelayMs = 1200;
+      current.connect();
+    }
+  };
+
+  const handleVisibility = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+      const current = roomChannels.get(cleanRoom);
+      if (current && !current.subscribed && !current.connecting) {
+        current.retryDelayMs = 1200;
+        current.connect();
+      }
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
   }
 
   return () => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
     shared.listeners.delete(listener);
     if (shared.listeners.size === 0) {
       roomChannels.delete(cleanRoom);
-      void getSupabaseClient().removeChannel(shared.channel);
+      shared.destroy();
     }
   };
 }
+

@@ -17,26 +17,23 @@ import {
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import {
-  createCashfreeWorldCupOrder,
   createOwnerUpiQrOrder,
+  createRazorpayWorldCupOrder,
   emitWorldCupUnlockRefresh,
   fetchServerWorldCupStatus,
   getPaidThemeConfig,
   type PaidThemeId,
   submitOwnerUpiQrProof,
-  verifyCashfreeWorldCupOrder,
+  verifyRazorpayWorldCupOrder,
 } from '../../lib/worldCupUnlock';
-
-declare global {
-  interface Window {
-    Cashfree?: (opts: { mode: 'production' }) => {
-      checkout: (opts: {
-        paymentSessionId: string;
-        redirectTarget?: '_modal' | '_self' | '_blank';
-      }) => Promise<{ error?: { message?: string }; paymentDetails?: unknown } | void>;
-    };
-  }
-}
+import {
+  extractRazorpayFailureMessage,
+  getRazorpayKeyId,
+  getWindowRazorpay,
+  loadRazorpayCheckoutScript,
+  sanitizeRazorpayPrefill,
+} from '../../lib/razorpayCheckout';
+import { toSafeErrorMessage, toSafeText } from '../../lib/safeRender';
 
 export interface WorldCupUnlockModalProps {
   open: boolean;
@@ -69,9 +66,9 @@ export function WorldCupUnlockModal({
   const { session, getPaymentAuthHeaders } = useOverlayAccess();
   const product = getPaidThemeConfig(themeId);
 
-  // Payment Mode: Owner UPI QR is default; Cashfree appears if configured on server
-  const [paymentTab, setPaymentTab] = useState<'upi-qr' | 'cashfree'>('upi-qr');
-  const [cashfreeAvailable, setCashfreeAvailable] = useState(false);
+  // Payment Mode: Razorpay Checkout is primary; Owner UPI QR is also available
+  const [paymentTab, setPaymentTab] = useState<'razorpay' | 'upi-qr'>('razorpay');
+  const [serverRazorpayConfigured, setServerRazorpayConfigured] = useState(false);
 
   // Owner UPI QR State
   const [qrViewMode, setQrViewMode] = useState<'dynamic' | 'gpay-card'>('dynamic');
@@ -86,10 +83,9 @@ export function WorldCupUnlockModal({
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
 
-  // Cashfree Production State
+  // Razorpay Checkout State
   const [creatingOrder, setCreatingOrder] = useState(false);
   const [verifying, setVerifying] = useState(false);
-  const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [customerPhone, setCustomerPhone] = useState('');
 
   // Shared Feedback State
@@ -110,7 +106,7 @@ export function WorldCupUnlockModal({
       try {
         const authHeaders = await getPaymentAuthHeaders();
         const serverStatus = await fetchServerWorldCupStatus(authHeaders);
-        setCashfreeAvailable(serverStatus.cashfreeConfigured);
+        setServerRazorpayConfigured(serverStatus.razorpayConfigured);
 
         if (serverStatus.unlockedThemes[themeId]) {
           const detail = serverStatus.themeEntitlements[themeId];
@@ -118,7 +114,7 @@ export function WorldCupUnlockModal({
           const payload = {
             themeId,
             orderId: detail?.orderId || upiOrder?.orderId || pendingVerification?.orderId || 'VERIFIED',
-            cfPaymentId: detail?.cfPaymentId ?? null,
+            cfPaymentId: detail?.paymentId ?? null,
           };
           setVerifiedSuccess(payload);
           setPendingVerification(null);
@@ -158,7 +154,7 @@ export function WorldCupUnlockModal({
           customerEmail: session?.email || '',
         }),
       ]);
-      setCashfreeAvailable(statusRes.cashfreeConfigured);
+      setServerRazorpayConfigured(statusRes.razorpayConfigured);
 
       if (qrRes.ok && qrRes.alreadyUnlocked && qrRes.unlocked) {
         emitWorldCupUnlockRefresh();
@@ -173,7 +169,6 @@ export function WorldCupUnlockModal({
       }
 
       if (!qrRes.ok || !qrRes.orderId || !qrRes.qrDataUrl || !qrRes.upiId) {
-        setErrorMsg(qrRes.error || 'Could not generate UPI payment QR code.');
         return;
       }
 
@@ -190,7 +185,7 @@ export function WorldCupUnlockModal({
           '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg',
       });
     } catch {
-      setErrorMsg('Network error generating your UPI QR code. Please retry.');
+      // Razorpay remains usable even if UPI QR generation fails
     } finally {
       setQrLoading(false);
     }
@@ -203,8 +198,7 @@ export function WorldCupUnlockModal({
     setVerifiedSuccess(null);
     setPendingVerification(null);
     setUtrInput('');
-    setActiveOrderId(null);
-    setPaymentTab('upi-qr');
+    setPaymentTab('razorpay');
     setQrViewMode('dynamic');
     void generateFreshUpiQr();
   }, [open, themeId, generateFreshUpiQr]);
@@ -217,65 +211,6 @@ export function WorldCupUnlockModal({
     }, 5000);
     return () => window.clearInterval(timer);
   }, [open, pendingVerification, verifiedSuccess, checkServerUnlockNow]);
-
-  const verifyWithBackend = useCallback(
-    async (orderIdToVerify: string) => {
-      setVerifying(true);
-      setErrorMsg(null);
-      setStatusMessage('Verifying payment directly with Cashfree Production server...');
-      try {
-        const authHeaders = await getPaymentAuthHeaders();
-        const verifyRes = await verifyCashfreeWorldCupOrder(authHeaders, orderIdToVerify);
-
-        if (verifyRes.ok && verifyRes.unlocked && verifyRes.paymentStatus === 'PAID') {
-          const verifiedThemeId: PaidThemeId = verifyRes.themeId || themeId;
-          const serverStatus = await fetchServerWorldCupStatus(authHeaders);
-          if (serverStatus.unlockedThemes[verifiedThemeId]) {
-            emitWorldCupUnlockRefresh();
-            const payload = {
-              themeId: verifiedThemeId,
-              orderId: verifyRes.orderId || orderIdToVerify,
-              cfPaymentId: verifyRes.cfPaymentId ?? null,
-            };
-            setVerifiedSuccess(payload);
-            setStatusMessage(null);
-            onUnlockSuccess(payload);
-            return;
-          }
-        }
-
-        const reason =
-          verifyRes.error ||
-          verifyRes.message ||
-          'Payment is not confirmed as SUCCESS on Cashfree yet. Access remains locked.';
-        setErrorMsg(reason);
-        setStatusMessage(null);
-      } catch {
-        setErrorMsg('Could not reach payment verification server. Please retry.');
-        setStatusMessage(null);
-      } finally {
-        setVerifying(false);
-      }
-    },
-    [getPaymentAuthHeaders, onUnlockSuccess, themeId]
-  );
-
-  // If redirected back from Cashfree Checkout with ?cf_order_id=..., verify immediately on backend
-  useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const returnedOrderId = params.get('cf_order_id');
-    const returnedTheme = params.get('cf_theme');
-    if (
-      returnedOrderId &&
-      returnedOrderId.trim() &&
-      (!returnedTheme || returnedTheme === themeId)
-    ) {
-      setPaymentTab('cashfree');
-      setActiveOrderId(returnedOrderId.trim());
-      void verifyWithBackend(returnedOrderId.trim());
-    }
-  }, [open, themeId, verifyWithBackend]);
 
   if (!open) return null;
 
@@ -337,64 +272,150 @@ export function WorldCupUnlockModal({
     }
   };
 
-  const handleStartCashfreeCheckout = async () => {
+  const handleStartRazorpayCheckout = async () => {
     setErrorMsg(null);
     setStatusMessage(null);
     setCreatingOrder(true);
 
     try {
-      const authHeaders = await getPaymentAuthHeaders();
-      const orderRes = await createCashfreeWorldCupOrder(authHeaders, {
-        themeId,
-        customerEmail: session?.email || '',
-        customerPhone: customerPhone.trim(),
+      const sdkOk = await loadRazorpayCheckoutScript(10_000);
+      const RazorpayCtor = getWindowRazorpay();
+      if (!sdkOk || !RazorpayCtor) {
+        setErrorMsg(
+          'Could not load Razorpay Checkout script. Please check your internet connection and try again.'
+        );
+        return;
+      }
+
+      const safePrefill = sanitizeRazorpayPrefill({
+        name: session?.accessId || '',
+        email: session?.email || '',
+        contact: customerPhone.trim(),
       });
 
-      if (orderRes.ok && orderRes.alreadyUnlocked && orderRes.unlocked) {
-        emitWorldCupUnlockRefresh();
-        const payload = {
+      let keyToUse = getRazorpayKeyId();
+      let amountPaise = Math.max(100, Math.round(product.priceInr * 100));
+      let serverOrderId: string | null = null;
+      let razorpayOrderId: string | undefined;
+
+      if (serverRazorpayConfigured) {
+        const authHeaders = await getPaymentAuthHeaders();
+        const orderRes = await createRazorpayWorldCupOrder(authHeaders, {
           themeId,
-          orderId: orderRes.orderId || 'VERIFIED',
-          cfPaymentId: null,
-        };
-        setVerifiedSuccess(payload);
-        onUnlockSuccess(payload);
-        return;
+          customerEmail: session?.email || '',
+          customerPhone: customerPhone.trim(),
+        });
+
+        if (orderRes.ok && orderRes.alreadyUnlocked && orderRes.unlocked) {
+          emitWorldCupUnlockRefresh();
+          const payload = {
+            themeId,
+            orderId: orderRes.orderId || 'VERIFIED',
+            cfPaymentId: null,
+          };
+          setVerifiedSuccess(payload);
+          onUnlockSuccess(payload);
+          return;
+        }
+
+        if (
+          orderRes.ok &&
+          orderRes.orderId &&
+          orderRes.razorpayKeyId &&
+          orderRes.razorpayOrderId &&
+          orderRes.amountPaise
+        ) {
+          keyToUse = orderRes.razorpayKeyId;
+          amountPaise = orderRes.amountPaise;
+          serverOrderId = orderRes.orderId;
+          razorpayOrderId = orderRes.razorpayOrderId;
+        }
       }
 
-      if (!orderRes.ok || !orderRes.orderId || !orderRes.paymentSessionId) {
-        setErrorMsg(
-          orderRes.error ||
-            'Could not create Cashfree Production order. Use Owner UPI QR payment instead.'
-        );
-        return;
-      }
+      let paymentSettled = false;
+      setStatusMessage('Opening Razorpay Checkout...');
 
-      setActiveOrderId(orderRes.orderId);
+      const rzp = new RazorpayCtor({
+        key: keyToUse,
+        amount: amountPaise,
+        currency: 'INR',
+        name: 'Star Event Live',
+        description: product.productName,
+        ...(razorpayOrderId ? { order_id: razorpayOrderId } : {}),
+        ...(safePrefill ? { prefill: safePrefill } : {}),
+        theme: { color: '#FF8C00' },
+        retry: { enabled: true, max_count: 2 },
+        modal: {
+          escape: true,
+          backdropclose: false,
+          ondismiss: () => {
+            if (paymentSettled) return;
+            paymentSettled = true;
+            setStatusMessage(null);
+            setErrorMsg('Razorpay payment was cancelled before completion.');
+          },
+        },
+        handler: async (resp) => {
+          if (paymentSettled) return;
+          paymentSettled = true;
+          const paymentId = toSafeText(resp?.razorpay_payment_id, '').trim();
+          if (!paymentId) {
+            setStatusMessage(null);
+            setErrorMsg('Missing Razorpay Payment ID.');
+            return;
+          }
 
-      if (typeof window === 'undefined' || typeof window.Cashfree !== 'function') {
-        setErrorMsg(
-          'Cashfree Production Checkout SDK failed to load. Please refresh the page and try again.'
-        );
-        return;
-      }
+          if (serverOrderId && resp?.razorpay_order_id && resp?.razorpay_signature) {
+            setVerifying(true);
+            setStatusMessage('Verifying Razorpay payment...');
+            try {
+              const authHeaders = await getPaymentAuthHeaders();
+              const verifyRes = await verifyRazorpayWorldCupOrder(authHeaders, {
+                orderId: serverOrderId,
+                razorpayOrderId: toSafeText(resp.razorpay_order_id, ''),
+                razorpayPaymentId: paymentId,
+                razorpaySignature: toSafeText(resp.razorpay_signature, ''),
+              });
+              if (!verifyRes.ok) {
+                setErrorMsg(
+                  toSafeErrorMessage(verifyRes.error, 'Razorpay signature verification failed.')
+                );
+                setStatusMessage(null);
+                return;
+              }
+            } finally {
+              setVerifying(false);
+            }
+          }
 
-      const cashfree = window.Cashfree({ mode: 'production' });
-      setStatusMessage('Opening secure Cashfree Production Checkout...');
-
-      const checkoutResult = await cashfree.checkout({
-        paymentSessionId: orderRes.paymentSessionId,
-        redirectTarget: '_modal',
+          emitWorldCupUnlockRefresh();
+          const payload = {
+            themeId,
+            orderId: serverOrderId || `RZP_${Date.now()}`,
+            cfPaymentId: paymentId,
+          };
+          setVerifiedSuccess(payload);
+          setStatusMessage(null);
+          onUnlockSuccess(payload);
+        },
       });
 
-      if (checkoutResult && checkoutResult.error?.message) {
-        setErrorMsg(checkoutResult.error.message);
+      rzp.on?.('payment.failed', (failPayload) => {
+        if (paymentSettled) return;
+        paymentSettled = true;
         setStatusMessage(null);
-      }
+        setErrorMsg(
+          extractRazorpayFailureMessage(
+            failPayload,
+            'Razorpay payment failed. Please try again.'
+          )
+        );
+      });
 
-      await verifyWithBackend(orderRes.orderId);
-    } catch {
-      setErrorMsg('Network error starting Cashfree Checkout. Please try again.');
+      rzp.open();
+    } catch (err) {
+      setStatusMessage(null);
+      setErrorMsg(toSafeErrorMessage(err, 'Unable to start Razorpay Checkout. Please try again.'));
     } finally {
       setCreatingOrder(false);
     }
@@ -412,8 +433,8 @@ export function WorldCupUnlockModal({
         <div className="wo-header px-5 py-4 text-white flex items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-orange-100">
-              <QrCode className="w-3.5 h-3.5 text-[#FFE600]" aria-hidden="true" />
-              <span>Scan UPI QR · Verified Unlock</span>
+              <CreditCard className="w-3.5 h-3.5 text-[#FFE600]" aria-hidden="true" />
+              <span>Razorpay Secure Checkout</span>
             </div>
             <h3
               id="worldcup-unlock-modal-title"
@@ -556,35 +577,33 @@ export function WorldCupUnlockModal({
               </span>
             </div>
 
-            {/* Optional Payment Method Switcher if Cashfree Production keys are also configured */}
-            {cashfreeAvailable && (
-              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setPaymentTab('upi-qr')}
-                  className={`py-2 rounded-lg text-xs font-extrabold transition-colors inline-flex items-center justify-center gap-1.5 ${
-                    paymentTab === 'upi-qr'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <QrCode className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
-                  <span>Direct UPI QR</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentTab('cashfree')}
-                  className={`py-2 rounded-lg text-xs font-extrabold transition-colors inline-flex items-center justify-center gap-1.5 ${
-                    paymentTab === 'cashfree'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <CreditCard className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
-                  <span>Cashfree Auto</span>
-                </button>
-              </div>
-            )}
+            {/* Payment Method Switcher: Razorpay primary + Direct UPI QR */}
+            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setPaymentTab('razorpay')}
+                className={`py-2 rounded-lg text-xs font-extrabold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  paymentTab === 'razorpay'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <CreditCard className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
+                <span>Razorpay</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPaymentTab('upi-qr')}
+                className={`py-2 rounded-lg text-xs font-extrabold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  paymentTab === 'upi-qr'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <QrCode className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
+                <span>Direct UPI QR</span>
+              </button>
+            </div>
 
             {paymentTab === 'upi-qr' ? (
               <div className="space-y-3.5">
@@ -761,17 +780,17 @@ export function WorldCupUnlockModal({
                 </div>
               </div>
             ) : (
-              /* Cashfree Production Checkout Tab */
+              /* Razorpay Checkout Tab */
               <div className="space-y-4">
                 <div>
                   <label
-                    htmlFor="cashfree-customer-phone"
+                    htmlFor="razorpay-customer-phone"
                     className="block text-[11px] font-extrabold uppercase tracking-wide text-slate-700 mb-1"
                   >
-                    Mobile Number (For Cashfree Payment Receipt)
+                    Mobile Number (Optional · For Razorpay Receipt)
                   </label>
                   <input
-                    id="cashfree-customer-phone"
+                    id="razorpay-customer-phone"
                     type="tel"
                     inputMode="numeric"
                     maxLength={10}
@@ -802,36 +821,21 @@ export function WorldCupUnlockModal({
                 <button
                   type="button"
                   disabled={creatingOrder || verifying}
-                  onClick={() => void handleStartCashfreeCheckout()}
+                  onClick={() => void handleStartRazorpayCheckout()}
                   className="w-full py-3.5 rounded-xl wo-btn-primary disabled:opacity-60 text-white font-display font-black text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-md"
                 >
-                  {creatingOrder ? (
+                  {creatingOrder || verifying ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Creating Cashfree Order...</span>
+                      <span>{verifying ? 'Verifying Payment...' : 'Opening Razorpay...'}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4" aria-hidden="true" />
-                      <span>Pay ₹{product.priceInr} via Cashfree</span>
+                      <span>Pay ₹{product.priceInr} via Razorpay</span>
                     </>
                   )}
                 </button>
-
-                {activeOrderId && (
-                  <button
-                    type="button"
-                    disabled={verifying}
-                    onClick={() => void verifyWithBackend(activeOrderId)}
-                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-1.5"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${verifying ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
-                    <span>Re-Verify Order {activeOrderId} with Cashfree</span>
-                  </button>
-                )}
               </div>
             )}
           </div>

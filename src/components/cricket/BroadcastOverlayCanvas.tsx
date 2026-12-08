@@ -208,10 +208,20 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const match = useMemo(() => {
     if (!state) return undefined;
     if (matchId) {
-      const exact = state.matches.find((m) => m.id === matchId);
+      const targetLower = matchId.trim().toLowerCase();
+      const exact =
+        state.matches.find((m) => m.id === matchId) ??
+        state.matches.find((m) => m.id.toLowerCase() === targetLower);
       if (exact) return exact;
     }
-    return state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
+    const activeLower = (state.activeMatchId || '').trim().toLowerCase();
+    return (
+      state.matches.find((m) => m.id === state.activeMatchId) ??
+      (activeLower
+        ? state.matches.find((m) => m.id.toLowerCase() === activeLower)
+        : undefined) ??
+      state.matches[0]
+    );
   }, [state, matchId]);
 
   const teamMap = useMemo(

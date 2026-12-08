@@ -2368,7 +2368,7 @@ export function createApiApp(): express.Express {
       productName: WORLDCUP_PRODUCT_NAME,
       amount: WORLDCUP_FIXED_AMOUNT_INR,
       currency: WORLDCUP_FIXED_CURRENCY,
-      cashfreeConfigured: isCashfreeConfigured(),
+      razorpayConfigured: Boolean(getRazorpayConfig()),
       grantSource: wcUnlocked ? wcRec?.grant_source ?? null : null,
       orderId: wcUnlocked ? wcRec?.order_id ?? null : null,
       cfPaymentId: wcUnlocked ? wcRec?.cf_payment_id ?? null : null,
@@ -2636,7 +2636,245 @@ export function createApiApp(): express.Express {
       res.status(502).json({
         ok: false,
         unlocked: false,
-        error: err instanceof Error ? err.message : 'Cashfree server verification failed.',
+        error: err instanceof Error ? err.message : 'Payment server verification failed.',
+      });
+    }
+  });
+
+  // =========================================================================
+  // 5A. RAZORPAY THEME UNLOCK ENDPOINTS (HMAC-SHA256 VERIFIED)
+  // =========================================================================
+  app.post('/api/payments/worldcup/razorpay/create-order', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          error: 'Please sign in again to start Razorpay checkout.',
+        });
+        return;
+      }
+
+      const product = resolvePaidThemeProduct(req.body?.themeId ?? 'worldcup');
+      if (!product) {
+        res.status(400).json({
+          ok: false,
+          error: 'Unknown scoreboard theme product requested.',
+        });
+        return;
+      }
+
+      const existingUnlock = await getUnlockRecord(
+        getSupabaseAdminClient(),
+        customer.customerId,
+        product.productCode
+      );
+      if (isUnlockRecordActive(existingUnlock)) {
+        res.json({
+          ok: true,
+          alreadyUnlocked: true,
+          unlocked: true,
+          themeId: product.themeId,
+          orderId: existingUnlock?.order_id ?? null,
+        });
+        return;
+      }
+
+      const rzCfg = getRazorpayConfig();
+      if (!rzCfg) {
+        res.status(503).json({
+          ok: false,
+          configRequired: true,
+          error: 'Razorpay server keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
+        });
+        return;
+      }
+
+      const orderId = `RZP_${product.themeId.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${Date.now()}_${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const amountPaise = product.amountInr * 100;
+      const authHeader = `Basic ${Buffer.from(`${rzCfg.keyId}:${rzCfg.keySecret}`).toString('base64')}`;
+
+      const rzRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountPaise,
+          currency: product.currency,
+          receipt: orderId,
+          notes: {
+            customer_id: customer.customerId,
+            theme_id: product.themeId,
+          },
+        }),
+      });
+
+      const rzJson = (await rzRes.json().catch(() => null)) as {
+        id?: string;
+        error?: { description?: string };
+      } | null;
+
+      if (!rzRes.ok || !rzJson?.id) {
+        res.status(502).json({
+          ok: false,
+          error: rzJson?.error?.description || 'Could not initialize Razorpay order.',
+        });
+        return;
+      }
+
+      const customerEmail =
+        typeof req.body?.customerEmail === 'string' && EMAIL_REGEX.test(req.body.customerEmail.trim())
+          ? req.body.customerEmail.trim()
+          : customer.customerEmail;
+
+      const nowIso = new Date().toISOString();
+      const paymentRecord: WorldCupPaymentRecord = {
+        order_id: orderId,
+        customer_id: customer.customerId,
+        customer_email: customerEmail,
+        customer_name: customer.customerName,
+        product_code: product.productCode,
+        product_name: product.productName,
+        expected_amount: product.amountInr,
+        currency: product.currency,
+        cf_order_id: rzJson.id,
+        cf_payment_id: null,
+        payment_status: 'PENDING',
+        cashfree_raw_status: 'RAZORPAY_CREATED',
+        unlock_status: 'LOCKED',
+        verified_at: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+      await persistPaymentRecord(getSupabaseAdminClient(), paymentRecord);
+
+      res.status(201).json({
+        ok: true,
+        themeId: product.themeId,
+        orderId,
+        razorpayKeyId: rzCfg.keyId,
+        razorpayOrderId: rzJson.id,
+        amountPaise,
+        amount: product.amountInr,
+        currency: product.currency,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Failed to connect to Razorpay API.',
+      });
+    }
+  });
+
+  app.post('/api/payments/worldcup/razorpay/verify', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          unlocked: false,
+          error: 'Customer authentication required.',
+        });
+        return;
+      }
+
+      const rzCfg = getRazorpayConfig();
+      if (!rzCfg) {
+        res.status(503).json({
+          ok: false,
+          unlocked: false,
+          error: 'Razorpay credentials are not configured on the server.',
+        });
+        return;
+      }
+
+      const orderId = sanitizeOrderId(req.body?.orderId);
+      const razorpayOrderId =
+        typeof req.body?.razorpayOrderId === 'string' ? req.body.razorpayOrderId.trim() : '';
+      const razorpayPaymentId =
+        typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId.trim() : '';
+      const razorpaySignature =
+        typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature.trim() : '';
+
+      if (!orderId || !razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+        res.status(400).json({
+          ok: false,
+          unlocked: false,
+          error: 'Valid Razorpay order ID, payment ID, and signature are required.',
+        });
+        return;
+      }
+
+      const expectedSig = crypto
+        .createHmac('sha256', rzCfg.keySecret)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+
+      const providedBuf = Buffer.from(razorpaySignature, 'utf8');
+      const expectedBuf = Buffer.from(expectedSig, 'utf8');
+      if (
+        providedBuf.length !== expectedBuf.length ||
+        !crypto.timingSafeEqual(providedBuf, expectedBuf)
+      ) {
+        res.status(400).json({
+          ok: false,
+          unlocked: false,
+          error: 'Invalid Razorpay payment signature.',
+        });
+        return;
+      }
+
+      const supabaseAdmin = getSupabaseAdminClient();
+      const allPayments = await listAllPaymentRecords(supabaseAdmin);
+      const existing = allPayments.find((p) => p.order_id === orderId);
+      if (!existing) {
+        res.status(404).json({ ok: false, unlocked: false, error: 'Order not found.' });
+        return;
+      }
+      if (sanitizeCustomerId(existing.customer_id) !== sanitizeCustomerId(customer.customerId)) {
+        res.status(403).json({ ok: false, unlocked: false, error: 'Order belongs to another customer.' });
+        return;
+      }
+      if (existing.cf_order_id && existing.cf_order_id !== razorpayOrderId) {
+        res.status(400).json({ ok: false, unlocked: false, error: 'Razorpay order mismatch.' });
+        return;
+      }
+
+      const product = resolvePaidThemeProductByCode(existing.product_code);
+      const nowIso = new Date().toISOString();
+      await persistPaymentRecord(supabaseAdmin, {
+        ...existing,
+        cf_payment_id: razorpayPaymentId,
+        payment_status: 'PAID',
+        cashfree_raw_status: 'RAZORPAY_VERIFIED',
+        unlock_status: 'UNLOCKED',
+        verified_at: nowIso,
+        updated_at: nowIso,
+      });
+
+      const entitlements = await getCustomerThemeEntitlements(supabaseAdmin, customer.customerId);
+      res.json({
+        ok: true,
+        unlocked: true,
+        themeId: product?.themeId || 'worldcup',
+        unlockedThemes: entitlements.unlockedThemes,
+        paymentStatus: 'PAID',
+        orderId: existing.order_id,
+        paymentId: razorpayPaymentId,
+        amount: existing.expected_amount,
+        currency: existing.currency,
+        verifiedAt: nowIso,
+        message: 'Razorpay payment verified successfully.',
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        unlocked: false,
+        error: err instanceof Error ? err.message : 'Razorpay verification failed.',
       });
     }
   });
@@ -2810,7 +3048,7 @@ export function createApiApp(): express.Express {
 
     res.json({
       ok: true,
-      cashfreeConfigured: isCashfreeConfigured(),
+      razorpayConfigured: Boolean(getRazorpayConfig()),
       ownerUpiId: OWNER_UPI_ID,
       ownerUpiPayeeName: OWNER_UPI_PAYEE_NAME,
       ownerStaticQrImageUrl: OWNER_UPI_STATIC_QR_IMAGE,

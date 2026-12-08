@@ -16,6 +16,7 @@ import type {
   FirestoreConnectionStatus,
   LiveTournamentSummary,
 } from './firestoreLiveSync';
+import { unwrapFirestoreValues } from './safeRender';
 
 const ID_CLEAN_RE = /[^a-zA-Z0-9_-]/g;
 
@@ -176,10 +177,11 @@ export function buildCompactLiveSnapshot(params: {
 
 export function applyCompactLiveSnapshotToSuiteState(
   prevState: CricketSuiteState | null,
-  snap: CompactLiveScoreboardSnapshot,
+  rawSnap: CompactLiveScoreboardSnapshot,
   roomId: string,
   options?: { allowRevisionAdopt?: boolean }
 ): CricketSuiteState {
+  const snap = unwrapFirestoreValues(rawSnap) as CompactLiveScoreboardSnapshot;
   const base =
     snap.forceReset || !prevState
       ? createInitialCricketSuiteState(roomId)

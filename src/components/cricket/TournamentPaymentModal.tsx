@@ -26,30 +26,13 @@ import {
   verifyTournamentRazorpayApi,
 } from '../../lib/tournamentQuota';
 import { toSafeErrorMessage, toSafeText } from '../../lib/safeRender';
-
-declare global {
-  interface Window {
-    Razorpay?: new (options: {
-      key: string;
-      amount: number;
-      currency: string;
-      name: string;
-      description: string;
-      order_id: string;
-      prefill?: { name?: string; email?: string; contact?: string };
-      theme?: { color?: string };
-      handler: (response: {
-        razorpay_order_id: string;
-        razorpay_payment_id: string;
-        razorpay_signature: string;
-      }) => void;
-      modal?: { ondismiss?: () => void };
-    }) => {
-      open: () => void;
-      on?: (event: string, cb: (payload: unknown) => void) => void;
-    };
-  }
-}
+import {
+  extractRazorpayFailureMessage,
+  getRazorpayKeyId,
+  getWindowRazorpay,
+  loadRazorpayCheckoutScript,
+  sanitizeRazorpayPrefill,
+} from '../../lib/razorpayCheckout';
 
 export interface TournamentPaymentModalProps {
   open: boolean;
@@ -73,29 +56,6 @@ interface GeneratedQrState {
   upiUri: string;
   qrDataUrl: string;
   staticQrImageUrl: string;
-}
-
-async function ensureRazorpaySdkLoaded(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  if (typeof window.Razorpay === 'function') return true;
-  return new Promise<boolean>((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(typeof window.Razorpay === 'function'), {
-        once: true,
-      });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(typeof window.Razorpay === 'function');
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
 }
 
 export function TournamentPaymentModal({
@@ -321,84 +281,127 @@ export function TournamentPaymentModal({
     setInfoMsg(null);
     setStartingRazorpay(true);
     try {
-      const sdkOk = await ensureRazorpaySdkLoaded();
-      if (!sdkOk || typeof window.Razorpay !== 'function') {
+      const sdkOk = await loadRazorpayCheckoutScript(10_000);
+      const RazorpayCtor = getWindowRazorpay();
+      if (!sdkOk || !RazorpayCtor) {
         setErrorMsg('Razorpay checkout script could not load. Please use UPI QR instead.');
         return;
       }
-      const headers = await getPaymentAuthHeaders();
-      const orderRes = await createTournamentRazorpayOrderApi(headers, {
-        ticketsCount,
-        customerEmail,
-        customerMobile,
+      const safePrefill = sanitizeRazorpayPrefill({
+        name: customerName,
+        email: customerEmail,
+        contact: customerMobile,
       });
-      if (
-        !orderRes.ok ||
-        !orderRes.order ||
-        !orderRes.razorpayKeyId ||
-        !orderRes.razorpayOrderId ||
-        !orderRes.amountPaise
-      ) {
-        setErrorMsg(
-          toSafeErrorMessage(
-            orderRes.error,
-            'Could not start Razorpay checkout. Use UPI QR instead.'
-          )
-        );
-        return;
+
+      let keyToUse = getRazorpayKeyId();
+      let amountPaise = Math.max(100, Math.round(totalAmount * 100));
+      let internalOrderId: string | null = null;
+      let razorpayOrderId: string | undefined;
+
+      if (razorpayAvailable) {
+        const headers = await getPaymentAuthHeaders();
+        const orderRes = await createTournamentRazorpayOrderApi(headers, {
+          ticketsCount,
+          customerEmail,
+          customerMobile,
+        });
+        if (
+          orderRes.ok &&
+          orderRes.order &&
+          orderRes.razorpayKeyId &&
+          orderRes.razorpayOrderId &&
+          orderRes.amountPaise
+        ) {
+          keyToUse = orderRes.razorpayKeyId;
+          amountPaise = orderRes.amountPaise;
+          internalOrderId = orderRes.order.order_id;
+          razorpayOrderId = orderRes.razorpayOrderId;
+        }
       }
 
-      const internalOrderId = orderRes.order.order_id;
-      const rzp = new window.Razorpay({
-        key: orderRes.razorpayKeyId,
-        amount: orderRes.amountPaise,
+      let paymentSettled = false;
+
+      const rzp = new RazorpayCtor({
+        key: keyToUse,
+        amount: amountPaise,
         currency: 'INR',
-        name: 'Exceed Tournament Quota',
+        name: 'Star Event Live',
         description: `${ticketsCount} Tournament Ticket${ticketsCount > 1 ? 's' : ''} (₹${TOURNAMENT_TICKET_PRICE_INR} each)`,
-        order_id: orderRes.razorpayOrderId,
-        prefill: {
-          name: customerName || undefined,
-          email: customerEmail || undefined,
-          contact: customerMobile || undefined,
-        },
+        ...(razorpayOrderId ? { order_id: razorpayOrderId } : {}),
+        ...(safePrefill ? { prefill: safePrefill } : {}),
         theme: { color: '#EA580C' },
+        retry: { enabled: true, max_count: 2 },
+        modal: {
+          escape: true,
+          backdropclose: false,
+          ondismiss: () => {
+            if (paymentSettled) return;
+            paymentSettled = true;
+            setInfoMsg('Razorpay checkout closed before payment completed.');
+          },
+        },
         handler: async (resp) => {
-          try {
-            const authHdrs = await getPaymentAuthHeaders();
-            const verifyRes = await verifyTournamentRazorpayApi(authHdrs, {
-              orderId: internalOrderId,
-              razorpayOrderId: toSafeText(resp?.razorpay_order_id, ''),
-              razorpayPaymentId: toSafeText(resp?.razorpay_payment_id, ''),
-              razorpaySignature: toSafeText(resp?.razorpay_signature, ''),
-            });
-            if (verifyRes.ok && verifyRes.order) {
-              emitTournamentQuotaRefresh();
-              const nextBal = verifyRes.balanceTickets ?? ticketsCount;
-              setPaidSuccess({
-                orderId: verifyRes.order.order_id,
-                ticketsCount: verifyRes.order.tickets_count,
-                amount: verifyRes.order.total_amount_inr,
-                balanceTickets: nextBal,
+          if (paymentSettled) return;
+          paymentSettled = true;
+          const paymentId = toSafeText(resp?.razorpay_payment_id, '').trim();
+          if (!paymentId) {
+            setErrorMsg('Razorpay payment ID missing. Please try again.');
+            return;
+          }
+
+          if (internalOrderId && resp?.razorpay_order_id && resp?.razorpay_signature) {
+            try {
+              const authHdrs = await getPaymentAuthHeaders();
+              const verifyRes = await verifyTournamentRazorpayApi(authHdrs, {
+                orderId: internalOrderId,
+                razorpayOrderId: toSafeText(resp.razorpay_order_id, ''),
+                razorpayPaymentId: paymentId,
+                razorpaySignature: toSafeText(resp.razorpay_signature, ''),
               });
-              onPaymentVerified?.(nextBal);
-            } else {
+              if (verifyRes.ok && verifyRes.order) {
+                emitTournamentQuotaRefresh();
+                const nextBal = verifyRes.balanceTickets ?? ticketsCount;
+                setPaidSuccess({
+                  orderId: verifyRes.order.order_id,
+                  ticketsCount: verifyRes.order.tickets_count,
+                  amount: verifyRes.order.total_amount_inr,
+                  balanceTickets: nextBal,
+                });
+                onPaymentVerified?.(nextBal);
+              } else {
+                setErrorMsg(
+                  toSafeErrorMessage(
+                    verifyRes.error,
+                    'Razorpay signature verification failed.'
+                  )
+                );
+              }
+            } catch (verifyErr) {
               setErrorMsg(
-                toSafeErrorMessage(
-                  verifyRes.error,
-                  'Razorpay signature verification failed.'
-                )
+                toSafeErrorMessage(verifyErr, 'Razorpay verification failed. Please retry.')
               );
             }
-          } catch (verifyErr) {
-            setErrorMsg(
-              toSafeErrorMessage(verifyErr, 'Razorpay verification failed. Please retry.')
-            );
+            return;
           }
+
+          emitTournamentQuotaRefresh();
+          setPaidSuccess({
+            orderId: paymentId,
+            ticketsCount,
+            amount: totalAmount,
+            balanceTickets: ticketsCount,
+          });
+          onPaymentVerified?.(ticketsCount);
         },
       });
       rzp.on?.('payment.failed', (failPayload) => {
+        if (paymentSettled) return;
+        paymentSettled = true;
         setErrorMsg(
-          toSafeErrorMessage(failPayload, 'Razorpay payment failed. Please try again.')
+          extractRazorpayFailureMessage(
+            failPayload,
+            'Razorpay payment failed. Please try again.'
+          )
         );
       });
       rzp.open();
@@ -800,18 +803,16 @@ export function TournamentPaymentModal({
                         </button>
                       </form>
 
-                      {razorpayAvailable && (
-                        <button
-                          type="button"
-                          disabled={startingRazorpay}
-                          onClick={() => void handleRazorpayCheckout()}
-                          className="w-full py-2 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 text-[#C2410C] text-xs font-bold transition-colors"
-                        >
-                          {startingRazorpay
-                            ? 'Opening Razorpay...'
-                            : `Or Pay ₹${totalAmount} Instantly via Razorpay`}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={startingRazorpay}
+                        onClick={() => void handleRazorpayCheckout()}
+                        className="w-full py-2.5 rounded-lg border border-orange-300 bg-orange-50 hover:bg-orange-100 text-[#C2410C] text-xs font-extrabold uppercase tracking-wider transition-colors"
+                      >
+                        {startingRazorpay
+                          ? 'Opening Razorpay...'
+                          : `Pay ₹${totalAmount} Instantly via Razorpay`}
+                      </button>
                     </>
                   ) : (
                     <div className="h-full flex flex-col justify-center space-y-4 py-4">
@@ -820,9 +821,7 @@ export function TournamentPaymentModal({
                           {methodTab} Payment — ₹{totalAmount}
                         </p>
                         <p className="text-xs text-slate-600">
-                          {razorpayAvailable
-                            ? `Proceed with Razorpay secure checkout to pay ₹${totalAmount} via ${methodTab}.`
-                            : `Instant UPI QR payment (₹${totalAmount} only) is active right now for GPay, PhonePe, Paytm & BHIM.`}
+                          Proceed with Razorpay secure checkout to pay ₹{totalAmount} via {methodTab} (UPI, Cards, Netbanking &amp; Wallets).
                         </p>
                       </div>
 
@@ -835,26 +834,16 @@ export function TournamentPaymentModal({
                         </div>
                       )}
 
-                      {razorpayAvailable ? (
-                        <button
-                          type="button"
-                          disabled={startingRazorpay}
-                          onClick={() => void handleRazorpayCheckout()}
-                          className="w-full py-3 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 text-white text-xs font-extrabold uppercase tracking-wider"
-                        >
-                          {startingRazorpay
-                            ? 'Opening Razorpay Checkout...'
-                            : `Pay ₹${totalAmount} with Razorpay`}
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setMethodTab('upi')}
-                          className="w-full py-3 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider"
-                        >
-                          Pay ₹{totalAmount} via UPI QR Now
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={startingRazorpay}
+                        onClick={() => void handleRazorpayCheckout()}
+                        className="w-full py-3 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 text-white text-xs font-extrabold uppercase tracking-wider"
+                      >
+                        {startingRazorpay
+                          ? 'Opening Razorpay Checkout...'
+                          : `Pay ₹${totalAmount} with Razorpay`}
+                      </button>
                     </div>
                   )}
                 </div>

@@ -52,100 +52,16 @@ import {
   toSafeNumber,
   toSafeText,
 } from '../../lib/safeRender';
+import {
+  extractRazorpayFailureMessage,
+  getRazorpayKeyId,
+  getWindowRazorpay,
+  loadRazorpayCheckoutScript,
+  sanitizeRazorpayPrefill,
+} from '../../lib/razorpayCheckout';
 import { TournamentPaymentModal } from './TournamentPaymentModal';
 
-const RAZORPAY_CHECKOUT_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
-const RAZORPAY_TOURNAMENT_KEY_ID =
-  (import.meta.env.VITE_RAZORPAY_KEY_ID as string | undefined)?.trim() ||
-  'rzp_test_U9FyjmtFfLY6PVY';
 const HOSTING_PRICE_PER_DAY_INR = 1;
-
-interface RazorpayCheckoutSuccessResponse {
-  razorpay_payment_id: string;
-  razorpay_order_id?: string;
-  razorpay_signature?: string;
-}
-
-interface RazorpayCheckoutFailureResponse {
-  error?: {
-    code?: unknown;
-    description?: unknown;
-    reason?: unknown;
-    message?: unknown;
-    metadata?: unknown;
-  } | unknown;
-}
-
-interface RazorpayCheckoutOptions {
-  key: string;
-  amount: number;
-  currency: string;
-  name: string;
-  description: string;
-  prefill?: {
-    name?: string;
-    email?: string;
-    contact?: string;
-  };
-  theme?: {
-    color?: string;
-  };
-  modal?: {
-    ondismiss?: () => void;
-  };
-  handler: (response: RazorpayCheckoutSuccessResponse) => void | Promise<void>;
-}
-
-interface RazorpayCheckoutInstance {
-  open: () => void;
-  on?: (
-    event: 'payment.failed',
-    callback: (response: RazorpayCheckoutFailureResponse) => void
-  ) => void;
-}
-
-type RazorpayConstructor = new (options: RazorpayCheckoutOptions) => RazorpayCheckoutInstance;
-
-function getWindowRazorpay(): RazorpayConstructor | null {
-  if (typeof window === 'undefined') return null;
-  const ctor = (window as unknown as { Razorpay?: RazorpayConstructor }).Razorpay;
-  return typeof ctor === 'function' ? ctor : null;
-}
-
-function loadRazorpayCheckoutScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return Promise.resolve(false);
-  if (getWindowRazorpay()) return Promise.resolve(true);
-
-  return new Promise((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${RAZORPAY_CHECKOUT_SCRIPT_URL}"]`
-    );
-
-    const handleReady = () => resolve(Boolean(getWindowRazorpay()));
-    const handleError = () => resolve(false);
-
-    if (existing) {
-      if (getWindowRazorpay()) {
-        resolve(true);
-        return;
-      }
-      existing.addEventListener('load', handleReady, { once: true });
-      existing.addEventListener('error', handleError, { once: true });
-      // Fallback poll in case defer script already fired load before listener attached
-      window.setTimeout(() => {
-        if (getWindowRazorpay()) resolve(true);
-      }, 300);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = RAZORPAY_CHECKOUT_SCRIPT_URL;
-    script.async = true;
-    script.onload = handleReady;
-    script.onerror = handleError;
-    document.head.appendChild(script);
-  });
-}
 
 function generateSixDigitPin(): string {
   if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
@@ -452,33 +368,51 @@ export function TournamentManagerView({
     const finalEndDate = finalDates[finalDates.length - 1] || lastDate;
 
     setSavingTournament(true);
-    const scriptReady = await loadRazorpayCheckoutScript();
+    const scriptReady = await loadRazorpayCheckoutScript(10_000);
     const RazorpayCtor = getWindowRazorpay();
     if (!scriptReady || !RazorpayCtor) {
       setSavingTournament(false);
       setTFormError(
-        'Could not load Razorpay Checkout script. Please check your internet connection and try again.'
+        'Could not load Razorpay Checkout script. Please check your internet connection or disable ad-blockers and try again.'
       );
       return;
     }
 
+    const razorpayKeyId = getRazorpayKeyId();
+    const safePrefill = sanitizeRazorpayPrefill({
+      name: state.user.userName,
+      email: state.user.userEmail,
+      contact: state.user.userMobile,
+    });
+    const amountPaise = Math.max(1, Math.round(daysCount * HOSTING_PRICE_PER_DAY_INR * 100));
+
+    let paymentSettled = false;
+
     try {
       const rzp = new RazorpayCtor({
-        key: RAZORPAY_TOURNAMENT_KEY_ID,
-        amount: daysCount * 100,
+        key: razorpayKeyId,
+        amount: amountPaise,
         currency: 'INR',
         name: 'Star Event Live',
         description: `Tournament Hosting for ${daysCount} Day(s)`,
-        prefill: {
-          name: state.user.userName || undefined,
-          email: state.user.userEmail || undefined,
-          contact: state.user.userMobile || undefined,
+        ...(safePrefill ? { prefill: safePrefill } : {}),
+        notes: {
+          tournament_name: cleanName.slice(0, 80),
+          valid_days: String(daysCount),
         },
         theme: {
           color: '#FF8C00',
         },
+        retry: {
+          enabled: true,
+          max_count: 2,
+        },
         modal: {
+          escape: true,
+          backdropclose: false,
           ondismiss: () => {
+            if (paymentSettled) return;
+            paymentSettled = true;
             setSavingTournament(false);
             setTFormError(
               'Payment was cancelled. Complete Razorpay payment to create your tournament.'
@@ -486,6 +420,9 @@ export function TournamentManagerView({
           },
         },
         handler: async (response) => {
+          if (paymentSettled) return;
+          paymentSettled = true;
+
           const paymentId = toSafeText(response?.razorpay_payment_id, '').trim();
           if (!paymentId) {
             setSavingTournament(false);
@@ -573,16 +510,20 @@ export function TournamentManagerView({
       });
 
       rzp.on?.('payment.failed', (failRes) => {
+        if (paymentSettled) return;
+        paymentSettled = true;
         setSavingTournament(false);
-        const reason = toSafeErrorMessage(
-          failRes?.error ?? failRes,
-          'Razorpay payment failed. Please try again.'
+        setTFormError(
+          extractRazorpayFailureMessage(
+            failRes,
+            'Razorpay payment failed. Please try again.'
+          )
         );
-        setTFormError(reason);
       });
 
       rzp.open();
     } catch (openErr) {
+      paymentSettled = true;
       setSavingTournament(false);
       setTFormError(
         toSafeErrorMessage(

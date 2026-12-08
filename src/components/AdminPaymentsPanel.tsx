@@ -69,7 +69,7 @@ interface AdminPaymentsPanelProps {
 export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPanelProps) {
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'PENDING' | 'FAILED'>('ALL');
   const [loading, setLoading] = useState(false);
-  const [cashfreeConfigured, setCashfreeConfigured] = useState(false);
+  const [razorpayConfigured, setRazorpayConfigured] = useState(false);
   const [ownerUpiId, setOwnerUpiId] = useState('crushyyphotography@oksbi');
   const [payments, setPayments] = useState<AdminPaymentRow[]>([]);
   const [tournamentOrders, setTournamentOrders] = useState<TournamentPaymentOrder[]>([]);
@@ -110,7 +110,7 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
       }
       const json = (await res.json().catch(() => null)) as {
         ok?: boolean;
-        cashfreeConfigured?: boolean;
+        razorpayConfigured?: boolean;
         ownerUpiId?: string;
         payments?: AdminPaymentRow[];
         unlocks?: AdminUnlockRow[];
@@ -121,7 +121,7 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
         setErrorMsg(json?.error || 'Could not load payment records.');
         return;
       }
-      setCashfreeConfigured(Boolean(json.cashfreeConfigured));
+      setRazorpayConfigured(Boolean(json.razorpayConfigured));
       if (json.ownerUpiId) setOwnerUpiId(json.ownerUpiId);
       setPayments(Array.isArray(json.payments) ? json.payments : []);
       setUnlocks(Array.isArray(json.unlocks) ? json.unlocks : []);
@@ -327,10 +327,10 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
           </div>
           <div>
             <h3 className="font-display font-bold text-base text-white">
-              Owner UPI QR &amp; Cashfree Payments Ledger
+              Owner UPI QR &amp; Razorpay Payments Ledger
             </h3>
             <p className="text-xs text-zinc-400">
-              Active UPI QR: <span className="font-mono text-zinc-200">{ownerUpiId}</span> · ₹149 WorldCup &amp; ₹79 Lightning Premier · Zero fake-UTR auto-unlock
+              Active UPI QR: <span className="font-mono text-zinc-200">{ownerUpiId}</span> · Razorpay Checkout &amp; UPI QR · Zero fake-UTR auto-unlock
             </p>
           </div>
         </div>
@@ -338,9 +338,9 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
           <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-emerald-950/70 border-emerald-500/40 text-emerald-300">
             Owner UPI QR Active
           </span>
-          {cashfreeConfigured && (
+          {razorpayConfigured && (
             <span className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-sky-950/70 border-sky-500/40 text-sky-300">
-              Cashfree Live
+              Razorpay Live
             </span>
           )}
           <button
@@ -554,7 +554,7 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
 
         {payments.length === 0 ? (
           <p className="text-xs text-zinc-400 py-6 text-center">
-            No Cashfree payment records found for filter "{statusFilter}".
+            No Razorpay / UPI payment records found for filter "{statusFilter}".
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -562,7 +562,7 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
               <thead>
                 <tr className="border-b border-white/10 text-zinc-400 uppercase text-[10px]">
                   <th className="py-2 pr-3">Order ID</th>
-                  <th className="py-2 pr-3">Cashfree Payment ID</th>
+                  <th className="py-2 pr-3">Razorpay / Payment ID</th>
                   <th className="py-2 pr-3">Customer</th>
                   <th className="py-2 pr-3">Theme</th>
                   <th className="py-2 pr-3">Amount</th>

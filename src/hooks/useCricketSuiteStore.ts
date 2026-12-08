@@ -11,9 +11,15 @@ import {
   subscribeFirebaseAuth,
 } from '../firebase';
 import {
+  applyLiveDocToSuiteState,
   clearLiveFirestoreCache,
+  commitLiveScoreboardTransaction,
+  fetchLiveScoreboardDocOnce,
   generateActionId,
+  subscribeLiveScoreboardDoc,
   type FirestoreConnectionStatus,
+  type FirestoreLiveMatchDoc,
+  type FirestoreLiveScoreboardDoc,
 } from '../lib/firestoreLiveSync';
 import {
   clearWorkspaceSyncCache,
@@ -1036,6 +1042,17 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     forceReset?: boolean;
   } | null>(null);
   const sbConnectedRef = useRef(false);
+
+  // Secondary cloud live sync: Firebase Firestore `/liveScoreboards/{ROOM}` (publicly readable by vMix CEF!)
+  const fsLiveInFlightRef = useRef(false);
+  const fsLiveInFlightStartedAtRef = useRef(0);
+  const fsLiveQueuedCommitRef = useRef<{
+    state: CricketSuiteState;
+    actionId: string;
+  } | null>(null);
+  const fsLiveRetryTimerRef = useRef<number | null>(null);
+  const fsLiveConnectedRef = useRef(false);
+
   const lastCommittedActionIdRef = useRef<string>('');
   const recentLocalActionIdsRef = useRef<Set<string>>(new Set());
   const lastLocalMutationAtRef = useRef<number>(0);
@@ -1921,6 +1938,10 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         window.clearTimeout(sbRetryTimerRef.current);
         sbRetryTimerRef.current = null;
       }
+      if (fsLiveRetryTimerRef.current) {
+        window.clearTimeout(fsLiveRetryTimerRef.current);
+        fsLiveRetryTimerRef.current = null;
+      }
     };
   }, [hydrateFromCloud]);
 
@@ -2108,6 +2129,92 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     }
   }, [uid]);
 
+  // CLOUD MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` so vMix overlays read the exact same live path
+  const flushFirestoreLiveQueue = useCallback(async () => {
+    if (!uid || !isHydratedRef.current) return;
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      fsLiveQueuedCommitRef.current = null;
+      return;
+    }
+    if (fsLiveInFlightRef.current) {
+      if (Date.now() - fsLiveInFlightStartedAtRef.current < 10_000) {
+        return;
+      }
+      fsLiveInFlightRef.current = false;
+    }
+
+    const nextItem = fsLiveQueuedCommitRef.current;
+    if (!nextItem) return;
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return;
+    }
+
+    if (fsLiveRetryTimerRef.current) {
+      window.clearTimeout(fsLiveRetryTimerRef.current);
+      fsLiveRetryTimerRef.current = null;
+    }
+
+    fsLiveQueuedCommitRef.current = null;
+    fsLiveInFlightRef.current = true;
+    fsLiveInFlightStartedAtRef.current = Date.now();
+
+    let succeeded = false;
+    try {
+      const res = await commitLiveScoreboardTransaction({
+        roomId: uid,
+        state: nextItem.state,
+        actionId: nextItem.actionId,
+        deviceId: CLIENT_DEVICE_ID,
+      });
+      if (res.ok) {
+        succeeded = true;
+        fsLiveConnectedRef.current = true;
+        lastCommittedActionIdRef.current = nextItem.actionId;
+        if (typeof res.committedRevision === 'number') {
+          remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.committedRevision);
+        }
+        setLastSyncedAt(Date.now());
+        if (!sbConnectedRef.current && !sseConnectedRef.current) {
+          setLastSyncSource('firestore');
+          if (typeof res.latencyMs === 'number') {
+            setLastSyncLatencyMs(res.latencyMs);
+          }
+          setFirestoreStatus('connected');
+        }
+      } else if (res.permissionDenied) {
+        fsLiveConnectedRef.current = false;
+      } else if (!res.offline) {
+        if (!fsLiveQueuedCommitRef.current) {
+          fsLiveQueuedCommitRef.current = nextItem;
+        }
+        fsLiveRetryTimerRef.current = window.setTimeout(() => {
+          fsLiveRetryTimerRef.current = null;
+          if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+            void flushFirestoreLiveQueue();
+          }
+        }, 1500);
+      }
+    } finally {
+      fsLiveInFlightRef.current = false;
+      if (
+        fsLiveQueuedCommitRef.current &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
+        if (succeeded) {
+          void flushFirestoreLiveQueue();
+        } else if (!fsLiveRetryTimerRef.current) {
+          fsLiveRetryTimerRef.current = window.setTimeout(() => {
+            fsLiveRetryTimerRef.current = null;
+            if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+              void flushFirestoreLiveQueue();
+            }
+          }, 1500);
+        }
+      }
+    }
+  }, [uid]);
+
   const enqueueLiveCommit = useCallback(
     (nextState: CricketSuiteState, actionId: string, forceReset = false) => {
       if (!uid || !isHydratedRef.current) return;
@@ -2115,11 +2222,16 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       // 1. PRIMARY: Ultra-fast Supabase Realtime Broadcast + live_scoreboards score control
       sbQueuedCommitRef.current = { state: nextState, actionId, forceReset };
       void flushSupabaseQueue();
-      // 2. AUTOMATIC FALLBACK: Express Real-Time SSE Hub so scoreboards never stall
+      // 2. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (publicly readable by vMix)
+      if (auth.currentUser?.emailVerified) {
+        fsLiveQueuedCommitRef.current = { state: nextState, actionId };
+        void flushFirestoreLiveQueue();
+      }
+      // 3. AUTOMATIC FALLBACK: Express Real-Time SSE Hub so scoreboards never stall
       sseQueuedCommitRef.current = { state: nextState, actionId, forceReset };
       void flushRealtimeQueue();
     },
-    [uid, trackLocalActionId, flushSupabaseQueue, flushRealtimeQueue]
+    [uid, trackLocalActionId, flushSupabaseQueue, flushFirestoreLiveQueue, flushRealtimeQueue]
   );
 
   // Track Firebase Auth state for Workspace / Tournament persistence (Score Control stays on Supabase!)
@@ -2139,11 +2251,17 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           (!pendingRecordRef.current && lastLocalMutationAtRef.current === 0)
         ) {
           void hydrateFromCloud();
+        } else if (isHydratedRef.current) {
+          fsLiveQueuedCommitRef.current = {
+            state: stateRef.current,
+            actionId: generateActionId('fs_auth'),
+          };
+          void flushFirestoreLiveQueue();
         }
       }
     });
     return unsubscribe;
-  }, [uid, hydrateFromCloud]);
+  }, [uid, hydrateFromCloud, flushFirestoreLiveQueue]);
 
   // Immediately push hydrated state to Supabase Realtime + SSE hub on load so open OBS/vMix overlays sync instantly
   useEffect(() => {
@@ -2486,6 +2604,9 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       if (sbQueuedCommitRef.current) {
         void flushSupabaseQueue();
       }
+      if (fsLiveQueuedCommitRef.current) {
+        void flushFirestoreLiveQueue();
+      }
       if (sseQueuedCommitRef.current) {
         void flushRealtimeQueue();
       } else if (!sbQueuedCommitRef.current && isHydratedRef.current) {
@@ -2574,6 +2695,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     hydrateFromCloud,
     flushRealtimeQueue,
     flushSupabaseQueue,
+    flushFirestoreLiveQueue,
     enqueueLiveCommit,
   ]);
 
@@ -2741,13 +2863,62 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 }
 
 /**
+ * Computes a compact semantic fingerprint of the visible scoreboard state so
+ * genuine score / ball / overlay / theme updates are NEVER mistakenly dropped
+ * by revision skew across Supabase, Firebase Firestore, and Express SSE.
+ */
+function computeOverlayContentFingerprint(
+  state: CricketSuiteState | null,
+  preferredMatchId?: string
+): string {
+  if (!state) return '';
+  const targetMatchId = (preferredMatchId || state.activeMatchId || '').trim().toLowerCase();
+  const match =
+    state.matches.find((m) => m.id.toLowerCase() === targetMatchId) ??
+    state.matches.find((m) => m.id === state.activeMatchId) ??
+    state.matches[0];
+  const innIdx = match?.currentInningsIndex ?? 0;
+  const inn = match?.innings?.[innIdx];
+  const ballsCount = inn?.balls?.length ?? 0;
+  const lastBall = ballsCount > 0 ? inn?.balls[ballsCount - 1] : null;
+  const tr = state.overlay?.activeTransition;
+  const mainCard = state.overlay?.mainCard;
+  const mainCardKey = mainCard
+    ? 'mode' in mainCard
+      ? `${mainCard.kind}:${mainCard.mode}`
+      : mainCard.kind
+    : '';
+  return [
+    state.activeMatchId || '',
+    match?.id || '',
+    match?.status || '',
+    innIdx,
+    inn?.runs ?? 0,
+    inn?.wickets ?? 0,
+    inn?.legalBalls ?? 0,
+    ballsCount,
+    lastBall?.id ?? '',
+    inn?.strikerId ?? '',
+    inn?.nonStrikerId ?? '',
+    inn?.bowlerId ?? '',
+    state.user?.userTheme ?? '',
+    state.overlay?.bottomScoreMode ?? '',
+    mainCardKey,
+    tr ? `${tr.id}:${tr.type}` : '',
+    state.overlay?.customMsgHeading ?? '',
+    state.overlay?.customMsgDescription ?? '',
+  ].join('|');
+}
+
+/**
  * Public real-time listener for `/overlay?id=<access_id>` (also supports `?uid=<access_id>&match=<matchId>`).
  * Works WITHOUT login inside vMix / OBS Studio and stays 100% transparent when no id or no data exists.
  *
  * Multi-tier real-time transport:
  * 1. PRIMARY: Supabase Realtime Broadcast (`cricket-live:<ROOM>`) + `live_scoreboards` Postgres Changes
- * 2. FALLBACK: Express SSE Hub (`/api/live-sync/:ROOM/stream`) with 30s heartbeat watchdog + `/latest` reconciliation
- * 3. Instant same-browser BroadcastChannel + localStorage fallback
+ * 2. CLOUD REAL-TIME: Firebase Firestore `onSnapshot` on `/liveScoreboards/{ROOM}` (public exact-key read!)
+ * 3. FALLBACK: Express SSE Hub (`/api/live-sync/:ROOM/stream`) with heartbeat watchdog + `/latest` reconciliation
+ * 4. Instant same-browser BroadcastChannel + localStorage fallback
  */
 export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   const requestedUid = sanitizeUid(rawUid);
@@ -2762,11 +2933,17 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   >('none');
   const [lastHeartbeatAt, setLastHeartbeatAt] = useState<number | null>(null);
 
+  const currentStateRef = useRef<CricketSuiteState | null>(null);
   const lastAppliedActionIdRef = useRef<string>('');
+  const lastAppliedFingerprintRef = useRef<string>('');
   const supabaseActiveRef = useRef(false);
+  const firestoreActiveRef = useRef(false);
 
   useEffect(() => {
     if (!canonicalRoomId) {
+      currentStateRef.current = null;
+      lastAppliedActionIdRef.current = '';
+      lastAppliedFingerprintRef.current = '';
       setState(null);
       setLastUpdatedAt(null);
       setLastSyncSource('none');
@@ -2775,8 +2952,37 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     let mounted = true;
     supabaseActiveRef.current = false;
+    firestoreActiveRef.current = false;
     let sseStreamConnected = false;
-    let lastLiveFrameAt = Date.now();
+    let lastDataFrameAt = 0;
+
+    const updateAggregatedStatus = (
+      source: 'supabase' | 'firestore' | 'sse',
+      status: FirestoreConnectionStatus
+    ) => {
+      if (!mounted) return;
+      if (source === 'supabase') supabaseActiveRef.current = status === 'connected';
+      if (source === 'firestore') firestoreActiveRef.current = status === 'connected';
+      if (source === 'sse') sseStreamConnected = status === 'connected';
+
+      if (supabaseActiveRef.current || firestoreActiveRef.current || sseStreamConnected) {
+        setConnectionStatus('connected');
+      } else {
+        setConnectionStatus(status);
+      }
+    };
+
+    const matchesRequestedMatch = (
+      incomingActiveMatchId?: string,
+      incomingMatchStateId?: string
+    ): boolean => {
+      if (!requestedMatchId) return true;
+      const target = requestedMatchId.trim().toLowerCase();
+      const active = (incomingActiveMatchId || '').trim().toLowerCase();
+      const stateId = (incomingMatchStateId || '').trim().toLowerCase();
+      if (!active && !stateId) return true;
+      return active === target || stateId === target;
+    };
 
     const shouldAcceptOverlayUpdate = (
       prev: CricketSuiteState | null,
@@ -2787,40 +2993,48 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         actionId?: string;
         activeMatchId?: string;
         forceReset?: boolean;
+        nextFingerprint?: string;
       }
     ): { accept: boolean; allowRevisionAdopt: boolean } => {
       if (!prev) return { accept: true, allowRevisionAdopt: true };
+
+      // Exact same actionId already rendered — ignore duplicate cross-transport delivery
       if (meta.actionId && meta.actionId === lastAppliedActionIdRef.current) {
         return { accept: false, allowRevisionAdopt: false };
       }
+
       if (meta.forceReset) {
         return { accept: true, allowRevisionAdopt: true };
       }
-      if (meta.activeMatchId && meta.activeMatchId !== prev.activeMatchId) {
+
+      if (
+        meta.activeMatchId &&
+        meta.activeMatchId.toLowerCase() !== (prev.activeMatchId || '').toLowerCase()
+      ) {
         return { accept: true, allowRevisionAdopt: true };
       }
+
       const prevRev = getRevision(prev);
+      const prevUpdatedAt = getUpdatedAt(prev);
+
       if (meta.revision > prevRev) {
         return { accept: true, allowRevisionAdopt: false };
       }
-      // Cross-device handoff OR server restart / cached high revision recovery:
-      // if a genuinely newer timestamp arrives with a new actionId, adopt it so overlay never freezes!
-      const prevUpdatedAt = getUpdatedAt(prev);
+
+      // Any genuinely newer timestamp from any transport wins so overlay NEVER freezes
+      if (meta.updatedAt > prevUpdatedAt) {
+        return { accept: true, allowRevisionAdopt: true };
+      }
+
+      // Cross-device handoff with new actionId & changed visible scoreboard payload
       if (
-        meta.deviceId &&
-        meta.deviceId !== prev.lastModifiedByDevice &&
-        meta.updatedAt > prevUpdatedAt
+        meta.nextFingerprint &&
+        meta.nextFingerprint !== lastAppliedFingerprintRef.current &&
+        meta.updatedAt >= prevUpdatedAt - 2_000
       ) {
         return { accept: true, allowRevisionAdopt: true };
       }
-      if (
-        meta.actionId &&
-        meta.actionId !== lastAppliedActionIdRef.current &&
-        meta.updatedAt > prevUpdatedAt + 500
-      ) {
-        return { accept: true, allowRevisionAdopt: true };
-      }
-      // Same revision but new actionId with >= timestamp (e.g., rapid toggle or reconnect replay)
+
       if (
         meta.revision === prevRev &&
         meta.actionId &&
@@ -2829,7 +3043,28 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       ) {
         return { accept: true, allowRevisionAdopt: false };
       }
+
       return { accept: false, allowRevisionAdopt: false };
+    };
+
+    const commitOverlayState = (
+      nextState: CricketSuiteState,
+      meta: {
+        source: 'supabase' | 'sse' | 'firestore' | 'local';
+        updatedAt: number;
+        actionId?: string;
+        fingerprint: string;
+      }
+    ) => {
+      currentStateRef.current = nextState;
+      if (meta.actionId) {
+        lastAppliedActionIdRef.current = meta.actionId;
+      }
+      lastAppliedFingerprintRef.current = meta.fingerprint;
+      lastDataFrameAt = Date.now();
+      setState(nextState);
+      setLastUpdatedAt(meta.updatedAt || Date.now());
+      setLastSyncSource(meta.source);
     };
 
     const applyLiveSnapshot = (
@@ -2837,43 +3072,88 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       source: 'supabase' | 'sse'
     ) => {
       if (!mounted) return;
-      if (
-        requestedMatchId &&
-        snap.activeMatchId &&
-        snap.activeMatchId !== requestedMatchId &&
-        snap.matchState &&
-        snap.matchState.id !== requestedMatchId
-      ) {
+      if (!matchesRequestedMatch(snap.activeMatchId, snap.matchState?.id)) {
         return;
       }
-      let applied = false;
-      setState((prev) => {
-        const decision = shouldAcceptOverlayUpdate(prev, {
-          revision: snap.revision || 1,
-          updatedAt: snap.updatedAt || Date.now(),
-          deviceId: snap.deviceId,
-          actionId: snap.actionId,
-          activeMatchId: snap.activeMatchId,
-          forceReset: snap.forceReset,
-        });
-        if (!decision.accept) return prev;
-        applied = true;
-        if (snap.actionId) lastAppliedActionIdRef.current = snap.actionId;
-        return applyCompactLiveSnapshotToSuiteState(prev, snap, canonicalRoomId, {
-          allowRevisionAdopt: decision.allowRevisionAdopt,
-        });
+      const prev = currentStateRef.current;
+      const candidate = applyCompactLiveSnapshotToSuiteState(prev, snap, canonicalRoomId, {
+        allowRevisionAdopt: true,
       });
-      if (applied) {
-        setLastUpdatedAt(snap.updatedAt || Date.now());
-        setLastSyncSource(source);
+      const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
+
+      const decision = shouldAcceptOverlayUpdate(prev, {
+        revision: snap.revision || 1,
+        updatedAt: snap.updatedAt || Date.now(),
+        deviceId: snap.deviceId,
+        actionId: snap.actionId,
+        activeMatchId: snap.activeMatchId || snap.matchState?.id,
+        forceReset: snap.forceReset,
+        nextFingerprint,
+      });
+      if (!decision.accept) return;
+
+      const resolvedState = decision.allowRevisionAdopt
+        ? candidate
+        : applyCompactLiveSnapshotToSuiteState(prev, snap, canonicalRoomId, {
+            allowRevisionAdopt: false,
+          });
+
+      commitOverlayState(resolvedState, {
+        source,
+        updatedAt: snap.updatedAt || Date.now(),
+        actionId: snap.actionId,
+        fingerprint: nextFingerprint,
+      });
+    };
+
+    const applyFirestoreDoc = (
+      liveDoc: FirestoreLiveScoreboardDoc | FirestoreLiveMatchDoc
+    ) => {
+      if (!mounted) return;
+      const docActiveMatchId =
+        'activeMatchId' in liveDoc ? liveDoc.activeMatchId : liveDoc.matchState?.id;
+      if (!matchesRequestedMatch(docActiveMatchId, liveDoc.matchState?.id)) {
+        return;
       }
+      const prev = currentStateRef.current;
+      const docUpdatedAt = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+      const candidate = applyLiveDocToSuiteState(prev, liveDoc, canonicalRoomId, {
+        allowRevisionAdopt: true,
+      });
+      const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
+
+      const decision = shouldAcceptOverlayUpdate(prev, {
+        revision: Math.max(1, Number(liveDoc.revision) || 1),
+        updatedAt: docUpdatedAt,
+        deviceId: liveDoc.deviceId,
+        actionId: liveDoc.lastActionId,
+        activeMatchId: docActiveMatchId,
+        nextFingerprint,
+      });
+      if (!decision.accept) return;
+
+      const resolvedState = decision.allowRevisionAdopt
+        ? candidate
+        : applyLiveDocToSuiteState(prev, liveDoc, canonicalRoomId, {
+            allowRevisionAdopt: false,
+          });
+
+      commitOverlayState(resolvedState, {
+        source: 'firestore',
+        updatedAt: docUpdatedAt,
+        actionId: liveDoc.lastActionId,
+        fingerprint: nextFingerprint,
+      });
     };
 
     // Show cached copy immediately if available on same browser (zero blank frame)
     const cached =
       loadFromLocalCache(canonicalRoomId) ?? loadFromLocalCache(requestedUid);
-    if (cached) {
-      setState((prev) => prev ?? cached);
+    if (cached && !currentStateRef.current) {
+      const fp = computeOverlayContentFingerprint(cached, requestedMatchId);
+      currentStateRef.current = cached;
+      lastAppliedFingerprintRef.current = fp;
+      setState(cached);
       if (cached.updatedAt) {
         setLastUpdatedAt(cached.updatedAt);
         setLastSyncSource('local');
@@ -2885,20 +3165,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
       onStatusChange: (status) => {
-        if (!mounted) return;
-        supabaseActiveRef.current = status === 'connected';
-        if (status === 'connected') {
-          lastLiveFrameAt = Date.now();
-        }
-        if (status === 'connected' || !sseStreamConnected) {
-          setConnectionStatus(status);
-        }
+        updateAggregatedStatus('supabase', status);
       },
       onSnapshot: (snap) => {
         if (!mounted) return;
-        supabaseActiveRef.current = true;
-        lastLiveFrameAt = Date.now();
-        setConnectionStatus('connected');
+        updateAggregatedStatus('supabase', 'connected');
         applyLiveSnapshot(snap, 'supabase');
       },
     });
@@ -2909,30 +3180,34 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       applyLiveSnapshot(snap, 'supabase');
     });
 
-    // 2. AUTOMATIC FALLBACK: Express Real-Time SSE Stream (<50ms push if Supabase quota is restricted)
+    // 2. CLOUD REAL-TIME: Firebase Firestore `onSnapshot` on `/liveScoreboards/{ROOM}` (publicly readable!)
+    const unsubscribeFirestore = subscribeLiveScoreboardDoc({
+      roomId: canonicalRoomId,
+      matchId: requestedMatchId,
+      onStatusChange: (status) => {
+        updateAggregatedStatus('firestore', status);
+      },
+      onData: ({ doc: liveDoc }) => {
+        if (!mounted) return;
+        updateAggregatedStatus('firestore', 'connected');
+        applyFirestoreDoc(liveDoc);
+      },
+    });
+
+    // 3. AUTOMATIC FALLBACK: Express Real-Time SSE Stream (<50ms push)
     const unsubscribeSse = subscribeRealtimeScoreboardStream({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
       onStatusChange: (status) => {
-        if (!mounted) return;
-        sseStreamConnected = status === 'connected';
-        if (status === 'connected') {
-          lastLiveFrameAt = Date.now();
-        }
-        if (status === 'connected' || !supabaseActiveRef.current) {
-          setConnectionStatus(status);
-        }
+        updateAggregatedStatus('sse', status);
       },
       onHeartbeat: (ts) => {
         if (!mounted) return;
-        lastLiveFrameAt = Date.now();
         setLastHeartbeatAt(ts);
       },
       onSnapshot: (snap) => {
         if (!mounted) return;
-        sseStreamConnected = true;
-        lastLiveFrameAt = Date.now();
-        setConnectionStatus('connected');
+        updateAggregatedStatus('sse', 'connected');
         applyLiveSnapshot(snap, 'sse');
       },
     });
@@ -2943,32 +3218,38 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       applyLiveSnapshot(snap, 'sse');
     });
 
-    // 3. INSTANT SAME-BROWSER CHANNEL (0ms when scorer & preview are in same browser)
+    // 4. INSTANT SAME-BROWSER CHANNEL (0ms when scorer & preview are in same browser)
     let ch: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== 'undefined') {
       ch = new BroadcastChannel(`${CHANNEL_PREFIX}${canonicalRoomId}`);
       ch.onmessage = (evt) => {
+        if (!mounted) return;
         const incoming = normalizeLoadedState(
           evt.data as Partial<CricketSuiteState> | undefined,
           canonicalRoomId
         );
         if (!incoming) return;
-        setState((prev) => {
-          const decision = shouldAcceptOverlayUpdate(prev, {
-            revision: getRevision(incoming),
-            updatedAt: getUpdatedAt(incoming) || Date.now(),
-            deviceId: incoming.lastModifiedByDevice,
-            activeMatchId: incoming.activeMatchId,
-          });
-          if (!decision.accept) return prev;
-          return preserveNewerTheme(incoming, prev, canonicalRoomId);
+        const prev = currentStateRef.current;
+        const nextFingerprint = computeOverlayContentFingerprint(incoming, requestedMatchId);
+        const decision = shouldAcceptOverlayUpdate(prev, {
+          revision: getRevision(incoming),
+          updatedAt: getUpdatedAt(incoming) || Date.now(),
+          deviceId: incoming.lastModifiedByDevice,
+          activeMatchId: incoming.activeMatchId,
+          nextFingerprint,
         });
-        setLastUpdatedAt(incoming.updatedAt || Date.now());
-        setLastSyncSource('local');
+        if (!decision.accept) return;
+        const merged = preserveNewerTheme(incoming, prev, canonicalRoomId);
+        commitOverlayState(merged, {
+          source: 'local',
+          updatedAt: merged.updatedAt || Date.now(),
+          fingerprint: nextFingerprint,
+        });
       };
     }
 
     const onStorage = (evt: StorageEvent) => {
+      if (!mounted) return;
       if (
         evt.key !== getCacheStorageKey(canonicalRoomId) &&
         evt.key !== getCacheStorageKey(requestedUid)
@@ -2982,14 +3263,21 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
           canonicalRoomId
         );
         if (parsed) {
-          setState((prev) => {
-            if (!prev || getRevision(parsed) >= getRevision(prev)) {
-              return preserveNewerTheme(parsed, prev, canonicalRoomId);
-            }
-            return prev;
-          });
-          setLastUpdatedAt(parsed.updatedAt || Date.now());
-          setLastSyncSource('local');
+          const prev = currentStateRef.current;
+          const nextFingerprint = computeOverlayContentFingerprint(parsed, requestedMatchId);
+          if (
+            !prev ||
+            getRevision(parsed) > getRevision(prev) ||
+            getUpdatedAt(parsed) > getUpdatedAt(prev) ||
+            nextFingerprint !== lastAppliedFingerprintRef.current
+          ) {
+            const merged = preserveNewerTheme(parsed, prev, canonicalRoomId);
+            commitOverlayState(merged, {
+              source: 'local',
+              updatedAt: merged.updatedAt || Date.now(),
+              fingerprint: nextFingerprint,
+            });
+          }
         }
       } catch {
         // ignore
@@ -2997,7 +3285,9 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     };
     window.addEventListener('storage', onStorage);
 
-    const pullLatestFromBoth = () => {
+    const pullLatestFromAll = () => {
+      if (!mounted) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
       void fetchLatestSupabaseScoreboard(canonicalRoomId).then((snap) => {
         if (!mounted || !snap) return;
         applyLiveSnapshot(snap, 'supabase');
@@ -3006,30 +3296,38 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         if (!mounted || !snap) return;
         applyLiveSnapshot(snap, 'sse');
       });
+      void fetchLiveScoreboardDocOnce(canonicalRoomId, requestedMatchId).then((liveDoc) => {
+        if (!mounted || !liveDoc) return;
+        applyFirestoreDoc(liveDoc);
+      });
     };
 
-    // 4. Fallback resync whenever both Supabase & SSE are disconnected or silent for >10s
+    // 5. Safety reconciliation poll for vMix CEF:
+    // Checks based on real DATA frames (`lastDataFrameAt`), NOT empty SSE pings,
+    // so if a WebSocket silently drops in vMix CEF, scores still recover within seconds!
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const transportLooksSilent =
-        (!supabaseActiveRef.current && !sseStreamConnected) ||
-        Date.now() - lastLiveFrameAt > 10_000;
-      if (!transportLooksSilent) return;
-      pullLatestFromBoth();
+      const anyRealtimeConnected =
+        supabaseActiveRef.current || firestoreActiveRef.current || sseStreamConnected;
+      const dataSilentMs = lastDataFrameAt > 0 ? Date.now() - lastDataFrameAt : 10_000;
+      // Poll every 4s if all push channels look down, or every 6s when idle to catch any missed vMix frame
+      if (!anyRealtimeConnected || dataSilentMs >= 6_000) {
+        pullLatestFromAll();
+      }
     }, 4_000);
 
-    // 5. Online / Visibility reconnect hooks
+    // 6. Online / Visibility reconnect hooks
     const onOnline = () => {
       setConnectionStatus('reconnecting');
-      pullLatestFromBoth();
+      pullLatestFromAll();
     };
     const onOffline = () => {
       setConnectionStatus('offline');
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        pullLatestFromBoth();
+        pullLatestFromAll();
       }
     };
     window.addEventListener('online', onOnline);
@@ -3040,6 +3338,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       mounted = false;
       window.clearInterval(fallbackTimer);
       unsubscribeSupabase();
+      unsubscribeFirestore();
       unsubscribeSse();
       ch?.close();
       window.removeEventListener('storage', onStorage);
