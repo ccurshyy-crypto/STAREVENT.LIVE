@@ -2355,11 +2355,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       <div
         className="absolute z-25 pointer-events-none select-none"
         style={{
-          left: '50%',
-          bottom: '7.5%',
+          left: '41%',
+          bottom: '2.5%',
           transform: 'translateX(-50%)',
-          minWidth: 'min(520px, 84%)',
-          maxWidth: 'min(700px, 92%)',
+          minWidth: 'min(480px, 78%)',
+          maxWidth: 'min(660px, 82%)',
         }}
       >
         <AnimatePresence mode="wait">
