@@ -93,33 +93,15 @@ export function CricketHomeView({
     { label: 'User Mobile No.', value: toSafeText(state.user.userMobile, '—') },
     { label: 'Selected Overlay Theme', value: toSafeText(activeTheme.name, 'Default') },
     {
-      label: 'Subscription / Pass Start',
-      value: state.user.tournamentPassCreatedAt
-        ? formatPaymentDateLong(state.user.tournamentPassCreatedAt)
-        : toSafeText(state.user.subscriptionStartDate, '—'),
-    },
-    {
-      label: 'Subscription / Pass End',
-      value: effectiveExpiresAt
-        ? formatPaymentDateLong(effectiveExpiresAt)
-        : toSafeText(state.user.subscriptionEndDate, '—'),
-    },
-    {
-      label: 'Live Validity Countdown',
-      value: validityCountdown.hasExpiry
-        ? validityCountdown.label
-        : `${displayBalanceDays} Day${displayBalanceDays === 1 ? '' : 's'} balance`,
-      highlight: validityCountdown.isExpired
-        ? 'expired'
-        : validityCountdown.hasExpiry
-          ? 'active'
-          : undefined,
+      label: 'Plan Status',
+      value: 'Free · Unlimited Access (All Tournaments & Themes Unlocked)',
+      highlight: 'active',
     },
     { label: 'Total Tournaments', value: String(state.tournaments.length) },
     { label: 'Total Teams', value: String(state.teams.length) },
     { label: 'Total Matches', value: String(state.matches.length) },
-    { label: 'Plan Name', value: `₹${TOURNAMENT_TICKET_PRICE_INR} / Day Tournament Pass` },
-    { label: 'Tournament Days Balance', value: `${displayBalanceDays} Day${displayBalanceDays === 1 ? '' : 's'}` },
+    { label: 'Plan Name', value: 'Free Unlimited Plan (₹0)' },
+    { label: 'Tournament Limit', value: 'Unlimited (Free)' },
   ];
 
   const steps: Array<{
@@ -280,16 +262,9 @@ export function CricketHomeView({
             Account &amp; OBS / vMix Output Details
           </h2>
           <div className="flex items-center gap-2">
-            {onOpenOnlinePayment && (
-              <button
-                type="button"
-                onClick={onOpenOnlinePayment}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
-              >
-                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>MAKE PAYMENT (₹{TOURNAMENT_TICKET_PRICE_INR}/Day)</span>
-              </button>
-            )}
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold uppercase tracking-wider">
+              FREE · UNLIMITED
+            </span>
             <span className="font-mono text-xs font-semibold text-slate-600">
               UID: {state.uid}
             </span>

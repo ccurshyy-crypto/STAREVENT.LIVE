@@ -407,21 +407,19 @@ export function TournamentManagerView({
       return;
     }
 
-    // Validate selected validity (1 to 30 Days at ₹1/Day) and immediately open Razorpay Checkout
-    const daysCount = clampTournamentDays(Number.parseInt(tDaysInput, 10), 1);
-    if (daysCount < TOURNAMENT_MIN_DAYS || daysCount > TOURNAMENT_MAX_DAYS) {
-      setTFormError(`Please select between ${TOURNAMENT_MIN_DAYS} and ${TOURNAMENT_MAX_DAYS} days.`);
-      return;
-    }
-
+    // Create tournament immediately for FREE (no payment required)
     const finalDates =
       normalizedDates.length > 0
-        ? normalizedDates.slice(0, daysCount)
-        : expandDateRange(firstDate, addDaysToIsoDate(firstDate, daysCount - 1), TOURNAMENT_MAX_DAYS);
+        ? normalizedDates
+        : [firstDate];
     const finalStartDate = finalDates[0] || firstDate;
-    const finalEndDate = finalDates[finalDates.length - 1] || addDaysToIsoDate(finalStartDate, daysCount - 1);
+    const finalEndDate = finalDates[finalDates.length - 1] || lastDate || finalStartDate;
+    const createdAt = new Date().toISOString();
+    const pin = generateSixDigitPin();
+    const newId = `tour_${Date.now()}`;
 
-    const draft: PendingTournamentDraft = {
+    const newTour: Tournament = {
+      id: newId,
       name: cleanName,
       shortName: tShort.trim() || cleanName.slice(0, 12),
       logoUrl: tLogoUrl,
@@ -433,117 +431,47 @@ export function TournamentManagerView({
       startDate: finalStartDate,
       endDate: finalEndDate,
       tournamentDates: finalDates,
-      selectedDays: daysCount,
+      isActive: true,
+      status: 'active',
+      amountPaid: 0,
+      createdAt,
+      pin,
     };
 
     setSavingTournament(true);
-    await launchRazorpayTournamentCheckout({
-      selectedDays: daysCount,
-      mode: 'create',
-      tournamentName: draft.name,
-      customerName: state.user.userName,
-      customerEmail: state.user.userEmail,
-      customerMobile: state.user.userMobile,
-      getPaymentAuthHeaders,
-      onStatusChange: (st) => {
-        setSavingTournament(st !== 'idle');
-      },
-      onDismiss: () => {
-        setSavingTournament(false);
-        setTFormError('Razorpay checkout was closed before payment completed.');
-      },
-      onError: (msg) => {
-        setSavingTournament(false);
-        setTFormError(msg);
-      },
-      onSuccess: async (verified) => {
-        void refreshQuota();
-        const paidDays = clampTournamentDays(verified.validDays ?? draft.selectedDays, 1);
-        const createdAt = verified.createdAt || new Date().toISOString();
-        const createdMs = Date.parse(createdAt) || Date.now();
-        const expiresAt =
-          verified.expiresAt || new Date(createdMs + paidDays * MS_PER_DAY).toISOString();
-        const amountPaid = verified.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
-        const paymentId = verified.paymentId;
-        const orderId = verified.orderId;
-        const pin = generateSixDigitPin();
-        const newId = `tour_${Date.now()}`;
-        const createStart = draft.startDate || getTodayLocalDateStr();
-        const createEnd = addDaysToIsoDate(createStart, Math.max(0, paidDays - 1));
-        const createDates = expandDateRange(createStart, createEnd, TOURNAMENT_MAX_DAYS);
+    try {
+      updateState((prev) => ({
+        ...prev,
+        activeTournamentId: newId,
+        user: {
+          ...prev.user,
+          planName: 'Free Unlimited Plan',
+          tournamentPassStatus: 'active',
+        },
+        tournaments: [
+          newTour,
+          ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
+        ],
+      }));
 
-        const newTour: Tournament = {
-          id: newId,
-          name: draft.name,
-          shortName: draft.shortName,
-          logoUrl: draft.logoUrl,
-          location: draft.location,
-          tournamentType: draft.tournamentType,
-          oversPerInnings: draft.oversPerInnings,
-          ballType: draft.ballType,
-          matchFormat: draft.matchFormat,
-          startDate: createStart,
-          endDate: createEnd,
-          tournamentDates: createDates,
-          isActive: true,
-          status: 'active',
-          paymentId,
-          orderId,
-          validDays: paidDays,
-          amountPaid,
-          createdAt,
-          expiresAt,
-          pin,
-        };
+      setPendingCreateDraft(null);
+      setSelectedTourId(newId);
+      setModalOpen(false);
+      setNowMs(Date.now());
 
-        updateState((prev) => ({
-          ...prev,
-          activeTournamentId: newId,
-          user: {
-            ...prev.user,
-            planName: `₹${HOSTING_PRICE_PER_DAY_INR} / Day Tournament Pass`,
-            balanceTournaments: Math.max(
-              verified.balanceTickets,
-              toSafeNumber(prev.user.balanceTournaments, 0) + paidDays
-            ),
-            subscriptionStartDate: formatPaymentDateLong(createdAt),
-            subscriptionEndDate: formatPaymentDateLong(expiresAt),
-            tournamentPassValidDays:
-              toSafeNumber(prev.user.tournamentPassValidDays, 0) + paidDays,
-            tournamentPassCreatedAt: createdAt,
-            tournamentPassExpiresAt: expiresAt,
-            tournamentPassPaymentId: paymentId,
-            tournamentPassOrderId: orderId,
-            tournamentPassAmountPaid:
-              toSafeNumber(prev.user.tournamentPassAmountPaid, 0) + amountPaid,
-            tournamentPassStatus: 'active',
-          },
-          tournaments: [
-            newTour,
-            ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
-          ],
-        }));
-
-        setPendingCreateDraft(null);
-        setSelectedTourId(newId);
-        setModalOpen(false);
-        setSavingTournament(false);
-        setNowMs(Date.now());
-
-        if (onFlushCloudSave) {
-          const cloudRes = await onFlushCloudSave();
-          if (!cloudRes.ok && cloudRes.error) {
-            onToast(
-              `Tournament "${draft.name}" created (${paidDays}d · ₹${amountPaid} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
-            );
-            return;
-          }
+      if (onFlushCloudSave) {
+        const cloudRes = await onFlushCloudSave();
+        if (!cloudRes.ok && cloudRes.error) {
+          onToast(
+            `Tournament "${cleanName}" created (Free · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+          );
+          return;
         }
-        onToast(
-          `Tournament "${draft.name}" active for ${paidDays} Day${paidDays > 1 ? 's' : ''}! PIN: ${pin} · Paid ₹${amountPaid}`
-        );
-      },
-    });
+      }
+      onToast(`Tournament "${cleanName}" created (Free)! PIN: ${pin}`);
+    } finally {
+      setSavingTournament(false);
+    }
   };
 
   const handlePaymentModalVerified = async (
@@ -688,50 +616,25 @@ export function TournamentManagerView({
 
     return (
       <div className="space-y-4">
-        {/* ₹1 Only Tournament Quota & Online Payment Banner */}
-        <div className="rounded-xl bg-white border border-orange-200 p-3.5 sm:p-4 shadow-xs">
+        {/* Free Unlimited Tournament Hosting Banner */}
+        <div className="rounded-xl bg-white border border-emerald-200 p-3.5 sm:p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/35 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+              <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                  Pay-Per-Day Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR}/Day (1–30 Days)
+                  Free Tournament Hosting · Unlimited Tournaments &amp; Live Scoring
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Choose 1 to 30 days at ₹{HOSTING_PRICE_PER_DAY_INR}/day via Instant Razorpay Checkout · Balance Days:{' '}
-                  <strong className="font-mono text-[#EA580C] text-xs">
-                    {quota.balanceTickets}
-                  </strong>
+                  Create unlimited tournaments, teams, matches, and live OBS / vMix overlays completely free — no payment or renewal required.
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPendingCreateDraft(null);
-                  setRenewTargetTournament(null);
-                  setPaymentModalMode('quota');
-                  setPaymentModalDays(1);
-                  setPaymentModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs cursor-pointer"
-              >
-                <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Pay ₹{TOURNAMENT_TICKET_PRICE_INR}/Day · Top Up</span>
-              </button>
-              {onOpenOnlinePayment && (
-                <button
-                  type="button"
-                  onClick={onOpenOnlinePayment}
-                  className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-bold"
-                >
-                  Online Payment
-                </button>
-              )}
-            </div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold uppercase tracking-wider">
+              FREE · UNLIMITED
+            </span>
           </div>
         </div>
 
@@ -888,12 +791,9 @@ export function TournamentManagerView({
                           </div>
                         )}
 
-                        {(safePaymentId || safePin) && (
+                        {safePin && (
                           <p className="text-[10px] font-mono text-emerald-700 mt-1">
-                            {safePin ? `PIN: ${safePin}` : ''}
-                            {safePin && safeValidDays ? ' · ' : ''}
-                            {safeValidDays ? `${safeValidDays} Day(s) · ₹${safeAmountPaid}` : ''}
-                            {safePaymentId ? ` · ${safePaymentId}` : ''}
+                            PIN: {safePin} · Free
                           </p>
                         )}
                       </div>
@@ -1059,12 +959,9 @@ export function TournamentManagerView({
                                 <p className="text-xs text-slate-500">
                                   {safeFormat} · {safeOvers} Overs · {teamCount} Teams · {matchCount} Matches
                                 </p>
-                                {(safePaymentId || safePin) && (
+                                {safePin && (
                                   <p className="text-[10px] font-mono text-emerald-700 mt-0.5">
-                                    {safePin ? `PIN: ${safePin}` : ''}
-                                    {safePin && safeValidDays ? ' · ' : ''}
-                                    {safeValidDays ? `${safeValidDays} Day(s) · ₹${safeAmountPaid}` : ''}
-                                    {safePaymentId ? ` · ${safePaymentId}` : ''}
+                                    PIN: {safePin} · Free
                                   </p>
                                 )}
                               </div>
@@ -1229,74 +1126,6 @@ export function TournamentManagerView({
               </div>
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                {!editingId && (
-                  <div className="rounded-xl bg-orange-50/70 border border-orange-200 p-4 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                        Tournament Validity &amp; Razorpay Payment
-                      </p>
-                      <span className="text-[11px] font-bold text-[#EA580C]">
-                        ₹{HOSTING_PRICE_PER_DAY_INR} / Day (1–30 Days)
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div>
-                        <label
-                          htmlFor="create-tour-days-select"
-                          className="block text-[11px] font-semibold text-slate-600 mb-1"
-                        >
-                          No of Tournament Days
-                        </label>
-                        <select
-                          id="create-tour-days-select"
-                          value={validDays}
-                          disabled={savingTournament}
-                          onChange={(e) =>
-                            handleValidityDaysChange(Number.parseInt(e.target.value, 10))
-                          }
-                          className="w-full py-2 px-2.5 bg-white border-0 border-b-2 border-slate-300 focus:border-[#0D9488] focus:outline-none text-sm font-bold text-slate-900 cursor-pointer"
-                        >
-                          {VALIDITY_DAY_OPTIONS.map((d) => (
-                            <option key={d} value={d}>
-                              {d} {d === 1 ? 'Day' : 'Days'}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="create-tour-per-day-price"
-                          className="block text-[11px] font-semibold text-slate-600 mb-1"
-                        >
-                          Per Day Price
-                        </label>
-                        <input
-                          id="create-tour-per-day-price"
-                          type="text"
-                          readOnly
-                          value={`₹${HOSTING_PRICE_PER_DAY_INR}`}
-                          className="w-full py-2 px-2.5 bg-white/80 border-0 border-b-2 border-slate-200 text-sm font-bold text-slate-700 font-mono focus:outline-none cursor-default"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="create-tour-total-price"
-                          className="block text-[11px] font-semibold text-slate-600 mb-1"
-                        >
-                          Total Price
-                        </label>
-                        <input
-                          id="create-tour-total-price"
-                          type="text"
-                          readOnly
-                          value={`₹${totalHostingAmountInr}`}
-                          className="w-full py-2 px-2.5 bg-white/80 border-0 border-b-2 border-slate-200 text-sm font-extrabold text-[#EA580C] font-mono focus:outline-none cursor-default"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div className="sm:col-span-2 space-y-1">
                     <label className="block text-xs font-semibold text-slate-700">
@@ -1550,19 +1379,13 @@ export function TournamentManagerView({
                   disabled={savingTournament}
                   className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-55 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
                 >
-                  {savingTournament ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : !editingId ? (
-                    <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : null}
+                  {savingTournament && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
                     {savingTournament
-                      ? editingId
-                        ? 'Saving...'
-                        : 'Opening Razorpay...'
+                      ? 'Saving...'
                       : editingId
                         ? 'Save Changes'
-                        : `MAKE PAYMENT (₹${totalHostingAmountInr})`}
+                        : 'Create Tournament (Free)'}
                   </span>
                 </button>
               </div>

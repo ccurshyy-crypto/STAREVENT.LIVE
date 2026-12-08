@@ -361,20 +361,21 @@ export function CarbonRedScoreboardBar({
       });
     }
 
-    slides.push(
-      {
-        key: 'toss',
-        label: 'TOSS',
-        value: cleanTossText,
-        isNumeric: false,
-      },
-      {
+    slides.push({
+      key: 'toss',
+      label: 'TOSS',
+      value: cleanTossText,
+      isNumeric: false,
+    });
+
+    if (cleanTournamentName && cleanTournamentName !== 'TOURNAMENT') {
+      slides.push({
         key: 'tournament',
         label: 'TOURNAMENT',
         value: cleanTournamentName,
         isNumeric: false,
-      }
-    );
+      });
+    }
 
     return slides;
   }, [target, needRuns, needBalls, resolvedProjected, cleanTossText, cleanTournamentName]);
@@ -385,13 +386,14 @@ export function CarbonRedScoreboardBar({
   }, [inningsNumber]);
 
   useEffect(() => {
+    if (infoSlides.length <= 1) return;
     const id = window.setInterval(() => {
       setInfoIdx((prev) => (prev + 1) % infoSlides.length);
-    }, 4200);
+    }, 6500);
     return () => window.clearInterval(id);
   }, [infoSlides.length]);
 
-  const activeInfoSlide = infoSlides[infoIdx % infoSlides.length] ?? infoSlides[0];
+  const activeSlideIndex = infoIdx % Math.max(1, infoSlides.length);
 
   // Only render balls that have actually been bowled (no static empty white boxes)
   const recentBalls = useMemo(() => {
@@ -454,7 +456,7 @@ export function CarbonRedScoreboardBar({
       />
 
       {/* ================= FULL-BAR EVENT BANNER / PATI BANNER / LIVE SCORE SLOTS ================= */}
-      <AnimatePresence mode="wait">
+      <AnimatePresence initial={false} mode="wait">
         {eventPreset ? (
           <motion.div
             key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
@@ -707,40 +709,46 @@ export function CarbonRedScoreboardBar({
             </div>
           </div>
 
-          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%): Animated Project Score / Target · Toss · Tournament */}
+          {/* 4. CENTER METALLIC SILVER-WHITE BLOCK (55.35% – 63.28%): Zero-Blank Smooth Crossfade Stack */}
           <div
             className="absolute flex flex-col items-center justify-center text-center px-1.5 overflow-hidden"
             style={{ left: '55.35%', width: '7.93%', top: '4%', height: '90%' }}
           >
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`cr-info-${activeInfoSlide.key}-${activeInfoSlide.value}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
-                className="w-full flex flex-col items-center justify-center"
-              >
-                <span
-                  className="font-black uppercase tracking-wide leading-none truncate max-w-full"
-                  style={{ fontSize: 9, color: '#b91c1c' }}
-                >
-                  {activeInfoSlide.label}
-                </span>
-                <span
-                  className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
-                    activeInfoSlide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
-                  }`}
+            {infoSlides.map((slide, idx) => {
+              const isActive = idx === activeSlideIndex;
+              return (
+                <div
+                  key={slide.key}
+                  aria-hidden={!isActive}
+                  className="absolute inset-0 px-1.5 flex flex-col items-center justify-center text-center"
                   style={{
-                    fontSize: activeInfoSlide.isNumeric ? 22 : 10.5,
-                    color: '#09090b',
-                    letterSpacing: activeInfoSlide.isNumeric ? '-0.4px' : '-0.01em',
+                    opacity: isActive ? 1 : 0,
+                    transform: isActive ? 'translateY(0px)' : 'translateY(6px)',
+                    transition: 'opacity 260ms ease, transform 260ms ease',
+                    pointerEvents: 'none',
                   }}
                 >
-                  {activeInfoSlide.value}
-                </span>
-              </motion.div>
-            </AnimatePresence>
+                  <span
+                    className="font-black uppercase tracking-wide leading-none truncate max-w-full"
+                    style={{ fontSize: 9, color: '#b91c1c' }}
+                  >
+                    {slide.label}
+                  </span>
+                  <span
+                    className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
+                      slide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
+                    }`}
+                    style={{
+                      fontSize: slide.isNumeric ? 22 : 10.5,
+                      color: '#09090b',
+                      letterSpacing: slide.isNumeric ? '-0.4px' : '-0.01em',
+                    }}
+                  >
+                    {slide.value}
+                  </span>
+                </div>
+              );
+            })}
           </div>
 
           {/* 5. DARKENED MIDDLE-RIGHT BOX (63.35% – 72.80%): Bowling Team Name */}

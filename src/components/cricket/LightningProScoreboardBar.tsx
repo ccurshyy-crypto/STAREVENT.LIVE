@@ -386,27 +386,21 @@ export function LightningProScoreboardBar({
               {effectiveBanner.badge}
             </span>
           ) : activeHoodSlide ? (
-            <AnimatePresence mode="wait">
-              <motion.span
-                key={`hood-${activeHoodSlide.key}`}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.28, ease: 'easeOut' }}
-                className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
-                style={{
-                  fontSize: '15px',
-                  lineHeight: 1,
-                  textShadow: '0 1px 4px rgba(0,0,0,0.65)',
-                }}
-              >
-                <span>{activeHoodSlide.label}</span>
-                <span className="text-fuchsia-300">-</span>
-                <span style={{ color: activeHoodSlide.valueColor }}>
-                  {activeHoodSlide.value}
-                </span>
-              </motion.span>
-            </AnimatePresence>
+            <span
+              key={`hood-${activeHoodSlide.key}`}
+              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5 transition-opacity duration-200"
+              style={{
+                fontSize: '15px',
+                lineHeight: 1,
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+              }}
+            >
+              <span>{activeHoodSlide.label}</span>
+              <span className="text-fuchsia-300">-</span>
+              <span style={{ color: activeHoodSlide.valueColor }}>
+                {activeHoodSlide.value}
+              </span>
+            </span>
           ) : (
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
@@ -452,7 +446,7 @@ export function LightningProScoreboardBar({
           }}
         >
           {/* Full-width Animated Event Stinger Overlay inside Hexagonal Chevron */}
-          <AnimatePresence mode="wait">
+          <AnimatePresence initial={false} mode="wait">
             {eventPreset && (() => {
               const isBoundaryVideo =
                 eventPreset.label === 'FOUR' || eventPreset.label === 'SIX';

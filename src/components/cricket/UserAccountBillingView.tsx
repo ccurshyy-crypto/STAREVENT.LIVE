@@ -291,23 +291,8 @@ export function UserAccountBillingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {passCountdown.hasExpiry && (
-            <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold tabular-nums border ${
-                passCountdown.isExpired
-                  ? 'bg-red-50 text-red-700 border-red-200'
-                  : passCountdown.urgency === 'critical'
-                    ? 'bg-amber-50 text-amber-800 border-amber-300'
-                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{passCountdown.label}</span>
-            </span>
-          )}
-          <div className="px-3 py-1.5 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/35 text-xs font-bold text-slate-800">
-            Tournament Days Balance:{' '}
-            <span className="font-mono font-black text-[#EA580C]">{displayBalanceDays}</span>
+          <div className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-700">
+            FREE UNLIMITED PLAN · All Tournaments &amp; Themes Unlocked
           </div>
           {onOpenScoringPanel && (
             <button
@@ -339,39 +324,11 @@ export function UserAccountBillingView({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('online-payment')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs cursor-pointer"
-            >
-              <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{isPassExpired ? 'Renew Days (₹1/Day)' : `Add Tournament Days (₹${unitPrice}/Day)`}</span>
-            </button>
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold uppercase tracking-wider">
+              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Free Unlimited Active</span>
+            </span>
           </div>
-
-          {isPassExpired && (
-            <div
-              role="alert"
-              className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="flex items-start gap-2.5 text-red-800">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
-                <div className="text-xs">
-                  <p className="font-bold">Tournament Validity Expired</p>
-                  <p className="text-red-700 mt-0.5">
-                    Live scoring and tournament editing are locked until you renew via Online Payment (₹1/Day).
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveTab('online-payment')}
-                className="px-3.5 py-1.5 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-              >
-                MAKE PAYMENT
-              </button>
-            </div>
-          )}
 
           {/* User Details Summary Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 text-xs">
@@ -395,51 +352,26 @@ export function UserAccountBillingView({
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Plan Name</p>
-              <p className="font-bold text-slate-900 mt-1">
-                ₹{unitPrice} / Day Tournament Pass
+              <p className="font-bold text-emerald-700 mt-1">
+                Free Unlimited Plan (₹0)
               </p>
             </div>
-            <div className="p-3 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/40">
-              <p className="text-[#C2410C] font-bold">Tournament Days Balance</p>
-              <p className="font-mono font-black text-xl text-[#EA580C] mt-0.5 tabular-nums">
-                {displayBalanceDays}{' '}
-                <span className="text-xs font-bold text-[#C2410C]">
-                  {displayBalanceDays === 1 ? 'Day' : 'Days'}
-                </span>
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+              <p className="text-emerald-700 font-bold">Tournament Hosting</p>
+              <p className="font-mono font-black text-lg text-emerald-700 mt-0.5">
+                UNLIMITED (FREE)
               </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-slate-500 font-medium">Remaining Validity</p>
-              <p
-                className={`font-bold mt-1 tabular-nums ${
-                  passCountdown.isExpired
-                    ? 'text-red-600'
-                    : passCountdown.hasExpiry
-                      ? 'text-emerald-700'
-                      : 'text-slate-800'
-                }`}
-              >
-                {passCountdown.hasExpiry
-                  ? passCountdown.label
-                  : `${remainingDaysCount} Day${remainingDaysCount === 1 ? '' : 's'} available`}
+              <p className="text-slate-500 font-medium">Validity Status</p>
+              <p className="font-bold mt-1 text-emerald-700">
+                Free Forever · Never Expires
               </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-slate-500 font-medium">Validity Start / End</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">
-                {state.user.tournamentPassCreatedAt
-                  ? `${formatPaymentDateLong(state.user.tournamentPassCreatedAt)} → ${formatPaymentDateLong(effectivePassExpiresAt)}`
-                  : `${toSafeText(state.user.subscriptionStartDate, '—')} → ${toSafeText(state.user.subscriptionEndDate, '—')}`}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-slate-500 font-medium">Last Razorpay Payment ID</p>
-              <p className="font-mono font-bold text-slate-900 mt-1 truncate">
-                {toSafeText(
-                  state.user.tournamentPassPaymentId ||
-                    quota.payments.find((p) => p.payment_status === 'PAID')?.gateway_payment_id,
-                  '—'
-                )}
+              <p className="text-slate-500 font-medium">Scoreboard Themes</p>
+              <p className="font-bold text-emerald-700 mt-1">
+                All Themes Free &amp; Unlocked
               </p>
             </div>
           </div>
@@ -492,186 +424,59 @@ export function UserAccountBillingView({
         </div>
       )}
 
-      {/* TAB 2: ONLINE PAYMENT / EXCEED TOURNAMENT LIMIT (Exact Side-by-Side 3-Field Form + Instant Razorpay Checkout) */}
+      {/* TAB 2: FREE UNLIMITED ACCESS (No Payment Needed) */}
       {activeTab === 'online-payment' && (
-        <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-          <div className="px-5 py-3.5 bg-gradient-to-r from-[#FF8C00] to-[#EA580C] text-white flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-xl bg-white border border-emerald-200 shadow-xs overflow-hidden">
+          <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display font-bold text-sm sm:text-base uppercase tracking-wider">
-                EXCEED TOURNAMENT LIMIT
+                FREE UNLIMITED ACCESS ACTIVE
               </h2>
-              <p className="text-[11px] text-orange-100">
-                Online Payment · Select 1 to 30 Tournament Days at ₹{unitPrice}/Day
+              <p className="text-[11px] text-emerald-50">
+                All Tournaments, Matches, Live Scoring &amp; Broadcast Scoreboard Themes are 100% Free
               </p>
             </div>
             <button
               type="button"
               onClick={() => setActiveTab('dashboard')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[4px] bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
               <span>VIEW DASHBOARD</span>
             </button>
           </div>
 
-          <div className="p-6 sm:p-8 space-y-6">
-            {/* Three Clean Horizontal Side-by-Side Fields */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div>
-                <label
-                  htmlFor="exceed-tournament-days-select"
-                  className="block text-xs font-semibold text-slate-500 mb-1.5"
-                >
-                  No of Tournament Days
-                </label>
-                <select
-                  id="exceed-tournament-days-select"
-                  value={safeDays}
-                  disabled={isBusy}
-                  onChange={(e) => {
-                    setSelectedDays(clampTournamentDays(e.target.value, 1));
-                    setPaymentError(null);
-                    setPaymentInfo(null);
-                  }}
-                  className="w-full py-2.5 px-3 bg-white border-0 border-b-2 border-slate-300 focus:border-[#0D9488] focus:outline-none text-sm font-bold text-slate-900 transition-colors cursor-pointer"
-                >
-                  {DAY_OPTIONS.map((d) => (
-                    <option key={d} value={d}>
-                      {d} {d === 1 ? 'Day' : 'Days'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="exceed-per-day-price"
-                  className="block text-xs font-semibold text-slate-500 mb-1.5"
-                >
-                  Per Day Price
-                </label>
-                <input
-                  id="exceed-per-day-price"
-                  type="text"
-                  readOnly
-                  value={`₹${unitPrice}`}
-                  className="w-full py-2.5 px-3 bg-slate-50 border-0 border-b-2 border-slate-200 text-sm font-bold text-slate-700 font-mono focus:outline-none cursor-default"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="exceed-total-price"
-                  className="block text-xs font-semibold text-slate-500 mb-1.5"
-                >
-                  Total Price
-                </label>
-                <input
-                  id="exceed-total-price"
-                  type="text"
-                  readOnly
-                  value={`₹${totalPrice}`}
-                  className="w-full py-2.5 px-3 bg-slate-50 border-0 border-b-2 border-slate-200 text-sm font-extrabold text-[#EA580C] font-mono focus:outline-none cursor-default"
-                />
-              </div>
+          <div className="p-6 sm:p-8 flex flex-col items-center text-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
+              <CheckCircle2 className="w-6 h-6 text-emerald-600" aria-hidden="true" />
             </div>
-
-            {paymentError && (
-              <div
-                role="alert"
-                className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 flex items-start gap-2"
-              >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
-                <span>{paymentError}</span>
-              </div>
-            )}
-
-            {paymentInfo && !paymentError && (
-              <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800">
-                {paymentInfo}
-              </div>
-            )}
-
-            {lastVerifiedPayment && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" aria-hidden="true" />
-                    <span>
-                      Payment Verified — +{lastVerifiedPayment.validDays}{' '}
-                      {lastVerifiedPayment.validDays === 1 ? 'Day' : 'Days'} Unlocked!
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('dashboard')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-                  >
-                    <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>VIEW DASHBOARD</span>
-                  </button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div>
-                    <p className="text-emerald-700/80">Payment ID</p>
-                    <p className="font-mono font-bold text-emerald-950 truncate">
-                      {lastVerifiedPayment.paymentId}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-emerald-700/80">Order ID</p>
-                    <p className="font-mono font-bold text-emerald-950 truncate">
-                      {lastVerifiedPayment.orderId}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-emerald-700/80">Amount Paid</p>
-                    <p className="font-mono font-bold text-emerald-950">
-                      ₹{lastVerifiedPayment.amountPaid} ({lastVerifiedPayment.validDays}d)
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-emerald-700/80">Valid Until</p>
-                    <p className="font-bold text-emerald-950">
-                      {formatPaymentDateLong(lastVerifiedPayment.expiresAt)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Prominent Centered MAKE PAYMENT Button */}
-            <div className="flex flex-col items-center gap-3 pt-2">
+            <div className="space-y-1 max-w-md">
+              <h3 className="font-display font-bold text-base text-slate-900">
+                No Payment Required — Everything Is Unlocked Free
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                You can create unlimited tournaments, manage teams and matches, run live scoring, and use every broadcast scoreboard theme on OBS / vMix completely free with no expiry limits.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
               <button
                 type="button"
-                disabled={isBusy}
-                onClick={() => void handleMakePayment()}
-                className="inline-flex items-center justify-center gap-2.5 px-8 py-3 rounded-[4px] bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-60 text-white font-display font-bold text-xs sm:text-sm uppercase tracking-wider shadow-md transition-colors cursor-pointer"
+                onClick={() => setActiveTab('dashboard')}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
               >
-                {isBusy ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    <span>
-                      {checkoutStatus === 'verifying'
-                        ? 'VERIFYING PAYMENT...'
-                        : 'OPENING RAZORPAY...'}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span>MAKE PAYMENT</span>
-                    <SendHorizontal className="w-4 h-4" aria-hidden="true" />
-                  </>
-                )}
+                <LayoutDashboard className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>VIEW DASHBOARD</span>
               </button>
-
-              <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" aria-hidden="true" />
-                <span>
-                  Secured by Razorpay · UPI QR, Cards, Netbanking &amp; Wallet · Instant automatic
-                  unlock for {safeDays} {safeDays === 1 ? 'Day' : 'Days'} (₹{totalPrice})
-                </span>
-              </p>
+              {onOpenScoringPanel && (
+                <button
+                  type="button"
+                  onClick={onOpenScoringPanel}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                >
+                  <Tv className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>OPEN SCORING PANEL</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
