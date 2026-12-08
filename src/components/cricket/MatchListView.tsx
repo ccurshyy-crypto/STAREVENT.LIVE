@@ -19,6 +19,7 @@ import {
   deriveMatchEndTime,
   expandDateRange,
   formatTournamentCountdown,
+  getActiveTournament,
   getTodayLocalDateStr,
   getTournamentDatesList,
   getTournamentExpiresAtMs,
@@ -429,10 +430,14 @@ export function MatchListView({
     }, 3600);
   };
 
-  // Match Form Fields
-  const [tournamentId, setTournamentId] = useState(
-    state.activeTournamentId || state.tournaments[0]?.id || ''
+  const activeTourForBanner = getActiveTournament(
+    state.tournaments,
+    state.activeTournamentId
   );
+  const activeTourId = activeTourForBanner?.id || '';
+
+  // Match Form Fields
+  const [tournamentId, setTournamentId] = useState(activeTourId);
   const [groupId, setGroupId] = useState('');
   const [dayNo, setDayNo] = useState('1');
   const [matchNo, setMatchNo] = useState('1');
@@ -448,6 +453,12 @@ export function MatchListView({
   const [totalOvers, setTotalOvers] = useState('6');
   const [ballType, setBallType] = useState<BallType>('Tennis');
 
+  useEffect(() => {
+    if (!editingId && activeTourId) {
+      setTournamentId(activeTourId);
+    }
+  }, [activeTourId, editingId]);
+
   // Step 2: Toss Won & Decision Fields
   const [tossWinnerId, setTossWinnerId] = useState('');
   const [tossDecision, setTossDecision] = useState<'Bat' | 'Bowl' | ''>('');
@@ -457,8 +468,6 @@ export function MatchListView({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [renewTargetTournamentId, setRenewTargetTournamentId] = useState<string | null>(null);
 
-  const activeTourForBanner =
-    state.tournaments.find((t) => t.id === state.activeTournamentId) ?? state.tournaments[0];
   const activeTourCountdown = useMemo(
     () => formatTournamentCountdown(activeTourForBanner, nowMs),
     [activeTourForBanner, nowMs]
@@ -485,14 +494,17 @@ export function MatchListView({
     activeTourCountdown.remainingMs,
   ]);
 
-  const selectedTour = state.tournaments.find((t) => t.id === tournamentId);
+  const selectedTour =
+    activeTourForBanner && tournamentId === activeTourForBanner.id
+      ? activeTourForBanner
+      : activeTourForBanner;
   const activeTournaments = useMemo(
-    () => state.tournaments.filter((t) => !isTournamentExpired(t, new Date(nowMs))),
-    [state.tournaments, nowMs]
+    () => (activeTourForBanner ? [activeTourForBanner] : []),
+    [activeTourForBanner]
   );
   const tourTeams = useMemo(
-    () => state.teams.filter((tm) => tm.tournamentId === tournamentId),
-    [state.teams, tournamentId]
+    () => state.teams.filter((tm) => tm.tournamentId === (tournamentId || activeTourId)),
+    [state.teams, tournamentId, activeTourId]
   );
 
   const selectedTeam1 =
@@ -501,43 +513,14 @@ export function MatchListView({
     tourTeams.find((t) => t.id === team2Id) ?? state.teams.find((t) => t.id === team2Id);
 
   const openCreateMatch = () => {
-    const nowDate = new Date(nowMs);
-    const today = getTodayLocalDateStr();
-    const activeTour =
-      state.tournaments.find((t) => t.id === state.activeTournamentId) ??
-      state.tournaments[0];
+    const activeTour = activeTourForBanner;
 
     if (!activeTour) {
-      showDateMismatchBanner('Please create a tournament first.');
+      showDateMismatchBanner('Please create a new tournament first.');
       return;
     }
 
-    if (isTournamentExpired(activeTour, nowDate)) {
-      const hasAnyActive = state.tournaments.some((t) => !isTournamentExpired(t, nowDate));
-      if (!hasAnyActive) {
-        showDateMismatchBanner('Tournament expired — Renew (₹1/Day) to create new matches.');
-        setRenewTargetTournamentId(activeTour.id);
-        return;
-      }
-    }
-
-    const activeTourDates = getTournamentDatesList(activeTour);
-    const activeTourMatchesToday =
-      !isTournamentExpired(activeTour, nowDate) &&
-      (activeTourDates.length === 0 || activeTourDates.includes(today));
-
-    const fallbackTodayTour = state.tournaments.find((t) => {
-      if (isTournamentExpired(t, nowDate)) return false;
-      const dates = getTournamentDatesList(t);
-      return dates.length === 0 || dates.includes(today);
-    });
-
-    const defaultTour = activeTourMatchesToday ? activeTour : fallbackTodayTour;
-    if (!defaultTour) {
-      showDateMismatchBanner("Tournament Dates not match with today's date");
-      return;
-    }
-
+    const defaultTour = activeTour;
     const tid = defaultTour.id;
     const tourMatches = state.matches.filter((m) => m.tournamentId === tid);
     const nextMatchNumber = tourMatches.length + 1;
@@ -995,6 +978,7 @@ export function MatchListView({
   const tourMap = new Map(state.tournaments.map((t) => [t.id, t]));
 
   const filteredMatches = state.matches.filter((m) => {
+    if (!activeTourId || m.tournamentId !== activeTourId) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     const t1 = teamMap.get(m.team1Id)?.name.toLowerCase() || '';
@@ -1534,39 +1518,33 @@ export function MatchListView({
                   </div>
                 )}
 
-                {state.tournaments.length === 0 ? (
+                {activeTournaments.length === 0 ? (
                   <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-xs text-amber-800">
-                    No tournaments created yet. Please create a Tournament and at least 2 Teams first.
+                    No active tournament yet. Please create a Tournament and at least 2 Teams first.
                   </div>
                 ) : (
                   <>
-                    {/* Optional Tournament Switcher if multiple active tournaments exist */}
-                    {(activeTournaments.length > 1 || editingId) && (
-                      <div>
-                        <label
-                          htmlFor="create-match-tournament"
-                          className="block text-[11px] font-medium text-slate-400 mb-1"
-                        >
-                          Tournament
-                        </label>
-                        <InlineSelectDropdown
-                          id="create-match-tournament"
-                          ariaLabel="Tournament"
-                          variant="underline"
-                          value={tournamentId}
-                          onChange={handleTournamentChange}
-                          placeholder="Choose Tournament"
-                          options={state.tournaments.map((t) => {
-                            const expired = isTournamentExpired(t);
-                            return {
-                              value: t.id,
-                              label: `${t.name}${expired ? ' (Expired)' : ''}`,
-                              disabled: expired,
-                            };
-                          })}
-                        />
-                      </div>
-                    )}
+                    {/* Active Tournament Selector (ONLY active tournament — old expired tournaments hidden) */}
+                    <div>
+                      <label
+                        htmlFor="create-match-tournament"
+                        className="block text-[11px] font-medium text-slate-400 mb-1"
+                      >
+                        Tournament
+                      </label>
+                      <InlineSelectDropdown
+                        id="create-match-tournament"
+                        ariaLabel="Tournament"
+                        variant="underline"
+                        value={tournamentId || activeTourId}
+                        onChange={handleTournamentChange}
+                        placeholder="Choose Tournament"
+                        options={activeTournaments.map((t) => ({
+                          value: t.id,
+                          label: t.name,
+                        }))}
+                      />
+                    </div>
 
                     {/* Row 1: Day No | Match No */}
                     <div className="grid grid-cols-2 gap-5">

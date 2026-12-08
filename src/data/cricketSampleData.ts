@@ -458,10 +458,41 @@ export function getTournamentExpiresAtMs(
 }
 
 export function isTournamentExpired(
-  _tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
   _now: Date = new Date()
 ): boolean {
-  // All tournaments are 100% free and never expire
+  // Free tournaments only expire when superseded by a newer tournament (`status === 'expired'`)
+  return Boolean(tournament && tournament.status === 'expired');
+}
+
+/**
+ * Returns the single currently active (non-expired) tournament.
+ * Once a new tournament is created, all previous tournaments are expired and
+ * excluded from Tournament lists, Teams, Matches, Groups, Stats, and Scoreboards.
+ */
+export function getActiveTournament(
+  tournaments: Tournament[],
+  activeTournamentId?: string | null
+): Tournament | undefined {
+  if (!Array.isArray(tournaments) || tournaments.length === 0) return undefined;
+  if (activeTournamentId) {
+    const exact = tournaments.find(
+      (t) => t.id === activeTournamentId && t.status !== 'expired'
+    );
+    if (exact) return exact;
+  }
+  const flagged = tournaments.find((t) => t.isActive && t.status !== 'expired');
+  if (flagged) return flagged;
+  return tournaments.find((t) => t.status !== 'expired');
+}
+
+export function isTournamentSupersededOrExpired(
+  tournament?: Pick<Tournament, 'id' | 'status' | 'isActive'> | null,
+  activeTournamentId?: string | null
+): boolean {
+  if (!tournament) return true;
+  if (tournament.status === 'expired') return true;
+  if (activeTournamentId && tournament.id !== activeTournamentId) return true;
   return false;
 }
 

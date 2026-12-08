@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   formatCountdownFromExpiresAt,
+  getActiveTournament,
   getThemePalette,
   getTournamentExpiresAtMs,
 } from '../../data/cricketSampleData';
@@ -46,8 +47,16 @@ export function CricketHomeView({
   const { quota } = useTournamentQuota();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  const activeTournament =
-    state.tournaments.find((t) => t.id === state.activeTournamentId) ?? state.tournaments[0];
+  const activeTournament = getActiveTournament(
+    state.tournaments,
+    state.activeTournamentId
+  );
+  const activeTourTeamsCount = activeTournament
+    ? state.teams.filter((tm) => tm.tournamentId === activeTournament.id).length
+    : 0;
+  const activeTourMatchesCount = activeTournament
+    ? state.matches.filter((m) => m.tournamentId === activeTournament.id).length
+    : 0;
 
   const effectiveExpiresAt = useMemo(() => {
     const passExpMs = state.user.tournamentPassExpiresAt
@@ -97,9 +106,12 @@ export function CricketHomeView({
       value: 'Free · Unlimited Access (All Tournaments & Themes Unlocked)',
       highlight: 'active',
     },
-    { label: 'Total Tournaments', value: String(state.tournaments.length) },
-    { label: 'Total Teams', value: String(state.teams.length) },
-    { label: 'Total Matches', value: String(state.matches.length) },
+    {
+      label: 'Active Tournament',
+      value: activeTournament ? toSafeText(activeTournament.name, 'Active Tournament') : 'None',
+    },
+    { label: 'Tournament Teams', value: String(activeTourTeamsCount) },
+    { label: 'Tournament Matches', value: String(activeTourMatchesCount) },
     { label: 'Plan Name', value: 'Free Unlimited Plan (₹0)' },
     { label: 'Tournament Limit', value: 'Unlimited (Free)' },
   ];
@@ -114,16 +126,16 @@ export function CricketHomeView({
     {
       step: '01',
       title: 'Create Tournament',
-      done: state.tournaments.length > 0,
+      done: Boolean(activeTournament),
       route: 'tournament',
-      cta: state.tournaments.length > 0 ? 'Manage' : 'Create Tournament',
+      cta: activeTournament ? 'Manage' : 'Create Tournament',
     },
     {
       step: '02',
       title: 'Create Teams & Add Players',
-      done: state.teams.length >= 2,
+      done: activeTourTeamsCount >= 2,
       route: 'team',
-      cta: state.teams.length > 0 ? 'Manage Teams' : 'Create Team',
+      cta: activeTourTeamsCount > 0 ? 'Manage Teams' : 'Create Team',
     },
     {
       step: '03',

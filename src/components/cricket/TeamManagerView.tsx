@@ -1,4 +1,4 @@
-import { ChangeEvent, FormEvent, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Camera,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { processLogoImageFile } from '../../lib/imageUpload';
 import {
+  getActiveTournament,
   getTeamColorHex,
   getTeamTextColorHex,
   isTournamentExpired,
@@ -46,9 +47,11 @@ export function TeamManagerView({
   onToast,
   onFlushCloudSave,
 }: TeamManagerViewProps) {
-  const [selectedTournamentId, setSelectedTournamentId] = useState<string>(
-    state.activeTournamentId || 'ALL'
-  );
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const activeOnlyTournaments = activeTour ? [activeTour] : [];
+  const activeTourId = activeTour?.id || '';
+
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>(activeTourId);
   const [search, setSearch] = useState('');
   const [teamModalOpen, setTeamModalOpen] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
@@ -61,10 +64,15 @@ export function TeamManagerView({
   const [place, setPlace] = useState('');
   const [teamColorHex, setTeamColorHex] = useState<string>(DEFAULT_TEAM_COLOR);
   const [textColorHex, setTextColorHex] = useState<string>(DEFAULT_TEXT_COLOR);
-  const [teamTourId, setTeamTourId] = useState(
-    state.activeTournamentId || state.tournaments[0]?.id || ''
-  );
+  const [teamTourId, setTeamTourId] = useState(activeTourId);
   const [logoUrl, setLogoUrl] = useState('');
+
+  useEffect(() => {
+    setSelectedTournamentId(activeTourId);
+    if (!editingTeamId) {
+      setTeamTourId(activeTourId);
+    }
+  }, [activeTourId, editingTeamId]);
 
   // Player Form State (Add + Edit)
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
@@ -84,19 +92,14 @@ export function TeamManagerView({
 
   const tourObjMap = new Map(state.tournaments.map((t) => [t.id, t]));
   const isTeamTourExpired = (team?: Team | null) =>
-    team ? isTournamentExpired(tourObjMap.get(team.tournamentId)) : false;
+    team
+      ? isTournamentExpired(tourObjMap.get(team.tournamentId)) ||
+        (Boolean(activeTourId) && team.tournamentId !== activeTourId)
+      : false;
 
   const openCreateTeam = () => {
-    const selectedTourObj =
-      selectedTournamentId !== 'ALL' ? tourObjMap.get(selectedTournamentId) : undefined;
-    const activeTourObj = tourObjMap.get(state.activeTournamentId);
-    const firstValidTour =
-      (selectedTourObj && !isTournamentExpired(selectedTourObj) ? selectedTourObj : undefined) ??
-      (activeTourObj && !isTournamentExpired(activeTourObj) ? activeTourObj : undefined) ??
-      state.tournaments.find((t) => !isTournamentExpired(t));
-
-    if (state.tournaments.length > 0 && !firstValidTour) {
-      onToast('All existing tournaments have expired. Create a new active tournament first.');
+    if (!activeTour) {
+      onToast('Please create a new active tournament first.');
       return;
     }
 
@@ -106,7 +109,7 @@ export function TeamManagerView({
     setPlace('');
     setTeamColorHex(DEFAULT_TEAM_COLOR);
     setTextColorHex(DEFAULT_TEXT_COLOR);
-    setTeamTourId(firstValidTour?.id || '');
+    setTeamTourId(activeTour.id);
     setLogoUrl('');
     setTeamModalOpen(true);
   };
@@ -386,7 +389,7 @@ export function TeamManagerView({
   };
 
   const filteredTeams = state.teams.filter((tm) => {
-    if (selectedTournamentId !== 'ALL' && tm.tournamentId !== selectedTournamentId) {
+    if (!activeTourId || tm.tournamentId !== activeTourId) {
       return false;
     }
     const q = search.trim().toLowerCase();
@@ -416,17 +419,19 @@ export function TeamManagerView({
       <div className="rounded-xl bg-white border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 flex-1 w-full">
           <select
-            value={selectedTournamentId}
+            value={selectedTournamentId || activeTourId}
             onChange={(e) => setSelectedTournamentId(e.target.value)}
             className="w-full sm:w-auto sm:min-w-[180px] max-w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm text-slate-900"
           >
-            <option value="ALL">All Tournaments</option>
-            {state.tournaments.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-                {isTournamentExpired(t) ? ' (Expired)' : ''}
-              </option>
-            ))}
+            {activeOnlyTournaments.length === 0 ? (
+              <option value="">No Active Tournament</option>
+            ) : (
+              activeOnlyTournaments.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))
+            )}
           </select>
 
           <div className="relative w-full sm:flex-1 sm:min-w-[200px]">
@@ -830,28 +835,23 @@ export function TeamManagerView({
 
             {/* Clean Material Underline Form Body */}
             <div className="px-7 sm:px-10 pt-9 pb-8 space-y-8 bg-white">
-              {/* Row 0: Tournament Selector (blocks expired tournaments) */}
-              {state.tournaments.length > 0 && (
+              {/* Row 0: Tournament Selector (ONLY active tournament — old expired tournaments hidden) */}
+              {activeOnlyTournaments.length > 0 && (
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
                     Tournament *
                   </label>
                   <select
                     required
-                    value={teamTourId}
+                    value={teamTourId || activeTourId}
                     onChange={(e) => setTeamTourId(e.target.value)}
                     className="w-full bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] py-2 text-[15px] text-slate-900 focus:outline-none transition-colors"
                   >
-                    <option value="">Select Active Tournament</option>
-                    {state.tournaments.map((t) => {
-                      const expired = isTournamentExpired(t);
-                      return (
-                        <option key={t.id} value={t.id} disabled={expired}>
-                          {t.name}
-                          {expired ? ' (Expired)' : ''}
-                        </option>
-                      );
-                    })}
+                    {activeOnlyTournaments.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}

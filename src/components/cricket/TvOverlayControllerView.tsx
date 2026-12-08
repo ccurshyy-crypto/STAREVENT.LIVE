@@ -28,6 +28,7 @@ import {
 import {
   BROADCAST_THEMES,
   formatSingleDateHuman,
+  getActiveTournament,
   getTournamentExpiryDate,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
@@ -168,10 +169,27 @@ export function TvOverlayControllerView({
     return () => window.removeEventListener('resize', updateScale);
   }, [showPreviewMonitor]);
 
-  const activeMatch = useMemo(
+  const currentActiveTour = useMemo(
+    () => getActiveTournament(state.tournaments, state.activeTournamentId),
+    [state.tournaments, state.activeTournamentId]
+  );
+  const currentActiveTourId = currentActiveTour?.id || '';
+
+  const activeMatch = useMemo(() => {
+    if (!currentActiveTourId) return undefined;
+    return (
+      state.matches.find(
+        (m) => m.id === state.activeMatchId && m.tournamentId === currentActiveTourId
+      ) ?? state.matches.find((m) => m.tournamentId === currentActiveTourId)
+    );
+  }, [state.matches, state.activeMatchId, currentActiveTourId]);
+
+  const activeTourTeams = useMemo(
     () =>
-      state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0],
-    [state.matches, state.activeMatchId]
+      currentActiveTourId
+        ? state.teams.filter((t) => t.tournamentId === currentActiveTourId)
+        : [],
+    [state.teams, currentActiveTourId]
   );
 
   const teamMap = useMemo(
@@ -181,12 +199,10 @@ export function TvOverlayControllerView({
 
   const activeTourGroups = useMemo(
     () =>
-      state.groups.filter(
-        (g) =>
-          !activeMatch?.tournamentId ||
-          g.tournamentId === activeMatch.tournamentId
-      ),
-    [state.groups, activeMatch?.tournamentId]
+      currentActiveTourId
+        ? state.groups.filter((g) => g.tournamentId === currentActiveTourId)
+        : [],
+    [state.groups, currentActiveTourId]
   );
 
   const allMatchBatters = useMemo(() => {
@@ -212,9 +228,9 @@ export function TvOverlayControllerView({
 
   const selectedTeamForStats = useMemo(
     () =>
-      state.teams.find((t) => t.id === state.overlay.selectedTeamForStatsId) ??
-      state.teams[0],
-    [state.teams, state.overlay.selectedTeamForStatsId]
+      activeTourTeams.find((t) => t.id === state.overlay.selectedTeamForStatsId) ??
+      activeTourTeams[0],
+    [activeTourTeams, state.overlay.selectedTeamForStatsId]
   );
 
   const handleOverlayLoginSubmit = async (e: FormEvent) => {
@@ -1177,10 +1193,10 @@ export function TvOverlayControllerView({
                 }
                 className={homeSelectClass}
               >
-                {state.teams.length === 0 ? (
+                {activeTourTeams.length === 0 ? (
                   <option value="">No teams yet</option>
                 ) : (
-                  state.teams.map((t) => (
+                  activeTourTeams.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
                     </option>

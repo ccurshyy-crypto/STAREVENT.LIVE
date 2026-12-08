@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { UnlockedOverlaySession } from '../../context/OverlayAccessContext';
 import {
+  getActiveTournament,
   isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
   MATCH_LOCKED_MESSAGE,
@@ -188,9 +189,7 @@ export function CricketSuiteApp({
   }, []);
 
   const activeTournament = useMemo(
-    () =>
-      state.tournaments.find((t) => t.id === state.activeTournamentId) ??
-      state.tournaments[0],
+    () => getActiveTournament(state.tournaments, state.activeTournamentId),
     [state.tournaments, state.activeTournamentId]
   );
 

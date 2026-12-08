@@ -27,6 +27,7 @@ import {
   formatSingleDateHuman,
   formatTournamentCountdown,
   formatTournamentDatesDisplay,
+  getActiveTournament,
   getTodayLocalDateStr,
   getTournamentDatesList,
   getTournamentExpiresAtMs,
@@ -191,16 +192,21 @@ export function TournamentManagerView({
   const [groupTeamIds, setGroupTeamIds] = useState<string[]>([]);
   const [selectedGroupViewId, setSelectedGroupViewId] = useState<string>('');
 
-  const [selectedTourId, setSelectedTourId] = useState<string>(
-    state.activeTournamentId || state.tournaments[0]?.id || ''
-  );
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const activeOnlyTournaments = activeTour ? [activeTour] : [];
+
+  const [selectedTourId, setSelectedTourId] = useState<string>(activeTour?.id || '');
+
+  useEffect(() => {
+    setSelectedTourId(activeTour?.id || '');
+  }, [activeTour?.id]);
 
   const effectiveTourId =
-    state.tournaments.some((t) => t.id === selectedTourId)
+    activeTour && selectedTourId === activeTour.id
       ? selectedTourId
-      : state.activeTournamentId || state.tournaments[0]?.id || '';
+      : activeTour?.id || '';
 
-  const effectiveTour = state.tournaments.find((t) => t.id === effectiveTourId);
+  const effectiveTour = activeTour;
   const isEffectiveTourExpired = isTournamentExpired(effectiveTour, new Date(nowMs));
 
   const [savingTournament, setSavingTournament] = useState(false);
@@ -443,6 +449,7 @@ export function TournamentManagerView({
       updateState((prev) => ({
         ...prev,
         activeTournamentId: newId,
+        activeMatchId: '',
         user: {
           ...prev.user,
           planName: 'Free Unlimited Plan',
@@ -450,7 +457,11 @@ export function TournamentManagerView({
         },
         tournaments: [
           newTour,
-          ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
+          ...prev.tournaments.map((t) => ({
+            ...t,
+            isActive: false,
+            status: 'expired' as const,
+          })),
         ],
       }));
 
@@ -563,16 +574,18 @@ export function TournamentManagerView({
   const handleDeleteTournament = (id: string) => {
     updateState((prev) => {
       const nextTours = prev.tournaments.filter((t) => t.id !== id);
+      const remainingActive = nextTours.find((t) => t.status !== 'expired');
       const nextActive =
         prev.activeTournamentId === id
-          ? nextTours[0]?.id || ''
+          ? remainingActive?.id || ''
           : prev.activeTournamentId;
       return {
         ...prev,
         activeTournamentId: nextActive,
+        activeMatchId: prev.activeTournamentId === id ? '' : prev.activeMatchId,
         tournaments: nextTours.map((t) => ({
           ...t,
-          isActive: t.id === nextActive,
+          isActive: Boolean(nextActive) && t.id === nextActive,
         })),
         groups: prev.groups.filter((g) => g.tournamentId !== id),
       };
@@ -585,7 +598,7 @@ export function TournamentManagerView({
     const target = state.tournaments.find((t) => t.id === id);
     if (!target) return;
     if (isTournamentExpired(target, new Date(nowMs))) {
-      onToast('This tournament has expired. Renew it (₹1/Day) to activate and resume live scoring.');
+      onToast('This tournament has expired. Create a new tournament to continue.');
       return;
     }
     updateState((prev) => ({
@@ -594,6 +607,7 @@ export function TournamentManagerView({
       tournaments: prev.tournaments.map((t) => ({
         ...t,
         isActive: t.id === target.id,
+        status: t.id === target.id ? 'active' : 'expired',
       })),
     }));
     setSelectedTourId(target.id);
@@ -601,10 +615,10 @@ export function TournamentManagerView({
   };
 
   // =========================================================================
-  // VIEW 1: TOURNAMENT LIST & CRUD
+  // VIEW 1: TOURNAMENT LIST & CRUD (ONLY CURRENTLY ACTIVE TOURNAMENT)
   // =========================================================================
   if (mode === 'tournament') {
-    const filtered = state.tournaments.filter((t) => {
+    const filtered = activeOnlyTournaments.filter((t) => {
       const q = search.trim().toLowerCase();
       if (!q) return true;
       return (
@@ -1540,11 +1554,10 @@ export function TournamentManagerView({
               onChange={(e) => setSelectedTourId(e.target.value)}
               className="w-full sm:w-auto sm:min-w-[220px] max-w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-900"
             >
-              {state.tournaments.length === 0 && <option value="">No tournaments created</option>}
-              {state.tournaments.map((t) => (
+              {activeOnlyTournaments.length === 0 && <option value="">No active tournament</option>}
+              {activeOnlyTournaments.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
-                  {isTournamentExpired(t) ? ' (Expired)' : ''}
                 </option>
               ))}
             </select>
@@ -1897,11 +1910,10 @@ export function TournamentManagerView({
             onChange={(e) => setSelectedTourId(e.target.value)}
             className="w-full sm:w-auto sm:min-w-[200px] max-w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-900"
           >
-            {state.tournaments.length === 0 && <option value="">No tournaments created</option>}
-            {state.tournaments.map((t) => (
+            {activeOnlyTournaments.length === 0 && <option value="">No active tournament</option>}
+            {activeOnlyTournaments.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
-                {isTournamentExpired(t) ? ' (Expired)' : ''}
               </option>
             ))}
           </select>

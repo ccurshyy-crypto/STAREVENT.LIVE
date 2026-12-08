@@ -16,7 +16,7 @@ import {
   Tv,
   X,
 } from 'lucide-react';
-import { getBallPillLabel } from '../../data/cricketSampleData';
+import { getActiveTournament, getBallPillLabel } from '../../data/cricketSampleData';
 import {
   buildWhatsAppMatchSummaryText,
   computeFullMatchReport,
@@ -1142,17 +1142,25 @@ export function MatchSummaryStudioView({
     [state.groups]
   );
 
-  // Deduplicate by match ID defensively so page refreshes never duplicate rows
+  const currentActiveTour = useMemo(
+    () => getActiveTournament(state.tournaments, state.activeTournamentId),
+    [state.tournaments, state.activeTournamentId]
+  );
+
+  // Deduplicate by match ID defensively and show ONLY matches of the currently active tournament
   const uniqueMatches = useMemo(() => {
+    const activeTourId = currentActiveTour?.id || '';
     const seen = new Set<string>();
     const list: CricketMatch[] = [];
     for (const m of state.matches) {
       if (!m?.id || seen.has(m.id)) continue;
+      if (activeTourId && m.tournamentId !== activeTourId) continue;
+      if (!activeTourId) continue;
       seen.add(m.id);
       list.push(m);
     }
     return list;
-  }, [state.matches]);
+  }, [state.matches, currentActiveTour?.id]);
 
   const filteredMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

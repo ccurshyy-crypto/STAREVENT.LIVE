@@ -47,6 +47,7 @@ import {
   formatOvers,
   formatSingleDateHuman,
   formatTournamentCountdown,
+  getActiveTournament,
   getBallPillLabel,
   getTodayLocalDateStr,
   getTournamentExpiresAtMs,
@@ -323,15 +324,27 @@ export function ScoringDashboardView({
     }
   };
 
+  const currentActiveTour = useMemo(
+    () => getActiveTournament(state.tournaments, state.activeTournamentId),
+    [state.tournaments, state.activeTournamentId]
+  );
+
   const match: CricketMatch | undefined = useMemo(() => {
+    const activeTourId = currentActiveTour?.id || '';
+    if (!activeTourId) return undefined;
     return (
-      state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0]
+      state.matches.find(
+        (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
+      ) ?? state.matches.find((m) => m.tournamentId === activeTourId)
     );
-  }, [state.matches, state.activeMatchId]);
+  }, [state.matches, state.activeMatchId, currentActiveTour?.id]);
 
   const tournament = useMemo(
-    () => state.tournaments.find((t) => t.id === match?.tournamentId),
-    [state.tournaments, match?.tournamentId]
+    () =>
+      match
+        ? state.tournaments.find((t) => t.id === match.tournamentId)
+        : currentActiveTour,
+    [state.tournaments, match, currentActiveTour]
   );
 
   const teamMap = useMemo(

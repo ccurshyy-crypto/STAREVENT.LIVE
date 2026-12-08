@@ -28,6 +28,7 @@ import {
   computePointTableRows,
   computeTournamentStats,
   formatOvers,
+  getActiveTournament,
   getThemePalette,
 } from '../../data/cricketSampleData';
 import {
@@ -92,10 +93,12 @@ export function SidebarToolsViews({
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
     useWorldCupServerUnlock();
 
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const activeOnlyTournaments = activeTour ? [activeTour] : [];
+  const activeTourId = activeTour?.id || '';
+
   // ===== EDIT POINT TABLE STATE =====
-  const [ptTournamentId, setPtTournamentId] = useState<string>(
-    state.activeTournamentId || state.tournaments[0]?.id || ''
-  );
+  const [ptTournamentId, setPtTournamentId] = useState<string>(activeTourId);
   const [ptGroupFilter, setPtGroupFilter] = useState<string>('ALL');
   const [editingPtRow, setEditingPtRow] = useState<
     (PointTableEntry & { teamName: string }) | null
@@ -114,19 +117,25 @@ export function SidebarToolsViews({
   const [posTeamFilter, setPosTeamFilter] = useState<string>('ALL');
 
   // ===== STATISTICS STATE =====
-  const [statsTourFilter, setStatsTourFilter] = useState<string>(
-    state.activeTournamentId || ''
-  );
+  const [statsTourFilter, setStatsTourFilter] = useState<string>(activeTourId);
 
   // ===== SETTING / ACCOUNT STATE =====
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const activeTournamentId =
-    ptTournamentId || state.activeTournamentId || state.tournaments[0]?.id || '';
+    activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
+  const effectiveStatsTourId =
+    activeTourId && statsTourFilter === activeTourId ? statsTourFilter : activeTourId;
+  const activeTourTeams = useMemo(
+    () => (activeTourId ? state.teams.filter((t) => t.tournamentId === activeTourId) : []),
+    [state.teams, activeTourId]
+  );
   const activeMatch = useMemo(
     () =>
-      state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0],
-    [state.matches, state.activeMatchId]
+      state.matches.find(
+        (m) => m.id === state.activeMatchId && (!activeTourId || m.tournamentId === activeTourId)
+      ) ?? state.matches.find((m) => m.tournamentId === activeTourId),
+    [state.matches, state.activeMatchId, activeTourId]
   );
 
   const teamMap = useMemo(
@@ -238,7 +247,7 @@ export function SidebarToolsViews({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {state.tournaments.length > 0 && (
+            {activeOnlyTournaments.length > 0 && (
               <select
                 value={activeTournamentId}
                 onChange={(e) => {
@@ -247,7 +256,7 @@ export function SidebarToolsViews({
                 }}
                 className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
               >
-                {state.tournaments.map((t) => (
+                {activeOnlyTournaments.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -704,12 +713,13 @@ export function SidebarToolsViews({
 
   // ================= 3. PLAYER POSITION =================
   if (route === 'player-position') {
-    const positionRows = computePlayerBattingPositions(
-      state,
-      state.activeTournamentId || undefined
-    ).filter((row) => posTeamFilter === 'ALL' || row.teamId === posTeamFilter);
+    const positionRows = activeTourId
+      ? computePlayerBattingPositions(state, activeTourId).filter(
+          (row) => posTeamFilter === 'ALL' || row.teamId === posTeamFilter
+        )
+      : [];
 
-    const allPlayers = state.teams.flatMap((t) =>
+    const allPlayers = activeTourTeams.flatMap((t) =>
       t.players.map((p) => ({ ...p, teamShort: t.shortName }))
     );
 
@@ -768,7 +778,7 @@ export function SidebarToolsViews({
                 className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
               >
                 <option value="ALL">All Teams</option>
-                {state.teams.map((t) => (
+                {activeTourTeams.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.name}
                   </option>
@@ -1264,7 +1274,9 @@ export function SidebarToolsViews({
 
   // ================= 5. STATISTICS (9 REAL-DATA CATEGORIES) =================
   if (route === 'statistics') {
-    const stats = computeTournamentStats(state, statsTourFilter || undefined);
+    const stats = effectiveStatsTourId
+      ? computeTournamentStats(state, effectiveStatsTourId)
+      : [];
 
     const topRuns = [...stats].sort((a, b) => b.runs - a.runs)[0];
     const topWickets = [...stats].sort((a, b) => b.wickets - a.wickets)[0];
@@ -1375,16 +1387,19 @@ export function SidebarToolsViews({
           </div>
 
           <select
-            value={statsTourFilter}
+            value={effectiveStatsTourId}
             onChange={(e) => setStatsTourFilter(e.target.value)}
             className="px-3 py-2 rounded-lg border border-slate-300 text-xs font-semibold bg-white"
           >
-            <option value="">All Tournaments</option>
-            {state.tournaments.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
+            {activeOnlyTournaments.length === 0 ? (
+              <option value="">No Active Tournament</option>
+            ) : (
+              activeOnlyTournaments.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
