@@ -863,6 +863,7 @@ export function CricketSuiteApp({
                       showToast('Workspace reset to clean blank state.');
                     }}
                     onOpenScoringPanel={() => navigateTo('match')}
+                    onFlushCloudSave={flushCloudSave}
                     onToast={showToast}
                   />
                 )}

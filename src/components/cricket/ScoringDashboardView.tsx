@@ -6847,11 +6847,12 @@ export function ScoringDashboardView({
           customerName={state.user.userName}
           onClose={() => setRenewModalOpen(false)}
           onPaymentVerified={(
-            _balanceTickets: number,
+            nextBalance: number,
             details?: VerifiedTournamentPaymentResult
           ) => {
             const addedDays = clampTournamentDays(details?.validDays || 1, 1);
             const nowTs = Date.now();
+            const createdAtIso = details?.createdAt || new Date(nowTs).toISOString();
             const existingExpMs = getTournamentExpiresAtMs(tournament);
             const baseMs =
               existingExpMs !== null && existingExpMs > nowTs ? existingExpMs : nowTs;
@@ -6859,9 +6860,24 @@ export function ScoringDashboardView({
             const newExpiresAtIso = new Date(newExpiresMs).toISOString();
             const todayStr = getTodayLocalDateStr();
             const newEndDateStr = new Date(newExpiresMs).toISOString().slice(0, 10);
+            const paidAmount = details?.amountPaid ?? addedDays;
 
             updateState((prev) => ({
               ...prev,
+              user: {
+                ...prev.user,
+                balanceTournaments: Math.max(
+                  nextBalance,
+                  (prev.user.balanceTournaments || 0) + addedDays
+                ),
+                tournamentPassValidDays: (prev.user.tournamentPassValidDays || 0) + addedDays,
+                tournamentPassCreatedAt: createdAtIso,
+                tournamentPassExpiresAt: newExpiresAtIso,
+                tournamentPassPaymentId: details?.paymentId || prev.user.tournamentPassPaymentId,
+                tournamentPassOrderId: details?.orderId || prev.user.tournamentPassOrderId,
+                tournamentPassAmountPaid: (prev.user.tournamentPassAmountPaid || 0) + paidAmount,
+                tournamentPassStatus: 'active',
+              },
               tournaments: prev.tournaments.map((t) => {
                 if (t.id !== tournament.id) return t;
                 const baseStart = t.startDate && t.startDate <= todayStr ? t.startDate : todayStr;
@@ -6874,9 +6890,9 @@ export function ScoringDashboardView({
                   tournamentDates:
                     extendedDates.length > 0 ? extendedDates : t.tournamentDates,
                   validDays: (t.validDays || 0) + addedDays,
-                  amountPaid: (t.amountPaid || 0) + (details?.amountPaid ?? addedDays),
+                  amountPaid: (t.amountPaid || 0) + paidAmount,
                   paymentId: details?.paymentId || t.paymentId,
-                  utr: details?.utr || t.utr,
+                  orderId: details?.orderId || t.orderId,
                   expiresAt: newExpiresAtIso,
                 };
               }),
@@ -6885,7 +6901,7 @@ export function ScoringDashboardView({
             setNowMs(Date.now());
             setRenewModalOpen(false);
             onToast(
-              `"${tournament.name}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays}). Live scoring unlocked!`
+              `"${tournament.name}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${paidAmount}). Live scoring unlocked!`
             );
           }}
         />

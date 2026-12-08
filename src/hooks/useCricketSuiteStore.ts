@@ -205,6 +205,7 @@ function normalizeLoadedState(
               ? Math.max(0, toSafeNumber(t.amountPaid, 0))
               : undefined;
           const safePaymentId = toSafeText(t.paymentId, '').trim() || undefined;
+          const safeOrderId = toSafeText(t.orderId, '').trim() || undefined;
           const safeUtr = toSafeText(t.utr, '').trim() || undefined;
           const safePin = toSafeText(t.pin, '').trim() || undefined;
           const safeCreatedAt = toSafeIsoDateString(t.createdAt, '') || undefined;
@@ -228,6 +229,7 @@ function normalizeLoadedState(
             status: resolvedStatus,
             isActive: resolvedIsActive,
             paymentId: safePaymentId,
+            orderId: safeOrderId,
             utr: safeUtr,
             validDays: safeValidDays,
             amountPaid: safeAmountPaid,
@@ -312,6 +314,17 @@ function normalizeLoadedState(
   );
 
   const safeRawUser = raw.user && typeof raw.user === 'object' ? raw.user : undefined;
+  const safePassExpiresAt =
+    toSafeIsoDateString(safeRawUser?.tournamentPassExpiresAt, '') || undefined;
+  const passExpMs = safePassExpiresAt ? Date.parse(safePassExpiresAt) : NaN;
+  const isPassPastExpiry = Number.isFinite(passExpMs) && Date.now() >= passExpMs;
+  const resolvedPassStatus: 'active' | 'expired' | undefined = isPassPastExpiry
+    ? 'expired'
+    : safeRawUser?.tournamentPassStatus === 'expired'
+      ? 'expired'
+      : safePassExpiresAt
+        ? 'active'
+        : undefined;
 
   return {
     ...base,
@@ -340,6 +353,22 @@ function normalizeLoadedState(
       ),
       worldcupUnlockExpiresAt:
         toSafeIsoDateString(safeRawUser?.worldcupUnlockExpiresAt, '') || undefined,
+      tournamentPassValidDays:
+        safeRawUser?.tournamentPassValidDays !== undefined
+          ? Math.max(0, Math.trunc(toSafeNumber(safeRawUser.tournamentPassValidDays, 0)))
+          : undefined,
+      tournamentPassCreatedAt:
+        toSafeIsoDateString(safeRawUser?.tournamentPassCreatedAt, '') || undefined,
+      tournamentPassExpiresAt: safePassExpiresAt,
+      tournamentPassPaymentId:
+        toSafeText(safeRawUser?.tournamentPassPaymentId, '').trim() || undefined,
+      tournamentPassOrderId:
+        toSafeText(safeRawUser?.tournamentPassOrderId, '').trim() || undefined,
+      tournamentPassAmountPaid:
+        safeRawUser?.tournamentPassAmountPaid !== undefined
+          ? Math.max(0, toSafeNumber(safeRawUser.tournamentPassAmountPaid, 0))
+          : undefined,
+      tournamentPassStatus: resolvedPassStatus,
       userTheme: normalizedTheme,
       userThemeUpdatedAt: normalizedThemeUpdatedAt || undefined,
       customThemeColors: {
@@ -2850,6 +2879,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     const enforceTournamentExpirations = () => {
       const nowMs = Date.now();
       const currentTournaments = stateRef.current.tournaments;
+      const currentUser = stateRef.current.user;
       let hasNewlyExpired = false;
       for (const t of currentTournaments) {
         if (!t.expiresAt || t.status === 'expired') continue;
@@ -2859,7 +2889,15 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           break;
         }
       }
-      if (!hasNewlyExpired) return;
+      const userPassExpMs = currentUser?.tournamentPassExpiresAt
+        ? Date.parse(currentUser.tournamentPassExpiresAt)
+        : NaN;
+      const isUserPassNewlyExpired =
+        Number.isFinite(userPassExpMs) &&
+        nowMs >= userPassExpMs &&
+        currentUser?.tournamentPassStatus !== 'expired';
+
+      if (!hasNewlyExpired && !isUserPassNewlyExpired) return;
 
       updateState((prev) => {
         let changed = false;
@@ -2876,7 +2914,24 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           }
           return t;
         });
-        return changed ? { ...prev, tournaments: nextTournaments } : prev;
+
+        let nextUser = prev.user;
+        const prevPassExpMs = prev.user?.tournamentPassExpiresAt
+          ? Date.parse(prev.user.tournamentPassExpiresAt)
+          : NaN;
+        if (
+          Number.isFinite(prevPassExpMs) &&
+          nowMs >= prevPassExpMs &&
+          prev.user?.tournamentPassStatus !== 'expired'
+        ) {
+          changed = true;
+          nextUser = {
+            ...prev.user,
+            tournamentPassStatus: 'expired',
+          };
+        }
+
+        return changed ? { ...prev, user: nextUser, tournaments: nextTournaments } : prev;
       });
     };
 

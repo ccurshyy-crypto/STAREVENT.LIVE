@@ -1779,11 +1779,12 @@ export function MatchListView({
           customerName={state.user.userName}
           onClose={() => setRenewTargetTournamentId(null)}
           onPaymentVerified={(
-            _balanceTickets: number,
+            nextBalance: number,
             details?: VerifiedTournamentPaymentResult
           ) => {
             const addedDays = clampTournamentDays(details?.validDays || 1, 1);
             const nowTs = Date.now();
+            const createdAtIso = details?.createdAt || new Date(nowTs).toISOString();
             const existingExpMs = getTournamentExpiresAtMs(renewTargetTournament);
             const baseMs =
               existingExpMs !== null && existingExpMs > nowTs ? existingExpMs : nowTs;
@@ -1791,9 +1792,24 @@ export function MatchListView({
             const newExpiresAtIso = new Date(newExpiresMs).toISOString();
             const todayStr = getTodayLocalDateStr();
             const newEndDateStr = new Date(newExpiresMs).toISOString().slice(0, 10);
+            const paidAmount = details?.amountPaid ?? addedDays;
 
             updateState((prev) => ({
               ...prev,
+              user: {
+                ...prev.user,
+                balanceTournaments: Math.max(
+                  nextBalance,
+                  (prev.user.balanceTournaments || 0) + addedDays
+                ),
+                tournamentPassValidDays: (prev.user.tournamentPassValidDays || 0) + addedDays,
+                tournamentPassCreatedAt: createdAtIso,
+                tournamentPassExpiresAt: newExpiresAtIso,
+                tournamentPassPaymentId: details?.paymentId || prev.user.tournamentPassPaymentId,
+                tournamentPassOrderId: details?.orderId || prev.user.tournamentPassOrderId,
+                tournamentPassAmountPaid: (prev.user.tournamentPassAmountPaid || 0) + paidAmount,
+                tournamentPassStatus: 'active',
+              },
               tournaments: prev.tournaments.map((t) => {
                 if (t.id !== renewTargetTournament.id) return t;
                 const baseStart = t.startDate && t.startDate <= todayStr ? t.startDate : todayStr;
@@ -1806,9 +1822,9 @@ export function MatchListView({
                   tournamentDates:
                     extendedDates.length > 0 ? extendedDates : t.tournamentDates,
                   validDays: (t.validDays || 0) + addedDays,
-                  amountPaid: (t.amountPaid || 0) + (details?.amountPaid ?? addedDays),
+                  amountPaid: (t.amountPaid || 0) + paidAmount,
                   paymentId: details?.paymentId || t.paymentId,
-                  utr: details?.utr || t.utr,
+                  orderId: details?.orderId || t.orderId,
                   expiresAt: newExpiresAtIso,
                 };
               }),
@@ -1822,13 +1838,13 @@ export function MatchListView({
               void onFlushCloudSave().then((res) => {
                 onToast(
                   res.ok
-                    ? `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays}) and synced!`
+                    ? `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${paidAmount}) and synced!`
                     : `"${renewedName}" renewed locally (+${addedDays}d) — Sync notice: ${toSafeErrorMessage(res.error, 'Retry sync')}`
                 );
               });
             } else {
               onToast(
-                `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${addedDays})!`
+                `"${renewedName}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${paidAmount})!`
               );
             }
           }}

@@ -1,5 +1,7 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Clock,
   CreditCard,
   Palette,
   Radio,
@@ -7,8 +9,13 @@ import {
   Tv,
   Users,
 } from 'lucide-react';
-import { getThemePalette } from '../../data/cricketSampleData';
 import {
+  formatCountdownFromExpiresAt,
+  getThemePalette,
+  getTournamentExpiresAtMs,
+} from '../../data/cricketSampleData';
+import {
+  formatPaymentDateLong,
   TOURNAMENT_TICKET_PRICE_INR,
   useTournamentQuota,
 } from '../../lib/tournamentQuota';
@@ -17,7 +24,7 @@ import {
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
 import { CricketSuiteState, SidebarRoute } from '../../types/cricketSuite';
-import { toSafeText } from '../../lib/safeRender';
+import { toSafeNumber, toSafeText } from '../../lib/safeRender';
 import { ObsVmixLinkPanel } from './ObsVmixLinkPanel';
 
 interface CricketHomeViewProps {
@@ -37,24 +44,82 @@ export function CricketHomeView({
 }: CricketHomeViewProps) {
   const { status: worldCupStatus } = useWorldCupServerUnlock();
   const { quota } = useTournamentQuota();
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  const activeTournament =
+    state.tournaments.find((t) => t.id === state.activeTournamentId) ?? state.tournaments[0];
+
+  const effectiveExpiresAt = useMemo(() => {
+    const passExpMs = state.user.tournamentPassExpiresAt
+      ? Date.parse(state.user.tournamentPassExpiresAt)
+      : NaN;
+    const tourExpMs = getTournamentExpiresAtMs(activeTournament);
+    if (Number.isFinite(passExpMs) && tourExpMs !== null) {
+      return new Date(Math.max(passExpMs, tourExpMs)).toISOString();
+    }
+    if (Number.isFinite(passExpMs)) return state.user.tournamentPassExpiresAt!;
+    if (tourExpMs !== null) return new Date(tourExpMs).toISOString();
+    return null;
+  }, [state.user.tournamentPassExpiresAt, activeTournament]);
+
+  const validityCountdown = useMemo(
+    () => formatCountdownFromExpiresAt(effectiveExpiresAt, nowMs),
+    [effectiveExpiresAt, nowMs]
+  );
+
+  useEffect(() => {
+    const tickMs =
+      validityCountdown.hasExpiry &&
+      !validityCountdown.isExpired &&
+      validityCountdown.remainingMs <= 60 * 60 * 1000
+        ? 1000
+        : 15_000;
+    const timer = window.setInterval(() => setNowMs(Date.now()), tickMs);
+    return () => window.clearInterval(timer);
+  }, [validityCountdown.hasExpiry, validityCountdown.isExpired, validityCountdown.remainingMs]);
 
   const effectiveThemeId = isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
     ? state.user.userTheme
     : 'tata-ipl-2022';
   const activeTheme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
+  const displayBalanceDays = Math.max(
+    toSafeNumber(quota.balanceTickets, 0),
+    toSafeNumber(state.user.balanceTournaments, 0)
+  );
 
-  const rows: Array<{ label: string; value: string }> = [
+  const rows: Array<{ label: string; value: string; highlight?: 'active' | 'expired' }> = [
     { label: 'User Name', value: toSafeText(state.user.userName, '—') },
     { label: 'User Email', value: toSafeText(state.user.userEmail, '—') },
     { label: 'User Mobile No.', value: toSafeText(state.user.userMobile, '—') },
     { label: 'Selected Overlay Theme', value: toSafeText(activeTheme.name, 'Default') },
-    { label: 'Subscription Start Date', value: toSafeText(state.user.subscriptionStartDate, '—') },
-    { label: 'Subscription End Date', value: toSafeText(state.user.subscriptionEndDate, '—') },
+    {
+      label: 'Subscription / Pass Start',
+      value: state.user.tournamentPassCreatedAt
+        ? formatPaymentDateLong(state.user.tournamentPassCreatedAt)
+        : toSafeText(state.user.subscriptionStartDate, '—'),
+    },
+    {
+      label: 'Subscription / Pass End',
+      value: effectiveExpiresAt
+        ? formatPaymentDateLong(effectiveExpiresAt)
+        : toSafeText(state.user.subscriptionEndDate, '—'),
+    },
+    {
+      label: 'Live Validity Countdown',
+      value: validityCountdown.hasExpiry
+        ? validityCountdown.label
+        : `${displayBalanceDays} Day${displayBalanceDays === 1 ? '' : 's'} balance`,
+      highlight: validityCountdown.isExpired
+        ? 'expired'
+        : validityCountdown.hasExpiry
+          ? 'active'
+          : undefined,
+    },
     { label: 'Total Tournaments', value: String(state.tournaments.length) },
     { label: 'Total Teams', value: String(state.teams.length) },
     { label: 'Total Matches', value: String(state.matches.length) },
-    { label: 'Plan Name', value: `₹${TOURNAMENT_TICKET_PRICE_INR} / Tournament` },
-    { label: 'Balance Tournaments', value: String(quota.balanceTickets) },
+    { label: 'Plan Name', value: `₹${TOURNAMENT_TICKET_PRICE_INR} / Day Tournament Pass` },
+    { label: 'Tournament Days Balance', value: `${displayBalanceDays} Day${displayBalanceDays === 1 ? '' : 's'}` },
   ];
 
   const steps: Array<{
@@ -219,10 +284,10 @@ export function CricketHomeView({
               <button
                 type="button"
                 onClick={onOpenOnlinePayment}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] text-white text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
               >
                 <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Buy Tournament (₹{TOURNAMENT_TICKET_PRICE_INR})</span>
+                <span>MAKE PAYMENT (₹{TOURNAMENT_TICKET_PRICE_INR}/Day)</span>
               </button>
             )}
             <span className="font-mono text-xs font-semibold text-slate-600">
@@ -241,7 +306,20 @@ export function CricketHomeView({
                 {row.label}
               </div>
               <div className="sm:col-span-8 text-sm font-semibold text-slate-900 break-words tabular-nums">
-                {row.value}
+                {row.highlight ? (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-extrabold border ${
+                      row.highlight === 'expired'
+                        ? 'bg-red-50 text-red-700 border-red-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    }`}
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{row.value}</span>
+                  </span>
+                ) : (
+                  row.value
+                )}
               </div>
             </div>
           ))}

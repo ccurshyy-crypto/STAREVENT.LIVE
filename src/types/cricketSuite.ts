@@ -84,6 +84,13 @@ export interface UserAccountDetails {
   watermarkText: string;
   worldcupUnlockExpiresAt?: string | null;
   worldcupLastPaymentRef?: string;
+  tournamentPassValidDays?: number;
+  tournamentPassCreatedAt?: string;
+  tournamentPassExpiresAt?: string;
+  tournamentPassPaymentId?: string;
+  tournamentPassOrderId?: string;
+  tournamentPassAmountPaid?: number;
+  tournamentPassStatus?: 'active' | 'expired';
 }
 
 export interface Player {
@@ -134,6 +141,7 @@ export interface Tournament {
   isActive: boolean;
   status: 'active' | 'completed' | 'upcoming' | 'expired';
   paymentId?: string;
+  orderId?: string;
   utr?: string;
   validDays?: number;
   amountPaid?: number;

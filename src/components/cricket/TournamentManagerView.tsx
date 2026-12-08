@@ -38,14 +38,17 @@ import {
   normalizeTournamentDates,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
+import { useOverlayAccess } from '../../context/OverlayAccessContext';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 import {
   clampTournamentDays,
+  formatPaymentDateLong,
   TOURNAMENT_MAX_DAYS,
   TOURNAMENT_MIN_DAYS,
   TOURNAMENT_TICKET_PRICE_INR,
   useTournamentQuota,
 } from '../../lib/tournamentQuota';
+import { launchRazorpayTournamentCheckout } from '../../lib/razorpayTournamentCheckout';
 import {
   BallType,
   CricketSuiteState,
@@ -63,10 +66,13 @@ import {
   TournamentPaymentModal,
   type VerifiedTournamentPaymentResult,
 } from './TournamentPaymentModal';
-import { TournamentValiditySelector } from './TournamentValiditySelector';
 
 const HOSTING_PRICE_PER_DAY_INR = 1;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const VALIDITY_DAY_OPTIONS = Array.from(
+  { length: TOURNAMENT_MAX_DAYS - TOURNAMENT_MIN_DAYS + 1 },
+  (_, idx) => TOURNAMENT_MIN_DAYS + idx
+);
 
 interface PendingTournamentDraft {
   name: string;
@@ -132,6 +138,7 @@ export function TournamentManagerView({
   onFlushCloudSave,
   onToast,
 }: TournamentManagerViewProps) {
+  const { getPaymentAuthHeaders } = useOverlayAccess();
   const { quota, refresh: refreshQuota } = useTournamentQuota();
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -400,7 +407,7 @@ export function TournamentManagerView({
       return;
     }
 
-    // Validate selected validity (1 to 30 Days at ₹1/Day) and open UPI QR + Razorpay payment checkout
+    // Validate selected validity (1 to 30 Days at ₹1/Day) and immediately open Razorpay Checkout
     const daysCount = clampTournamentDays(Number.parseInt(tDaysInput, 10), 1);
     if (daysCount < TOURNAMENT_MIN_DAYS || daysCount > TOURNAMENT_MAX_DAYS) {
       setTFormError(`Please select between ${TOURNAMENT_MIN_DAYS} and ${TOURNAMENT_MAX_DAYS} days.`);
@@ -414,7 +421,7 @@ export function TournamentManagerView({
     const finalStartDate = finalDates[0] || firstDate;
     const finalEndDate = finalDates[finalDates.length - 1] || addDaysToIsoDate(finalStartDate, daysCount - 1);
 
-    setPendingCreateDraft({
+    const draft: PendingTournamentDraft = {
       name: cleanName,
       shortName: tShort.trim() || cleanName.slice(0, 12),
       logoUrl: tLogoUrl,
@@ -427,11 +434,116 @@ export function TournamentManagerView({
       endDate: finalEndDate,
       tournamentDates: finalDates,
       selectedDays: daysCount,
+    };
+
+    setSavingTournament(true);
+    await launchRazorpayTournamentCheckout({
+      selectedDays: daysCount,
+      mode: 'create',
+      tournamentName: draft.name,
+      customerName: state.user.userName,
+      customerEmail: state.user.userEmail,
+      customerMobile: state.user.userMobile,
+      getPaymentAuthHeaders,
+      onStatusChange: (st) => {
+        setSavingTournament(st !== 'idle');
+      },
+      onDismiss: () => {
+        setSavingTournament(false);
+        setTFormError('Razorpay checkout was closed before payment completed.');
+      },
+      onError: (msg) => {
+        setSavingTournament(false);
+        setTFormError(msg);
+      },
+      onSuccess: async (verified) => {
+        void refreshQuota();
+        const paidDays = clampTournamentDays(verified.validDays ?? draft.selectedDays, 1);
+        const createdAt = verified.createdAt || new Date().toISOString();
+        const createdMs = Date.parse(createdAt) || Date.now();
+        const expiresAt =
+          verified.expiresAt || new Date(createdMs + paidDays * MS_PER_DAY).toISOString();
+        const amountPaid = verified.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
+        const paymentId = verified.paymentId;
+        const orderId = verified.orderId;
+        const pin = generateSixDigitPin();
+        const newId = `tour_${Date.now()}`;
+        const createStart = draft.startDate || getTodayLocalDateStr();
+        const createEnd = addDaysToIsoDate(createStart, Math.max(0, paidDays - 1));
+        const createDates = expandDateRange(createStart, createEnd, TOURNAMENT_MAX_DAYS);
+
+        const newTour: Tournament = {
+          id: newId,
+          name: draft.name,
+          shortName: draft.shortName,
+          logoUrl: draft.logoUrl,
+          location: draft.location,
+          tournamentType: draft.tournamentType,
+          oversPerInnings: draft.oversPerInnings,
+          ballType: draft.ballType,
+          matchFormat: draft.matchFormat,
+          startDate: createStart,
+          endDate: createEnd,
+          tournamentDates: createDates,
+          isActive: true,
+          status: 'active',
+          paymentId,
+          orderId,
+          validDays: paidDays,
+          amountPaid,
+          createdAt,
+          expiresAt,
+          pin,
+        };
+
+        updateState((prev) => ({
+          ...prev,
+          activeTournamentId: newId,
+          user: {
+            ...prev.user,
+            planName: `₹${HOSTING_PRICE_PER_DAY_INR} / Day Tournament Pass`,
+            balanceTournaments: Math.max(
+              verified.balanceTickets,
+              toSafeNumber(prev.user.balanceTournaments, 0) + paidDays
+            ),
+            subscriptionStartDate: formatPaymentDateLong(createdAt),
+            subscriptionEndDate: formatPaymentDateLong(expiresAt),
+            tournamentPassValidDays:
+              toSafeNumber(prev.user.tournamentPassValidDays, 0) + paidDays,
+            tournamentPassCreatedAt: createdAt,
+            tournamentPassExpiresAt: expiresAt,
+            tournamentPassPaymentId: paymentId,
+            tournamentPassOrderId: orderId,
+            tournamentPassAmountPaid:
+              toSafeNumber(prev.user.tournamentPassAmountPaid, 0) + amountPaid,
+            tournamentPassStatus: 'active',
+          },
+          tournaments: [
+            newTour,
+            ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
+          ],
+        }));
+
+        setPendingCreateDraft(null);
+        setSelectedTourId(newId);
+        setModalOpen(false);
+        setSavingTournament(false);
+        setNowMs(Date.now());
+
+        if (onFlushCloudSave) {
+          const cloudRes = await onFlushCloudSave();
+          if (!cloudRes.ok && cloudRes.error) {
+            onToast(
+              `Tournament "${draft.name}" created (${paidDays}d · ₹${amountPaid} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+            );
+            return;
+          }
+        }
+        onToast(
+          `Tournament "${draft.name}" active for ${paidDays} Day${paidDays > 1 ? 's' : ''}! PIN: ${pin} · Paid ₹${amountPaid}`
+        );
+      },
     });
-    setRenewTargetTournament(null);
-    setPaymentModalMode('create');
-    setPaymentModalDays(daysCount);
-    setPaymentModalOpen(true);
   };
 
   const handlePaymentModalVerified = async (
@@ -440,77 +552,7 @@ export function TournamentManagerView({
   ) => {
     void refreshQuota();
 
-    // 1. Complete Tournament Creation right after UPI UTR or Razorpay confirmation
-    if (paymentModalMode === 'create' && pendingCreateDraft) {
-      const draft = pendingCreateDraft;
-      const paidDays = clampTournamentDays(details?.validDays ?? draft.selectedDays, 1);
-      const createdAt = details?.createdAt || new Date().toISOString();
-      const createdMs = Date.parse(createdAt) || Date.now();
-      const expiresAt =
-        details?.expiresAt || new Date(createdMs + paidDays * MS_PER_DAY).toISOString();
-      const amountPaid = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
-      const paymentId = details?.paymentId || details?.orderId || `PAY_${Date.now()}`;
-      const utr = details?.utr || undefined;
-      const pin = generateSixDigitPin();
-      const newId = `tour_${Date.now()}`;
-      const finalStartDate = draft.startDate || getTodayLocalDateStr();
-      const finalEndDate = addDaysToIsoDate(finalStartDate, Math.max(0, paidDays - 1));
-      const finalDates = expandDateRange(finalStartDate, finalEndDate, TOURNAMENT_MAX_DAYS);
-
-      const newTour: Tournament = {
-        id: newId,
-        name: draft.name,
-        shortName: draft.shortName,
-        logoUrl: draft.logoUrl,
-        location: draft.location,
-        tournamentType: draft.tournamentType,
-        oversPerInnings: draft.oversPerInnings,
-        ballType: draft.ballType,
-        matchFormat: draft.matchFormat,
-        startDate: finalStartDate,
-        endDate: finalEndDate,
-        tournamentDates: finalDates,
-        isActive: true,
-        status: 'active',
-        paymentId,
-        utr,
-        validDays: paidDays,
-        amountPaid,
-        createdAt,
-        expiresAt,
-        pin,
-      };
-
-      updateState((prev) => ({
-        ...prev,
-        activeTournamentId: newId,
-        tournaments: [
-          newTour,
-          ...prev.tournaments.map((t) => ({ ...t, isActive: false })),
-        ],
-      }));
-
-      setPendingCreateDraft(null);
-      setSelectedTourId(newId);
-      setModalOpen(false);
-      setNowMs(Date.now());
-
-      if (onFlushCloudSave) {
-        const cloudRes = await onFlushCloudSave();
-        if (!cloudRes.ok && cloudRes.error) {
-          onToast(
-            `Tournament "${draft.name}" created (${paidDays}d · ₹${amountPaid} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
-          );
-          return;
-        }
-      }
-      onToast(
-        `Tournament "${draft.name}" active for ${paidDays} Day${paidDays > 1 ? 's' : ''}! PIN: ${pin} · Paid ₹${amountPaid}`
-      );
-      return;
-    }
-
-    // 2. Complete Tournament Renewal (extends expiresAt and unlocks expired tournament)
+    // Complete Tournament Renewal (extends expiresAt and unlocks expired tournament)
     if (paymentModalMode === 'renew' && renewTargetTournament) {
       const target = renewTargetTournament;
       const paidDays = clampTournamentDays(details?.validDays ?? paymentModalDays, 1);
@@ -523,6 +565,7 @@ export function TournamentManagerView({
           ? new Date(baseMs + paidDays * MS_PER_DAY).toISOString()
           : details?.expiresAt || new Date(nowTime + paidDays * MS_PER_DAY).toISOString();
       const paidAmount = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
+      const createdAt = details?.createdAt || new Date(nowTime).toISOString();
       const nextEndDate = getTodayLocalDateStr(new Date(Date.parse(nextExpiresAt)));
       const nextDates = expandDateRange(
         target.startDate || getTodayLocalDateStr(),
@@ -533,19 +576,37 @@ export function TournamentManagerView({
       updateState((prev) => ({
         ...prev,
         activeTournamentId: target.id,
+        user: {
+          ...prev.user,
+          balanceTournaments: Math.max(
+            nextBalance,
+            toSafeNumber(prev.user.balanceTournaments, 0) + paidDays
+          ),
+          subscriptionStartDate: formatPaymentDateLong(createdAt),
+          subscriptionEndDate: formatPaymentDateLong(nextExpiresAt),
+          tournamentPassValidDays:
+            toSafeNumber(prev.user.tournamentPassValidDays, 0) + paidDays,
+          tournamentPassCreatedAt: createdAt,
+          tournamentPassExpiresAt: nextExpiresAt,
+          tournamentPassPaymentId: details?.paymentId || prev.user.tournamentPassPaymentId,
+          tournamentPassOrderId: details?.orderId || prev.user.tournamentPassOrderId,
+          tournamentPassAmountPaid:
+            toSafeNumber(prev.user.tournamentPassAmountPaid, 0) + paidAmount,
+          tournamentPassStatus: 'active',
+        },
         tournaments: prev.tournaments.map((t) =>
           t.id === target.id
             ? {
                 ...t,
                 status: 'active',
                 isActive: true,
-                validDays: paidDays,
+                validDays: (t.validDays || 0) + paidDays,
                 expiresAt: nextExpiresAt,
                 endDate: nextEndDate,
                 tournamentDates: nextDates.length > 0 ? nextDates : t.tournamentDates,
                 amountPaid: (t.amountPaid || 0) + paidAmount,
                 paymentId: details?.paymentId || details?.orderId || t.paymentId,
-                utr: details?.utr || t.utr,
+                orderId: details?.orderId || t.orderId,
               }
             : { ...t, isActive: false }
         ),
@@ -1169,12 +1230,71 @@ export function TournamentManagerView({
 
               <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
                 {!editingId && (
-                  <TournamentValiditySelector
-                    selectedDays={validDays}
-                    onChange={handleValidityDaysChange}
-                    title="Select Tournament Validity"
-                    subtitle="₹1/Day (1 to 30 Days) · Pay via UPI QR (12-digit UTR) or Razorpay"
-                  />
+                  <div className="rounded-xl bg-orange-50/70 border border-orange-200 p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                        Tournament Validity &amp; Razorpay Payment
+                      </p>
+                      <span className="text-[11px] font-bold text-[#EA580C]">
+                        ₹{HOSTING_PRICE_PER_DAY_INR} / Day (1–30 Days)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <label
+                          htmlFor="create-tour-days-select"
+                          className="block text-[11px] font-semibold text-slate-600 mb-1"
+                        >
+                          No of Tournament Days
+                        </label>
+                        <select
+                          id="create-tour-days-select"
+                          value={validDays}
+                          disabled={savingTournament}
+                          onChange={(e) =>
+                            handleValidityDaysChange(Number.parseInt(e.target.value, 10))
+                          }
+                          className="w-full py-2 px-2.5 bg-white border-0 border-b-2 border-slate-300 focus:border-[#0D9488] focus:outline-none text-sm font-bold text-slate-900 cursor-pointer"
+                        >
+                          {VALIDITY_DAY_OPTIONS.map((d) => (
+                            <option key={d} value={d}>
+                              {d} {d === 1 ? 'Day' : 'Days'}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="create-tour-per-day-price"
+                          className="block text-[11px] font-semibold text-slate-600 mb-1"
+                        >
+                          Per Day Price
+                        </label>
+                        <input
+                          id="create-tour-per-day-price"
+                          type="text"
+                          readOnly
+                          value={`₹${HOSTING_PRICE_PER_DAY_INR}`}
+                          className="w-full py-2 px-2.5 bg-white/80 border-0 border-b-2 border-slate-200 text-sm font-bold text-slate-700 font-mono focus:outline-none cursor-default"
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor="create-tour-total-price"
+                          className="block text-[11px] font-semibold text-slate-600 mb-1"
+                        >
+                          Total Price
+                        </label>
+                        <input
+                          id="create-tour-total-price"
+                          type="text"
+                          readOnly
+                          value={`₹${totalHostingAmountInr}`}
+                          className="w-full py-2 px-2.5 bg-white/80 border-0 border-b-2 border-slate-200 text-sm font-extrabold text-[#EA580C] font-mono focus:outline-none cursor-default"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -1439,10 +1559,10 @@ export function TournamentManagerView({
                     {savingTournament
                       ? editingId
                         ? 'Saving...'
-                        : 'Processing Payment...'
+                        : 'Opening Razorpay...'
                       : editingId
                         ? 'Save Changes'
-                        : `Pay & Create Tournament (₹${totalHostingAmountInr})`}
+                        : `MAKE PAYMENT (₹${totalHostingAmountInr})`}
                   </span>
                 </button>
               </div>
@@ -1450,7 +1570,7 @@ export function TournamentManagerView({
           </div>
         )}
 
-        {/* Unified UPI QR + Razorpay Payment Modal (Create / Renew / Top-Up) */}
+        {/* Direct Razorpay Payment Modal (Renew / Top-Up) */}
         <TournamentPaymentModal
           open={paymentModalOpen}
           mode={paymentModalMode}

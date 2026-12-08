@@ -569,6 +569,23 @@ export function formatTournamentCountdown(
   };
 }
 
+export function formatCountdownFromExpiresAt(
+  expiresAtIso?: string | null,
+  nowMs: number = Date.now()
+): TournamentCountdownInfo {
+  if (!expiresAtIso) {
+    return {
+      hasExpiry: false,
+      isExpired: false,
+      remainingMs: 0,
+      label: '',
+      shortLabel: '',
+      urgency: 'none',
+    };
+  }
+  return formatTournamentCountdown({ status: 'active', expiresAt: expiresAtIso }, nowMs);
+}
+
 export function isTournamentUpcoming(
   tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
   now: Date = new Date()

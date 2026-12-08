@@ -56,6 +56,8 @@ import {
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
 
+import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
+
 interface SidebarToolsViewsProps {
   route:
     | 'point-table'
@@ -70,6 +72,7 @@ interface SidebarToolsViewsProps {
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onResetDemoData: () => void;
   onOpenScoringPanel?: () => void;
+  onFlushCloudSave?: () => Promise<CloudSaveResult>;
   onToast: (msg: string) => void;
 }
 
@@ -80,6 +83,7 @@ export function SidebarToolsViews({
   updateState,
   onResetDemoData,
   onOpenScoringPanel,
+  onFlushCloudSave,
   onToast,
 }: SidebarToolsViewsProps) {
   // ===== PAID THEME UNLOCK PAYMENT MODAL (WORLDCUP ₹149 & LIGHTNING PREMIER ₹79) =====
@@ -1686,6 +1690,7 @@ export function SidebarToolsViews({
       initialTab={initialAccountTab}
       updateState={updateState}
       onOpenScoringPanel={onOpenScoringPanel}
+      onFlushCloudSave={onFlushCloudSave}
       onToast={onToast}
     />
   );
