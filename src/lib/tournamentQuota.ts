@@ -7,6 +7,7 @@ export const TOURNAMENT_QUOTA_REFRESH_EVENT = 'starevent:tournament-quota-refres
 
 export type TournamentPaymentMethod = 'upi_qr' | 'razorpay' | 'cashfree' | 'admin_grant';
 export type TournamentPaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+export type TournamentOrderQuotaStatus = 'PENDING' | 'UNLOCKED' | 'FAILED' | 'CANCELLED';
 
 export interface TournamentPaymentOrder {
   order_id: string;
@@ -20,6 +21,9 @@ export interface TournamentPaymentOrder {
   currency: 'INR';
   payment_method: TournamentPaymentMethod;
   payment_status: TournamentPaymentStatus;
+  status?: TournamentOrderQuotaStatus;
+  validDays?: number;
+  expiresAt?: string | null;
   utr: string | null;
   gateway_order_id: string | null;
   gateway_payment_id: string | null;
@@ -27,6 +31,17 @@ export interface TournamentPaymentOrder {
   created_at: string;
   paid_at: string | null;
   updated_at: string;
+}
+
+export interface TournamentQuotaUnlockSummary {
+  orderId: string;
+  utr: string | null;
+  validDays: number;
+  expiresAt: string;
+  status: 'UNLOCKED';
+  ticketsCount: number;
+  amountPaid: number;
+  unlockedAt: string;
 }
 
 export interface TournamentTicketUsage {
@@ -39,7 +54,7 @@ export interface TournamentTicketUsage {
   created_at: string;
 }
 
-export interface TournamentQuotaStatus {
+export interface TournamentQuotaStatusState {
   loading: boolean;
   authenticated: boolean;
   customerId: string | null;
@@ -56,22 +71,34 @@ export interface TournamentQuotaStatus {
   error?: string;
 }
 
+export type TournamentQuotaStatus = TournamentQuotaStatusState;
+
 export interface CreateTournamentUpiOrderResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
+  orderToken?: string | null;
   upiId?: string;
   payeeName?: string;
   upiUri?: string;
   qrDataUrl?: string;
   staticQrImageUrl?: string;
+  warnings?: string[];
+  code?: string;
+  details?: string;
+  httpStatus?: number;
   error?: string;
 }
 
 export interface SubmitTournamentUtrResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
+  quotaUnlock?: TournamentQuotaUnlockSummary;
   balanceTickets?: number;
   message?: string;
+  warnings?: string[];
+  code?: string;
+  details?: string;
+  httpStatus?: number;
   error?: string;
 }
 
@@ -81,6 +108,9 @@ export interface CreateTournamentRazorpayOrderResponse {
   razorpayKeyId?: string;
   razorpayOrderId?: string;
   amountPaise?: number;
+  code?: string;
+  details?: string;
+  httpStatus?: number;
   error?: string;
 }
 
@@ -88,6 +118,9 @@ export interface VerifyTournamentRazorpayResponse {
   ok: boolean;
   order?: TournamentPaymentOrder;
   balanceTickets?: number;
+  code?: string;
+  details?: string;
+  httpStatus?: number;
   error?: string;
 }
 
@@ -95,10 +128,13 @@ export interface ConsumeTournamentQuotaResponse {
   ok: boolean;
   usageEntry?: TournamentTicketUsage;
   balanceTickets?: number;
+  code?: string;
+  details?: string;
+  httpStatus?: number;
   error?: string;
 }
 
-function makeEmptyQuotaStatus(loading = false): TournamentQuotaStatus {
+function makeEmptyQuotaStatus(loading = false): TournamentQuotaStatusState {
   return {
     loading,
     authenticated: false,
@@ -116,6 +152,97 @@ function makeEmptyQuotaStatus(loading = false): TournamentQuotaStatus {
   };
 }
 
+async function parseQuotaApiResponse<T extends { ok?: boolean; error?: unknown; code?: unknown; details?: unknown }>(
+  res: Response,
+  endpoint: string,
+  fallbackError: string
+): Promise<{
+  ok: boolean;
+  json: T | null;
+  httpStatus: number;
+  error?: string;
+  code?: string;
+  details?: string;
+}> {
+  let rawText = '';
+  try {
+    rawText = await res.text();
+  } catch (readErr) {
+    console.error('[TournamentQuotaAPI] Failed reading response body:', {
+      endpoint,
+      status: res.status,
+      readErr,
+    });
+    return {
+      ok: false,
+      json: null,
+      httpStatus: res.status,
+      error: `${fallbackError} (HTTP ${res.status})`,
+    };
+  }
+
+  let parsed: T | null = null;
+  if (rawText.trim()) {
+    try {
+      parsed = JSON.parse(rawText) as T;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!res.ok || !parsed?.ok) {
+    const snippet = rawText
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 220);
+
+    const parsedError =
+      parsed && parsed.error !== undefined ? toSafeErrorMessage(parsed.error, '') : '';
+    const parsedDetails =
+      parsed && typeof parsed.details === 'string' && parsed.details.trim()
+        ? parsed.details.trim()
+        : undefined;
+    const parsedCode =
+      parsed && typeof parsed.code === 'string' && parsed.code.trim()
+        ? parsed.code.trim()
+        : undefined;
+
+    let finalError = parsedError;
+    if (!finalError) {
+      if (snippet) {
+        finalError = `${fallbackError} (HTTP ${res.status}: ${snippet})`;
+      } else {
+        finalError = `${fallbackError} (HTTP ${res.status})`;
+      }
+    }
+
+    console.error('[TournamentQuotaAPI] Request failed:', {
+      endpoint,
+      httpStatus: res.status,
+      code: parsedCode,
+      error: finalError,
+      details: parsedDetails,
+      rawSnippet: snippet || undefined,
+    });
+
+    return {
+      ok: false,
+      json: parsed,
+      httpStatus: res.status,
+      error: finalError,
+      code: parsedCode,
+      details: parsedDetails,
+    };
+  }
+
+  return {
+    ok: true,
+    json: parsed,
+    httpStatus: res.status,
+  };
+}
+
 export function emitTournamentQuotaRefresh(): void {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(TOURNAMENT_QUOTA_REFRESH_EVENT));
@@ -124,9 +251,10 @@ export function emitTournamentQuotaRefresh(): void {
 
 export async function fetchTournamentQuotaStatus(
   authHeaders: Record<string, string>
-): Promise<TournamentQuotaStatus> {
+): Promise<TournamentQuotaStatusState> {
+  const endpoint = '/api/tournaments/quota/status';
   try {
-    const res = await fetch('/api/tournaments/quota/status', {
+    const res = await fetch(endpoint, {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
@@ -135,12 +263,17 @@ export async function fetchTournamentQuotaStatus(
         ...authHeaders,
       },
     });
-    const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!res.ok || !json?.ok) {
+    const parsed = await parseQuotaApiResponse<Record<string, unknown>>(
+      res,
+      endpoint,
+      'Could not load tournament balance.'
+    );
+    const json = parsed.json;
+    if (!parsed.ok || !json) {
       return {
         ...makeEmptyQuotaStatus(false),
         authenticated: res.status !== 401,
-        error: toSafeErrorMessage(json?.error, 'Could not load tournament balance.'),
+        error: parsed.error || 'Could not load tournament balance.',
       };
     }
     return {
@@ -164,10 +297,11 @@ export async function fetchTournamentQuotaStatus(
       razorpayConfigured: json.razorpayConfigured === true,
       razorpayKeyId: typeof json.razorpayKeyId === 'string' ? json.razorpayKeyId : null,
     };
-  } catch {
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
     return {
       ...makeEmptyQuotaStatus(false),
-      error: 'Network error loading tournament balance.',
+      error: toSafeErrorMessage(netErr, 'Network error loading tournament balance.'),
     };
   }
 }
@@ -180,8 +314,9 @@ export async function createTournamentUpiOrderApi(
     customerMobile?: string;
   }
 ): Promise<CreateTournamentUpiOrderResponse> {
+  const endpoint = '/api/tournaments/quota/create-upi-order';
   try {
-    const res = await fetch('/api/tournaments/quota/create-upi-order', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -191,23 +326,44 @@ export async function createTournamentUpiOrderApi(
       },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json().catch(() => null)) as CreateTournamentUpiOrderResponse | null;
-    if (!json) return { ok: false, error: 'Could not generate UPI QR order.' };
+    const parsed = await parseQuotaApiResponse<CreateTournamentUpiOrderResponse>(
+      res,
+      endpoint,
+      'Could not generate UPI QR order.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        details: parsed.details,
+        error: parsed.error || 'Could not generate UPI QR order.',
+      };
+    }
     return {
-      ...json,
-      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not generate UPI QR order.') : undefined,
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+      error:
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not generate UPI QR order.')
+          : undefined,
     };
-  } catch {
-    return { ok: false, error: 'Network error generating UPI QR code.' };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      error: toSafeErrorMessage(netErr, 'Network error generating UPI QR code.'),
+    };
   }
 }
 
 export async function submitTournamentUtrApi(
   authHeaders: Record<string, string>,
-  payload: { orderId: string; utr: string }
+  payload: { orderId: string; utr: string; orderToken?: string | null }
 ): Promise<SubmitTournamentUtrResponse> {
+  const endpoint = '/api/tournaments/quota/submit-utr';
   try {
-    const res = await fetch('/api/tournaments/quota/submit-utr', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -217,15 +373,36 @@ export async function submitTournamentUtrApi(
       },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json().catch(() => null)) as SubmitTournamentUtrResponse | null;
-    if (!json) return { ok: false, error: 'Could not submit payment UTR.' };
+    const parsed = await parseQuotaApiResponse<SubmitTournamentUtrResponse>(
+      res,
+      endpoint,
+      'Could not submit payment UTR.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        details: parsed.details,
+        error: parsed.error || 'Could not submit payment UTR.',
+      };
+    }
     return {
-      ...json,
-      message: json.message !== undefined ? toSafeErrorMessage(json.message, '') : undefined,
-      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not submit payment UTR.') : undefined,
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+      message:
+        parsed.json.message !== undefined ? toSafeErrorMessage(parsed.json.message, '') : undefined,
+      error:
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not submit payment UTR.')
+          : undefined,
     };
-  } catch {
-    return { ok: false, error: 'Network error submitting payment UTR.' };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      error: toSafeErrorMessage(netErr, 'Network error submitting payment UTR.'),
+    };
   }
 }
 
@@ -237,8 +414,9 @@ export async function createTournamentRazorpayOrderApi(
     customerMobile?: string;
   }
 ): Promise<CreateTournamentRazorpayOrderResponse> {
+  const endpoint = '/api/tournaments/quota/create-razorpay-order';
   try {
-    const res = await fetch('/api/tournaments/quota/create-razorpay-order', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -248,14 +426,34 @@ export async function createTournamentRazorpayOrderApi(
       },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json().catch(() => null)) as CreateTournamentRazorpayOrderResponse | null;
-    if (!json) return { ok: false, error: 'Could not create Razorpay order.' };
+    const parsed = await parseQuotaApiResponse<CreateTournamentRazorpayOrderResponse>(
+      res,
+      endpoint,
+      'Could not create Razorpay order.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        details: parsed.details,
+        error: parsed.error || 'Could not create Razorpay order.',
+      };
+    }
     return {
-      ...json,
-      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not create Razorpay order.') : undefined,
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+      error:
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not create Razorpay order.')
+          : undefined,
     };
-  } catch {
-    return { ok: false, error: 'Network error creating Razorpay order.' };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      error: toSafeErrorMessage(netErr, 'Network error creating Razorpay order.'),
+    };
   }
 }
 
@@ -268,8 +466,9 @@ export async function verifyTournamentRazorpayApi(
     razorpaySignature: string;
   }
 ): Promise<VerifyTournamentRazorpayResponse> {
+  const endpoint = '/api/tournaments/quota/verify-razorpay';
   try {
-    const res = await fetch('/api/tournaments/quota/verify-razorpay', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -279,14 +478,34 @@ export async function verifyTournamentRazorpayApi(
       },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json().catch(() => null)) as VerifyTournamentRazorpayResponse | null;
-    if (!json) return { ok: false, error: 'Could not verify Razorpay payment.' };
+    const parsed = await parseQuotaApiResponse<VerifyTournamentRazorpayResponse>(
+      res,
+      endpoint,
+      'Could not verify Razorpay payment.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        details: parsed.details,
+        error: parsed.error || 'Could not verify Razorpay payment.',
+      };
+    }
     return {
-      ...json,
-      error: json.error !== undefined ? toSafeErrorMessage(json.error, 'Could not verify Razorpay payment.') : undefined,
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+      error:
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not verify Razorpay payment.')
+          : undefined,
     };
-  } catch {
-    return { ok: false, error: 'Network error verifying Razorpay payment.' };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      error: toSafeErrorMessage(netErr, 'Network error verifying Razorpay payment.'),
+    };
   }
 }
 
@@ -298,8 +517,9 @@ export async function consumeTournamentTicketApi(
     dates: string[];
   }
 ): Promise<ConsumeTournamentQuotaResponse> {
+  const endpoint = '/api/tournaments/quota/consume';
   try {
-    const res = await fetch('/api/tournaments/quota/consume', {
+    const res = await fetch(endpoint, {
       method: 'POST',
       credentials: 'include',
       headers: {
@@ -309,19 +529,34 @@ export async function consumeTournamentTicketApi(
       },
       body: JSON.stringify(payload),
     });
-    const json = (await res.json().catch(() => null)) as ConsumeTournamentQuotaResponse | null;
-    if (!json) {
-      return { ok: false, error: 'Could not verify tournament ticket balance.' };
+    const parsed = await parseQuotaApiResponse<ConsumeTournamentQuotaResponse>(
+      res,
+      endpoint,
+      'Could not verify tournament ticket balance.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        details: parsed.details,
+        error: parsed.error || 'Could not verify tournament ticket balance.',
+      };
     }
     return {
-      ...json,
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
       error:
-        json.error !== undefined
-          ? toSafeErrorMessage(json.error, 'Could not verify tournament ticket balance.')
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not verify tournament ticket balance.')
           : undefined,
     };
-  } catch {
-    return { ok: false, error: 'Network error checking tournament balance.' };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      error: toSafeErrorMessage(netErr, 'Network error checking tournament balance.'),
+    };
   }
 }
 
@@ -338,11 +573,11 @@ export function formatPaymentDateLong(iso?: unknown): string {
 }
 
 export function useTournamentQuota(): {
-  quota: TournamentQuotaStatus;
-  refresh: () => Promise<TournamentQuotaStatus>;
+  quota: TournamentQuotaStatusState;
+  refresh: () => Promise<TournamentQuotaStatusState>;
 } {
   const { session, getPaymentAuthHeaders } = useOverlayAccess();
-  const [quota, setQuota] = useState<TournamentQuotaStatus>(() => makeEmptyQuotaStatus(true));
+  const [quota, setQuota] = useState<TournamentQuotaStatusState>(() => makeEmptyQuotaStatus(true));
 
   const refresh = useCallback(async () => {
     const headers = await getPaymentAuthHeaders();

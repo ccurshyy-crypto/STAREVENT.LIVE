@@ -619,3 +619,51 @@ create index if not exists idx_tournament_unlock_codes_redeemed_by
 
 alter table public.tournament_unlock_codes enable row level security;
 
+-- =============================================================================
+-- 9. TOURNAMENT QUOTA ONLINE PAYMENTS (₹1 / TICKET) & USAGE LEDGER
+--    Strictly backend service_role managed; no direct client writes.
+-- =============================================================================
+create table if not exists public.tournament_payment_orders (
+  order_id text primary key,
+  customer_id text not null,
+  customer_name text not null default '',
+  customer_email text not null default '',
+  customer_mobile text not null default '',
+  tickets_count integer not null check (tickets_count >= 1 and tickets_count <= 10),
+  unit_price_inr integer not null default 1 check (unit_price_inr = 1),
+  total_amount_inr integer not null check (total_amount_inr = tickets_count * unit_price_inr),
+  currency text not null default 'INR' check (currency = 'INR'),
+  payment_method text not null check (payment_method in ('upi_qr', 'razorpay', 'cashfree', 'admin_grant')) default 'upi_qr',
+  payment_status text not null check (payment_status in ('PENDING', 'PAID', 'FAILED', 'CANCELLED')) default 'PENDING',
+  status text not null check (status in ('PENDING', 'UNLOCKED', 'FAILED', 'CANCELLED')) default 'PENDING',
+  valid_days integer not null default 1 check (valid_days >= 1 and valid_days <= 365),
+  expires_at timestamptz,
+  utr text unique,
+  gateway_order_id text,
+  gateway_payment_id text,
+  note text,
+  created_at timestamptz not null default now(),
+  paid_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_tournament_payment_orders_customer
+  on public.tournament_payment_orders (customer_id, created_at desc);
+
+create table if not exists public.tournament_ticket_usage (
+  id text primary key,
+  customer_id text not null,
+  tournament_id text not null,
+  tournament_name text not null,
+  dates text[] not null default '{}',
+  tickets_used integer not null default 1 check (tickets_used >= 1),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_tournament_ticket_usage_customer
+  on public.tournament_ticket_usage (customer_id, created_at desc);
+
+alter table public.tournament_payment_orders enable row level security;
+alter table public.tournament_ticket_usage enable row level security;
+
+

@@ -11,6 +11,7 @@ import {
   getSupabaseClient,
   SUPABASE_ACCESS_KEYS_TABLE,
 } from '../lib/supabaseClient';
+import { auth as firebaseAuth } from '../firebase';
 
 export interface OverlayAccessKeyRow {
   id?: string | number;
@@ -159,6 +160,19 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       const accessToken = data?.session?.access_token;
       if (accessToken) {
         headers['Authorization'] = `Bearer ${accessToken}`;
+        return headers;
+      }
+    } catch {
+      // Fall back to Firebase ID token or HttpOnly session cookie
+    }
+    try {
+      const fbUser = firebaseAuth.currentUser;
+      if (fbUser) {
+        const idToken = await fbUser.getIdToken();
+        if (idToken) {
+          headers['Authorization'] = `Bearer ${idToken}`;
+          return headers;
+        }
       }
     } catch {
       // Fall back to HttpOnly session cookie sent via credentials: 'include'

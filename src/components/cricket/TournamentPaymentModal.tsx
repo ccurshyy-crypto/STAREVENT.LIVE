@@ -21,6 +21,7 @@ import {
   createTournamentUpiOrderApi,
   emitTournamentQuotaRefresh,
   fetchTournamentQuotaStatus,
+  formatPaymentDateLong,
   submitTournamentUtrApi,
   TOURNAMENT_TICKET_PRICE_INR,
   verifyTournamentRazorpayApi,
@@ -49,6 +50,7 @@ type CheckoutMethodTab = 'upi' | 'cards' | 'netbanking' | 'wallet';
 
 interface GeneratedQrState {
   orderId: string;
+  orderToken: string | null;
   ticketsCount: number;
   totalAmountInr: number;
   upiId: string;
@@ -92,6 +94,10 @@ export function TournamentPaymentModal({
     ticketsCount: number;
     amount: number;
     balanceTickets: number;
+    utr?: string | null;
+    validDays?: number;
+    expiresAt?: string | null;
+    status?: string;
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
@@ -127,13 +133,21 @@ export function TournamentPaymentModal({
         setRazorpayAvailable(statusRes.razorpayConfigured);
 
         if (!orderRes.ok || !orderRes.order || !orderRes.qrDataUrl || !orderRes.upiId) {
+          console.error('[TournamentPaymentModal] UPI QR order generation failed:', {
+            httpStatus: orderRes.httpStatus,
+            code: orderRes.code,
+            error: orderRes.error,
+            details: orderRes.details,
+          });
+          setQrState(null);
           setErrorMsg(
-            toSafeErrorMessage(orderRes.error, 'Could not generate ₹1 UPI QR code.')
+            toSafeErrorMessage(orderRes.error, 'Could not generate ₹1 UPI QR code. Please retry.')
           );
           return;
         }
         setQrState({
           orderId: orderRes.order.order_id,
+          orderToken: orderRes.orderToken ?? null,
           ticketsCount: orderRes.order.tickets_count,
           totalAmountInr: orderRes.order.total_amount_inr,
           upiId: orderRes.upiId,
@@ -142,8 +156,12 @@ export function TournamentPaymentModal({
           qrDataUrl: orderRes.qrDataUrl,
           staticQrImageUrl: orderRes.staticQrImageUrl || '',
         });
-      } catch {
-        setErrorMsg('Network error generating UPI QR code. Please retry.');
+      } catch (err) {
+        console.error('[TournamentPaymentModal] Unexpected error generating UPI QR:', err);
+        setQrState(null);
+        setErrorMsg(
+          toSafeErrorMessage(err, 'Network error generating UPI QR code. Please retry.')
+        );
       } finally {
         setQrLoading(false);
       }
@@ -231,7 +249,7 @@ export function TournamentPaymentModal({
     setErrorMsg(null);
     setInfoMsg(null);
     if (!qrState?.orderId) {
-      setErrorMsg('Please wait for QR order to load first.');
+      setErrorMsg('Please wait for the UPI QR order to load or click Retry QR first.');
       return;
     }
     const cleanUtr = utrInput.replace(/\D/g, '');
@@ -246,19 +264,37 @@ export function TournamentPaymentModal({
       const res = await submitTournamentUtrApi(headers, {
         orderId: qrState.orderId,
         utr: cleanUtr,
+        orderToken: qrState.orderToken,
       });
       if (!res.ok || !res.order) {
+        console.error('[TournamentPaymentModal] UTR submission failed:', {
+          httpStatus: res.httpStatus,
+          code: res.code,
+          error: res.error,
+          details: res.details,
+        });
         setErrorMsg(toSafeErrorMessage(res.error, 'Could not submit UTR reference.'));
         return;
       }
       emitTournamentQuotaRefresh();
-      if (res.order.payment_status === 'PAID') {
+      const unlocked =
+        res.order.payment_status === 'PAID' ||
+        res.order.status === 'UNLOCKED' ||
+        res.quotaUnlock?.status === 'UNLOCKED';
+      if (unlocked) {
         const nextBalance = res.balanceTickets ?? ticketsCount;
+        const unlockedDays =
+          res.quotaUnlock?.validDays ?? res.order.validDays ?? res.order.tickets_count;
+        const unlockedExpiresAt = res.quotaUnlock?.expiresAt ?? res.order.expiresAt ?? null;
         setPaidSuccess({
           orderId: res.order.order_id,
           ticketsCount: res.order.tickets_count,
           amount: res.order.total_amount_inr,
           balanceTickets: nextBalance,
+          utr: res.quotaUnlock?.utr ?? res.order.utr ?? cleanUtr,
+          validDays: unlockedDays,
+          expiresAt: unlockedExpiresAt,
+          status: 'UNLOCKED',
         });
         onPaymentVerified?.(nextBalance);
         return;
@@ -269,8 +305,9 @@ export function TournamentPaymentModal({
         ticketsCount: res.order.tickets_count,
         amount: res.order.total_amount_inr,
       });
-    } catch {
-      setErrorMsg('Network error submitting UTR reference.');
+    } catch (err) {
+      console.error('[TournamentPaymentModal] Unexpected error submitting UTR:', err);
+      setErrorMsg(toSafeErrorMessage(err, 'Network error submitting UTR reference.'));
     } finally {
       setSubmittingUtr(false);
     }
@@ -543,17 +580,42 @@ export function TournamentPaymentModal({
                 </div>
                 <div className="space-y-1">
                   <h4 className="font-display font-black text-xl text-slate-900">
-                    Payment Successful!
+                    Tournament Quota Unlocked!
                   </h4>
                   <p className="text-xs text-slate-600">
-                    ₹{paidSuccess.amount} received · {paidSuccess.ticketsCount} tournament ticket
+                    ₹{paidSuccess.amount} confirmed · {paidSuccess.ticketsCount} tournament ticket
                     {paidSuccess.ticketsCount > 1 ? 's' : ''} added to your account.
                   </p>
                 </div>
                 <div className="w-full max-w-xs rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 space-y-1 text-left">
                   <p className="font-bold">
-                    Order ID: <span className="font-mono">{paidSuccess.orderId}</span>
+                    Status:{' '}
+                    <span className="font-mono font-black text-emerald-700">
+                      {toSafeText(paidSuccess.status, 'UNLOCKED')}
+                    </span>
                   </p>
+                  <p className="font-bold">
+                    Order ID: <span className="font-mono">{toSafeText(paidSuccess.orderId, '—')}</span>
+                  </p>
+                  {paidSuccess.utr && (
+                    <p className="font-bold">
+                      UPI UTR: <span className="font-mono">{toSafeText(paidSuccess.utr, '—')}</span>
+                    </p>
+                  )}
+                  {typeof paidSuccess.validDays === 'number' && paidSuccess.validDays > 0 && (
+                    <p className="font-bold">
+                      Valid Days:{' '}
+                      <span className="font-mono">
+                        {paidSuccess.validDays} Day{paidSuccess.validDays > 1 ? 's' : ''}
+                      </span>
+                    </p>
+                  )}
+                  {paidSuccess.expiresAt && (
+                    <p className="font-bold">
+                      Expires On:{' '}
+                      <span className="font-mono">{formatPaymentDateLong(paidSuccess.expiresAt)}</span>
+                    </p>
+                  )}
                   <p className="font-bold">
                     Balance Tournaments:{' '}
                     <span className="text-emerald-700 font-black">

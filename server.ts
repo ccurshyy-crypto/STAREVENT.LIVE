@@ -56,12 +56,14 @@ import {
   adminApproveTournamentPayment,
   adminGrantTournamentTickets,
   adminRejectTournamentPayment,
-  computeCustomerTournamentQuota,
+  computeCustomerTournamentQuotaAsync,
   consumeCustomerTournamentTicket,
   createTournamentRazorpayOrder,
   createTournamentUpiQrOrder,
+  decodeSignedQuotaLedgerCookie,
+  encodeSignedQuotaLedgerCookie,
   getRazorpayConfig,
-  listAllTournamentPaymentOrders,
+  listAllTournamentPaymentOrdersAsync,
   submitTournamentUpiProof,
   TOURNAMENT_TICKET_PRICE_INR,
   verifyTournamentRazorpayPayment,
@@ -79,6 +81,7 @@ function resolveSessionSigningSecret(): string {
   if (explicit) return explicit;
   const seed =
     process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    process.env.RAZORPAY_KEY_SECRET?.trim() ||
     process.env.ADMIN_PASSCODE?.trim() ||
     process.env.CASHFREE_SECRET_KEY?.trim() ||
     '';
@@ -93,6 +96,26 @@ function resolveSessionSigningSecret(): string {
 
 const SESSION_SIGNING_SECRET = resolveSessionSigningSecret();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+let cachedFirebaseWebApiKey: string | null | undefined;
+function getFirebasePublicWebApiKey(): string | null {
+  if (cachedFirebaseWebApiKey !== undefined) return cachedFirebaseWebApiKey;
+  try {
+    const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: unknown };
+      if (typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
+        cachedFirebaseWebApiKey = parsed.apiKey.trim();
+        return cachedFirebaseWebApiKey;
+      }
+    }
+  } catch {
+    // Non-fatal if firebase-applet-config.json is unavailable in runtime bundle
+  }
+  const envKey = (process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim();
+  cachedFirebaseWebApiKey = envKey || null;
+  return cachedFirebaseWebApiKey;
+}
 
 // Locked single Owner Admin cryptographic digests (salted scrypt — never plaintext in code).
 // Server-side process.env overrides (OWNER_ADMIN_CLIENT, OWNER_ADMIN_ACCESS_ID, OWNER_ADMIN_PASSWORD/ADMIN_PASSCODE)
@@ -321,6 +344,8 @@ function extractBearerToken(req: express.Request): string {
 const CUSTOMER_SESSION_COOKIE = 'sel_customer_session';
 const OWNER_GATE_COOKIE = 'sel_owner_gate';
 const OWNER_ADMIN_COOKIE = 'sel_owner_admin';
+const TOURNAMENT_QUOTA_LEDGER_COOKIE = 'sel_tq_ledger';
+const QUOTA_LEDGER_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 
 function parseCookieHeader(headerValue: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -330,9 +355,22 @@ function parseCookieHeader(headerValue: string | undefined): Record<string, stri
     if (idx <= 0) continue;
     const k = part.slice(0, idx).trim();
     const v = part.slice(idx + 1).trim();
-    if (k) out[k] = decodeURIComponent(v);
+    if (!k) continue;
+    try {
+      out[k] = decodeURIComponent(v);
+    } catch {
+      out[k] = v;
+    }
   }
   return out;
+}
+
+function setTournamentQuotaLedgerCookie(res: express.Response, signedValue: string): void {
+  if (!signedValue || signedValue.length > 3600) return;
+  res.append(
+    'Set-Cookie',
+    `${TOURNAMENT_QUOTA_LEDGER_COOKIE}=${encodeURIComponent(signedValue)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${QUOTA_LEDGER_TTL_SEC}`
+  );
 }
 
 function verifyCookieOriginOrCsrfHeader(req: express.Request): boolean {
@@ -429,7 +467,7 @@ interface AuthenticatedCustomer {
   customerId: string;
   customerName: string;
   customerEmail: string;
-  authSource: 'customer_session' | 'supabase_jwt';
+  authSource: 'customer_session' | 'supabase_jwt' | 'firebase_jwt';
 }
 
 async function resolveAuthenticatedCustomer(
@@ -472,15 +510,19 @@ async function resolveAuthenticatedCustomer(
           let profileName: string | null = null;
           const supabaseAdmin = getSupabaseAdminClient();
           if (supabaseAdmin) {
-            const { data: prof } = await supabaseAdmin
-              .from('profiles')
-              .select('uid, full_name, is_active')
-              .eq('id', userJson.id)
-              .maybeSingle();
-            if (prof) {
-              if (prof.is_active === false) return null;
-              profileUid = typeof prof.uid === 'string' ? prof.uid : null;
-              profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
+            try {
+              const { data: prof } = await supabaseAdmin
+                .from('profiles')
+                .select('uid, full_name, is_active')
+                .eq('id', userJson.id)
+                .maybeSingle();
+              if (prof) {
+                if (prof.is_active === false) return null;
+                profileUid = typeof prof.uid === 'string' ? prof.uid : null;
+                profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
+              }
+            } catch {
+              // Ignore missing profiles table
             }
           }
           const uid = deriveWorkspaceUid(
@@ -499,11 +541,50 @@ async function resolveAuthenticatedCustomer(
         }
       }
     } catch {
-      // Ignore network errors and reject below
+      // Ignore network errors and try Firebase ID token fallback below
+    }
+
+    // 2.5. Check live Firebase Auth ID token via Firebase Identity Toolkit REST API (no Admin SDK needed)
+    const fbApiKey = getFirebasePublicWebApiKey();
+    if (fbApiKey) {
+      try {
+        const fbRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: bearer }),
+          }
+        );
+        if (fbRes.ok) {
+          const fbJson = (await fbRes.json().catch(() => null)) as {
+            users?: Array<{
+              localId?: string;
+              email?: string;
+              displayName?: string;
+              disabled?: boolean;
+            }>;
+          } | null;
+          const fbUser = Array.isArray(fbJson?.users) ? fbJson.users[0] : null;
+          if (fbUser?.localId && !fbUser.disabled) {
+            const customerId = sanitizeCustomerId(`FB_${fbUser.localId.slice(0, 24)}`);
+            if (customerId) {
+              return {
+                customerId,
+                customerName: fbUser.displayName || fbUser.email || customerId,
+                customerEmail: fbUser.email || 'customer@starevent.live',
+                authSource: 'firebase_jwt',
+              };
+            }
+          }
+        }
+      } catch {
+        // Ignore network errors and try HttpOnly cookie below
+      }
     }
   }
 
-  // 3. Check HttpOnly signed customer_session cookie (survives Cashfree full-page redirect)
+  // 3. Check HttpOnly signed customer_session cookie
   const cookies = parseCookieHeader(req.headers.cookie);
   const cookieToken = cookies[CUSTOMER_SESSION_COOKIE];
   if (cookieToken) {
@@ -3491,9 +3572,10 @@ export function createApiApp(): express.Express {
 
   // =========================================================================
   // 8. TOURNAMENT QUOTA ONLINE PAYMENT (₹1 ONLY PER TOURNAMENT TICKET)
-  //    - Supports Direct Owner UPI QR (with unique 12-digit UTR + Owner Approval)
+  //    - Supports Direct Owner UPI QR (with unique 12-digit UTR instant quota unlock)
   //      and Razorpay HMAC-SHA256 verified checkout when env keys are configured.
   //    - Price is strictly fixed on the server (₹1/ticket) — never client-controlled.
+  //    - Resilient across Vercel serverless cold starts & optional env/DB configs.
   // =========================================================================
   app.get('/api/tournaments/quota/status', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -3503,12 +3585,23 @@ export function createApiApp(): express.Express {
         res.status(401).json({
           ok: false,
           authenticated: false,
+          code: 'AUTH_REQUIRED',
           error: 'Please sign in to view your tournament quota balance.',
         });
         return;
       }
 
-      const quota = computeCustomerTournamentQuota(customer.customerId);
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const ledgerFallback = decodeSignedQuotaLedgerCookie(
+        cookies[TOURNAMENT_QUOTA_LEDGER_COOKIE],
+        customer.customerId,
+        SESSION_SIGNING_SECRET
+      );
+      const quota = await computeCustomerTournamentQuotaAsync(
+        customer.customerId,
+        getSupabaseAdminClient(),
+        ledgerFallback
+      );
       const rzCfg = getRazorpayConfig();
       res.json({
         ok: true,
@@ -3520,15 +3613,19 @@ export function createApiApp(): express.Express {
         totalUsedTickets: quota.totalUsedTickets,
         payments: quota.payments,
         usage: quota.usage,
-        ownerUpiId: OWNER_UPI_ID,
-        ownerUpiName: OWNER_UPI_PAYEE_NAME,
+        ownerUpiId: OWNER_UPI_ID || 'crushyyphotography@oksbi',
+        ownerUpiName: OWNER_UPI_PAYEE_NAME || 'Crushyyphotography',
         razorpayConfigured: Boolean(rzCfg),
         razorpayKeyId: rzCfg?.keyId ?? null,
       });
     } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/status] Error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not load tournament quota status.',
+        code: 'QUOTA_STATUS_ERROR',
+        error: cause || 'Could not load tournament quota status.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
@@ -3540,12 +3637,13 @@ export function createApiApp(): express.Express {
       if (!customer) {
         res.status(401).json({
           ok: false,
-          error: 'Please sign in again to initiate tournament payment.',
+          code: 'AUTH_REQUIRED',
+          error: 'Session expired or not signed in. Please sign in again to generate the ₹1 UPI QR.',
         });
         return;
       }
 
-      const ticketsCount = Number(req.body?.ticketsCount);
+      const ticketsCount = Number(req.body?.ticketsCount ?? 1);
       const customerEmail =
         typeof req.body?.customerEmail === 'string' ? req.body.customerEmail : customer.customerEmail;
       const customerMobile =
@@ -3557,21 +3655,31 @@ export function createApiApp(): express.Express {
         customerEmail,
         customerMobile,
         ticketsCount,
+        supabaseAdmin: getSupabaseAdminClient(),
+        signingSecret: SESSION_SIGNING_SECRET,
       });
 
       res.status(201).json({
         ok: true,
         order: intent.order,
+        orderToken: intent.orderToken,
         upiId: intent.upiId,
         payeeName: intent.payeeName,
         upiUri: intent.upiUri,
         qrDataUrl: intent.qrDataUrl,
         staticQrImageUrl: intent.staticQrImageUrl,
+        ...(intent.warnings ? { warnings: intent.warnings } : {}),
       });
     } catch (err) {
-      res.status(400).json({
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/create-upi-order] Error:', err);
+      const isValidation =
+        cause.includes('between') || cause.includes('Valid customer account ID');
+      res.status(isValidation ? 400 : 500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not generate UPI QR order.',
+        code: isValidation ? 'INVALID_TICKETS_COUNT' : 'UPI_ORDER_CREATE_FAILED',
+        error: cause || 'Could not generate UPI QR order.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
@@ -3583,34 +3691,76 @@ export function createApiApp(): express.Express {
       if (!customer) {
         res.status(401).json({
           ok: false,
-          error: 'Please sign in again to submit payment reference.',
+          code: 'AUTH_REQUIRED',
+          error: 'Session expired or not signed in. Please sign in again to submit your 12-digit UTR.',
         });
         return;
       }
 
       const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
+      const orderToken = typeof req.body?.orderToken === 'string' ? req.body.orderToken : undefined;
+      const supabaseAdmin = getSupabaseAdminClient();
+
       const result = await submitTournamentUpiProof({
         customerId: customer.customerId,
         orderId,
         utrRaw: req.body?.utr,
+        orderToken,
+        supabaseAdmin,
+        signingSecret: SESSION_SIGNING_SECRET,
       });
 
       if (!result.ok) {
-        res.status(result.status).json({ ok: false, error: result.error });
+        console.warn('[api/tournaments/quota/submit-utr] Rejected:', {
+          customerId: customer.customerId,
+          orderId,
+          status: result.status,
+          code: result.code,
+          error: result.error,
+        });
+        res.status(result.status).json({
+          ok: false,
+          code: result.code,
+          error: result.error,
+        });
         return;
       }
 
-      const quota = computeCustomerTournamentQuota(customer.customerId);
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const ledgerFallback = decodeSignedQuotaLedgerCookie(
+        cookies[TOURNAMENT_QUOTA_LEDGER_COOKIE],
+        customer.customerId,
+        SESSION_SIGNING_SECRET
+      );
+      const quota = await computeCustomerTournamentQuotaAsync(
+        customer.customerId,
+        supabaseAdmin,
+        ledgerFallback
+      );
+      const encodedLedger = encodeSignedQuotaLedgerCookie(
+        customer.customerId,
+        quota.payments,
+        quota.usage,
+        SESSION_SIGNING_SECRET
+      );
+      setTournamentQuotaLedgerCookie(res, encodedLedger);
+
       res.json({
         ok: true,
         order: result.order,
+        quotaUnlock: result.quotaUnlock,
         balanceTickets: quota.balanceTickets,
         message: result.message,
+        ...(result.warnings ? { warnings: result.warnings } : {}),
       });
     } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/submit-utr] Unexpected error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not submit UTR proof.',
+        code: 'UTR_SUBMIT_ERROR',
+        error: cause || 'Could not submit UTR proof.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
@@ -3622,6 +3772,7 @@ export function createApiApp(): express.Express {
       if (!customer) {
         res.status(401).json({
           ok: false,
+          code: 'AUTH_REQUIRED',
           error: 'Please sign in again to start Razorpay checkout.',
         });
         return;
@@ -3639,6 +3790,7 @@ export function createApiApp(): express.Express {
         customerEmail,
         customerMobile,
         ticketsCount,
+        supabaseAdmin: getSupabaseAdminClient(),
       });
 
       if (!result.ok) {
@@ -3654,9 +3806,13 @@ export function createApiApp(): express.Express {
         amountPaise: result.amountPaise,
       });
     } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/create-razorpay-order] Error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not create Razorpay order.',
+        code: 'RAZORPAY_ORDER_ERROR',
+        error: cause || 'Could not create Razorpay order.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
@@ -3666,10 +3822,11 @@ export function createApiApp(): express.Express {
     try {
       const customer = await resolveAuthenticatedCustomer(req, true);
       if (!customer) {
-        res.status(401).json({ ok: false, error: 'Please sign in again.' });
+        res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Please sign in again.' });
         return;
       }
 
+      const supabaseAdmin = getSupabaseAdminClient();
       const result = await verifyTournamentRazorpayPayment({
         customerId: customer.customerId,
         orderId: typeof req.body?.orderId === 'string' ? req.body.orderId : '',
@@ -3679,6 +3836,7 @@ export function createApiApp(): express.Express {
           typeof req.body?.razorpayPaymentId === 'string' ? req.body.razorpayPaymentId : '',
         razorpaySignature:
           typeof req.body?.razorpaySignature === 'string' ? req.body.razorpaySignature : '',
+        supabaseAdmin,
       });
 
       if (!result.ok) {
@@ -3686,16 +3844,40 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const quota = computeCustomerTournamentQuota(customer.customerId);
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const ledgerFallback = decodeSignedQuotaLedgerCookie(
+        cookies[TOURNAMENT_QUOTA_LEDGER_COOKIE],
+        customer.customerId,
+        SESSION_SIGNING_SECRET
+      );
+      const quota = await computeCustomerTournamentQuotaAsync(
+        customer.customerId,
+        supabaseAdmin,
+        ledgerFallback
+      );
+      setTournamentQuotaLedgerCookie(
+        res,
+        encodeSignedQuotaLedgerCookie(
+          customer.customerId,
+          quota.payments,
+          quota.usage,
+          SESSION_SIGNING_SECRET
+        )
+      );
+
       res.json({
         ok: true,
         order: result.order,
         balanceTickets: quota.balanceTickets,
       });
     } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/verify-razorpay] Error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not verify Razorpay payment.',
+        code: 'RAZORPAY_VERIFY_ERROR',
+        error: cause || 'Could not verify Razorpay payment.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
@@ -3707,10 +3889,19 @@ export function createApiApp(): express.Express {
       if (!customer) {
         res.status(401).json({
           ok: false,
+          code: 'AUTH_REQUIRED',
           error: 'Please sign in again to create a tournament.',
         });
         return;
       }
+
+      const supabaseAdmin = getSupabaseAdminClient();
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const ledgerFallback = decodeSignedQuotaLedgerCookie(
+        cookies[TOURNAMENT_QUOTA_LEDGER_COOKIE],
+        customer.customerId,
+        SESSION_SIGNING_SECRET
+      );
 
       const result = await consumeCustomerTournamentTicket({
         customerId: customer.customerId,
@@ -3718,6 +3909,8 @@ export function createApiApp(): express.Express {
         tournamentName:
           typeof req.body?.tournamentName === 'string' ? req.body.tournamentName : '',
         dates: Array.isArray(req.body?.dates) ? (req.body.dates as string[]) : [],
+        supabaseAdmin,
+        ledgerFallback,
       });
 
       if (!result.ok) {
@@ -3729,26 +3922,54 @@ export function createApiApp(): express.Express {
         return;
       }
 
+      const quota = await computeCustomerTournamentQuotaAsync(
+        customer.customerId,
+        supabaseAdmin,
+        ledgerFallback
+      );
+      setTournamentQuotaLedgerCookie(
+        res,
+        encodeSignedQuotaLedgerCookie(
+          customer.customerId,
+          quota.payments,
+          quota.usage,
+          SESSION_SIGNING_SECRET
+        )
+      );
+
       res.json({
         ok: true,
         usageEntry: result.usageEntry,
         balanceTickets: result.balanceTickets,
       });
     } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/consume] Error:', err);
       res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Could not consume tournament ticket.',
+        code: 'QUOTA_CONSUME_ERROR',
+        error: cause || 'Could not consume tournament ticket.',
+        ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
     }
   });
 
-  app.get('/api/admin/payments/tournaments', requireOwnerAdmin, (_req, res) => {
+  app.get('/api/admin/payments/tournaments', requireOwnerAdmin, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json({
-      ok: true,
-      pricePerTicketInr: TOURNAMENT_TICKET_PRICE_INR,
-      orders: listAllTournamentPaymentOrders(),
-    });
+    try {
+      const orders = await listAllTournamentPaymentOrdersAsync(getSupabaseAdminClient());
+      res.json({
+        ok: true,
+        pricePerTicketInr: TOURNAMENT_TICKET_PRICE_INR,
+        orders,
+      });
+    } catch (err) {
+      console.error('[api/admin/payments/tournaments] Error:', err);
+      res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Could not load tournament payment orders.',
+      });
+    }
   });
 
   app.post('/api/admin/payments/tournaments/approve', requireOwnerAdmin, async (req, res) => {
@@ -3757,6 +3978,7 @@ export function createApiApp(): express.Express {
     const result = await adminApproveTournamentPayment({
       orderId,
       actor: 'OWNER_ADMIN',
+      supabaseAdmin: getSupabaseAdminClient(),
     });
     if (!result.ok) {
       res.status(result.status).json({ ok: false, error: result.error });
@@ -3777,6 +3999,7 @@ export function createApiApp(): express.Express {
       orderId,
       actor: 'OWNER_ADMIN',
       reason,
+      supabaseAdmin: getSupabaseAdminClient(),
     });
     if (!result.ok) {
       res.status(result.status).json({ ok: false, error: result.error });
@@ -3795,6 +4018,7 @@ export function createApiApp(): express.Express {
       ticketsCount,
       actor: 'OWNER_ADMIN',
       reason,
+      supabaseAdmin: getSupabaseAdminClient(),
     });
     if (!result.ok) {
       res.status(result.status).json({ ok: false, error: result.error });
