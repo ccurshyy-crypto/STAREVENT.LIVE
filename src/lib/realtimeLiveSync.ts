@@ -127,13 +127,35 @@ export function buildCompactLiveSnapshot(params: {
         }
       : null;
 
-  // Keep payload lean (~10-40 KB) so every ball pushes in 20-80ms across devices & OBS/vMix
+  // Keep payload ultra-lean (~4-10 KB) so every ball pushes in <50ms across mobile 4G & OBS/vMix.
+  // Large inline base64 logos/photos are omitted from rapid live ball packets; overlay receivers
+  // preserve already-loaded logos/photos automatically when merging snapshots.
+  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const leanTeams: Team[] = playingTeams.map((team) => ({
+    ...team,
+    logoUrl:
+      typeof team.logoUrl === 'string' &&
+      team.logoUrl.startsWith('data:image/') &&
+      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+        ? ''
+        : team.logoUrl,
+    players: Array.isArray(team.players)
+      ? team.players.map((p) => ({
+          ...p,
+          photoUrl:
+            typeof p.photoUrl === 'string' &&
+            p.photoUrl.startsWith('data:image/') &&
+            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+              ? ''
+              : p.photoUrl,
+        }))
+      : [],
+  }));
+
   const leanMatch: CricketMatch | null = activeMatch
     ? {
         ...activeMatch,
-        undoStack: Array.isArray(activeMatch.undoStack)
-          ? activeMatch.undoStack.slice(-5)
-          : [],
+        undoStack: [],
       }
     : null;
 
@@ -161,7 +183,7 @@ export function buildCompactLiveSnapshot(params: {
     channelTitle: state.user?.channelTitle,
     customThemeColors: state.user?.customThemeColors,
     matchState: leanMatch,
-    teams: playingTeams,
+    teams: leanTeams,
     overlayState: {
       ...state.overlay,
       themeUpdatedAt: Math.max(
@@ -194,7 +216,26 @@ export function applyCompactLiveSnapshotToSuiteState(
     if (t?.id) nextTeamsMap.set(t.id, t);
   }
   for (const t of liveTeams) {
-    if (t?.id) nextTeamsMap.set(t.id, t);
+    if (!t?.id) continue;
+    const prevTeam = nextTeamsMap.get(t.id);
+    if (!prevTeam) {
+      nextTeamsMap.set(t.id, t);
+      continue;
+    }
+    const prevPhotos = new Map<string, string>();
+    for (const p of prevTeam.players || []) {
+      if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
+    }
+    nextTeamsMap.set(t.id, {
+      ...t,
+      logoUrl: t.logoUrl || prevTeam.logoUrl,
+      players: Array.isArray(t.players)
+        ? t.players.map((p) => ({
+            ...p,
+            photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+          }))
+        : prevTeam.players,
+    });
   }
 
   const nextMatchesMap = new Map<string, CricketMatch>();
@@ -347,7 +388,7 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
         },
         body: bodyStr,
       },
-      6000
+      3000
     );
 
     if (!res.ok) {
@@ -398,7 +439,7 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       },
-      5000
+      3000
     );
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as {
@@ -436,10 +477,10 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
   let es: EventSource | null = null;
   let retryTimer: number | null = null;
   let watchdogTimer: number | null = null;
-  let retryDelayMs = 600;
+  let retryDelayMs = 350;
   let hasConnectedOnce = false;
 
-  const WATCHDOG_TIMEOUT_MS = 18_000;
+  const WATCHDOG_TIMEOUT_MS = 12_000;
 
   const clearRetry = () => {
     if (retryTimer !== null) {
@@ -478,7 +519,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     params.onStatusChange?.('reconnecting');
     clearRetry();
     const delay = retryDelayMs;
-    retryDelayMs = Math.min(4000, Math.round(retryDelayMs * 1.5));
+    retryDelayMs = Math.min(2500, Math.round(retryDelayMs * 1.5));
     retryTimer = window.setTimeout(() => {
       retryTimer = null;
       connect();
@@ -528,7 +569,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('connected', () => {
       if (closed) return;
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
       params.onHeartbeat?.(Date.now());
@@ -541,7 +582,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('ping', (evt) => {
       if (closed) return;
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
       let ts = Date.now();
@@ -556,7 +597,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('snapshot', (evt) => {
       if (closed) return;
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
       handlePayload((evt as MessageEvent).data);
@@ -564,7 +605,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('update', (evt) => {
       if (closed) return;
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
       handlePayload((evt as MessageEvent).data);
@@ -572,7 +613,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.onopen = () => {
       if (closed) return;
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
     };
@@ -584,7 +625,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
   const onOnline = () => {
     if (closed) return;
-    retryDelayMs = 600;
+    retryDelayMs = 350;
     params.onStatusChange?.('reconnecting');
     clearRetry();
     pullLatestSafely();
@@ -608,7 +649,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     if (closed || document.visibilityState !== 'visible') return;
     pullLatestSafely();
     if (!es || es.readyState === EventSource.CLOSED) {
-      retryDelayMs = 600;
+      retryDelayMs = 350;
       clearRetry();
       connect();
     }

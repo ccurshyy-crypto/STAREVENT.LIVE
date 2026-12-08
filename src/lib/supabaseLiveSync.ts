@@ -200,7 +200,7 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
     subscribed: false,
     connecting: false,
     failed: false,
-    retryDelayMs: 1200,
+    retryDelayMs: 400,
     reconnectTimer: null,
     readyPromise: Promise.resolve(false),
     listeners,
@@ -217,13 +217,12 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
 
   const scheduleReconnect = () => {
     if (closed || typeof window === 'undefined') return;
-    if (entry.listeners.size === 0) return;
     if (entry.reconnectTimer !== null) return;
     const delay = entry.retryDelayMs;
-    entry.retryDelayMs = Math.min(8_000, Math.round(entry.retryDelayMs * 1.6));
+    entry.retryDelayMs = Math.min(4_000, Math.round(entry.retryDelayMs * 1.6));
     entry.reconnectTimer = window.setTimeout(() => {
       entry.reconnectTimer = null;
-      if (closed || entry.listeners.size === 0) return;
+      if (closed) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         entry.listeners.forEach((l) => l.onStatusChange?.('offline'));
         return;
@@ -306,7 +305,7 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
         entry.subscribed = true;
         entry.connecting = false;
         entry.failed = false;
-        entry.retryDelayMs = 1200;
+        entry.retryDelayMs = 400;
         clearReconnectTimer();
         finishReady(true);
         entry.listeners.forEach((l) => l.onStatusChange?.('connected'));
@@ -332,7 +331,7 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
       window.setTimeout(() => {
         if (mySeq !== connectSeq) return;
         finishReady(entry.subscribed);
-      }, 1500);
+      }, 900);
     }
   };
 
@@ -358,10 +357,227 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
   return entry;
 }
 
+function withPromiseTimeout<T>(promise: PromiseLike<T>, ms: number, fallbackError: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer =
+      typeof window !== 'undefined'
+        ? window.setTimeout(() => reject(new Error(fallbackError)), ms)
+        : setTimeout(() => reject(new Error(fallbackError)), ms);
+    Promise.resolve(promise).then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 /**
- * Push a live cricket score update to Supabase:
- * 1. Instant WebSocket Broadcast (`cricket-live:<ROOM>`) for sub-30ms OBS/vMix delivery
- * 2. Durable upsert into `live_scoreboards` (`match_id = <ROOM>`) for cold starts & refreshes
+ * Eagerly opens and keeps warm the Supabase Realtime WebSocket channel for a scoring room
+ * so the very first ball tap fires over an already-subscribed socket in <25ms.
+ */
+export function warmSupabaseRoomChannel(roomId: string): void {
+  const cleanRoom = sanitizeLiveRoomId(roomId);
+  if (!cleanRoom) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  getOrCreateRoomChannel(cleanRoom);
+}
+
+/**
+ * ZERO-BLOCKING instant Supabase Realtime WebSocket Broadcast (<25ms).
+ * Never waits on Postgres HTTP writes — call this immediately on every ball tap!
+ */
+export async function broadcastSupabaseScoreboardInstant(params: {
+  roomId: string;
+  state: CricketSuiteState;
+  actionId: string;
+  deviceId: string;
+  forceReset?: boolean;
+  prebuiltSnapshot?: CompactLiveScoreboardSnapshot;
+}): Promise<SupabaseLivePushResult> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const cleanRoom = sanitizeLiveRoomId(params.roomId);
+  const snapshot =
+    params.prebuiltSnapshot ??
+    buildSupabaseScoreboardSnapshot({
+      state: params.state,
+      roomId: cleanRoom,
+      actionId: params.actionId,
+      deviceId: params.deviceId,
+      forceReset: params.forceReset,
+    });
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      roomId: cleanRoom,
+      revision: snapshot.revision,
+      updatedAt: snapshot.updatedAt,
+      latencyMs: 0,
+      viaBroadcast: false,
+      viaTable: false,
+      offline: true,
+    };
+  }
+
+  let viaBroadcast = false;
+  let errorMessage: string | undefined;
+
+  try {
+    const shared = getOrCreateRoomChannel(cleanRoom);
+    if (!shared.subscribed) {
+      if (shared.failed && !shared.connecting) {
+        shared.connect();
+      }
+      await shared.readyPromise;
+    }
+    if (shared.subscribed && shared.channel) {
+      const sendRes = await withPromiseTimeout(
+        shared.channel.send({
+          type: 'broadcast',
+          event: 'score_update',
+          payload: snapshot,
+        }),
+        1500,
+        'Supabase broadcast send timeout'
+      );
+      viaBroadcast = sendRes === 'ok';
+      if (!viaBroadcast) {
+        shared.subscribed = false;
+        shared.failed = true;
+      }
+    }
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : 'Supabase broadcast failed.';
+  }
+
+  const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const latencyMs = Math.max(1, Math.round(endedAt - startedAt));
+
+  return {
+    ok: viaBroadcast,
+    roomId: cleanRoom,
+    revision: snapshot.revision,
+    updatedAt: snapshot.updatedAt,
+    latencyMs,
+    viaBroadcast,
+    viaTable: false,
+    error: viaBroadcast ? undefined : errorMessage,
+  };
+}
+
+/**
+ * Durable background Postgres upsert into `live_scoreboards` with a strict 3.5s timeout
+ * so cold-start overlays and browser reloads always load the latest score without ever
+ * blocking the real-time WebSocket broadcast lane.
+ */
+export async function upsertSupabaseScoreboardSnapshot(params: {
+  roomId: string;
+  state: CricketSuiteState;
+  actionId: string;
+  deviceId: string;
+  forceReset?: boolean;
+  prebuiltSnapshot?: CompactLiveScoreboardSnapshot;
+}): Promise<SupabaseLivePushResult> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const cleanRoom = sanitizeLiveRoomId(params.roomId);
+  const snapshot =
+    params.prebuiltSnapshot ??
+    buildSupabaseScoreboardSnapshot({
+      state: params.state,
+      roomId: cleanRoom,
+      actionId: params.actionId,
+      deviceId: params.deviceId,
+      forceReset: params.forceReset,
+    });
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      roomId: cleanRoom,
+      revision: snapshot.revision,
+      updatedAt: snapshot.updatedAt,
+      latencyMs: 0,
+      viaBroadcast: false,
+      viaTable: false,
+      offline: true,
+    };
+  }
+
+  if (Date.now() < supabaseTableRestrictedUntil) {
+    return {
+      ok: false,
+      roomId: cleanRoom,
+      revision: snapshot.revision,
+      updatedAt: snapshot.updatedAt,
+      latencyMs: 1,
+      viaBroadcast: false,
+      viaTable: false,
+      restricted: true,
+    };
+  }
+
+  let viaTable = false;
+  let restricted = false;
+  let errorMessage: string | undefined;
+
+  try {
+    const supabase = getSupabaseClient();
+    const { error } = await withPromiseTimeout(
+      supabase.from(SUPABASE_SCOREBOARD_TABLE).upsert(
+        {
+          match_id: cleanRoom,
+          sport: 'cricket',
+          data: snapshot,
+          updated_at: new Date(snapshot.updatedAt).toISOString(),
+        },
+        { onConflict: 'match_id' }
+      ),
+      3500,
+      'Supabase table upsert timeout'
+    );
+
+    if (!error) {
+      viaTable = true;
+    } else {
+      const msg = error.message || 'Supabase live_scoreboards upsert failed.';
+      errorMessage = msg;
+      if (isQuotaOrRestrictionError(msg)) {
+        restricted = true;
+        supabaseTableRestrictedUntil = Date.now() + QUOTA_BACKOFF_MS;
+      }
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Supabase upsert error.';
+    errorMessage = msg;
+    if (isQuotaOrRestrictionError(msg)) {
+      restricted = true;
+      supabaseTableRestrictedUntil = Date.now() + QUOTA_BACKOFF_MS;
+    }
+  }
+
+  const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const latencyMs = Math.max(1, Math.round(endedAt - startedAt));
+
+  return {
+    ok: viaTable,
+    roomId: cleanRoom,
+    revision: snapshot.revision,
+    updatedAt: snapshot.updatedAt,
+    latencyMs,
+    viaBroadcast: false,
+    viaTable,
+    restricted,
+    error: viaTable ? undefined : errorMessage,
+  };
+}
+
+/**
+ * Combined push helper running WebSocket Broadcast + Table upsert in parallel.
  */
 export async function pushSupabaseScoreboardUpdate(params: {
   roomId: string;
@@ -381,107 +597,43 @@ export async function pushSupabaseScoreboardUpdate(params: {
     forceReset: params.forceReset,
   });
 
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      ok: false,
-      roomId: cleanRoom,
-      revision: snapshot.revision,
-      updatedAt: snapshot.updatedAt,
-      latencyMs: 0,
-      viaBroadcast: false,
-      viaTable: false,
-      offline: true,
-    };
-  }
-
-  let viaBroadcast = false;
-  let viaTable = false;
-  let restricted = false;
-  let errorMessage: string | undefined;
-
-  // 1. Instant Supabase Realtime WebSocket Broadcast (auto-revives if previous socket dropped)
-  try {
-    const shared = getOrCreateRoomChannel(cleanRoom);
-    if (!shared.subscribed) {
-      if (shared.failed && !shared.connecting) {
-        shared.connect();
-      }
-      await shared.readyPromise;
-    }
-    if (shared.subscribed && shared.channel) {
-      const sendRes = await shared.channel.send({
-        type: 'broadcast',
-        event: 'score_update',
-        payload: snapshot,
-      });
-      viaBroadcast = sendRes === 'ok';
-      if (!viaBroadcast) {
-        shared.subscribed = false;
-        shared.failed = true;
-      }
-    }
-  } catch (err) {
-    errorMessage = err instanceof Error ? err.message : 'Supabase broadcast failed.';
-  }
-
-  // 2. Durable upsert into `live_scoreboards` (skip during quota backoff)
-  const shouldWriteTable =
-    params.persistToTable !== false && Date.now() >= supabaseTableRestrictedUntil;
-
-  if (shouldWriteTable) {
-    try {
-      const supabase = getSupabaseClient();
-      const { error } = await supabase.from(SUPABASE_SCOREBOARD_TABLE).upsert(
-        {
-          match_id: cleanRoom,
-          sport: 'cricket',
-          data: snapshot,
-          updated_at: new Date(snapshot.updatedAt).toISOString(),
-        },
-        { onConflict: 'match_id' }
-      );
-
-      if (!error) {
-        viaTable = true;
-      } else {
-        const msg = error.message || 'Supabase live_scoreboards upsert failed.';
-        errorMessage = msg;
-        if (isQuotaOrRestrictionError(msg)) {
-          restricted = true;
-          supabaseTableRestrictedUntil = Date.now() + QUOTA_BACKOFF_MS;
-        }
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Supabase upsert error.';
-      errorMessage = msg;
-      if (isQuotaOrRestrictionError(msg)) {
-        restricted = true;
-        supabaseTableRestrictedUntil = Date.now() + QUOTA_BACKOFF_MS;
-      }
-    }
-  } else if (Date.now() < supabaseTableRestrictedUntil) {
-    restricted = true;
-  }
+  const [bRes, tRes] = await Promise.all([
+    broadcastSupabaseScoreboardInstant({ ...params, roomId: cleanRoom, prebuiltSnapshot: snapshot }),
+    params.persistToTable !== false
+      ? upsertSupabaseScoreboardSnapshot({ ...params, roomId: cleanRoom, prebuiltSnapshot: snapshot })
+      : Promise.resolve<SupabaseLivePushResult>({
+          ok: false,
+          roomId: cleanRoom,
+          revision: snapshot.revision,
+          updatedAt: snapshot.updatedAt,
+          latencyMs: 0,
+          viaBroadcast: false,
+          viaTable: false,
+        }),
+  ]);
 
   const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const latencyMs = Math.max(1, Math.round(endedAt - startedAt));
+  const latencyMs = bRes.viaBroadcast
+    ? bRes.latencyMs
+    : Math.max(1, Math.round(endedAt - startedAt));
 
   return {
-    ok: viaBroadcast || viaTable,
+    ok: bRes.viaBroadcast || tRes.viaTable,
     roomId: cleanRoom,
     revision: snapshot.revision,
     updatedAt: snapshot.updatedAt,
     latencyMs,
-    viaBroadcast,
-    viaTable,
-    restricted,
-    error: viaBroadcast || viaTable ? undefined : errorMessage,
+    viaBroadcast: bRes.viaBroadcast,
+    viaTable: tRes.viaTable,
+    restricted: tRes.restricted,
+    offline: bRes.offline || tRes.offline,
+    error: bRes.viaBroadcast || tRes.viaTable ? undefined : bRes.error || tRes.error,
   };
 }
 
 /**
  * Cold-start & safety reconciliation fetch of the latest live scoreboard snapshot
- * from Supabase `live_scoreboards`.
+ * from Supabase `live_scoreboards` (with strict 3.5s timeout so recovery never hangs).
  */
 export async function fetchLatestSupabaseScoreboard(
   roomId: string
@@ -492,11 +644,15 @@ export async function fetchLatestSupabaseScoreboard(
 
   try {
     const supabase = getSupabaseClient();
-    const { data, error } = await supabase
-      .from(SUPABASE_SCOREBOARD_TABLE)
-      .select('match_id, data, updated_at')
-      .eq('match_id', cleanRoom)
-      .maybeSingle();
+    const { data, error } = await withPromiseTimeout(
+      supabase
+        .from(SUPABASE_SCOREBOARD_TABLE)
+        .select('match_id, data, updated_at')
+        .eq('match_id', cleanRoom)
+        .maybeSingle(),
+      3500,
+      'Supabase fetch timeout'
+    );
 
     if (error) {
       if (isQuotaOrRestrictionError(error.message || '')) {
@@ -548,7 +704,7 @@ export function subscribeSupabaseScoreboard(params: {
   const handleOnline = () => {
     const current = roomChannels.get(cleanRoom);
     if (current && !current.subscribed && !current.connecting) {
-      current.retryDelayMs = 1200;
+      current.retryDelayMs = 400;
       current.connect();
     }
   };
@@ -557,7 +713,7 @@ export function subscribeSupabaseScoreboard(params: {
     if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
       const current = roomChannels.get(cleanRoom);
       if (current && !current.subscribed && !current.connecting) {
-        current.retryDelayMs = 1200;
+        current.retryDelayMs = 400;
         current.connect();
       }
     }

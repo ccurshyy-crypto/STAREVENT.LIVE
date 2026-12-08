@@ -44,9 +44,12 @@ import {
   SUPABASE_SCOREBOARD_TABLE,
 } from '../lib/supabaseClient';
 import {
+  broadcastSupabaseScoreboardInstant,
+  buildSupabaseScoreboardSnapshot,
   fetchLatestSupabaseScoreboard,
-  pushSupabaseScoreboardUpdate,
   subscribeSupabaseScoreboard,
+  upsertSupabaseScoreboardSnapshot,
+  warmSupabaseRoomChannel,
 } from '../lib/supabaseLiveSync';
 import {
   loadWorkspaceFromIndexedDB,
@@ -1040,9 +1043,12 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const pushTimerRef = useRef<number | null>(null);
+  const localCacheTimerRef = useRef<number | null>(null);
   const retryPushTimerRef = useRef<number | null>(null);
   const sseRetryTimerRef = useRef<number | null>(null);
   const sbRetryTimerRef = useRef<number | null>(null);
+  const sbTableTimerRef = useRef<number | null>(null);
+  const fsLiveCoalesceTimerRef = useRef<number | null>(null);
   const pendingRecordRef = useRef<PendingSyncRecord | null>(null);
   const isPushingRef = useRef(false);
   const isPushingStartedAtRef = useRef(0);
@@ -1060,7 +1066,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
   } | null>(null);
   const sseConnectedRef = useRef(false);
 
-  // Primary ultra-fast Supabase Realtime Broadcast + live_scoreboards queue for score control
+  // Primary ultra-fast Supabase Realtime Broadcast (0ms non-blocking) + decoupled background live_scoreboards persistence
   const sbInFlightRef = useRef(false);
   const sbInFlightStartedAtRef = useRef(0);
   const sbQueuedCommitRef = useRef<{
@@ -1500,6 +1506,23 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     [uid]
   );
 
+  const persistPendingLocally = useCallback(
+    (record: PendingSyncRecord) => {
+      if (!uid) return;
+      savePendingSync(uid, record);
+      void saveWorkspaceToIndexedDB({
+        uid,
+        state: record.state,
+        pendingSync: true,
+        baseRevision: record.baseRevision,
+        allowDestructiveReset: record.allowDestructiveReset,
+        queuedAt: record.queuedAt,
+        updatedAt: record.queuedAt,
+      });
+    },
+    [uid]
+  );
+
   const scheduleCloudPush = useCallback(
     (
       nextState: CricketSuiteState,
@@ -1509,31 +1532,18 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     ) => {
       if (!uid || !isHydratedRef.current) return;
 
-      const compactNext = compactStateForPersistence({
-        ...nextState,
-        uid,
-      });
       const now = Date.now();
       const record: PendingSyncRecord = {
-        state: compactNext,
+        state: nextState,
         baseRevision,
         allowDestructiveReset,
         queuedAt: now,
       };
       pendingRecordRef.current = record;
-      savePendingSync(uid, record);
-      void saveWorkspaceToIndexedDB({
-        uid,
-        state: compactNext,
-        pendingSync: true,
-        baseRevision,
-        allowDestructiveReset,
-        queuedAt: now,
-        updatedAt: now,
-      });
       setHasPendingSync(true);
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        persistPendingLocally(record);
         setIsOffline(true);
         setSyncStatus('offline');
         setLastCloudError('Offline — saved locally and queued for cloud sync.');
@@ -1546,15 +1556,22 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       }
       setSyncStatus('syncing');
       if (immediate) {
+        persistPendingLocally(record);
         void flushPendingToCloud(record);
       } else {
+        // Coalesce heavy full-workspace serialization & cloud backup off the hot ball-tap path
+        // so live scoreboard push lanes (Supabase Broadcast + SSE) get 100% of CPU & bandwidth.
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
+          const latest = pendingRecordRef.current;
+          if (latest) {
+            persistPendingLocally(latest);
+          }
           void flushPendingToCloud();
-        }, 120);
+        }, 750);
       }
     },
-    [uid, flushPendingToCloud]
+    [uid, flushPendingToCloud, persistPendingLocally]
   );
 
   // Cloud-first hydration from Shared Server Workspace Store + Firebase Firestore
@@ -1957,6 +1974,10 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         window.clearTimeout(retryPushTimerRef.current);
         retryPushTimerRef.current = null;
       }
+      if (localCacheTimerRef.current) {
+        window.clearTimeout(localCacheTimerRef.current);
+        localCacheTimerRef.current = null;
+      }
       if (sseRetryTimerRef.current) {
         window.clearTimeout(sseRetryTimerRef.current);
         sseRetryTimerRef.current = null;
@@ -1965,19 +1986,33 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         window.clearTimeout(sbRetryTimerRef.current);
         sbRetryTimerRef.current = null;
       }
+      if (sbTableTimerRef.current) {
+        window.clearTimeout(sbTableTimerRef.current);
+        sbTableTimerRef.current = null;
+      }
       if (fsLiveRetryTimerRef.current) {
         window.clearTimeout(fsLiveRetryTimerRef.current);
         fsLiveRetryTimerRef.current = null;
       }
+      if (fsLiveCoalesceTimerRef.current) {
+        window.clearTimeout(fsLiveCoalesceTimerRef.current);
+        fsLiveCoalesceTimerRef.current = null;
+      }
     };
   }, [hydrateFromCloud]);
+
+  // Eagerly pre-connect Supabase Realtime WebSocket when room loads so the very first tap fires in <25ms
+  useEffect(() => {
+    if (!uid) return;
+    warmSupabaseRoomChannel(uid);
+  }, [uid]);
 
   // Automatic zero-debounce push to Express Real-Time SSE Hub (works without popups on all devices!)
   const flushRealtimeQueue = useCallback(async () => {
     if (!uid || !isHydratedRef.current) return;
     if (sseInFlightRef.current) {
-      // Safety unlock if a mobile browser froze a network promise for >10s
-      if (Date.now() - sseInFlightStartedAtRef.current < 10_000) {
+      // Fast safety unlock if a mobile browser stalled a network promise for >3.5s
+      if (Date.now() - sseInFlightStartedAtRef.current < 3_500) {
         return;
       }
       sseInFlightRef.current = false;
@@ -1999,7 +2034,9 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     sseQueuedCommitRef.current = null;
     sseInFlightRef.current = true;
     sseInFlightStartedAtRef.current = Date.now();
-    setFirestoreStatus('syncing');
+    if (!sbConnectedRef.current) {
+      setFirestoreStatus('syncing');
+    }
 
     let succeeded = false;
     try {
@@ -2043,7 +2080,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           if (sseQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushRealtimeQueue();
           }
-        }, 900);
+        }, 350);
       }
     } finally {
       sseInFlightRef.current = false;
@@ -2061,17 +2098,18 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
             if (sseQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushRealtimeQueue();
             }
-          }, 900);
+          }, 350);
         }
       }
     }
   }, [uid]);
 
-  // PRIMARY: Ultra-fast Supabase Realtime Broadcast + live_scoreboards queue for live score control
+  // Background durable Postgres `live_scoreboards` table persistence — completely decoupled
+  // from instant WebSocket Broadcast so slow HTTP DB writes NEVER delay live OBS/vMix updates!
   const flushSupabaseQueue = useCallback(async () => {
     if (!uid || !isHydratedRef.current) return;
     if (sbInFlightRef.current) {
-      if (Date.now() - sbInFlightStartedAtRef.current < 8_000) {
+      if (Date.now() - sbInFlightStartedAtRef.current < 4_500) {
         return;
       }
       sbInFlightRef.current = false;
@@ -2096,7 +2134,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
     let succeeded = false;
     try {
-      const res = await pushSupabaseScoreboardUpdate({
+      const res = await upsertSupabaseScoreboardSnapshot({
         roomId: uid,
         state: nextItem.state,
         actionId: nextItem.actionId,
@@ -2111,12 +2149,11 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
         setLastSyncedAt(res.updatedAt || Date.now());
         setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
-        setLastSyncLatencyMs(res.latencyMs);
         if (!sbQueuedCommitRef.current && !sseQueuedCommitRef.current) {
           setFirestoreStatus('connected');
         }
       } else if (res.restricted) {
-        // Project currently quota-restricted: avoid retry spam while Express SSE keeps live sync moving
+        // Project currently quota-restricted: avoid retry spam while Broadcast + Express SSE keep live sync instant
         sbConnectedRef.current = false;
       } else if (res.offline) {
         if (!sbQueuedCommitRef.current) {
@@ -2128,13 +2165,12 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         if (!sbQueuedCommitRef.current) {
           sbQueuedCommitRef.current = nextItem;
         }
-        sbConnectedRef.current = false;
         sbRetryTimerRef.current = window.setTimeout(() => {
           sbRetryTimerRef.current = null;
           if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushSupabaseQueue();
           }
-        }, 1200);
+        }, 700);
       }
     } finally {
       sbInFlightRef.current = false;
@@ -2150,7 +2186,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
             if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushSupabaseQueue();
             }
-          }, 1200);
+          }, 700);
         }
       }
     }
@@ -2164,7 +2200,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
       return;
     }
     if (fsLiveInFlightRef.current) {
-      if (Date.now() - fsLiveInFlightStartedAtRef.current < 10_000) {
+      if (Date.now() - fsLiveInFlightStartedAtRef.current < 4_500) {
         return;
       }
       fsLiveInFlightRef.current = false;
@@ -2220,7 +2256,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
           if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushFirestoreLiveQueue();
           }
-        }, 1500);
+        }, 800);
       }
     } finally {
       fsLiveInFlightRef.current = false;
@@ -2236,7 +2272,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
             if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushFirestoreLiveQueue();
             }
-          }, 1500);
+          }, 800);
         }
       }
     }
@@ -2246,17 +2282,71 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     (nextState: CricketSuiteState, actionId: string, forceReset = false) => {
       if (!uid || !isHydratedRef.current) return;
       trackLocalActionId(actionId);
-      // 1. PRIMARY: Ultra-fast Supabase Realtime Broadcast + live_scoreboards score control
+
+      // Build lean snapshot ONCE (~4-8 KB) and fire Supabase WebSocket Broadcast immediately (0ms, zero lock!)
+      const leanSnapshot = buildSupabaseScoreboardSnapshot({
+        state: nextState,
+        roomId: uid,
+        actionId,
+        deviceId: CLIENT_DEVICE_ID,
+        forceReset,
+      });
+
+      // 1A. INSTANT PRIMARY (0ms): Fire-and-forget Supabase Realtime WebSocket Broadcast (NEVER waits on Postgres!)
+      void broadcastSupabaseScoreboardInstant({
+        roomId: uid,
+        state: nextState,
+        actionId,
+        deviceId: CLIENT_DEVICE_ID,
+        forceReset,
+        prebuiltSnapshot: leanSnapshot,
+      }).then((res) => {
+        if (res.ok) {
+          lastCommittedActionIdRef.current = actionId;
+          sbConnectedRef.current = true;
+          remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
+          setLastSyncedAt(res.updatedAt || Date.now());
+          setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
+          setLastSyncLatencyMs(res.latencyMs);
+          setFirestoreStatus('connected');
+        }
+      });
+
+      // 1B. DURABLE BACKGROUND: Coalesced Supabase Postgres table upsert (350ms latest-wins) for cold starts/reloads
       sbQueuedCommitRef.current = { state: nextState, actionId, forceReset };
-      void flushSupabaseQueue();
-      // 2. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (publicly readable by vMix)
-      if (auth.currentUser?.emailVerified) {
-        fsLiveQueuedCommitRef.current = { state: nextState, actionId };
-        void flushFirestoreLiveQueue();
+      if (forceReset) {
+        if (sbTableTimerRef.current) {
+          window.clearTimeout(sbTableTimerRef.current);
+          sbTableTimerRef.current = null;
+        }
+        void flushSupabaseQueue();
+      } else if (!sbTableTimerRef.current) {
+        sbTableTimerRef.current = window.setTimeout(() => {
+          sbTableTimerRef.current = null;
+          void flushSupabaseQueue();
+        }, 350);
       }
-      // 3. AUTOMATIC FALLBACK: Express Real-Time SSE Hub so scoreboards never stall
+
+      // 2. INSTANT FALLBACK (0ms): Express Real-Time SSE Hub so scoreboards never stall
       sseQueuedCommitRef.current = { state: nextState, actionId, forceReset };
       void flushRealtimeQueue();
+
+      // 3. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (120ms micro-coalesce prevents per-doc contention)
+      if (auth.currentUser?.emailVerified) {
+        fsLiveQueuedCommitRef.current = { state: nextState, actionId };
+        if (forceReset) {
+          if (fsLiveCoalesceTimerRef.current) {
+            window.clearTimeout(fsLiveCoalesceTimerRef.current);
+            fsLiveCoalesceTimerRef.current = null;
+          }
+          void flushFirestoreLiveQueue();
+        } else if (!fsLiveCoalesceTimerRef.current) {
+          fsLiveCoalesceTimerRef.current = window.setTimeout(() => {
+            fsLiveCoalesceTimerRef.current = null;
+            void flushFirestoreLiveQueue();
+          }, 120);
+        }
+      }
     },
     [uid, trackLocalActionId, flushSupabaseQueue, flushFirestoreLiveQueue, flushRealtimeQueue]
   );
@@ -2659,18 +2749,38 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
 
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
+        if (localCacheTimerRef.current) {
+          window.clearTimeout(localCacheTimerRef.current);
+          localCacheTimerRef.current = null;
+          saveToLocalCache(uid, stateRef.current);
+        }
         if (pushTimerRef.current) {
           window.clearTimeout(pushTimerRef.current);
           pushTimerRef.current = null;
+          if (pendingRecordRef.current) {
+            persistPendingLocally(pendingRecordRef.current);
+          }
           void flushPendingToCloud();
+        }
+        if (sbTableTimerRef.current) {
+          window.clearTimeout(sbTableTimerRef.current);
+          sbTableTimerRef.current = null;
         }
         if (sbQueuedCommitRef.current) {
           void flushSupabaseQueue();
+        }
+        if (fsLiveCoalesceTimerRef.current) {
+          window.clearTimeout(fsLiveCoalesceTimerRef.current);
+          fsLiveCoalesceTimerRef.current = null;
+        }
+        if (fsLiveQueuedCommitRef.current) {
+          void flushFirestoreLiveQueue();
         }
         if (sseQueuedCommitRef.current) {
           void flushRealtimeQueue();
         }
       } else if (document.visibilityState === 'visible') {
+        warmSupabaseRoomChannel(uid);
         if (sbQueuedCommitRef.current) {
           void flushSupabaseQueue();
         }
@@ -2687,9 +2797,22 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     };
 
     const onPageHide = () => {
+      if (localCacheTimerRef.current) {
+        window.clearTimeout(localCacheTimerRef.current);
+        localCacheTimerRef.current = null;
+      }
+      saveToLocalCache(uid, stateRef.current);
       if (pushTimerRef.current) {
         window.clearTimeout(pushTimerRef.current);
         pushTimerRef.current = null;
+      }
+      if (pendingRecordRef.current) {
+        persistPendingLocally(pendingRecordRef.current);
+      }
+      if (sbTableTimerRef.current) {
+        window.clearTimeout(sbTableTimerRef.current);
+        sbTableTimerRef.current = null;
+        void flushSupabaseQueue();
       }
       if (pendingRecordRef.current || loadPendingSync(uid, userLabelRef.current)) {
         void flushPendingToCloud();
@@ -2724,6 +2847,7 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
     flushSupabaseQueue,
     flushFirestoreLiveQueue,
     enqueueLiveCommit,
+    persistPendingLocally,
   ]);
 
   // Optimistic local UI update + instant zero-debounce SSE live push + IndexedDB & cloud save
@@ -2796,20 +2920,34 @@ export function useCricketSuiteStore(rawUid: string, userLabel?: string) {
         next.activeMatchId !== prev.activeMatchId ||
         matchCompletionChanged;
 
-      // Update ref & React state synchronously so back-to-back calls see the latest state immediately
+      // Update ref & React state synchronously so back-to-back taps see the latest state immediately
       lastLocalMutationAtRef.current = Date.now();
       stateRef.current = next;
       setState(next);
 
-      saveToLocalCache(uid, next);
+      // 1. Emit live updates FIRST (0ms delay — NEVER blocked by synchronous localStorage.setItem!)
       try {
         channelRef.current?.postMessage(next);
       } catch {
         // Ignore closed channel
       }
-      // Immediate automatic zero-debounce real-time push (SSE + optional Firestore)
       enqueueLiveCommit(next, actionId, false);
-      // Immediate cloud + IndexedDB persistence on match create/complete/delete so refresh NEVER loses matches
+
+      // 2. Coalesce localStorage serialization off the hot ball-tap path (immediate on structural changes)
+      if (isImmediateFlush) {
+        if (localCacheTimerRef.current) {
+          window.clearTimeout(localCacheTimerRef.current);
+          localCacheTimerRef.current = null;
+        }
+        saveToLocalCache(uid, next);
+      } else if (!localCacheTimerRef.current) {
+        localCacheTimerRef.current = window.setTimeout(() => {
+          localCacheTimerRef.current = null;
+          saveToLocalCache(uid, stateRef.current);
+        }, 180);
+      }
+
+      // 3. Durable workspace cloud + IndexedDB persistence (immediate on create/complete/delete, coalesced on ball taps)
       scheduleCloudPush(next, baseRev, false, isImmediateFlush);
     },
     [uid, enqueueLiveCommit, scheduleCloudPush]
@@ -3013,6 +3151,16 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       return active === target || stateId === target;
     };
 
+    const recentAppliedActionIds = new Set<string>();
+    const rememberAppliedActionId = (actionId?: string) => {
+      if (!actionId) return;
+      recentAppliedActionIds.add(actionId);
+      if (recentAppliedActionIds.size > 64) {
+        const oldest = recentAppliedActionIds.values().next().value;
+        if (oldest) recentAppliedActionIds.delete(oldest);
+      }
+    };
+
     const shouldAcceptOverlayUpdate = (
       prev: CricketSuiteState | null,
       meta: {
@@ -3027,8 +3175,13 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     ): { accept: boolean; allowRevisionAdopt: boolean } => {
       if (!prev) return { accept: true, allowRevisionAdopt: true };
 
-      // Exact same actionId already rendered — ignore duplicate cross-transport delivery
-      if (meta.actionId && meta.actionId === lastAppliedActionIdRef.current) {
+      // Already rendered this exact action from a faster transport (Supabase Broadcast / SSE) —
+      // ignore delayed echoes from slower backup transports so the overlay never flickers or reverts!
+      if (
+        meta.actionId &&
+        (meta.actionId === lastAppliedActionIdRef.current ||
+          recentAppliedActionIds.has(meta.actionId))
+      ) {
         return { accept: false, allowRevisionAdopt: false };
       }
 
@@ -3050,12 +3203,21 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return { accept: true, allowRevisionAdopt: false };
       }
 
-      // Any genuinely newer timestamp from any transport wins so overlay NEVER freezes
+      // Same scoring device sending a strictly older revision (e.g. slower Firestore/table commit
+      // arriving after a newer WebSocket Broadcast ball): reject so the score NEVER jumps backward!
+      const isSameDevice =
+        Boolean(meta.deviceId) &&
+        Boolean(prev.lastModifiedByDevice) &&
+        meta.deviceId === prev.lastModifiedByDevice;
+      if (isSameDevice && meta.revision < prevRev) {
+        return { accept: false, allowRevisionAdopt: false };
+      }
+
+      // Cross-device handoff or newer timestamp wins so overlay NEVER freezes after switching scorer device
       if (meta.updatedAt > prevUpdatedAt) {
         return { accept: true, allowRevisionAdopt: true };
       }
 
-      // Cross-device handoff with new actionId & changed visible scoreboard payload
       if (
         meta.nextFingerprint &&
         meta.nextFingerprint !== lastAppliedFingerprintRef.current &&
@@ -3088,6 +3250,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       currentStateRef.current = nextState;
       if (meta.actionId) {
         lastAppliedActionIdRef.current = meta.actionId;
+        rememberAppliedActionId(meta.actionId);
       }
       lastAppliedFingerprintRef.current = meta.fingerprint;
       lastDataFrameAt = Date.now();
@@ -3332,19 +3495,21 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     };
 
     // 5. Safety reconciliation poll for vMix CEF:
-    // Checks based on real DATA frames (`lastDataFrameAt`), NOT empty SSE pings,
-    // so if a WebSocket silently drops in vMix CEF, scores still recover within seconds!
+    // Checks every 2s if all push channels look down, or every 6s when idle, so vMix CEF NEVER freezes!
+    let lastFallbackPullAt = 0;
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const now = Date.now();
       const anyRealtimeConnected =
         supabaseActiveRef.current || firestoreActiveRef.current || sseStreamConnected;
-      const dataSilentMs = lastDataFrameAt > 0 ? Date.now() - lastDataFrameAt : 10_000;
-      // Poll every 4s if all push channels look down, or every 6s when idle to catch any missed vMix frame
-      if (!anyRealtimeConnected || dataSilentMs >= 6_000) {
+      const dataSilentMs = lastDataFrameAt > 0 ? now - lastDataFrameAt : 10_000;
+      const sinceLastPullMs = now - lastFallbackPullAt;
+      if (!anyRealtimeConnected || (dataSilentMs >= 6_000 && sinceLastPullMs >= 5_500)) {
+        lastFallbackPullAt = now;
         pullLatestFromAll();
       }
-    }, 4_000);
+    }, 2_000);
 
     // 6. Online / Visibility reconnect hooks
     const onOnline = () => {

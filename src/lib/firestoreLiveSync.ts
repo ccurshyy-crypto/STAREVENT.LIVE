@@ -226,17 +226,37 @@ function buildCoreScoreboardPayload(
     venue: clampString(tournament?.location || activeMatch.venue || '', 120),
   };
 
-  // Keep Firestore live doc ultra-compact (<30KB) for 100-300ms broadcast sync
-  // while preserving recent undo snapshots for cross-device undo support.
+  // Keep Firestore live doc ultra-compact (<15KB) for fast broadcast sync
+  // while preserving cached logos/photos on overlay receivers.
+  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const leanTeams: Team[] = playingTeams.map((team) => ({
+    ...team,
+    logoUrl:
+      typeof team.logoUrl === 'string' &&
+      team.logoUrl.startsWith('data:image/') &&
+      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+        ? ''
+        : team.logoUrl,
+    players: Array.isArray(team.players)
+      ? team.players.map((p) => ({
+          ...p,
+          photoUrl:
+            typeof p.photoUrl === 'string' &&
+            p.photoUrl.startsWith('data:image/') &&
+            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+              ? ''
+              : p.photoUrl,
+        }))
+      : [],
+  }));
+
   const leanMatch: CricketMatch = {
     ...activeMatch,
-    undoStack: Array.isArray(activeMatch.undoStack)
-      ? activeMatch.undoStack.slice(-5)
-      : [],
+    undoStack: [],
   };
 
   const cleanMatch = stripUndefinedDeep(leanMatch);
-  const cleanTeams = stripUndefinedDeep(playingTeams);
+  const cleanTeams = stripUndefinedDeep(leanTeams);
   const resolvedThemeUpdatedAt = Math.max(
     0,
     Number(state.user?.userThemeUpdatedAt) ||
@@ -404,7 +424,7 @@ export async function commitLiveScoreboardTransaction(params: {
   try {
     // One-time existence checks per room & match (zero reads on subsequent ball pushes!)
     if (!knownExistingRooms.has(cleanRoomId)) {
-      const existingRoom = await withTimeout(getDoc(roomRef), 8000, 'room lookup');
+      const existingRoom = await withTimeout(getDoc(roomRef), 3500, 'room lookup');
       if (existingRoom.exists()) {
         knownExistingRooms.add(cleanRoomId);
         const remoteRev = Number(existingRoom.data()?.revision || 0);
@@ -416,7 +436,7 @@ export async function commitLiveScoreboardTransaction(params: {
     }
 
     if (!knownExistingMatches.has(matchCacheKey)) {
-      const existingMatch = await withTimeout(getDoc(matchRef), 8000, 'match lookup');
+      const existingMatch = await withTimeout(getDoc(matchRef), 3500, 'match lookup');
       if (existingMatch.exists()) {
         knownExistingMatches.add(matchCacheKey);
       }
@@ -522,7 +542,7 @@ export async function commitLiveScoreboardTransaction(params: {
       };
     }
 
-    await withTimeout(batch.commit(), 9000, 'batch commit');
+    await withTimeout(batch.commit(), 4500, 'batch commit');
 
     knownExistingRooms.add(cleanRoomId);
     knownExistingMatches.add(matchCacheKey);
@@ -586,7 +606,26 @@ export function applyLiveDocToSuiteState(
     if (t?.id) nextTeamsMap.set(t.id, t);
   }
   for (const t of liveTeams) {
-    if (t?.id) nextTeamsMap.set(t.id, t);
+    if (!t?.id) continue;
+    const prevTeam = nextTeamsMap.get(t.id);
+    if (!prevTeam) {
+      nextTeamsMap.set(t.id, t);
+      continue;
+    }
+    const prevPhotos = new Map<string, string>();
+    for (const p of prevTeam.players || []) {
+      if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
+    }
+    nextTeamsMap.set(t.id, {
+      ...t,
+      logoUrl: t.logoUrl || prevTeam.logoUrl,
+      players: Array.isArray(t.players)
+        ? t.players.map((p) => ({
+            ...p,
+            photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+          }))
+        : prevTeam.players,
+    });
   }
 
   const nextMatchesMap = new Map<string, CricketMatch>();
