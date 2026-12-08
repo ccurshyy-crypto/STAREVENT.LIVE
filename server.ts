@@ -63,6 +63,7 @@ import {
   decodeSignedQuotaLedgerCookie,
   encodeSignedQuotaLedgerCookie,
   getRazorpayConfig,
+  getRazorpayConfigError,
   listAllTournamentPaymentOrdersAsync,
   submitTournamentUpiProof,
   TOURNAMENT_TICKET_PRICE_INR,
@@ -2767,7 +2768,7 @@ export function createApiApp(): express.Express {
         res.status(503).json({
           ok: false,
           configRequired: true,
-          error: 'Razorpay server keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
+          error: getRazorpayConfigError(),
         });
         return;
       }
@@ -2868,7 +2869,7 @@ export function createApiApp(): express.Express {
         res.status(503).json({
           ok: false,
           unlocked: false,
-          error: 'Razorpay credentials are not configured on the server.',
+          error: getRazorpayConfigError(),
         });
         return;
       }

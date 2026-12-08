@@ -28,8 +28,8 @@ import {
 } from '../../lib/worldCupUnlock';
 import {
   extractRazorpayFailureMessage,
-  getRazorpayKeyId,
   getWindowRazorpay,
+  isLiveRazorpayKeyId,
   loadRazorpayCheckoutScript,
   sanitizeRazorpayPrefill,
 } from '../../lib/razorpayCheckout';
@@ -293,44 +293,52 @@ export function WorldCupUnlockModal({
         contact: customerPhone.trim(),
       });
 
-      let keyToUse = getRazorpayKeyId();
-      let amountPaise = Math.max(100, Math.round(product.priceInr * 100));
-      let serverOrderId: string | null = null;
-      let razorpayOrderId: string | undefined;
+      const authHeaders = await getPaymentAuthHeaders();
+      const orderRes = await createRazorpayWorldCupOrder(authHeaders, {
+        themeId,
+        customerEmail: session?.email || '',
+        customerPhone: customerPhone.trim(),
+      });
 
-      if (serverRazorpayConfigured) {
-        const authHeaders = await getPaymentAuthHeaders();
-        const orderRes = await createRazorpayWorldCupOrder(authHeaders, {
+      if (orderRes.ok && orderRes.alreadyUnlocked && orderRes.unlocked) {
+        emitWorldCupUnlockRefresh();
+        const payload = {
           themeId,
-          customerEmail: session?.email || '',
-          customerPhone: customerPhone.trim(),
-        });
-
-        if (orderRes.ok && orderRes.alreadyUnlocked && orderRes.unlocked) {
-          emitWorldCupUnlockRefresh();
-          const payload = {
-            themeId,
-            orderId: orderRes.orderId || 'VERIFIED',
-            cfPaymentId: null,
-          };
-          setVerifiedSuccess(payload);
-          onUnlockSuccess(payload);
-          return;
-        }
-
-        if (
-          orderRes.ok &&
-          orderRes.orderId &&
-          orderRes.razorpayKeyId &&
-          orderRes.razorpayOrderId &&
-          orderRes.amountPaise
-        ) {
-          keyToUse = orderRes.razorpayKeyId;
-          amountPaise = orderRes.amountPaise;
-          serverOrderId = orderRes.orderId;
-          razorpayOrderId = orderRes.razorpayOrderId;
-        }
+          orderId: orderRes.orderId || 'VERIFIED',
+          cfPaymentId: null,
+        };
+        setVerifiedSuccess(payload);
+        onUnlockSuccess(payload);
+        return;
       }
+
+      if (
+        !orderRes.ok ||
+        !orderRes.orderId ||
+        !orderRes.razorpayKeyId ||
+        !orderRes.razorpayOrderId ||
+        !orderRes.amountPaise
+      ) {
+        setErrorMsg(
+          toSafeErrorMessage(
+            orderRes.error,
+            'Live Razorpay keys (rzp_live_...) are not configured on the server.'
+          )
+        );
+        return;
+      }
+
+      const keyToUse = orderRes.razorpayKeyId.trim();
+      if (!isLiveRazorpayKeyId(keyToUse)) {
+        setErrorMsg(
+          'Razorpay live key (rzp_live_...) is required for checkout. Please switch from test keys to live keys in server settings.'
+        );
+        return;
+      }
+
+      const amountPaise = orderRes.amountPaise;
+      const serverOrderId = orderRes.orderId;
+      const razorpayOrderId = orderRes.razorpayOrderId;
 
       let paymentSettled = false;
       setStatusMessage('Opening Razorpay Checkout...');
@@ -341,7 +349,7 @@ export function WorldCupUnlockModal({
         currency: 'INR',
         name: 'Star Event Live',
         description: product.productName,
-        ...(razorpayOrderId ? { order_id: razorpayOrderId } : {}),
+        order_id: razorpayOrderId,
         ...(safePrefill ? { prefill: safePrefill } : {}),
         theme: { color: '#FF8C00' },
         retry: { enabled: true, max_count: 2 },
@@ -359,39 +367,39 @@ export function WorldCupUnlockModal({
           if (paymentSettled) return;
           paymentSettled = true;
           const paymentId = toSafeText(resp?.razorpay_payment_id, '').trim();
-          if (!paymentId) {
+          const respOrderId = toSafeText(resp?.razorpay_order_id, razorpayOrderId).trim();
+          const respSignature = toSafeText(resp?.razorpay_signature, '').trim();
+          if (!paymentId || !respOrderId || !respSignature) {
             setStatusMessage(null);
-            setErrorMsg('Missing Razorpay Payment ID.');
+            setErrorMsg('Incomplete Razorpay verification response.');
             return;
           }
 
-          if (serverOrderId && resp?.razorpay_order_id && resp?.razorpay_signature) {
-            setVerifying(true);
-            setStatusMessage('Verifying Razorpay payment...');
-            try {
-              const authHeaders = await getPaymentAuthHeaders();
-              const verifyRes = await verifyRazorpayWorldCupOrder(authHeaders, {
-                orderId: serverOrderId,
-                razorpayOrderId: toSafeText(resp.razorpay_order_id, ''),
-                razorpayPaymentId: paymentId,
-                razorpaySignature: toSafeText(resp.razorpay_signature, ''),
-              });
-              if (!verifyRes.ok) {
-                setErrorMsg(
-                  toSafeErrorMessage(verifyRes.error, 'Razorpay signature verification failed.')
-                );
-                setStatusMessage(null);
-                return;
-              }
-            } finally {
-              setVerifying(false);
+          setVerifying(true);
+          setStatusMessage('Verifying Razorpay payment...');
+          try {
+            const verifyHeaders = await getPaymentAuthHeaders();
+            const verifyRes = await verifyRazorpayWorldCupOrder(verifyHeaders, {
+              orderId: serverOrderId,
+              razorpayOrderId: respOrderId,
+              razorpayPaymentId: paymentId,
+              razorpaySignature: respSignature,
+            });
+            if (!verifyRes.ok) {
+              setErrorMsg(
+                toSafeErrorMessage(verifyRes.error, 'Razorpay signature verification failed.')
+              );
+              setStatusMessage(null);
+              return;
             }
+          } finally {
+            setVerifying(false);
           }
 
           emitWorldCupUnlockRefresh();
           const payload = {
             themeId,
-            orderId: serverOrderId || `RZP_${Date.now()}`,
+            orderId: serverOrderId,
             cfPaymentId: paymentId,
           };
           setVerifiedSuccess(payload);

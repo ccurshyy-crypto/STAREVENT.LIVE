@@ -845,10 +845,35 @@ export function decodeSignedQuotaLedgerCookie(
   }
 }
 
-export function getRazorpayConfig(): { keyId: string; keySecret: string } | null {
-  const keyId = (process.env.RAZORPAY_KEY_ID || '').trim();
+function resolveConfiguredRazorpayKeyId(): string {
+  const serverKey = (process.env.RAZORPAY_KEY_ID || '').trim();
+  const viteKey = (process.env.VITE_RAZORPAY_KEY_ID || '').trim();
+  // Always prioritize a live key if either environment variable provides one
+  if (serverKey.startsWith('rzp_live_')) return serverKey;
+  if (viteKey.startsWith('rzp_live_')) return viteKey;
+  return serverKey || viteKey;
+}
+
+export function getRazorpayConfigStatus(): 'ready' | 'test_key_blocked' | 'missing' {
+  const keyId = resolveConfiguredRazorpayKeyId();
   const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
-  if (!keyId || !keySecret) return null;
+  if (!keyId || !keySecret) return 'missing';
+  if (!keyId.startsWith('rzp_live_')) return 'test_key_blocked';
+  return 'ready';
+}
+
+export function getRazorpayConfigError(): string {
+  const status = getRazorpayConfigStatus();
+  if (status === 'test_key_blocked') {
+    return 'Razorpay is configured with a test key. Switch RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your Razorpay Live keys (rzp_live_...) in environment settings.';
+  }
+  return 'Live Razorpay keys (RAZORPAY_KEY_ID starting with rzp_live_ and RAZORPAY_KEY_SECRET) are not configured on the server.';
+}
+
+export function getRazorpayConfig(): { keyId: string; keySecret: string } | null {
+  const keyId = resolveConfiguredRazorpayKeyId();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+  if (!keyId || !keySecret || !keyId.startsWith('rzp_live_')) return null;
   return { keyId, keySecret };
 }
 
@@ -1390,7 +1415,7 @@ export async function createTournamentRazorpayOrder(params: {
     return {
       ok: false,
       status: 503,
-      error: 'Razorpay gateway keys are not configured on the server. Please use UPI QR.',
+      error: getRazorpayConfigError(),
     };
   }
   const requestedDays = params.selectedDays ?? params.ticketsCount ?? 1;
@@ -1500,37 +1525,27 @@ export async function verifyTournamentRazorpayPayment(params: {
   const cleanOrderId = sanitizeOrderId(params.orderId) || generateTournamentOrderId('TQRZP');
   const cleanPaymentId = String(params.razorpayPaymentId || '').trim();
 
-  if (cfg) {
-    if (!params.razorpayOrderId || !cleanPaymentId || !params.razorpaySignature) {
-      return { ok: false, status: 400, error: 'Razorpay payment verification fields are required.' };
-    }
+  if (!cfg) {
+    return { ok: false, status: 503, error: getRazorpayConfigError() };
+  }
 
-    // Always verify cryptographic HMAC-SHA256 Razorpay signature when server secret is configured
-    const expectedSig = crypto
-      .createHmac('sha256', cfg.keySecret)
-      .update(`${params.razorpayOrderId}|${cleanPaymentId}`)
-      .digest('hex');
+  if (!params.razorpayOrderId || !cleanPaymentId || !params.razorpaySignature) {
+    return { ok: false, status: 400, error: 'Razorpay payment verification fields are required.' };
+  }
 
-    const providedBuf = Buffer.from(String(params.razorpaySignature || ''), 'utf8');
-    const expectedBuf = Buffer.from(expectedSig, 'utf8');
-    if (
-      providedBuf.length !== expectedBuf.length ||
-      !crypto.timingSafeEqual(providedBuf, expectedBuf)
-    ) {
-      return { ok: false, status: 400, error: 'Invalid Razorpay payment signature.' };
-    }
-  } else {
-    const isTestKey =
-      (process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || 'rzp_test_').startsWith(
-        'rzp_test_'
-      );
-    const allowPreviewTest = process.env.NODE_ENV !== 'production' || isTestKey;
-    if (!allowPreviewTest) {
-      return { ok: false, status: 503, error: 'Razorpay is not configured on the server.' };
-    }
-    if (!/^pay_[A-Za-z0-9]{8,40}$/.test(cleanPaymentId)) {
-      return { ok: false, status: 400, error: 'Valid Razorpay payment ID is required.' };
-    }
+  // Always verify cryptographic HMAC-SHA256 Razorpay signature using live server secret
+  const expectedSig = crypto
+    .createHmac('sha256', cfg.keySecret)
+    .update(`${params.razorpayOrderId}|${cleanPaymentId}`)
+    .digest('hex');
+
+  const providedBuf = Buffer.from(String(params.razorpaySignature || ''), 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (
+    providedBuf.length !== expectedBuf.length ||
+    !crypto.timingSafeEqual(providedBuf, expectedBuf)
+  ) {
+    return { ok: false, status: 400, error: 'Invalid Razorpay payment signature.' };
   }
 
   return withCustomerLock(cleanCustomerId, async () => {

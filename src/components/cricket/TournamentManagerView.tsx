@@ -700,7 +700,7 @@ export function TournamentManagerView({
                   Pay-Per-Day Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR}/Day (1–30 Days)
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Choose 1 to 30 days at ₹{HOSTING_PRICE_PER_DAY_INR}/day via UPI QR (12-digit UTR) or Razorpay · Balance Tickets:{' '}
+                  Choose 1 to 30 days at ₹{HOSTING_PRICE_PER_DAY_INR}/day via Instant Razorpay Checkout · Balance Days:{' '}
                   <strong className="font-mono text-[#EA580C] text-xs">
                     {quota.balanceTickets}
                   </strong>

@@ -1,7 +1,14 @@
 import { toSafeErrorMessage } from './safeRender';
 
 export const RAZORPAY_CHECKOUT_SCRIPT_URL = 'https://checkout.razorpay.com/v1/checkout.js';
-export const DEFAULT_RAZORPAY_KEY_ID = 'rzp_test_U9FyjmtFfLY6PVY';
+
+export function isLiveRazorpayKeyId(keyId: string): boolean {
+  return /^rzp_live_[A-Za-z0-9]+$/.test(keyId.trim());
+}
+
+export function isTestRazorpayKeyId(keyId: string): boolean {
+  return keyId.trim().startsWith('rzp_test_');
+}
 
 export interface RazorpayCheckoutSuccessResponse {
   razorpay_payment_id: string;
@@ -69,7 +76,7 @@ export function getRazorpayKeyId(): string {
     typeof import.meta !== 'undefined'
       ? ((import.meta.env?.VITE_RAZORPAY_KEY_ID as string | undefined) || '').trim()
       : '';
-  return fromEnv || DEFAULT_RAZORPAY_KEY_ID;
+  return isLiveRazorpayKeyId(fromEnv) ? fromEnv : '';
 }
 
 export function getWindowRazorpay(): RazorpayConstructor | null {

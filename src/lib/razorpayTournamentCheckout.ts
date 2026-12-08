@@ -1,7 +1,7 @@
 import {
   extractRazorpayFailureMessage,
-  getRazorpayKeyId,
   getWindowRazorpay,
+  isLiveRazorpayKeyId,
   loadRazorpayCheckoutScript,
   sanitizeRazorpayPrefill,
 } from './razorpayCheckout';
@@ -55,7 +55,6 @@ export async function launchRazorpayTournamentCheckout(
 ): Promise<void> {
   const safeDays = clampTournamentDays(params.selectedDays, 1);
   const totalAmountInr = safeDays * TOURNAMENT_TICKET_PRICE_INR;
-  const fallbackAmountPaise = Math.max(100, Math.round(totalAmountInr * 100));
 
   params.onStatusChange?.('loading');
 
@@ -74,12 +73,7 @@ export async function launchRazorpayTournamentCheckout(
       return;
     }
 
-    let keyToUse = getRazorpayKeyId();
-    let amountPaise = fallbackAmountPaise;
-    let internalOrderId: string | null = null;
-    let razorpayOrderId: string | undefined;
-
-    // Create server-side Razorpay order first so signature verification & DB persistence run cleanly
+    // Create server-side live Razorpay order so live keys & HMAC signature verification run cleanly
     const orderRes = await createTournamentRazorpayOrderApi(authHeaders, {
       ticketsCount: safeDays,
       selectedDays: safeDays,
@@ -87,26 +81,41 @@ export async function launchRazorpayTournamentCheckout(
       customerMobile: params.customerMobile,
     });
 
-    if (
-      orderRes.ok &&
-      orderRes.order &&
-      orderRes.razorpayKeyId &&
-      orderRes.razorpayOrderId &&
-      orderRes.amountPaise
-    ) {
-      keyToUse = orderRes.razorpayKeyId;
-      amountPaise = orderRes.amountPaise;
-      internalOrderId = orderRes.order.order_id;
-      razorpayOrderId = orderRes.razorpayOrderId;
-    } else if (orderRes.httpStatus === 401) {
+    if (orderRes.httpStatus === 401) {
       params.onStatusChange?.('idle');
       params.onError(toSafeErrorMessage(orderRes.error, 'Please sign in again to make payment.'));
       return;
-    } else if (orderRes.httpStatus === 400) {
+    }
+
+    if (
+      !orderRes.ok ||
+      !orderRes.order ||
+      !orderRes.razorpayKeyId ||
+      !orderRes.razorpayOrderId ||
+      !orderRes.amountPaise
+    ) {
       params.onStatusChange?.('idle');
-      params.onError(toSafeErrorMessage(orderRes.error, 'Invalid tournament days selected.'));
+      params.onError(
+        toSafeErrorMessage(
+          orderRes.error,
+          'Live Razorpay payment gateway is not configured on the server. Please add your live RAZORPAY_KEY_ID (rzp_live_...) and RAZORPAY_KEY_SECRET.'
+        )
+      );
       return;
     }
+
+    const keyToUse = orderRes.razorpayKeyId.trim();
+    if (!isLiveRazorpayKeyId(keyToUse)) {
+      params.onStatusChange?.('idle');
+      params.onError(
+        'Razorpay live key (rzp_live_...) is required for checkout. Please switch from test keys to live keys in server settings.'
+      );
+      return;
+    }
+
+    const amountPaise = orderRes.amountPaise;
+    const internalOrderId = orderRes.order.order_id;
+    const razorpayOrderId = orderRes.razorpayOrderId;
 
     const safePrefill = sanitizeRazorpayPrefill({
       name: params.customerName,
@@ -158,132 +167,82 @@ export async function launchRazorpayTournamentCheckout(
         const respOrderId = toSafeText(resp?.razorpay_order_id, razorpayOrderId || '').trim();
         const respSignature = toSafeText(resp?.razorpay_signature, '').trim();
 
-        if (!paymentId) {
+        if (!paymentId || !respOrderId || !respSignature) {
           params.onStatusChange?.('idle');
-          params.onError('Razorpay payment ID was not returned. Please try again.');
+          params.onError('Incomplete Razorpay verification response. Please try again.');
           return;
         }
 
-        // Verify payment & persist to backend ledger
-        if (internalOrderId && respOrderId && respSignature) {
-          try {
-            const verifyHeaders = await params.getPaymentAuthHeaders();
-            const verifyRes = await verifyTournamentRazorpayApi(verifyHeaders, {
-              orderId: internalOrderId,
-              razorpayOrderId: respOrderId,
-              razorpayPaymentId: paymentId,
-              razorpaySignature: respSignature,
-              selectedDays: safeDays,
-            });
-
-            if (verifyRes.ok && verifyRes.order) {
-              emitTournamentQuotaRefresh();
-              const validDays = clampTournamentDays(
-                verifyRes.quotaUnlock?.validDays ??
-                  verifyRes.order.validDays ??
-                  verifyRes.order.tickets_count,
-                safeDays
-              );
-              const createdAt =
-                verifyRes.quotaUnlock?.createdAt ||
-                verifyRes.order.paid_at ||
-                new Date().toISOString();
-              const createdMs = Date.parse(createdAt) || Date.now();
-              const expiresAt =
-                verifyRes.quotaUnlock?.expiresAt ||
-                verifyRes.order.expiresAt ||
-                new Date(createdMs + validDays * MS_PER_DAY).toISOString();
-              const nextBalance =
-                typeof verifyRes.balanceTickets === 'number'
-                  ? verifyRes.balanceTickets
-                  : validDays;
-
-              const verified: VerifiedRazorpayTournamentPayment = {
-                balanceTickets: nextBalance,
-                orderId: verifyRes.order.order_id,
-                razorpayOrderId: respOrderId,
-                paymentMethod: 'razorpay',
-                paymentId,
-                utr: null,
-                validDays,
-                amountPaid:
-                  verifyRes.order.total_amount_inr || validDays * TOURNAMENT_TICKET_PRICE_INR,
-                createdAt,
-                expiresAt,
-                status: 'active',
-              };
-              params.onStatusChange?.('idle');
-              await params.onSuccess(verified);
-              return;
-            }
-
-            params.onStatusChange?.('idle');
-            params.onError(
-              toSafeErrorMessage(
-                verifyRes.error,
-                'Razorpay payment signature verification failed.'
-              )
-            );
-            return;
-          } catch (verifyErr) {
-            params.onStatusChange?.('idle');
-            params.onError(
-              toSafeErrorMessage(
-                verifyErr,
-                'Could not verify Razorpay payment on the server. Please retry.'
-              )
-            );
-            return;
-          }
-        }
-
-        // Client test-mode fallback when server RAZORPAY_KEY_SECRET is not configured:
-        // Record via backend verify endpoint if available, then unlock immediately.
-        let recordedBalance = safeDays;
-        let resolvedOrderId = respOrderId || `TQRZP_${Date.now()}`;
-        let createdAt = new Date().toISOString();
-        let expiresAt = new Date(Date.now() + safeDays * MS_PER_DAY).toISOString();
-
+        // Strictly verify payment signature & persist to backend ledger
         try {
           const verifyHeaders = await params.getPaymentAuthHeaders();
           const verifyRes = await verifyTournamentRazorpayApi(verifyHeaders, {
-            orderId: resolvedOrderId,
-            razorpayOrderId: respOrderId || resolvedOrderId,
+            orderId: internalOrderId,
+            razorpayOrderId: respOrderId,
             razorpayPaymentId: paymentId,
-            razorpaySignature: respSignature || '',
+            razorpaySignature: respSignature,
             selectedDays: safeDays,
           });
+
           if (verifyRes.ok && verifyRes.order) {
-            recordedBalance =
+            emitTournamentQuotaRefresh();
+            const validDays = clampTournamentDays(
+              verifyRes.quotaUnlock?.validDays ??
+                verifyRes.order.validDays ??
+                verifyRes.order.tickets_count,
+              safeDays
+            );
+            const createdAt =
+              verifyRes.quotaUnlock?.createdAt ||
+              verifyRes.order.paid_at ||
+              new Date().toISOString();
+            const createdMs = Date.parse(createdAt) || Date.now();
+            const expiresAt =
+              verifyRes.quotaUnlock?.expiresAt ||
+              verifyRes.order.expiresAt ||
+              new Date(createdMs + validDays * MS_PER_DAY).toISOString();
+            const nextBalance =
               typeof verifyRes.balanceTickets === 'number'
                 ? verifyRes.balanceTickets
-                : safeDays;
-            resolvedOrderId = verifyRes.order.order_id;
-            createdAt =
-              verifyRes.quotaUnlock?.createdAt || verifyRes.order.paid_at || createdAt;
-            expiresAt =
-              verifyRes.quotaUnlock?.expiresAt || verifyRes.order.expiresAt || expiresAt;
-          }
-        } catch {
-          // Proceed with verified Razorpay client paymentId in preview/test mode
-        }
+                : validDays;
 
-        emitTournamentQuotaRefresh();
-        const result: VerifiedRazorpayTournamentPayment = {
-          balanceTickets: recordedBalance,
-          orderId: resolvedOrderId,
-          razorpayOrderId: respOrderId || undefined,
-          paymentMethod: 'razorpay',
-          paymentId,
-          utr: null,
-          validDays: safeDays,
-          amountPaid: totalAmountInr,
-          createdAt,
-          expiresAt,
-          status: 'active',
-        };
-        params.onStatusChange?.('idle');
-        await params.onSuccess(result);
+            const verified: VerifiedRazorpayTournamentPayment = {
+              balanceTickets: nextBalance,
+              orderId: verifyRes.order.order_id,
+              razorpayOrderId: respOrderId,
+              paymentMethod: 'razorpay',
+              paymentId,
+              utr: null,
+              validDays,
+              amountPaid:
+                verifyRes.order.total_amount_inr || validDays * TOURNAMENT_TICKET_PRICE_INR,
+              createdAt,
+              expiresAt,
+              status: 'active',
+            };
+            params.onStatusChange?.('idle');
+            await params.onSuccess(verified);
+            return;
+          }
+
+          params.onStatusChange?.('idle');
+          params.onError(
+            toSafeErrorMessage(
+              verifyRes.error,
+              'Razorpay payment signature verification failed.'
+            )
+          );
+          return;
+        } catch (verifyErr) {
+          params.onStatusChange?.('idle');
+          params.onError(
+            toSafeErrorMessage(
+              verifyErr,
+              'Could not verify Razorpay payment on the server. Please retry.'
+            )
+          );
+          return;
+        }
       },
     });
 
