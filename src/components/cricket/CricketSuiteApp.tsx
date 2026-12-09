@@ -26,7 +26,10 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { UnlockedOverlaySession } from '../../context/OverlayAccessContext';
+import {
+  getSessionCloudUserKey,
+  UnlockedOverlaySession,
+} from '../../context/OverlayAccessContext';
 import {
   getActiveTournament,
   isMatchLockedByNewerMatch,
@@ -82,7 +85,8 @@ export function CricketSuiteApp({
     syncNow,
   } = useCricketSuiteStore(
     session.accessId,
-    session.label || undefined
+    session.label || undefined,
+    getSessionCloudUserKey(session)
   );
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(

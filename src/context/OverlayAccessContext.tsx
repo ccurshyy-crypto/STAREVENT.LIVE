@@ -13,6 +13,8 @@ import {
 } from '../lib/supabaseClient';
 import { auth as firebaseAuth } from '../firebase';
 
+import { normalizeCloudUserKey } from '../lib/supabaseWorkspaceSync';
+
 export interface OverlayAccessKeyRow {
   id?: string | number;
   access_id: string;
@@ -29,6 +31,21 @@ export interface UnlockedOverlaySession {
   authType?: 'supabase_auth' | 'access_key';
   userId?: string;
   email?: string;
+  normalizedUserKey?: string;
+}
+
+export function getSessionCloudUserKey(
+  session: Pick<UnlockedOverlaySession, 'accessId' | 'email' | 'normalizedUserKey'> | null | undefined
+): string {
+  if (!session) return '';
+  if (session.normalizedUserKey && session.normalizedUserKey.trim()) {
+    return normalizeCloudUserKey(session.normalizedUserKey);
+  }
+  const emailLower =
+    typeof session.email === 'string' && session.email.includes('@')
+      ? session.email.trim().toLowerCase()
+      : '';
+  return normalizeCloudUserKey(emailLower || session.accessId);
 }
 
 const STORAGE_KEY = 'starevent_overlay_access_v1';
@@ -42,8 +59,13 @@ function loadStoredSession(): UnlockedOverlaySession | null {
     if (!parsed || typeof parsed.accessId !== 'string' || !parsed.accessId.trim()) {
       return null;
     }
+    const email =
+      typeof parsed.email === 'string' && parsed.email.trim()
+        ? parsed.email.trim().toLowerCase()
+        : undefined;
+    const accessId = parsed.accessId.trim();
     return {
-      accessId: parsed.accessId.trim(),
+      accessId,
       label: typeof parsed.label === 'string' ? parsed.label : '',
       unlockedAt:
         typeof parsed.unlockedAt === 'number' && Number.isFinite(parsed.unlockedAt)
@@ -54,7 +76,10 @@ function loadStoredSession(): UnlockedOverlaySession | null {
           ? parsed.authType
           : 'access_key',
       userId: typeof parsed.userId === 'string' ? parsed.userId : undefined,
-      email: typeof parsed.email === 'string' ? parsed.email : undefined,
+      email,
+      normalizedUserKey: normalizeCloudUserKey(
+        parsed.normalizedUserKey || email || accessId
+      ),
     };
   } catch {
     return null;
@@ -214,13 +239,46 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setIsOwnerAccount(serverOwnerAuthorized);
 
+        // 0.5. Check shared server HttpOnly session cookie (works identically on www.starevent.live & starevent.live)
+        type ServerSessionPayload = {
+          authenticated?: boolean;
+          customerId?: string;
+          normalizedUserKey?: string;
+          email?: string;
+          label?: string;
+          isOwnerAccount?: boolean;
+          authSource?: string;
+        };
+        let serverSession: ServerSessionPayload | null = null;
+        try {
+          const sessRes = await fetch('/api/customer-auth/session', {
+            cache: 'no-store',
+            credentials: 'include',
+          });
+          if (sessRes.ok) {
+            serverSession = (await sessRes.json().catch(() => null)) as ServerSessionPayload | null;
+          }
+        } catch {
+          serverSession = null;
+        }
+        if (!active) return;
+        if (serverSession?.isOwnerAccount) {
+          serverOwnerAuthorized = true;
+          setIsOwnerAccount(true);
+        }
+
         const supabase = getSupabaseClient();
         const current = loadStoredSession();
 
         // 1. If stored session is an overlay_access_keys session, re-verify it directly
         if (current && current.authType !== 'supabase_auth') {
           if (serverOwnerAuthorized) {
-            setSession(current);
+            const ownerRefreshed: UnlockedOverlaySession = {
+              ...current,
+              normalizedUserKey: normalizeCloudUserKey(current.email || current.accessId),
+            };
+            setSession(ownerRefreshed);
+            persistSession(ownerRefreshed);
             return;
           }
 
@@ -246,11 +304,13 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               setSession(null);
               persistSession(null);
             } else {
+              const cleanAccessId = String(exactRow.access_id).trim();
               const refreshed: UnlockedOverlaySession = {
-                accessId: String(exactRow.access_id).trim(),
+                accessId: cleanAccessId,
                 label: typeof exactRow.label === 'string' ? exactRow.label : '',
                 unlockedAt: current.unlockedAt,
                 authType: 'access_key',
+                normalizedUserKey: normalizeCloudUserKey(cleanAccessId),
               };
               setSession(refreshed);
               persistSession(refreshed);
@@ -300,20 +360,74 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             profileUid,
             authUser.user_metadata?.uid
           );
+          const emailLower = authUser.email ? authUser.email.trim().toLowerCase() : undefined;
+
+          // Ensure shared .starevent.live HttpOnly session cookie is synced across www & non-www
+          try {
+            const { data: sbSessionData } = await supabase.auth.getSession();
+            const sbAccessToken = sbSessionData?.session?.access_token;
+            if (sbAccessToken && !serverSession?.authenticated) {
+              const syncRes = await fetch('/api/customer-auth/sync-supabase', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  Authorization: `Bearer ${sbAccessToken}`,
+                  'X-Requested-With': 'XMLHttpRequest',
+                },
+              });
+              const syncJson = (await syncRes.json().catch(() => null)) as {
+                ok?: boolean;
+                token?: string;
+              } | null;
+              if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
+                setCustomerBearerToken(syncJson.token);
+              }
+            }
+          } catch {
+            // Non-fatal
+          }
+
+          if (!active) return;
           const refreshed: UnlockedOverlaySession = {
             accessId: workspaceUid,
-            label: profileName || authUser.email || workspaceUid,
+            label: profileName || emailLower || workspaceUid,
             unlockedAt: Date.now(),
             authType: 'supabase_auth',
             userId: authUser.id,
-            email: authUser.email || undefined,
+            email: emailLower,
+            normalizedUserKey: normalizeCloudUserKey(emailLower || workspaceUid),
           };
           setSession(refreshed);
           persistSession(refreshed);
           return;
         }
 
-        // 3. No active session
+        // 3. Restore session from shared .starevent.live HttpOnly cookie when switching between www & non-www
+        if (serverSession?.authenticated && serverSession.customerId) {
+          const restoredAccessId = String(serverSession.customerId).trim();
+          const restoredEmail =
+            typeof serverSession.email === 'string' && serverSession.email.includes('@')
+              ? serverSession.email.trim().toLowerCase()
+              : undefined;
+          const restored: UnlockedOverlaySession = {
+            accessId: restoredAccessId,
+            label:
+              typeof serverSession.label === 'string' && serverSession.label.trim()
+                ? serverSession.label.trim()
+                : restoredEmail || restoredAccessId,
+            unlockedAt: Date.now(),
+            authType: restoredEmail ? 'supabase_auth' : 'access_key',
+            email: restoredEmail,
+            normalizedUserKey: normalizeCloudUserKey(
+              serverSession.normalizedUserKey || restoredEmail || restoredAccessId
+            ),
+          };
+          setSession(restored);
+          persistSession(restored);
+          return;
+        }
+
+        // 4. No active session
         setSession(null);
         if (current?.authType === 'supabase_auth') {
           persistSession(null);
@@ -376,11 +490,13 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             setOwnerGateToken(
               typeof srvJson.ownerGateToken === 'string' ? srvJson.ownerGateToken : ''
             );
+            const ownerAccessId = String(srvJson.customerId || trimmedId).trim().toUpperCase();
             const nextSession: UnlockedOverlaySession = {
-              accessId: String(srvJson.customerId || trimmedId).trim().toUpperCase(),
+              accessId: ownerAccessId,
               label: typeof srvJson.label === 'string' ? srvJson.label : '',
               unlockedAt: Date.now(),
               authType: 'access_key',
+              normalizedUserKey: normalizeCloudUserKey(ownerAccessId),
             };
             setSession(nextSession);
             persistSession(nextSession);
@@ -455,6 +571,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 label: typeof matched.label === 'string' ? matched.label : '',
                 unlockedAt: Date.now(),
                 authType: 'access_key',
+                normalizedUserKey: normalizeCloudUserKey(canonicalAccessId),
               };
 
               setSession(nextSession);
@@ -533,14 +650,40 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             profileUid,
             authUser.user_metadata?.uid
           );
+          const normalizedEmail = (authUser.email || email).trim().toLowerCase();
+
+          // Sync Supabase login to shared .starevent.live HttpOnly cookie so www & non-www share auth
+          try {
+            const sbToken = data.session?.access_token;
+            if (sbToken) {
+              const syncRes = await fetch('/api/customer-auth/sync-supabase', {
+                method: 'POST',
+                credentials: 'include',
+                headers: {
+                  Authorization: `Bearer ${sbToken}`,
+                  'X-Requested-With': 'XMLHttpRequest',
+                },
+              });
+              const syncJson = (await syncRes.json().catch(() => null)) as {
+                ok?: boolean;
+                token?: string;
+              } | null;
+              if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
+                setCustomerBearerToken(syncJson.token);
+              }
+            }
+          } catch {
+            // Non-fatal
+          }
 
           const nextSession: UnlockedOverlaySession = {
             accessId: workspaceUid,
-            label: profileName || authUser.email || workspaceUid,
+            label: profileName || normalizedEmail || workspaceUid,
             unlockedAt: Date.now(),
             authType: 'supabase_auth',
             userId: authUser.id,
-            email: authUser.email || email,
+            email: normalizedEmail,
+            normalizedUserKey: normalizeCloudUserKey(normalizedEmail || workspaceUid),
           };
 
           setSession(nextSession);

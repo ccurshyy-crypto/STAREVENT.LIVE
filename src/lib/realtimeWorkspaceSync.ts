@@ -1,6 +1,6 @@
 import type { CricketSuiteState } from '../types/cricketSuite';
 import type { FirestoreConnectionStatus } from './firestoreLiveSync';
-import { sanitizeLiveRoomId } from './realtimeLiveSync';
+import { normalizeCloudUserKey } from './supabaseWorkspaceSync';
 
 export interface ServerWorkspaceFetchResult {
   ok: boolean;
@@ -35,6 +35,7 @@ export interface ServerWorkspaceEvent {
   updatedAt: number;
   deviceId: string;
   actionId?: string;
+  explicitDeletion?: boolean;
   workspace: CricketSuiteState;
 }
 
@@ -69,7 +70,7 @@ export async function fetchServerWorkspace(
     return { ok: false, offline: true, state: null, error: 'Device is offline.' };
   }
 
-  const cleanRoomId = sanitizeLiveRoomId(roomId);
+  const cleanRoomId = normalizeCloudUserKey(roomId);
   try {
     const res = await fetchWithTimeout(
       `/api/workspace-sync/${encodeURIComponent(cleanRoomId)}`,
@@ -168,6 +169,7 @@ export async function pushServerWorkspace(params: {
   deviceId: string;
   actionId: string;
   allowDestructiveReset?: boolean;
+  explicitDeletion?: boolean;
 }): Promise<ServerWorkspacePushResult> {
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Not running in browser.' };
@@ -176,7 +178,7 @@ export async function pushServerWorkspace(params: {
     return { ok: false, offline: true, error: 'Device is offline.' };
   }
 
-  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  const cleanRoomId = normalizeCloudUserKey(params.roomId);
   const startedAt = performance.now();
   const payload = prepareWorkspacePayloadForUpload(params.state, cleanRoomId);
 
@@ -186,6 +188,7 @@ export async function pushServerWorkspace(params: {
       deviceId: params.deviceId,
       actionId: params.actionId,
       allowDestructiveReset: Boolean(params.allowDestructiveReset),
+      explicitDeletion: Boolean(params.explicitDeletion),
     });
 
     const res = await fetchWithTimeout(
@@ -264,7 +267,7 @@ export function subscribeServerWorkspaceStream(params: {
     return () => {};
   }
 
-  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  const cleanRoomId = normalizeCloudUserKey(params.roomId);
   const url = `/api/workspace-sync/${encodeURIComponent(cleanRoomId)}/stream`;
 
   let closed = false;
@@ -347,6 +350,7 @@ export function subscribeServerWorkspaceStream(params: {
           updatedAt: Number(parsed.updatedAt) || Date.now(),
           deviceId: typeof parsed.deviceId === 'string' ? parsed.deviceId : '',
           actionId: typeof parsed.actionId === 'string' ? parsed.actionId : undefined,
+          explicitDeletion: Boolean(parsed.explicitDeletion),
           workspace: {
             ...parsed.workspace,
             uid: cleanRoomId,

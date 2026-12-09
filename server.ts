@@ -366,11 +366,77 @@ function parseCookieHeader(headerValue: string | undefined): Record<string, stri
   return out;
 }
 
-function setTournamentQuotaLedgerCookie(res: express.Response, signedValue: string): void {
-  if (!signedValue || signedValue.length > 3600) return;
+function extractRequestHost(req: express.Request | undefined): string {
+  if (!req) return '';
+  return String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+}
+
+function stripPort(host: string): string {
+  return host.replace(/:\d+$/, '');
+}
+
+function normalizeStarEventHost(host: string): string {
+  const bare = stripPort(host.trim().toLowerCase());
+  if (bare === 'www.starevent.live' || bare === 'starevent.live') {
+    return 'starevent.live';
+  }
+  return bare;
+}
+
+function getSharedCookieDomain(req: express.Request | undefined): string | undefined {
+  const hostname = stripPort(extractRequestHost(req));
+  if (
+    hostname === 'starevent.live' ||
+    hostname === 'www.starevent.live' ||
+    hostname.endsWith('.starevent.live')
+  ) {
+    return '.starevent.live';
+  }
+  return undefined;
+}
+
+function appendSharedCookie(
+  res: express.Response,
+  name: string,
+  encodedValue: string,
+  maxAgeSec: number
+): void {
+  const req = res.req as express.Request | undefined;
+  const sharedDomain = getSharedCookieDomain(req);
+  const domainPart = sharedDomain ? `; Domain=${sharedDomain}` : '';
   res.append(
     'Set-Cookie',
-    `${TOURNAMENT_QUOTA_LEDGER_COOKIE}=${encodeURIComponent(signedValue)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${QUOTA_LEDGER_TTL_SEC}`
+    `${name}=${encodedValue}; Path=/${domainPart}; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSec}`
+  );
+}
+
+function appendClearSharedCookie(res: express.Response, name: string): void {
+  const req = res.req as express.Request | undefined;
+  const sharedDomain = getSharedCookieDomain(req);
+  // Clear host-only cookie
+  res.append(
+    'Set-Cookie',
+    `${name}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+  );
+  // Also clear root-domain cookie so www and non-www stay cleanly synchronized on logout
+  if (sharedDomain) {
+    res.append(
+      'Set-Cookie',
+      `${name}=; Path=/; Domain=${sharedDomain}; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
+    );
+  }
+}
+
+function setTournamentQuotaLedgerCookie(res: express.Response, signedValue: string): void {
+  if (!signedValue || signedValue.length > 3600) return;
+  appendSharedCookie(
+    res,
+    TOURNAMENT_QUOTA_LEDGER_COOKIE,
+    encodeURIComponent(signedValue),
+    QUOTA_LEDGER_TTL_SEC
   );
 }
 
@@ -382,56 +448,58 @@ function verifyCookieOriginOrCsrfHeader(req: express.Request): boolean {
   if (!origin || typeof origin !== 'string') return false;
   try {
     const parsedOrigin = new URL(origin);
-    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
-    return Boolean(expectedHost) && parsedOrigin.host.toLowerCase() === expectedHost;
+    const expectedHost = extractRequestHost(req);
+    if (!expectedHost) return false;
+    if (parsedOrigin.host.toLowerCase() === expectedHost) {
+      return true;
+    }
+    // Treat www.starevent.live and starevent.live as the exact same first-party origin
+    return (
+      normalizeStarEventHost(parsedOrigin.host) === 'starevent.live' &&
+      normalizeStarEventHost(expectedHost) === 'starevent.live'
+    );
   } catch {
     return false;
   }
 }
 
 function setCustomerSessionCookie(res: express.Response, token: string): void {
-  res.append(
-    'Set-Cookie',
-    `${CUSTOMER_SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+  appendSharedCookie(
+    res,
+    CUSTOMER_SESSION_COOKIE,
+    encodeURIComponent(token),
+    Math.floor(SESSION_TTL_MS / 1000)
   );
 }
 
 function clearCustomerSessionCookie(res: express.Response): void {
-  res.append(
-    'Set-Cookie',
-    `${CUSTOMER_SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
-  );
+  appendClearSharedCookie(res, CUSTOMER_SESSION_COOKIE);
 }
 
 function setOwnerGateCookie(res: express.Response, token: string): void {
-  res.append(
-    'Set-Cookie',
-    `${OWNER_GATE_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+  appendSharedCookie(
+    res,
+    OWNER_GATE_COOKIE,
+    encodeURIComponent(token),
+    Math.floor(SESSION_TTL_MS / 1000)
   );
 }
 
 function clearOwnerGateCookie(res: express.Response): void {
-  res.append(
-    'Set-Cookie',
-    `${OWNER_GATE_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
-  );
+  appendClearSharedCookie(res, OWNER_GATE_COOKIE);
 }
 
 function setOwnerAdminCookie(res: express.Response, token: string): void {
-  res.append(
-    'Set-Cookie',
-    `${OWNER_ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`
+  appendSharedCookie(
+    res,
+    OWNER_ADMIN_COOKIE,
+    encodeURIComponent(token),
+    Math.floor(SESSION_TTL_MS / 1000)
   );
 }
 
 function clearOwnerAdminCookie(res: express.Response): void {
-  res.append(
-    'Set-Cookie',
-    `${OWNER_ADMIN_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`
-  );
+  appendClearSharedCookie(res, OWNER_ADMIN_COOKIE);
 }
 
 function hasValidOwnerGate(req: express.Request): boolean {
@@ -1148,9 +1216,10 @@ export function createApiApp(): express.Express {
 
   // =========================================================================
   // 0.6 MULTI-DEVICE SHARED WORKSPACE SYNC HUB (TEAMS, MATCHES, TOURNAMENTS)
-  //     Persists full room workspaces durably on disk (/tmp/starevent-workspaces)
-  //     and streams instant SSE updates so teams/matches created on mobile appear
-  //     immediately on PC and other devices using the same Access ID.
+  //     Persists full user workspaces directly in Supabase (`live_scoreboards`,
+  //     `match_id = 'ws:' + normalized_lowercase_user_key`, `sport = 'cricket_workspace'`)
+  //     so Mobile & PC on any server instance or www/non-www domain always read
+  //     and write the exact same cloud database record with instant SSE fan-out.
   // =========================================================================
   interface WorkspaceSyncRecord {
     roomId: string;
@@ -1162,7 +1231,8 @@ export function createApiApp(): express.Express {
     recentActionIds: string[];
   }
 
-  const WORKSPACE_STORE_DIR = path.join('/tmp', 'starevent-workspaces');
+  const WORKSPACE_STORE_DIR = path.resolve('/tmp', 'starevent-workspaces');
+  const WORKSPACE_CLOUD_SPORT = 'cricket_workspace';
   const MAX_WORKSPACE_ROOMS = 500;
   const workspaceSyncRooms = new Map<string, WorkspaceSyncRecord>();
   const workspaceSyncSubscribers = new Map<string, Set<express.Response>>();
@@ -1174,9 +1244,40 @@ export function createApiApp(): express.Express {
     // ignore if directory cannot be pre-created; retried on write
   }
 
-  function getWorkspaceDiskPath(roomKey: string): string {
-    const safeFile = normalizeSyncRoomKey(roomKey) || 'DEFAULT_ROOM';
-    return path.join(WORKSPACE_STORE_DIR, `${safeFile}.json`);
+  function isValidWorkspaceKeyParam(raw: unknown): boolean {
+    return typeof raw === 'string' && /^[a-zA-Z0-9@._-]{1,128}$/.test(raw.trim());
+  }
+
+  function normalizeWorkspaceUserKey(raw: unknown): string {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/[^a-z0-9@._-]/g, '_')
+      .slice(0, 96);
+  }
+
+  function getWorkspaceCloudRowId(userKey: string): string {
+    return `ws:${normalizeWorkspaceUserKey(userKey)}`;
+  }
+
+  function getWorkspaceServerSupabaseClient(): SupabaseClient {
+    return (
+      getSupabaseAdminClient() ||
+      createClient(getServerSupabaseUrl(), getServerSupabasePublicAnonKey(), {
+        auth: { autoRefreshToken: false, persistSession: false },
+      })
+    );
+  }
+
+  function getWorkspaceDiskPath(userKey: string): string {
+    const safeFile =
+      normalizeWorkspaceUserKey(userKey).replace(/[^a-z0-9_-]/g, '_') || 'default_room';
+    const resolved = path.resolve(WORKSPACE_STORE_DIR, `${safeFile}.json`);
+    if (!resolved.startsWith(WORKSPACE_STORE_DIR + path.sep)) {
+      throw new Error('Invalid workspace storage path.');
+    }
+    return resolved;
   }
 
   function countWorkspaceEntities(ws: Record<string, unknown> | null | undefined): number {
@@ -1187,12 +1288,126 @@ export function createApiApp(): express.Express {
     return t + tm + m;
   }
 
-  function loadWorkspaceFromDisk(roomKey: string): WorkspaceSyncRecord | null {
-    const existingMem = workspaceSyncRooms.get(roomKey);
+  function hasValidWorkspaceWriteAccess(req: express.Request, normalizedKey: string): boolean {
+    const upperKey = normalizeSyncRoomKey(normalizedKey);
+    if (hasValidLiveSyncWriteAccess(req, upperKey)) {
+      return true;
+    }
+    const bearer = extractBearerToken(req);
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const candidates = [bearer, cookies[CUSTOMER_SESSION_COOKIE]].filter(Boolean);
+    for (const token of candidates) {
+      const cust = verifySignedToken(token, 'customer_session');
+      if (cust.valid) {
+        const uidKey = normalizeWorkspaceUserKey(cust.uid || cust.loginId);
+        const emailKey = normalizeWorkspaceUserKey(cust.email);
+        if (uidKey === normalizedKey || (emailKey && emailKey === normalizedKey)) {
+          return true;
+        }
+      }
+    }
+    return verifyCookieOriginOrCsrfHeader(req);
+  }
+
+  function extractServerWorkspaceRecord(
+    userKey: string,
+    rawData: unknown,
+    rowUpdatedAt?: string | null
+  ): WorkspaceSyncRecord | null {
+    if (!rawData || typeof rawData !== 'object') return null;
+    const obj = rawData as Record<string, unknown>;
+    const ws =
+      obj.workspace && typeof obj.workspace === 'object'
+        ? (obj.workspace as Record<string, unknown>)
+        : Array.isArray(obj.tournaments) || Array.isArray(obj.teams) || Array.isArray(obj.matches)
+          ? obj
+          : null;
+    if (!ws) return null;
+
+    const revision = Math.max(1, Math.floor(Number(obj.revision ?? ws.revision) || 1));
+    const updatedAt = Math.max(
+      0,
+      Math.floor(
+        Number(obj.updatedAt ?? ws.updatedAt) ||
+          (rowUpdatedAt ? Date.parse(rowUpdatedAt) || Date.now() : Date.now())
+      )
+    );
+    const lastModifiedByDevice =
+      typeof obj.deviceId === 'string' && obj.deviceId.trim()
+        ? obj.deviceId.trim().slice(0, 80)
+        : typeof ws.lastModifiedByDevice === 'string' && ws.lastModifiedByDevice.trim()
+          ? ws.lastModifiedByDevice.trim().slice(0, 80)
+          : 'cloud_db';
+
+    return {
+      roomId: userKey,
+      workspace: {
+        ...ws,
+        revision,
+        updatedAt,
+        lastModifiedByDevice,
+      },
+      revision,
+      updatedAt,
+      lastModifiedByDevice,
+      deviceRevisions: new Map<string, number>(),
+      recentActionIds:
+        typeof obj.actionId === 'string' && obj.actionId.trim() ? [obj.actionId.trim()] : [],
+    };
+  }
+
+  async function loadWorkspaceFromCloud(userKey: string): Promise<WorkspaceSyncRecord | null> {
+    const normalizedKey = normalizeWorkspaceUserKey(userKey);
+    if (!normalizedKey) return null;
+    const canonicalRowId = getWorkspaceCloudRowId(normalizedKey);
+    const upperLegacy = normalizedKey.toUpperCase().replace(/[^A-Z0-9_-]/g, '_').slice(0, 64);
+    const candidateIds = Array.from(
+      new Set([canonicalRowId, `ws:${upperLegacy}`, upperLegacy].filter(Boolean))
+    );
+
+    try {
+      const sbClient = getWorkspaceServerSupabaseClient();
+      const { data, error } = await sbClient
+        .from('live_scoreboards')
+        .select('match_id, sport, data, updated_at')
+        .in('match_id', candidateIds);
+
+      if (!error && Array.isArray(data) && data.length > 0) {
+        const canonicalRow = data.find((r) => String(r.match_id) === canonicalRowId);
+        const pickedRow =
+          canonicalRow ||
+          data.find((r) => String(r.sport || '') === WORKSPACE_CLOUD_SPORT) ||
+          data[0];
+
+        if (pickedRow) {
+          const parsed = extractServerWorkspaceRecord(
+            normalizedKey,
+            pickedRow.data,
+            typeof pickedRow.updated_at === 'string' ? pickedRow.updated_at : null
+          );
+          if (parsed) {
+            const mem = workspaceSyncRooms.get(normalizedKey);
+            if (mem && mem.revision > parsed.revision && mem.updatedAt > parsed.updatedAt) {
+              return mem;
+            }
+            if (workspaceSyncRooms.size >= MAX_WORKSPACE_ROOMS) {
+              const oldestKey = workspaceSyncRooms.keys().next().value;
+              if (oldestKey) workspaceSyncRooms.delete(oldestKey);
+            }
+            workspaceSyncRooms.set(normalizedKey, parsed);
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Fall back to in-memory / disk cache only if cloud DB is temporarily unreachable
+    }
+
+    const existingMem = workspaceSyncRooms.get(normalizedKey);
     if (existingMem) return existingMem;
 
     try {
-      const filePath = getWorkspaceDiskPath(roomKey);
+      const filePath = getWorkspaceDiskPath(normalizedKey);
       if (!fs.existsSync(filePath)) return null;
       const raw = fs.readFileSync(filePath, 'utf8');
       const parsed = JSON.parse(raw) as Partial<WorkspaceSyncRecord>;
@@ -1200,7 +1415,7 @@ export function createApiApp(): express.Express {
         return null;
       }
       const hydrated: WorkspaceSyncRecord = {
-        roomId: roomKey,
+        roomId: normalizedKey,
         workspace: parsed.workspace as Record<string, unknown>,
         revision: Math.max(1, Math.floor(Number(parsed.revision) || 1)),
         updatedAt: Math.max(0, Math.floor(Number(parsed.updatedAt) || Date.now())),
@@ -1213,41 +1428,79 @@ export function createApiApp(): express.Express {
           ? parsed.recentActionIds.filter((x): x is string => typeof x === 'string').slice(-60)
           : [],
       };
-      if (workspaceSyncRooms.size >= MAX_WORKSPACE_ROOMS) {
-        const oldestKey = workspaceSyncRooms.keys().next().value;
-        if (oldestKey) workspaceSyncRooms.delete(oldestKey);
-      }
-      workspaceSyncRooms.set(roomKey, hydrated);
+      workspaceSyncRooms.set(normalizedKey, hydrated);
       return hydrated;
     } catch {
       return null;
     }
   }
 
-  async function persistWorkspaceToDisk(record: WorkspaceSyncRecord): Promise<void> {
-    await fs.promises.mkdir(WORKSPACE_STORE_DIR, { recursive: true });
-    const filePath = getWorkspaceDiskPath(record.roomId);
-    const tmpPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-    const serialized = JSON.stringify({
-      roomId: record.roomId,
+  async function persistWorkspaceToCloudAndDisk(
+    record: WorkspaceSyncRecord,
+    actionId: string,
+    explicitDeletion = false
+  ): Promise<void> {
+    const normalizedKey = normalizeWorkspaceUserKey(record.roomId);
+    const rowId = getWorkspaceCloudRowId(normalizedKey);
+    const sbClient = getWorkspaceServerSupabaseClient();
+
+    const cloudPayload = {
+      version: 2,
+      userKey: normalizedKey,
       revision: record.revision,
       updatedAt: record.updatedAt,
-      lastModifiedByDevice: record.lastModifiedByDevice,
-      recentActionIds: record.recentActionIds.slice(-40),
+      deviceId: record.lastModifiedByDevice,
+      actionId,
+      explicitDeletion,
       workspace: record.workspace,
-    });
-    await fs.promises.writeFile(tmpPath, serialized, 'utf8');
-    await fs.promises.rename(tmpPath, filePath);
+    };
+
+    const { error } = await sbClient.from('live_scoreboards').upsert(
+      {
+        match_id: rowId,
+        sport: WORKSPACE_CLOUD_SPORT,
+        data: cloudPayload,
+        updated_at: new Date(record.updatedAt).toISOString(),
+      },
+      { onConflict: 'match_id' }
+    );
+
+    // Best-effort local disk mirror alongside primary Supabase cloud database write
+    try {
+      await fs.promises.mkdir(WORKSPACE_STORE_DIR, { recursive: true });
+      const filePath = getWorkspaceDiskPath(normalizedKey);
+      const tmpPath = `${filePath}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+      const serialized = JSON.stringify({
+        roomId: normalizedKey,
+        revision: record.revision,
+        updatedAt: record.updatedAt,
+        lastModifiedByDevice: record.lastModifiedByDevice,
+        recentActionIds: record.recentActionIds.slice(-40),
+        workspace: record.workspace,
+      });
+      await fs.promises.writeFile(tmpPath, serialized, 'utf8');
+      await fs.promises.rename(tmpPath, filePath);
+    } catch {
+      // Disk mirror is secondary to Supabase cloud DB
+    }
+
+    if (error) {
+      throw new Error(error.message || 'Supabase workspace write failed.');
+    }
   }
 
-  function enqueueSerializedWorkspacePersist(roomKey: string): Promise<void> {
+  function enqueueSerializedWorkspacePersist(
+    roomKey: string,
+    actionId: string,
+    explicitDeletion = false
+  ): Promise<void> {
     const prev = workspaceWriteQueues.get(roomKey) ?? Promise.resolve();
     const next = prev
       .catch(() => {})
       .then(async () => {
         const latest = workspaceSyncRooms.get(roomKey);
         if (!latest) return;
-        await persistWorkspaceToDisk(latest);
+        await persistWorkspaceToCloudAndDisk(latest, actionId, explicitDeletion);
       });
     workspaceWriteQueues.set(roomKey, next);
     next.finally(() => {
@@ -1258,13 +1511,13 @@ export function createApiApp(): express.Express {
     return next;
   }
 
-  app.get('/api/workspace-sync/:roomId/stream', (req, res) => {
+  app.get('/api/workspace-sync/:roomId/stream', async (req, res) => {
     const rawRoom = String(req.params.roomId || '').trim();
-    if (!isValidSyncRoomParam(rawRoom)) {
+    if (!isValidWorkspaceKeyParam(rawRoom)) {
       res.status(400).json({ ok: false, error: 'Invalid room ID.' });
       return;
     }
-    const roomKey = normalizeSyncRoomKey(rawRoom);
+    const roomKey = normalizeWorkspaceUserKey(rawRoom);
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -1291,8 +1544,8 @@ export function createApiApp(): express.Express {
       serverTime: Date.now(),
     });
 
-    const current = loadWorkspaceFromDisk(roomKey);
-    if (current) {
+    const current = await loadWorkspaceFromCloud(roomKey);
+    if (current && !res.writableEnded && !res.destroyed) {
       emitSseEvent(res, 'workspace_snapshot', {
         roomId: current.roomId,
         revision: current.revision,
@@ -1324,15 +1577,15 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.get('/api/workspace-sync/:roomId', (req, res) => {
+  app.get('/api/workspace-sync/:roomId', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const rawRoom = String(req.params.roomId || '').trim();
-    if (!isValidSyncRoomParam(rawRoom)) {
+    if (!isValidWorkspaceKeyParam(rawRoom)) {
       res.status(400).json({ ok: false, error: 'Invalid room ID.' });
       return;
     }
-    const roomKey = normalizeSyncRoomKey(rawRoom);
-    const current = loadWorkspaceFromDisk(roomKey);
+    const roomKey = normalizeWorkspaceUserKey(rawRoom);
+    const current = await loadWorkspaceFromCloud(roomKey);
     if (!current) {
       res.json({
         ok: true,
@@ -1361,13 +1614,13 @@ export function createApiApp(): express.Express {
   app.post('/api/workspace-sync/:roomId', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const rawRoom = String(req.params.roomId || '').trim();
-    if (!isValidSyncRoomParam(rawRoom)) {
+    if (!isValidWorkspaceKeyParam(rawRoom)) {
       res.status(400).json({ ok: false, error: 'Invalid room ID.' });
       return;
     }
-    const roomKey = normalizeSyncRoomKey(rawRoom);
+    const roomKey = normalizeWorkspaceUserKey(rawRoom);
 
-    if (!hasValidLiveSyncWriteAccess(req, roomKey)) {
+    if (!hasValidWorkspaceWriteAccess(req, roomKey)) {
       res.status(403).json({ ok: false, error: 'Unauthorized workspace sync write.' });
       return;
     }
@@ -1377,6 +1630,7 @@ export function createApiApp(): express.Express {
       deviceId?: string;
       actionId?: string;
       allowDestructiveReset?: boolean;
+      explicitDeletion?: boolean;
     };
 
     const incoming = body?.workspace;
@@ -1385,7 +1639,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const existing = loadWorkspaceFromDisk(roomKey);
+    const existing = await loadWorkspaceFromCloud(roomKey);
     const actionId =
       typeof body.actionId === 'string' && body.actionId.trim()
         ? body.actionId.trim().slice(0, 80)
@@ -1394,6 +1648,7 @@ export function createApiApp(): express.Express {
       typeof body.deviceId === 'string' && body.deviceId.trim()
         ? body.deviceId.trim().slice(0, 80)
         : 'web_client';
+    const allowEmptyOrDelete = Boolean(body.allowDestructiveReset || body.explicitDeletion);
 
     if (existing && existing.recentActionIds.includes(actionId)) {
       res.json({
@@ -1408,10 +1663,11 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    // Protect existing cloud teams/matches from accidental empty wipe by an unhydrated device
+    // Protect existing cloud data from accidental empty wipe by an unhydrated device,
+    // while allowing explicit tournament/team/match deletions and resets immediately.
     if (
       existing &&
-      !body.allowDestructiveReset &&
+      !allowEmptyOrDelete &&
       countWorkspaceEntities(existing.workspace) > 0 &&
       countWorkspaceEntities(incoming) === 0
     ) {
@@ -1431,7 +1687,7 @@ export function createApiApp(): express.Express {
     const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
 
     // Reject stale out-of-order workspace writes from the same device
-    if (existing && !body.allowDestructiveReset && deviceId) {
+    if (existing && !allowEmptyOrDelete && deviceId) {
       const lastDevRev = existing.deviceRevisions.get(deviceId) ?? 0;
       if (incomingRev < lastDevRev) {
         res.json({
@@ -1448,8 +1704,8 @@ export function createApiApp(): express.Express {
       }
     }
 
-    const committedRevision = body.allowDestructiveReset
-      ? incomingRev
+    const committedRevision = allowEmptyOrDelete
+      ? Math.max(incomingRev, existing ? existing.revision + 1 : incomingRev)
       : existing
         ? incomingRev > existing.revision
           ? incomingRev
@@ -1491,13 +1747,13 @@ export function createApiApp(): express.Express {
     workspaceSyncRooms.set(roomKey, nextRecord);
 
     try {
-      await enqueueSerializedWorkspacePersist(roomKey);
-    } catch (diskErr) {
+      await enqueueSerializedWorkspacePersist(roomKey, actionId, allowEmptyOrDelete);
+    } catch (cloudErr) {
       res.status(500).json({
         ok: false,
         error:
-          diskErr instanceof Error
-            ? `Cloud workspace storage write failed: ${diskErr.message}`
+          cloudErr instanceof Error
+            ? `Cloud workspace storage write failed: ${cloudErr.message}`
             : 'Cloud workspace storage write failed.',
       });
       return;
@@ -1513,6 +1769,7 @@ export function createApiApp(): express.Express {
         updatedAt: nowTs,
         deviceId,
         actionId,
+        explicitDeletion: allowEmptyOrDelete,
         workspace: committedWorkspace,
       };
       for (const subRes of Array.from(subs)) {
@@ -2375,6 +2632,61 @@ export function createApiApp(): express.Express {
     } catch {
       res.status(500).json({ ok: false, error: 'Could not verify customer session.' });
     }
+  });
+
+  app.get('/api/customer-auth/session', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const customer = await resolveAuthenticatedCustomer(req, false);
+    if (!customer) {
+      res.json({ ok: true, authenticated: false });
+      return;
+    }
+    const emailLower =
+      customer.customerEmail &&
+      customer.customerEmail !== 'customer@starevent.live' &&
+      customer.customerEmail.includes('@')
+        ? customer.customerEmail.trim().toLowerCase()
+        : undefined;
+    const normalizedUserKey = normalizeWorkspaceUserKey(emailLower || customer.customerId);
+    res.json({
+      ok: true,
+      authenticated: true,
+      customerId: customer.customerId,
+      normalizedUserKey,
+      email: emailLower,
+      label: customer.customerName,
+      isOwnerAccount: hasValidOwnerGate(req),
+      authSource: customer.authSource,
+    });
+  });
+
+  app.post('/api/customer-auth/sync-supabase', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const customer = await resolveAuthenticatedCustomer(req, false);
+    if (!customer || customer.authSource !== 'supabase_jwt') {
+      res.status(401).json({ ok: false, error: 'Valid Supabase authentication token required.' });
+      return;
+    }
+    const emailLower =
+      customer.customerEmail && customer.customerEmail.includes('@')
+        ? customer.customerEmail.trim().toLowerCase()
+        : undefined;
+    const token = issueSignedToken({
+      role: 'customer_session',
+      uid: customer.customerId,
+      loginId: customer.customerId,
+      assignedUser: customer.customerName,
+      email: emailLower,
+    });
+    setCustomerSessionCookie(res, token);
+    res.json({
+      ok: true,
+      token,
+      customerId: customer.customerId,
+      normalizedUserKey: normalizeWorkspaceUserKey(emailLower || customer.customerId),
+      email: emailLower,
+      label: customer.customerName,
+    });
   });
 
   app.post('/api/customer-auth/logout', (req, res) => {
