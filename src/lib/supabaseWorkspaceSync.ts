@@ -526,6 +526,7 @@ export async function saveCloudWorkspaceToSupabase(params: {
   deviceId: string;
   actionId: string;
   explicitDeletion?: boolean;
+  broadcastOnly?: boolean;
 }): Promise<SupabaseWorkspaceSaveResult> {
   const normalized = normalizeCloudUserKey(params.userKey);
   const revision = Math.max(1, Number(params.state.revision) || 1);
@@ -603,6 +604,18 @@ export async function saveCloudWorkspaceToSupabase(params: {
       // Non-fatal: durable table upsert + postgres_changes + SSE still deliver the update
     }
   })();
+
+  if (params.broadcastOnly) {
+    await broadcastPromise;
+    return {
+      ok: viaBroadcast,
+      userKey: normalized,
+      revision,
+      updatedAt,
+      viaTable: false,
+      viaBroadcast,
+    };
+  }
 
   // 2. Durable direct cloud database upsert in Supabase `live_scoreboards`
   const tablePromise = (async () => {

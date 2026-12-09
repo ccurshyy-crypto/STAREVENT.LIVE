@@ -1109,11 +1109,17 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    // Reject stale out-of-order deliveries from the same device so a slow retry
+    // Reject stale out-of-order deliveries so a slow retry or stale tab
     // NEVER overwrites a newer ball score on the live hub or connected overlays.
-    if (room && !body.forceReset && deviceId) {
-      const lastDeviceRev = room.deviceRevisions.get(deviceId) ?? 0;
-      if (incomingRev < lastDeviceRev) {
+    const incomingLiveUpdatedAt = Math.max(0, Math.floor(Number(snapshot.updatedAt) || 0));
+    if (room && !body.forceReset) {
+      const lastDeviceRev = deviceId ? room.deviceRevisions.get(deviceId) ?? 0 : 0;
+      const isOlderFromSameDevice = Boolean(deviceId) && incomingRev < lastDeviceRev;
+      const isStrictlyOlderTimestamp =
+        incomingLiveUpdatedAt > 0 &&
+        room.updatedAt > incomingLiveUpdatedAt + 2_000 &&
+        incomingRev <= room.revision;
+      if (isOlderFromSameDevice || isStrictlyOlderTimestamp) {
         res.json({
           ok: true,
           deduplicated: true,
@@ -1356,6 +1362,36 @@ export function createApiApp(): express.Express {
     };
   }
 
+  function getServerTournamentCreatedMs(t: Record<string, unknown> | null | undefined): number {
+    if (!t || typeof t !== 'object') return 0;
+    if (typeof t.createdAt === 'string' && t.createdAt) {
+      const parsed = Date.parse(t.createdAt);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    const idStr = typeof t.id === 'string' ? t.id : '';
+    const match = /^tour_(\d{10,})/.exec(idStr);
+    if (match) {
+      const num = Number(match[1]);
+      if (Number.isFinite(num) && num > 0) return num;
+    }
+    return 0;
+  }
+
+  function getServerActiveTournamentCreatedMs(ws: Record<string, unknown> | null | undefined): number {
+    if (!ws || typeof ws !== 'object' || !Array.isArray(ws.tournaments)) return 0;
+    const tours = ws.tournaments.filter(
+      (x): x is Record<string, unknown> => Boolean(x && typeof x === 'object')
+    );
+    const activeId = typeof ws.activeTournamentId === 'string' ? ws.activeTournamentId : '';
+    const active =
+      (activeId
+        ? tours.find((t) => String(t.id || '') === activeId && t.status !== 'expired')
+        : undefined) ||
+      tours.find((t) => Boolean(t.isActive) && t.status !== 'expired') ||
+      tours.find((t) => t.status !== 'expired');
+    return getServerTournamentCreatedMs(active);
+  }
+
   async function loadWorkspaceFromCloud(userKey: string): Promise<WorkspaceSyncRecord | null> {
     const normalizedKey = normalizeWorkspaceUserKey(userKey);
     if (!normalizedKey) return null;
@@ -1364,6 +1400,8 @@ export function createApiApp(): express.Express {
     const candidateIds = Array.from(
       new Set([canonicalRowId, `ws:${upperLegacy}`, upperLegacy].filter(Boolean))
     );
+
+    const existingMem = workspaceSyncRooms.get(normalizedKey);
 
     try {
       const sbClient = getWorkspaceServerSupabaseClient();
@@ -1386,9 +1424,15 @@ export function createApiApp(): express.Express {
             typeof pickedRow.updated_at === 'string' ? pickedRow.updated_at : null
           );
           if (parsed) {
-            const mem = workspaceSyncRooms.get(normalizedKey);
-            if (mem && mem.revision > parsed.revision && mem.updatedAt > parsed.updatedAt) {
-              return mem;
+            // Preserve a newer in-memory record (e.g., from a pagehide keepalive flush still persisting to Supabase)
+            if (
+              existingMem &&
+              (existingMem.updatedAt > parsed.updatedAt ||
+                (existingMem.updatedAt === parsed.updatedAt && existingMem.revision >= parsed.revision) ||
+                (existingMem.revision > parsed.revision &&
+                  existingMem.updatedAt >= parsed.updatedAt - 2_000))
+            ) {
+              return existingMem;
             }
             if (workspaceSyncRooms.size >= MAX_WORKSPACE_ROOMS) {
               const oldestKey = workspaceSyncRooms.keys().next().value;
@@ -1403,7 +1447,6 @@ export function createApiApp(): express.Express {
       // Fall back to in-memory / disk cache only if cloud DB is temporarily unreachable
     }
 
-    const existingMem = workspaceSyncRooms.get(normalizedKey);
     if (existingMem) return existingMem;
 
     try {
@@ -1625,7 +1668,15 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const body = req.body as {
+    let rawBody: unknown = req.body;
+    if (typeof rawBody === 'string' && rawBody.trim()) {
+      try {
+        rawBody = JSON.parse(rawBody);
+      } catch {
+        rawBody = null;
+      }
+    }
+    const body = (rawBody && typeof rawBody === 'object' ? rawBody : {}) as {
       workspace?: Record<string, unknown>;
       deviceId?: string;
       actionId?: string;
@@ -1685,11 +1736,34 @@ export function createApiApp(): express.Express {
     }
 
     const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
+    const incomingUpdatedAt = Math.max(0, Math.floor(Number(incoming.updatedAt) || 0));
 
-    // Reject stale out-of-order workspace writes from the same device
-    if (existing && !allowEmptyOrDelete && deviceId) {
-      const lastDevRev = existing.deviceRevisions.get(deviceId) ?? 0;
-      if (incomingRev < lastDevRev) {
+    // CRITICAL STALE-WRITE GUARD:
+    // Never let an older out-of-order HTTP request overwrite a newer tournament, match, or score!
+    if (existing && !allowEmptyOrDelete) {
+      const lastDevRev = deviceId ? existing.deviceRevisions.get(deviceId) ?? 0 : 0;
+      const isOlderFromSameDevice = Boolean(deviceId) && incomingRev < lastDevRev;
+      const isStrictlyOlderRevisionAndTime =
+        incomingRev < existing.revision &&
+        (incomingUpdatedAt === 0 || incomingUpdatedAt <= existing.updatedAt + 2_000);
+      const isStrictlyOlderTimestamp =
+        incomingUpdatedAt > 0 &&
+        existing.updatedAt > incomingUpdatedAt + 2_000 &&
+        incomingRev <= existing.revision;
+      const existingActiveTourMs = getServerActiveTournamentCreatedMs(existing.workspace);
+      const incomingActiveTourMs = getServerActiveTournamentCreatedMs(incoming);
+      const wouldRevertToOlderTournament =
+        existingActiveTourMs > 0 &&
+        incomingActiveTourMs > 0 &&
+        incomingActiveTourMs < existingActiveTourMs &&
+        (incomingUpdatedAt === 0 || incomingUpdatedAt <= existing.updatedAt + 5_000);
+
+      if (
+        isOlderFromSameDevice ||
+        isStrictlyOlderRevisionAndTime ||
+        isStrictlyOlderTimestamp ||
+        wouldRevertToOlderTournament
+      ) {
         res.json({
           ok: true,
           deduplicated: true,
@@ -1697,6 +1771,7 @@ export function createApiApp(): express.Express {
           roomId: roomKey,
           revision: existing.revision,
           updatedAt: existing.updatedAt,
+          workspace: existing.workspace,
           subscribers: workspaceSyncSubscribers.get(roomKey)?.size ?? 0,
           serverTime: Date.now(),
         });
@@ -1707,11 +1782,13 @@ export function createApiApp(): express.Express {
     const committedRevision = allowEmptyOrDelete
       ? Math.max(incomingRev, existing ? existing.revision + 1 : incomingRev)
       : existing
-        ? incomingRev > existing.revision
-          ? incomingRev
-          : existing.revision + 1
+        ? Math.max(incomingRev, existing.revision + 1)
         : incomingRev;
-    const nowTs = Date.now();
+    const nowTs = Math.max(
+      Date.now(),
+      incomingUpdatedAt,
+      existing ? existing.updatedAt + 1 : 0
+    );
 
     const committedWorkspace: Record<string, unknown> = {
       ...incoming,

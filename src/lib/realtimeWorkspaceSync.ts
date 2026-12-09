@@ -20,6 +20,7 @@ export interface ServerWorkspacePushResult {
   revision?: number;
   updatedAt?: number;
   deduplicated?: boolean;
+  stale?: boolean;
   preservedExisting?: boolean;
   existingState?: CricketSuiteState | null;
   subscribers?: number;
@@ -160,6 +161,53 @@ function prepareWorkspacePayloadForUpload(
 }
 
 /**
+ * Best-effort keepalive flush for pagehide/beforeunload/refresh so the last tapped ball,
+ * match switch, or tournament update survives an immediate browser reload.
+ */
+export function beaconPushServerWorkspace(params: {
+  roomId: string;
+  state: CricketSuiteState;
+  deviceId: string;
+  actionId: string;
+  allowDestructiveReset?: boolean;
+  explicitDeletion?: boolean;
+}): void {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+  const cleanRoomId = normalizeCloudUserKey(params.roomId);
+  if (!cleanRoomId) return;
+
+  const payload = prepareWorkspacePayloadForUpload(params.state, cleanRoomId);
+  const bodyStr = JSON.stringify({
+    workspace: payload,
+    deviceId: params.deviceId,
+    actionId: params.actionId,
+    allowDestructiveReset: Boolean(params.allowDestructiveReset),
+    explicitDeletion: Boolean(params.explicitDeletion),
+  });
+  const url = `/api/workspace-sync/${encodeURIComponent(cleanRoomId)}`;
+
+  // Browsers cap `fetch(..., { keepalive: true })` at 64 KB; use keepalive when it fits,
+  // otherwise fire a standard non-keepalive POST as best-effort.
+  const canKeepalive = bodyStr.length <= 58_000;
+  try {
+    void fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: canKeepalive,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: bodyStr,
+    }).catch(() => {});
+  } catch {
+    // ignore unload errors
+  }
+}
+
+/**
  * Commits the full workspace (teams, matches, tournaments, settings) to the shared
  * cloud sync server and awaits durable persistence + real-time SSE fan-out.
  */
@@ -211,6 +259,7 @@ export async function pushServerWorkspace(params: {
       revision?: number;
       updatedAt?: number;
       deduplicated?: boolean;
+      stale?: boolean;
       preservedExisting?: boolean;
       workspace?: CricketSuiteState | null;
       subscribers?: number;
@@ -238,9 +287,10 @@ export async function pushServerWorkspace(params: {
           : Math.max(1, Number(params.state.revision) || 1),
       updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
       deduplicated: Boolean(data.deduplicated),
+      stale: Boolean(data.stale),
       preservedExisting: Boolean(data.preservedExisting),
       existingState:
-        data.preservedExisting && data.workspace ? data.workspace : null,
+        (data.preservedExisting || data.stale) && data.workspace ? data.workspace : null,
       subscribers: typeof data.subscribers === 'number' ? data.subscribers : 0,
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };

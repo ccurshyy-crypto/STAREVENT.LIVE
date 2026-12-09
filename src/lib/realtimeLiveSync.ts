@@ -327,10 +327,21 @@ export function applyCompactLiveSnapshotToSuiteState(
     base.activeTournamentId &&
       nextTournaments.some((t) => t.id === base.activeTournamentId && t.status !== 'expired')
   );
+  // If base already has a valid active tournament and the incoming live packet belongs
+  // to a DIFFERENT tournament (not a forceReset), keep base's active tournament & match!
+  const isCrossTournamentPacket = Boolean(
+    !snap.forceReset &&
+      baseActiveIsValid &&
+      candidateTourId &&
+      candidateTourId !== base.activeTournamentId
+  );
   const resolvedActiveTournamentId =
-    candidateTourId && (!candidateIsExpiredInBase || !baseActiveIsValid)
+    !isCrossTournamentPacket && candidateTourId && (!candidateIsExpiredInBase || !baseActiveIsValid)
       ? candidateTourId
       : base.activeTournamentId;
+  const finalActiveMatchId = isCrossTournamentPacket
+    ? base.activeMatchId
+    : resolvedActiveMatchId;
 
   return {
     ...base,
@@ -339,7 +350,7 @@ export function applyCompactLiveSnapshotToSuiteState(
     revision: adoptedRevision,
     updatedAt: Math.max(base.updatedAt || 0, snap.updatedAt || Date.now()),
     lastModifiedByDevice: snap.deviceId || base.lastModifiedByDevice,
-    activeMatchId: resolvedActiveMatchId,
+    activeMatchId: finalActiveMatchId,
     activeTournamentId: resolvedActiveTournamentId,
     tournaments: nextTournaments,
     teams: Array.from(nextTeamsMap.values()),
@@ -358,6 +369,52 @@ export function applyCompactLiveSnapshotToSuiteState(
       themeUpdatedAt: resolvedThemeTs || undefined,
     },
   };
+}
+
+/**
+ * Tiny (~6 KB) keepalive flush of the active live match snapshot on pagehide/beforeunload
+ * so even an instant refresh right after tapping a ball never loses the latest score.
+ */
+export function beaconPushRealtimeScoreboardUpdate(params: {
+  roomId: string;
+  state: CricketSuiteState;
+  actionId: string;
+  deviceId: string;
+}): void {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  if (!cleanRoomId) return;
+
+  const snapshot = buildCompactLiveSnapshot({
+    state: params.state,
+    roomId: cleanRoomId,
+    actionId: params.actionId,
+    deviceId: params.deviceId,
+    forceReset: false,
+  });
+  const bodyStr = JSON.stringify({
+    snapshot: {
+      ...snapshot,
+      roomId: cleanRoomId,
+    },
+    forceReset: false,
+  });
+  if (bodyStr.length > 58_000) return;
+  try {
+    void fetch(`/api/live-sync/${encodeURIComponent(cleanRoomId)}`, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: bodyStr,
+    }).catch(() => {});
+  } catch {
+    // ignore unload errors
+  }
 }
 
 async function fetchWithTimeout(

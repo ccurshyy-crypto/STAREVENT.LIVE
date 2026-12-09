@@ -459,39 +459,82 @@ export function getTournamentExpiresAtMs(
 
 export function isTournamentExpired(
   tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
-  _now: Date = new Date()
+  now: Date = new Date()
 ): boolean {
-  // Free tournaments only expire when superseded by a newer tournament (`status === 'expired'`)
-  return Boolean(tournament && tournament.status === 'expired');
+  if (!tournament) return false;
+  // 1. Explicitly superseded when a newer tournament was created
+  if (tournament.status === 'expired') return true;
+  // 2. Date-based expiry: strictly AFTER the user's final selected calendar date passes.
+  //    Valid through 11:59:59 PM local time on the final selected date — NEVER expires early
+  //    or randomly on page refresh / UTC clock drift.
+  const expiryYmd = getTournamentExpiryDate(tournament);
+  if (!expiryYmd || !isValidIsoDateStr(expiryYmd)) return false;
+  const todayYmd = getTodayLocalDateStr(now);
+  return todayYmd > expiryYmd;
+}
+
+function getTournamentSortTimestamp(t?: Pick<Tournament, 'id' | 'createdAt'> | null): number {
+  if (!t) return 0;
+  if (t.createdAt) {
+    const parsed = Date.parse(String(t.createdAt));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const idMatch = /^tour_(\d{10,})/.exec(String(t.id || ''));
+  if (idMatch) {
+    const num = Number(idMatch[1]);
+    if (Number.isFinite(num) && num > 0) return num;
+  }
+  return 0;
 }
 
 /**
  * Returns the single currently active (non-expired) tournament.
- * Once a new tournament is created, all previous tournaments are expired and
- * excluded from Tournament lists, Teams, Matches, Groups, Stats, and Scoreboards.
+ * A tournament expires ONLY when a newer tournament is created OR after its selected
+ * calendar date(s) pass. Never auto-activates an older tournament if the current one expired.
  */
 export function getActiveTournament(
   tournaments: Tournament[],
-  activeTournamentId?: string | null
+  activeTournamentId?: string | null,
+  now: Date = new Date()
 ): Tournament | undefined {
   if (!Array.isArray(tournaments) || tournaments.length === 0) return undefined;
+
   if (activeTournamentId) {
-    const exact = tournaments.find(
-      (t) => t.id === activeTournamentId && t.status !== 'expired'
-    );
-    if (exact) return exact;
+    const exact = tournaments.find((t) => t.id === activeTournamentId);
+    if (exact) {
+      if (!isTournamentExpired(exact, now)) {
+        return exact;
+      }
+      // If the active tournament expired (e.g., its selected date passed), NEVER fall back
+      // to an older tournament — only switch if a strictly NEWER non-expired tournament exists.
+      const exactTs = getTournamentSortTimestamp(exact);
+      const strictlyNewer = tournaments
+        .filter((t) => !isTournamentExpired(t, now) && getTournamentSortTimestamp(t) > exactTs)
+        .sort((a, b) => getTournamentSortTimestamp(b) - getTournamentSortTimestamp(a))[0];
+      return strictlyNewer;
+    }
   }
-  const flagged = tournaments.find((t) => t.isActive && t.status !== 'expired');
-  if (flagged) return flagged;
-  return tournaments.find((t) => t.status !== 'expired');
+
+  const nonExpired = tournaments.filter((t) => !isTournamentExpired(t, now));
+  if (nonExpired.length === 0) return undefined;
+
+  const flagged = nonExpired
+    .filter((t) => Boolean(t.isActive))
+    .sort((a, b) => getTournamentSortTimestamp(b) - getTournamentSortTimestamp(a));
+  if (flagged.length > 0) return flagged[0];
+
+  return [...nonExpired].sort(
+    (a, b) => getTournamentSortTimestamp(b) - getTournamentSortTimestamp(a)
+  )[0];
 }
 
 export function isTournamentSupersededOrExpired(
-  tournament?: Pick<Tournament, 'id' | 'status' | 'isActive'> | null,
-  activeTournamentId?: string | null
+  tournament?: Pick<Tournament, 'id' | 'status' | 'isActive' | 'tournamentDates' | 'startDate' | 'endDate' | 'expiresAt'> | null,
+  activeTournamentId?: string | null,
+  now: Date = new Date()
 ): boolean {
   if (!tournament) return true;
-  if (tournament.status === 'expired') return true;
+  if (isTournamentExpired(tournament, now)) return true;
   if (activeTournamentId && tournament.id !== activeTournamentId) return true;
   return false;
 }
