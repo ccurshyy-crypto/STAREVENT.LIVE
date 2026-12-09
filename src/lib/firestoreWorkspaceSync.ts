@@ -409,6 +409,16 @@ export async function loadWorkspaceFromFirestore(
       }
     });
 
+    const getTourSortMs = (t: CricketTournament): number => {
+      if (t.createdAt) {
+        const parsed = Date.parse(String(t.createdAt));
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+      }
+      const m = /^tour_(\d{10,})/.exec(String(t.id || ''));
+      return m ? Number(m[1]) || 0 : 0;
+    };
+    tournaments.sort((a, b) => getTourSortMs(b) - getTourSortMs(a));
+
     const teams: CricketTeam[] = [];
     teamsSnap.forEach((docSnap) => {
       const data = unwrapFirestoreValues(docSnap.data() as { teamData?: CricketTeam });
@@ -469,13 +479,15 @@ export async function loadWorkspaceFromFirestore(
           ? wsData.lastModifiedByDevice
           : undefined,
       activeTournamentId:
-        typeof wsData.activeTournamentId === 'string'
+        typeof wsData.activeTournamentId === 'string' && wsData.activeTournamentId.trim()
           ? wsData.activeTournamentId
-          : tournaments[0]?.id || '',
+          : tournaments.find((t) => t.isActive && t.status !== 'expired')?.id ||
+            tournaments.find((t) => t.status !== 'expired')?.id ||
+            '',
       activeMatchId:
         typeof wsData.activeMatchId === 'string'
           ? wsData.activeMatchId
-          : matches[0]?.id || '',
+          : '',
       user: {
         ...base.user,
         ...rawUser,

@@ -12,6 +12,7 @@ import {
   calcRunRate,
   createInitialCricketSuiteState,
   formatOvers,
+  getActiveTournament,
 } from '../data/cricketSampleData';
 import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
@@ -178,8 +179,12 @@ function buildCoreScoreboardPayload(
   activeMatchId: string;
   core: Omit<FirestoreLiveScoreboardDoc, 'activeMatchId' | 'createdAt' | 'updatedAt'>;
 } | null {
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const eligibleMatches = activeTour
+    ? state.matches.filter((m) => m.tournamentId === activeTour.id)
+    : state.matches;
   const activeMatch =
-    state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
+    eligibleMatches.find((m) => m.id === state.activeMatchId) ?? eligibleMatches[0];
   if (!activeMatch) return null;
 
   const activeMatchId = sanitizeFirestoreDocId(activeMatch.id, 128);
@@ -692,6 +697,20 @@ export function applyLiveDocToSuiteState(
     ? Math.max(baseThemeTs, incomingThemeTs)
     : baseThemeTs;
 
+  const incomingTourId = unwrapped.tournamentSummary?.id || liveMatch?.tournamentId || '';
+  const incomingIsExpiredInBase = Boolean(
+    incomingTourId &&
+      nextTournaments.some((t) => t.id === incomingTourId && t.status === 'expired')
+  );
+  const baseActiveIsValid = Boolean(
+    base.activeTournamentId &&
+      nextTournaments.some((t) => t.id === base.activeTournamentId && t.status !== 'expired')
+  );
+  const resolvedActiveTournamentId =
+    incomingTourId && (!incomingIsExpiredInBase || !baseActiveIsValid)
+      ? incomingTourId
+      : base.activeTournamentId;
+
   return {
     ...base,
     version: 2,
@@ -700,7 +719,7 @@ export function applyLiveDocToSuiteState(
     updatedAt: Math.max(base.updatedAt || 0, updatedAtMs),
     lastModifiedByDevice: unwrapped.deviceId,
     activeMatchId: resolvedActiveMatchId,
-    activeTournamentId: liveMatch?.tournamentId || base.activeTournamentId,
+    activeTournamentId: resolvedActiveTournamentId,
     tournaments: nextTournaments,
     teams: Array.from(nextTeamsMap.values()),
     matches: Array.from(nextMatchesMap.values()),

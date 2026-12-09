@@ -2,6 +2,7 @@ import {
   calcRunRate,
   createInitialCricketSuiteState,
   formatOvers,
+  getActiveTournament,
 } from '../data/cricketSampleData';
 import type {
   CricketMatch,
@@ -37,6 +38,7 @@ export function sanitizeLiveRoomId(raw: string): string {
 export interface CompactLiveScoreboardSnapshot {
   roomId: string;
   activeMatchId: string;
+  activeTournamentId?: string;
   revision: number;
   actionId: string;
   deviceId: string;
@@ -79,8 +81,14 @@ export function buildCompactLiveSnapshot(params: {
 }): CompactLiveScoreboardSnapshot {
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
   const { state } = params;
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const eligibleMatches = activeTour
+    ? state.matches.filter((m) => m.tournamentId === activeTour.id)
+    : state.matches;
   const activeMatch =
-    state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0] ?? null;
+    eligibleMatches.find((m) => m.id === state.activeMatchId) ??
+    eligibleMatches[0] ??
+    null;
 
   const playingTeams = activeMatch
     ? state.teams
@@ -97,9 +105,11 @@ export function buildCompactLiveSnapshot(params: {
       ? Math.max(0, inn.target ?? 0)
       : 0;
 
-  const tournament = activeMatch
-    ? state.tournaments.find((t) => t.id === activeMatch.tournamentId)
-    : state.tournaments[0];
+  const tournament =
+    activeTour ??
+    (activeMatch
+      ? state.tournaments.find((t) => t.id === activeMatch.tournamentId)
+      : state.tournaments[0]);
 
   const tournamentSummary: LiveTournamentSummary | null = tournament
     ? {
@@ -162,6 +172,7 @@ export function buildCompactLiveSnapshot(params: {
   return {
     roomId: cleanRoomId,
     activeMatchId: activeMatch?.id || '',
+    activeTournamentId: activeTour?.id || state.activeTournamentId || '',
     revision: Math.max(1, Number(state.revision) || 1),
     actionId: params.actionId,
     deviceId: params.deviceId,
@@ -306,6 +317,21 @@ export function applyCompactLiveSnapshotToSuiteState(
     ? snap.customThemeColors ?? base.user.customThemeColors
     : base.user.customThemeColors;
 
+  const candidateTourId =
+    snap.activeTournamentId || snap.tournamentSummary?.id || liveMatch?.tournamentId || '';
+  const candidateIsExpiredInBase = Boolean(
+    candidateTourId &&
+      nextTournaments.some((t) => t.id === candidateTourId && t.status === 'expired')
+  );
+  const baseActiveIsValid = Boolean(
+    base.activeTournamentId &&
+      nextTournaments.some((t) => t.id === base.activeTournamentId && t.status !== 'expired')
+  );
+  const resolvedActiveTournamentId =
+    candidateTourId && (!candidateIsExpiredInBase || !baseActiveIsValid)
+      ? candidateTourId
+      : base.activeTournamentId;
+
   return {
     ...base,
     version: 2,
@@ -314,7 +340,7 @@ export function applyCompactLiveSnapshotToSuiteState(
     updatedAt: Math.max(base.updatedAt || 0, snap.updatedAt || Date.now()),
     lastModifiedByDevice: snap.deviceId || base.lastModifiedByDevice,
     activeMatchId: resolvedActiveMatchId,
-    activeTournamentId: liveMatch?.tournamentId || base.activeTournamentId,
+    activeTournamentId: resolvedActiveTournamentId,
     tournaments: nextTournaments,
     teams: Array.from(nextTeamsMap.values()),
     matches: Array.from(nextMatchesMap.values()),
