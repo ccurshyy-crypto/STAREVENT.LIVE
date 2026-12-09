@@ -58,7 +58,8 @@ export type OverlayThemeId =
   | 'worldcup'
   | 'lightning-pro'
   | 'star-navy-orange'
-  | 'carbon-red-pro';
+  | 'carbon-red-pro'
+  | 'royal-hex-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;

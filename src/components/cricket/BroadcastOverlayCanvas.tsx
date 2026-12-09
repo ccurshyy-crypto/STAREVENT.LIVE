@@ -33,6 +33,7 @@ import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import {
   CarbonRedBattingCardOverlay,
   CarbonRedMatchSummaryOverlay,
@@ -272,6 +273,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useCarbonRedProPatti =
     !state.user.customThemeColors?.enabled &&
     (theme.id === 'carbon-red-pro' || Boolean(theme.barStyle?.isCarbonRedPro));
+  const useRoyalHexProPatti =
+    !state.user.customThemeColors?.enabled &&
+    (theme.id === 'royal-hex-pro' || Boolean(theme.barStyle?.isRoyalHexPro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -1321,6 +1325,43 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
 
     if (!match || !activeInn) {
+      if (useRoyalHexProPatti) {
+        return (
+          <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
+            <RoyalHexScoreboardBar
+              batTeamName="PETARWADI"
+              batTeamCode="PET"
+              bowlTeamName="MAMDAPURWADI B"
+              bowlTeamCode="MDB"
+              showTeamLogo={overlay.showTeamLogo}
+              runs={0}
+              wickets={0}
+              oversText="0.0"
+              maxOvers={2}
+              inningsNumber={2}
+              projectedScore={0}
+              crr="0.00"
+              rrr="0.00"
+              target={0}
+              batter1Name="PAPYA"
+              batter1Runs={0}
+              batter1Balls={0}
+              batter2Name="SURAJ"
+              batter2Runs={0}
+              batter2Balls={0}
+              strikerIndex={1}
+              bowlerName="CRUSHYY"
+              bowlerFigs="0-0"
+              bowlerOvers="0.0"
+              balls={[]}
+              tickerTitle={(tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              patiBanner={customMsgPatiBanner}
+              activeEvent={liveActiveEvent}
+            />
+          </div>
+        );
+      }
+
       if (useStarNavyOrangePatti) {
         return (
           <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
@@ -1990,6 +2031,112 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             tournamentName={carbonTournamentName}
             tossText={carbonTossText}
             brandTitle={carbonBrandTitle}
+            winnerInfo={winnerInfo}
+            patiBanner={patiBanner}
+            bottomNeed={bottomNeedInfo}
+            activeEvent={liveActiveEvent}
+          />
+        </div>
+      );
+    }
+
+    if (useRoyalHexProPatti) {
+      const isOverCompletedWaitingBowler = Boolean(
+        mode !== 'Last 15 Balls' &&
+          thisOverBalls.length === 0 &&
+          activeInn.legalBalls > 0 &&
+          activeInn.legalBalls % 6 === 0 &&
+          (activeInn.pendingBowlerChange || activeInn.completed)
+      );
+      const royalHexSourceBalls =
+        mode === 'Last 15 Balls'
+          ? last15Balls
+          : isOverCompletedWaitingBowler
+            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
+            : thisOverBalls;
+
+      const royalHexBallList = royalHexSourceBalls.map((b) => ({
+        id: b.id,
+        label: getBallPillLabel(b),
+        isBoundary4: b.isBoundary4,
+        isBoundary6: b.isBoundary6,
+        isWicket: b.isWicket,
+        isExtra: b.extraType !== 'none',
+      }));
+
+      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
+      const numericCrr = Number(crr);
+      const projectedScore =
+        Number.isFinite(numericCrr) && numericCrr > 0
+          ? Math.max(activeInn.runs, Math.round(numericCrr * activeInn.maxOvers))
+          : activeInn.runs;
+
+      const royalHexTickerTitle =
+        mode === 'Score'
+          ? (
+              tournament?.name ||
+              state.user.channelTitle ||
+              'STAR EVENT LIVE'
+            ).toUpperCase()
+          : infoStrip;
+
+      const leftTeamHasColor = Boolean(
+        displayLeftTeam &&
+          ((displayLeftTeam.customColor && displayLeftTeam.customColor.trim()) ||
+            (displayLeftTeam.colorTag && displayLeftTeam.colorTag !== 'Defoult'))
+      );
+      const rightTeamHasColor = Boolean(
+        displayRightTeam &&
+          ((displayRightTeam.customColor && displayRightTeam.customColor.trim()) ||
+            (displayRightTeam.colorTag && displayRightTeam.colorTag !== 'Defoult'))
+      );
+
+      return (
+        <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
+          <RoyalHexScoreboardBar
+            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'PETARWADI'}
+            batTeamCode={displayLeftTeam?.shortName || 'PET'}
+            batTeamLogo={displayLeftTeam?.logoUrl}
+            batTeamColor={leftTeamHasColor ? getTeamColorHex(displayLeftTeam) : undefined}
+            batTeamTextColor={
+              leftTeamHasColor && displayLeftTeam?.textColor
+                ? getTeamTextColorHex(displayLeftTeam)
+                : undefined
+            }
+            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'MAMDAPURWADI B'}
+            bowlTeamCode={displayRightTeam?.shortName || 'MDB'}
+            bowlTeamLogo={displayRightTeam?.logoUrl}
+            bowlTeamColor={rightTeamHasColor ? getTeamColorHex(displayRightTeam) : undefined}
+            bowlTeamTextColor={
+              rightTeamHasColor && displayRightTeam?.textColor
+                ? getTeamTextColorHex(displayRightTeam)
+                : undefined
+            }
+            showTeamLogo={displayShowLogo}
+            runs={activeInn.runs}
+            wickets={activeInn.wickets}
+            oversText={formatOvers(activeInn.legalBalls)}
+            maxOvers={activeInn.maxOvers}
+            inningsNumber={inningsNumber}
+            projectedScore={projectedScore}
+            crr={crr}
+            rrr={rrr}
+            target={target}
+            needRuns={needRuns}
+            needBalls={remBalls}
+            batter1Name={striker?.playerName || 'NEXT BATTER'}
+            batter1Runs={striker ? striker.runs : 0}
+            batter1Balls={striker ? striker.balls : 0}
+            batter2Name={nonStriker?.playerName || 'NEXT BATTER'}
+            batter2Runs={nonStriker ? nonStriker.runs : 0}
+            batter2Balls={nonStriker ? nonStriker.balls : 0}
+            strikerIndex={1}
+            bowlerName={bowler?.playerName || 'BOWLER'}
+            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
+            bowlerOvers={bowler?.overs ?? '0.0'}
+            balls={royalHexBallList}
+            overCompletedDimmed={isOverCompletedWaitingBowler}
+            tickerTitle={royalHexTickerTitle}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}

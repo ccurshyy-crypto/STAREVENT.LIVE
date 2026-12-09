@@ -661,6 +661,7 @@ export interface ScoreboardBarStyle {
   isLightningPro?: boolean;
   isStarNavyOrange?: boolean;
   isCarbonRedPro?: boolean;
+  isRoyalHexPro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -830,6 +831,37 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
       ballMode: 'solid-white',
       isWidescreen: true,
       isCarbonRedPro: true,
+    },
+  },
+  // ================= ROYAL HEX PRO GLOSSY CHEVRON BLUE & YELLOW PATTI =================
+  {
+    id: 'royal-hex-pro',
+    name: 'Royal Hex Pro',
+    subtitle: 'Glossy Hexagonal Wings · Blue & Yellow Default · Dynamic Team Colors & Live Over Fade',
+    primary: '#1652D1',
+    secondary: '#F7C200',
+    accent: '#FFFFFF',
+    surface: '#0A1633',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 5,
+      outerBorder: '#EAB308',
+      outerGlow: 'rgba(234, 179, 8, 0.45)',
+      leftBadgeBg: 'linear-gradient(180deg, #2563EB, #103A9E)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(180deg, #1E4FBF, #0E2F82)',
+      batterPanelText: '#FFFFFF',
+      scorePillBg: 'linear-gradient(180deg, #F8FAFC, #CBD5E1)',
+      scorePillText: '#0A0F1C',
+      scorePillBorder: '#FDE047',
+      bowlerPanelBg: 'linear-gradient(180deg, #FACC15, #CA8A04)',
+      bowlerPanelText: '#0A0F1C',
+      rightBadgeBg: 'linear-gradient(180deg, #FDE047, #CA8A04)',
+      rightBadgeText: '#0A0F1C',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isRoyalHexPro: true,
     },
   },
 ];

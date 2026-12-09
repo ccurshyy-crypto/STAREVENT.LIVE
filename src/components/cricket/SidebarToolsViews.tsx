@@ -43,6 +43,7 @@ import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import {
   type AccountSectionTab,
@@ -1049,6 +1050,7 @@ export function SidebarToolsViews({
             const isLightningPro = theme.id === 'lightning-pro';
             const isStarNavyOrange = theme.id === 'star-navy-orange';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
+            const isRoyalHexPro = theme.id === 'royal-hex-pro';
             const isSelected = effectiveThemeId === theme.id;
 
             return (
@@ -1072,7 +1074,9 @@ export function SidebarToolsViews({
                           ? 'linear-gradient(135deg, #E2E8F0 0%, #F1F5F9 55%, #CBD5E1 100%)'
                           : isCarbonRedPro
                             ? 'linear-gradient(135deg, #F8FAFC 0%, #E4E4E7 55%, #D4D4D8 100%)'
-                            : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
+                            : isRoyalHexPro
+                              ? 'linear-gradient(135deg, #090E1A 0%, #111827 55%, #0B1220 100%)'
+                              : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
                   }}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1218,6 +1222,35 @@ export function SidebarToolsViews({
                       tournamentName="STAR PREMIER LEAGUE"
                       tossText="SARA XI WON (BAT)"
                       brandTitle="STAR EVENT LIVE"
+                      compact
+                    />
+                  ) : isRoyalHexPro ? (
+                    <RoyalHexScoreboardBar
+                      batTeamName="PETARWADI"
+                      batTeamCode="PET"
+                      bowlTeamName="MAMDAPURWADI B"
+                      bowlTeamCode="MDB"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.0"
+                      maxOvers={2}
+                      inningsNumber={2}
+                      projectedScore={0}
+                      crr="0.00"
+                      rrr="0.00"
+                      target={0}
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0-0"
+                      bowlerOvers="0.0"
+                      balls={[]}
+                      tickerTitle="STAR EVENT LIVE"
                       compact
                     />
                   ) : (
