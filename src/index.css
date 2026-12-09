@@ -1403,13 +1403,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .ipl-score-gold-box.digit-flip {
-  animation: iplScoreFlipPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes iplScoreFlipPop {
-  0% { transform: perspective(300px) rotateX(0deg) scale(1); }
-  40% { transform: perspective(300px) rotateX(-24deg) scale(1.1); filter: brightness(1.18); }
-  100% { transform: perspective(300px) rotateX(0deg) scale(1); filter: brightness(1); }
+  animation: none;
 }
 
 .ipl-overs-display {
@@ -1566,13 +1560,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .ipl-num-bump {
-  animation: iplNumPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes iplNumPop {
-  0% { transform: translateY(4px) scale(0.88); opacity: 0.6; }
-  55% { transform: translateY(-2px) scale(1.15); opacity: 1; }
-  100% { transform: translateY(0) scale(1); opacity: 1; }
+  animation: none;
 }
 
 .ipl-seg-bowler {
@@ -2805,7 +2793,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .star-navy-score-pop {
-  animation: starNavyScorePop 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: none;
 }
 
 .star-navy-marquee {
@@ -2813,44 +2801,17 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .star-navy-reveal-up {
-  animation: starNavyRevealUp 0.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: starNavyRevealUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .star-navy-fade-scale {
-  animation: starNavyFadeScale 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: starNavyFadeScale 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* ================= BROADCAST SCORE BOTTOM-TO-TOP SLIDE ANIMATION ================= */
-@keyframes scoreRollIn {
-  0% {
-    transform: translateY(105%);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0%);
-    opacity: 1;
-  }
-}
-
-@keyframes scoreRollOut {
-  0% {
-    transform: translateY(0%);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-105%);
-    opacity: 0;
-  }
-}
-
-.score-roll-in {
-  animation: scoreRollIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
-}
-
+/* ================= INSTANT NON-BLOCKING SCORE UPDATE CLASSES ================= */
+.score-roll-in,
 .score-roll-out {
-  animation: scoreRollOut 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

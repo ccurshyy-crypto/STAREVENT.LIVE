@@ -31,11 +31,16 @@ import {
 } from '../lib/firestoreWorkspaceSync';
 import {
   applyCompactLiveSnapshotToSuiteState,
+  applyMinimalLiveScoreDeltaToSuiteState,
+  beaconPushRealtimeScoreDelta,
   beaconPushRealtimeScoreboardUpdate,
+  buildMinimalLiveScoreDelta,
   fetchLatestRealtimeSnapshot,
+  pushRealtimeScoreDelta,
   pushRealtimeScoreboardUpdate,
   sanitizeLiveRoomId,
   subscribeRealtimeScoreboardStream,
+  type MinimalLiveScoreDelta,
 } from '../lib/realtimeLiveSync';
 import {
   beaconPushServerWorkspace,
@@ -48,6 +53,7 @@ import {
   SUPABASE_SCOREBOARD_TABLE,
 } from '../lib/supabaseClient';
 import {
+  broadcastSupabaseScoreDeltaInstant,
   broadcastSupabaseScoreboardInstant,
   buildSupabaseScoreboardSnapshot,
   fetchLatestSupabaseScoreboard,
@@ -74,6 +80,8 @@ import { CricketSuiteState, OverlayThemeId } from '../types/cricketSuite';
 
 const WORKSPACE_BACKUP_PREFIX = 'starevent_workspace_backup_v1:';
 const TOURNAMENT_BACKUP_PREFIX = 'starevent_tournaments_backup_v1:';
+const LIVE_SCORE_BACKUP_PREFIX = 'starevent_live_score_v1:';
+const LIVE_SEQ_PREFIX = 'starevent_live_seq_v1:';
 const DELETED_TOURNAMENTS_PREFIX = 'starevent_deleted_tournaments_v1:';
 const CHANNEL_PREFIX = 'starevent_cricket_overlay_v2:';
 
@@ -233,36 +241,158 @@ function stripHeavyMediaForLocalBackup(state: CricketSuiteState): CricketSuiteSt
   };
 }
 
-function readExistingBackupTournamentCount(keys: string[]): number {
-  if (typeof window === 'undefined') return 0;
-  let maxCount = 0;
+interface LocalLiveMatchScoreBackup {
+  version: 1;
+  matchId: string;
+  tournamentId: string;
+  seq: number;
+  revision: number;
+  updatedAt: number;
+  match: CricketSuiteState['matches'][number];
+}
+
+function readNextLiveSeq(roomId: string, minFloor = 0): number {
+  const cleanRoom = sanitizeLiveRoomId(roomId);
+  let stored = 0;
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(`${LIVE_SEQ_PREFIX}${cleanRoom}`);
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) stored = Math.floor(parsed);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const next = Math.max(stored, Math.floor(minFloor || 0)) + 1;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(`${LIVE_SEQ_PREFIX}${cleanRoom}`, String(next));
+    } catch {
+      // ignore storage quota
+    }
+  }
+  return next;
+}
+
+/**
+ * Ultra-fast (<0.5ms) synchronous per-match live score backup in `localStorage`.
+ * Updates ONLY the targeted active match record without touching or overwriting
+ * existing tournaments, teams, or other matches in `localStorage`.
+ */
+function saveLocalLiveMatchScoreBackup(
+  cloudUserKey: string,
+  uid: string,
+  state: CricketSuiteState,
+  seq: number
+): void {
+  if (typeof window === 'undefined') return;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  if (keys.length === 0) return;
+  const activeMatch =
+    state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
+  if (!activeMatch?.id) return;
+
+  const payload: LocalLiveMatchScoreBackup = {
+    version: 1,
+    matchId: activeMatch.id,
+    tournamentId: activeMatch.tournamentId || state.activeTournamentId || '',
+    seq: Math.max(1, Math.floor(seq || state.revision || 1)),
+    revision: Math.max(1, getRevision(state)),
+    updatedAt: Math.max(Date.now(), getUpdatedAt(state)),
+    match: {
+      ...activeMatch,
+      undoStack: [],
+    },
+  };
+
+  let serialized = '';
+  try {
+    serialized = JSON.stringify(payload);
+  } catch {
+    return;
+  }
+
+  for (const key of keys) {
+    try {
+      window.localStorage.setItem(`${LIVE_SCORE_BACKUP_PREFIX}${key}`, serialized);
+    } catch {
+      // ignore quota errors
+    }
+  }
+}
+
+function loadLocalLiveMatchScoreBackup(
+  cloudUserKey: string,
+  uid: string
+): LocalLiveMatchScoreBackup | null {
+  if (typeof window === 'undefined') return null;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  let best: LocalLiveMatchScoreBackup | null = null;
+  for (const key of keys) {
+    try {
+      const raw = window.localStorage.getItem(`${LIVE_SCORE_BACKUP_PREFIX}${key}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as Partial<LocalLiveMatchScoreBackup> | null;
+      if (!parsed || !parsed.matchId || !parsed.match || typeof parsed.match !== 'object') {
+        continue;
+      }
+      const candidate: LocalLiveMatchScoreBackup = {
+        version: 1,
+        matchId: String(parsed.matchId),
+        tournamentId: String(parsed.tournamentId || ''),
+        seq: Math.max(1, Number(parsed.seq) || 1),
+        revision: Math.max(1, Number(parsed.revision) || 1),
+        updatedAt: Number(parsed.updatedAt) || 0,
+        match: parsed.match as CricketSuiteState['matches'][number],
+      };
+      if (
+        !best ||
+        candidate.seq > best.seq ||
+        (candidate.seq === best.seq && candidate.updatedAt > best.updatedAt)
+      ) {
+        best = candidate;
+      }
+    } catch {
+      // ignore corrupted entry
+    }
+  }
+  return best;
+}
+
+function readExistingBackupCounts(keys: string[]): { tournaments: number; matches: number } {
+  if (typeof window === 'undefined') return { tournaments: 0, matches: 0 };
+  let maxTournaments = 0;
+  let maxMatches = 0;
   for (const key of keys) {
     try {
       const rawT = window.localStorage.getItem(`${TOURNAMENT_BACKUP_PREFIX}${key}`);
       if (rawT) {
         const parsed = JSON.parse(rawT) as Partial<LightweightTournamentBackup> | null;
         if (Array.isArray(parsed?.tournaments)) {
-          maxCount = Math.max(maxCount, parsed.tournaments.length);
+          maxTournaments = Math.max(maxTournaments, parsed.tournaments.length);
         }
       }
       const rawW = window.localStorage.getItem(`${WORKSPACE_BACKUP_PREFIX}${key}`);
       if (rawW) {
         const parsed = JSON.parse(rawW) as Partial<CricketSuiteState> | null;
         if (Array.isArray(parsed?.tournaments)) {
-          maxCount = Math.max(maxCount, parsed.tournaments.length);
+          maxTournaments = Math.max(maxTournaments, parsed.tournaments.length);
+        }
+        if (Array.isArray(parsed?.matches)) {
+          maxMatches = Math.max(maxMatches, parsed.matches.length);
         }
       }
     } catch {
       // ignore malformed storage
     }
   }
-  return maxCount;
+  return { tournaments: maxTournaments, matches: maxMatches };
 }
 
 /**
  * Persists a non-destructive backup copy of tournaments and workspace in `localStorage`.
- * NEVER overwrites existing backed-up tournaments with an empty list unless `allowEmptyOverwrite`
- * is explicitly true (user deleted the last tournament or confirmed a full workspace reset).
+ * NEVER overwrites existing backed-up tournaments or matches with an empty list unless
+ * `allowEmptyOverwrite` is explicitly true (user deleted items or confirmed a full workspace reset).
  */
 function saveLocalWorkspaceBackup(
   cloudUserKey: string,
@@ -274,8 +404,12 @@ function saveLocalWorkspaceBackup(
   const keys = getBackupStorageKeys(cloudUserKey, uid);
   if (keys.length === 0) return;
 
-  if (!allowEmptyOverwrite && state.tournaments.length === 0) {
-    if (readExistingBackupTournamentCount(keys) > 0) {
+  if (!allowEmptyOverwrite) {
+    const existingCounts = readExistingBackupCounts(keys);
+    if (
+      (state.tournaments.length === 0 && existingCounts.tournaments > 0) ||
+      (state.matches.length === 0 && existingCounts.matches > 0)
+    ) {
       return;
     }
   }
@@ -423,8 +557,10 @@ function loadLocalWorkspaceBackup(
     );
   }
 
-  if (bestWorkspace && bestTourBackup) {
-    const tourMap = new Map(bestWorkspace.tournaments.map((t) => [t.id, t]));
+  let resolved: CricketSuiteState | null = bestWorkspace;
+
+  if (resolved && bestTourBackup) {
+    const tourMap = new Map(resolved.tournaments.map((t) => [t.id, t]));
     let added = false;
     for (const t of bestTourBackup.tournaments) {
       if (t?.id && !tourMap.has(t.id)) {
@@ -435,19 +571,53 @@ function loadLocalWorkspaceBackup(
     if (added) {
       const reconciled = reconcileActiveTournamentList(
         Array.from(tourMap.values()),
-        bestTourBackup.activeTournamentId || bestWorkspace.activeTournamentId
+        bestTourBackup.activeTournamentId || resolved.activeTournamentId
       );
-      return {
-        ...bestWorkspace,
-        updatedAt: Math.max(bestWorkspace.updatedAt || 0, bestTourBackup.updatedAt || 0),
-        revision: Math.max(bestWorkspace.revision || 1, bestTourBackup.revision || 1),
+      resolved = {
+        ...resolved,
+        updatedAt: Math.max(resolved.updatedAt || 0, bestTourBackup.updatedAt || 0),
+        revision: Math.max(resolved.revision || 1, bestTourBackup.revision || 1),
         tournaments: reconciled.tournaments,
         activeTournamentId: reconciled.activeTournamentId,
       };
     }
   }
 
-  return bestWorkspace;
+  // Non-destructively overlay the ultra-fast per-match live score backup if it has a newer
+  // ball/seq than the workspace snapshot (so F5 1ms after tapping a ball never loses that ball
+  // while preserving every single tournament, team, and other match intact!).
+  if (resolved) {
+    const liveMatchBackup = loadLocalLiveMatchScoreBackup(cloudUserKey, uid);
+    if (liveMatchBackup?.match?.id) {
+      const matchIdx = resolved.matches.findIndex((m) => m.id === liveMatchBackup.matchId);
+      const existingMatch = matchIdx >= 0 ? resolved.matches[matchIdx] : null;
+      const isLiveNewer =
+        liveMatchBackup.updatedAt > (resolved.updatedAt || 0) ||
+        liveMatchBackup.revision > (resolved.revision || 0) ||
+        (existingMatch &&
+          getMatchProgressRank(liveMatchBackup.match) > getMatchProgressRank(existingMatch));
+      if (isLiveNewer) {
+        const reconciledLiveMatch = reconcileMatchCompletion(
+          liveMatchBackup.match,
+          resolved.teams
+        );
+        const nextMatches = resolved.matches.slice();
+        if (matchIdx >= 0) {
+          nextMatches[matchIdx] = reconciledLiveMatch;
+        } else {
+          nextMatches.unshift(reconciledLiveMatch);
+        }
+        resolved = {
+          ...resolved,
+          revision: Math.max(resolved.revision || 1, liveMatchBackup.revision),
+          updatedAt: Math.max(resolved.updatedAt || 0, liveMatchBackup.updatedAt),
+          matches: nextMatches,
+        };
+      }
+    }
+  }
+
+  return resolved;
 }
 
 /**
@@ -1508,6 +1678,7 @@ export function useCricketSuiteStore(
 
   const channelRef = useRef<BroadcastChannel | null>(null);
   const pushTimerRef = useRef<number | null>(null);
+  const localBackupTimerRef = useRef<number | null>(null);
   const retryPushTimerRef = useRef<number | null>(null);
   const sseRetryTimerRef = useRef<number | null>(null);
   const sbRetryTimerRef = useRef<number | null>(null);
@@ -1520,12 +1691,25 @@ export function useCricketSuiteStore(
   const needsRepushRef = useRef(false);
   const wasOfflineRef = useRef(false);
 
-  // Automatic zero-debounce SSE real-time fallback queue (<50-150ms OBS/vMix fan-out)
+  // Adaptive retry backoff counters for slow 2G/3G networks (reset immediately on success/online)
+  const sseRetryDelayRef = useRef(450);
+  const sbRetryDelayRef = useRef(800);
+  const fsLiveRetryDelayRef = useRef(900);
+  const wsRetryDelayRef = useRef(2000);
+
+  // Track last full-snapshot context so normal ball-by-ball taps send ultra-light ~1 KB deltas
+  const lastFullBroadcastContextRef = useRef<string>('');
+  const lastLiveSeqRef = useRef<number>(0);
+
+  // Automatic zero-debounce SSE real-time queue (<50-150ms OBS/vMix fan-out, latest-wins)
   const sseInFlightRef = useRef(false);
   const sseInFlightStartedAtRef = useRef(0);
   const sseQueuedCommitRef = useRef<{
     state: CricketSuiteState;
     actionId: string;
+    seq: number;
+    delta?: MinimalLiveScoreDelta | null;
+    forceFull?: boolean;
     forceReset?: boolean;
   } | null>(null);
   const sseConnectedRef = useRef(false);
@@ -1536,6 +1720,7 @@ export function useCricketSuiteStore(
   const sbQueuedCommitRef = useRef<{
     state: CricketSuiteState;
     actionId: string;
+    seq: number;
     forceReset?: boolean;
   } | null>(null);
   const sbConnectedRef = useRef(false);
@@ -1546,6 +1731,7 @@ export function useCricketSuiteStore(
   const fsLiveQueuedCommitRef = useRef<{
     state: CricketSuiteState;
     actionId: string;
+    seq: number;
   } | null>(null);
   const fsLiveRetryTimerRef = useRef<number | null>(null);
   const fsLiveConnectedRef = useRef(false);
@@ -1915,10 +2101,12 @@ export function useCricketSuiteStore(
               !retryPushTimerRef.current &&
               (typeof navigator === 'undefined' || navigator.onLine)
             ) {
+              const delay = wsRetryDelayRef.current;
+              wsRetryDelayRef.current = Math.min(6000, Math.round(delay * 1.5));
               retryPushTimerRef.current = window.setTimeout(() => {
                 retryPushTimerRef.current = null;
                 void flushPendingToCloud();
-              }, 2500);
+              }, delay);
             }
             return {
               ok: false,
@@ -1941,6 +2129,7 @@ export function useCricketSuiteStore(
             };
           }
 
+          wsRetryDelayRef.current = 2000;
           const savedTimestamp = Date.now();
           setLastCloudSavedAt(savedTimestamp);
           setLastSyncedAt(savedTimestamp);
@@ -2005,10 +2194,12 @@ export function useCricketSuiteStore(
             !retryPushTimerRef.current &&
             (typeof navigator === 'undefined' || navigator.onLine)
           ) {
+            const delay = wsRetryDelayRef.current;
+            wsRetryDelayRef.current = Math.min(6000, Math.round(delay * 1.5));
             retryPushTimerRef.current = window.setTimeout(() => {
               retryPushTimerRef.current = null;
               void flushPendingToCloud();
-            }, 2500);
+            }, delay);
           }
           return {
             ok: false,
@@ -2073,12 +2264,13 @@ export function useCricketSuiteStore(
       if (immediate) {
         void flushPendingToCloud(record);
       } else {
-        // Short 150ms coalesce keeps rapid ball taps off the synchronous click frame
-        // while persisting to cloud workspace fast enough to survive page reloads.
+        // Coalesce full-workspace cloud uploads (1.8s latest-wins) during rapid ball-by-ball
+        // scoring so slow 2G/3G networks stay dedicated to the ~1 KB live score delta lane,
+        // while localStorage live backup + unload beacons guarantee zero refresh data loss.
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
           void flushPendingToCloud();
-        }, 150);
+        }, 1800);
       }
     },
     [uid, cloudUserKey, flushPendingToCloud]
@@ -2437,6 +2629,10 @@ export function useCricketSuiteStore(
         window.clearTimeout(pushTimerRef.current);
         pushTimerRef.current = null;
       }
+      if (localBackupTimerRef.current) {
+        window.clearTimeout(localBackupTimerRef.current);
+        localBackupTimerRef.current = null;
+      }
       if (retryPushTimerRef.current) {
         window.clearTimeout(retryPushTimerRef.current);
         retryPushTimerRef.current = null;
@@ -2470,12 +2666,13 @@ export function useCricketSuiteStore(
     warmSupabaseRoomChannel(uid);
   }, [uid]);
 
-  // Automatic zero-debounce push to Express Real-Time SSE Hub (works without popups on all devices!)
+  // Automatic zero-debounce push to Express Real-Time SSE Hub (sends ~1 KB score_delta on ball taps,
+  // latest-wins coalescing + capped exponential-backoff retry so slow internet never blocks UI!)
   const flushRealtimeQueue = useCallback(async () => {
     if (!uid || !isHydratedRef.current) return;
     if (sseInFlightRef.current) {
-      // Fast safety unlock if a mobile browser stalled a network promise for >3.5s
-      if (Date.now() - sseInFlightStartedAtRef.current < 3_500) {
+      // Safety unlock if a slow mobile network stalled a fetch promise for >5.5s
+      if (Date.now() - sseInFlightStartedAtRef.current < 5_500) {
         return;
       }
       sseInFlightRef.current = false;
@@ -2503,16 +2700,24 @@ export function useCricketSuiteStore(
 
     let succeeded = false;
     try {
-      const res = await pushRealtimeScoreboardUpdate({
-        roomId: uid,
-        state: nextItem.state,
-        actionId: nextItem.actionId,
-        deviceId: CLIENT_DEVICE_ID,
-        forceReset: nextItem.forceReset,
-      });
+      const res =
+        nextItem.delta && !nextItem.forceFull && !nextItem.forceReset
+          ? await pushRealtimeScoreDelta({
+              roomId: uid,
+              delta: nextItem.delta,
+            })
+          : await pushRealtimeScoreboardUpdate({
+              roomId: uid,
+              state: nextItem.state,
+              actionId: nextItem.actionId,
+              deviceId: CLIENT_DEVICE_ID,
+              seq: nextItem.seq,
+              forceReset: nextItem.forceReset,
+            });
 
       if (res.ok) {
         succeeded = true;
+        sseRetryDelayRef.current = 450;
         lastCommittedActionIdRef.current = nextItem.actionId;
         sseConnectedRef.current = true;
         if (typeof res.revision === 'number') {
@@ -2527,28 +2732,31 @@ export function useCricketSuiteStore(
           setFirestoreStatus('connected');
         }
       } else if (res.offline) {
-        if (!sseQueuedCommitRef.current) {
+        // Keep latest-wins item queued for auto-flush on reconnect
+        const queuedAfter = sseQueuedCommitRef.current as typeof nextItem | null;
+        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           sseQueuedCommitRef.current = nextItem;
         }
         sseConnectedRef.current = false;
         setFirestoreStatus('offline');
       } else {
-        if (!sseQueuedCommitRef.current) {
+        const queuedAfter = sseQueuedCommitRef.current as typeof nextItem | null;
+        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           sseQueuedCommitRef.current = nextItem;
         }
         sseConnectedRef.current = false;
         setFirestoreStatus(sbConnectedRef.current ? 'connected' : 'reconnecting');
+        const delay = sseRetryDelayRef.current;
+        sseRetryDelayRef.current = Math.min(3500, Math.round(delay * 1.6));
         sseRetryTimerRef.current = window.setTimeout(() => {
           sseRetryTimerRef.current = null;
           if (sseQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushRealtimeQueue();
           }
-        }, 350);
+        }, delay);
       }
     } finally {
       sseInFlightRef.current = false;
-      // Always drain newly queued score updates immediately after a successful push,
-      // or quickly retry if a newer ball was tapped while a failed push was in flight.
       if (
         sseQueuedCommitRef.current &&
         (typeof navigator === 'undefined' || navigator.onLine)
@@ -2556,12 +2764,14 @@ export function useCricketSuiteStore(
         if (succeeded) {
           void flushRealtimeQueue();
         } else if (!sseRetryTimerRef.current) {
+          const delay = sseRetryDelayRef.current;
+          sseRetryDelayRef.current = Math.min(3500, Math.round(delay * 1.6));
           sseRetryTimerRef.current = window.setTimeout(() => {
             sseRetryTimerRef.current = null;
             if (sseQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushRealtimeQueue();
             }
-          }, 350);
+          }, delay);
         }
       }
     }
@@ -2572,7 +2782,7 @@ export function useCricketSuiteStore(
   const flushSupabaseQueue = useCallback(async () => {
     if (!uid || !isHydratedRef.current) return;
     if (sbInFlightRef.current) {
-      if (Date.now() - sbInFlightStartedAtRef.current < 4_500) {
+      if (Date.now() - sbInFlightStartedAtRef.current < 6_000) {
         return;
       }
       sbInFlightRef.current = false;
@@ -2607,6 +2817,7 @@ export function useCricketSuiteStore(
 
       if (res.ok) {
         succeeded = true;
+        sbRetryDelayRef.current = 800;
         lastCommittedActionIdRef.current = nextItem.actionId;
         sbConnectedRef.current = true;
         remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
@@ -2616,24 +2827,27 @@ export function useCricketSuiteStore(
           setFirestoreStatus('connected');
         }
       } else if (res.restricted) {
-        // Project currently quota-restricted: avoid retry spam while Broadcast + Express SSE keep live sync instant
         sbConnectedRef.current = false;
       } else if (res.offline) {
-        if (!sbQueuedCommitRef.current) {
+        const queuedAfter = sbQueuedCommitRef.current as typeof nextItem | null;
+        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           sbQueuedCommitRef.current = nextItem;
         }
         sbConnectedRef.current = false;
         setFirestoreStatus('offline');
       } else {
-        if (!sbQueuedCommitRef.current) {
+        const queuedAfter = sbQueuedCommitRef.current as typeof nextItem | null;
+        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           sbQueuedCommitRef.current = nextItem;
         }
+        const delay = sbRetryDelayRef.current;
+        sbRetryDelayRef.current = Math.min(4000, Math.round(delay * 1.6));
         sbRetryTimerRef.current = window.setTimeout(() => {
           sbRetryTimerRef.current = null;
           if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
             void flushSupabaseQueue();
           }
-        }, 700);
+        }, delay);
       }
     } finally {
       sbInFlightRef.current = false;
@@ -2644,12 +2858,14 @@ export function useCricketSuiteStore(
         if (succeeded) {
           void flushSupabaseQueue();
         } else if (!sbRetryTimerRef.current) {
+          const delay = sbRetryDelayRef.current;
+          sbRetryDelayRef.current = Math.min(4000, Math.round(delay * 1.6));
           sbRetryTimerRef.current = window.setTimeout(() => {
             sbRetryTimerRef.current = null;
             if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushSupabaseQueue();
             }
-          }, 700);
+          }, delay);
         }
       }
     }
@@ -2663,7 +2879,7 @@ export function useCricketSuiteStore(
       return;
     }
     if (fsLiveInFlightRef.current) {
-      if (Date.now() - fsLiveInFlightStartedAtRef.current < 4_500) {
+      if (Date.now() - fsLiveInFlightStartedAtRef.current < 6_500) {
         return;
       }
       fsLiveInFlightRef.current = false;
@@ -2695,6 +2911,7 @@ export function useCricketSuiteStore(
       });
       if (res.ok) {
         succeeded = true;
+        fsLiveRetryDelayRef.current = 900;
         fsLiveConnectedRef.current = true;
         lastCommittedActionIdRef.current = nextItem.actionId;
         if (typeof res.committedRevision === 'number') {
@@ -2710,16 +2927,21 @@ export function useCricketSuiteStore(
         }
       } else if (res.permissionDenied) {
         fsLiveConnectedRef.current = false;
-      } else if (!res.offline) {
-        if (!fsLiveQueuedCommitRef.current) {
+      } else {
+        const queuedAfter = fsLiveQueuedCommitRef.current as typeof nextItem | null;
+        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           fsLiveQueuedCommitRef.current = nextItem;
         }
-        fsLiveRetryTimerRef.current = window.setTimeout(() => {
-          fsLiveRetryTimerRef.current = null;
-          if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
-            void flushFirestoreLiveQueue();
-          }
-        }, 800);
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          const delay = fsLiveRetryDelayRef.current;
+          fsLiveRetryDelayRef.current = Math.min(4500, Math.round(delay * 1.6));
+          fsLiveRetryTimerRef.current = window.setTimeout(() => {
+            fsLiveRetryTimerRef.current = null;
+            if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
+              void flushFirestoreLiveQueue();
+            }
+          }, delay);
+        }
       }
     } finally {
       fsLiveInFlightRef.current = false;
@@ -2730,54 +2952,150 @@ export function useCricketSuiteStore(
         if (succeeded) {
           void flushFirestoreLiveQueue();
         } else if (!fsLiveRetryTimerRef.current) {
+          const delay = fsLiveRetryDelayRef.current;
+          fsLiveRetryDelayRef.current = Math.min(4500, Math.round(delay * 1.6));
           fsLiveRetryTimerRef.current = window.setTimeout(() => {
             fsLiveRetryTimerRef.current = null;
             if (fsLiveQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
               void flushFirestoreLiveQueue();
             }
-          }, 800);
+          }, delay);
         }
       }
     }
   }, [uid]);
 
   const enqueueLiveCommit = useCallback(
-    (nextState: CricketSuiteState, actionId: string, forceReset = false) => {
+    (
+      nextState: CricketSuiteState,
+      actionId: string,
+      forceReset = false,
+      options?: { seq?: number; forceFullSnapshot?: boolean }
+    ) => {
       if (!uid || !isHydratedRef.current) return;
       trackLocalActionId(actionId);
 
-      // Build lean snapshot ONCE (~4-8 KB) and fire Supabase WebSocket Broadcast immediately (0ms, zero lock!)
-      const leanSnapshot = buildSupabaseScoreboardSnapshot({
-        state: nextState,
-        roomId: uid,
-        actionId,
-        deviceId: CLIENT_DEVICE_ID,
-        forceReset,
-      });
+      const seq =
+        options?.seq ??
+        readNextLiveSeq(uid, Math.max(lastLiveSeqRef.current, getRevision(nextState)));
+      lastLiveSeqRef.current = Math.max(lastLiveSeqRef.current, seq);
 
-      // 1A. INSTANT PRIMARY (0ms): Fire-and-forget Supabase Realtime WebSocket Broadcast (NEVER waits on Postgres!)
-      void broadcastSupabaseScoreboardInstant({
-        roomId: uid,
-        state: nextState,
-        actionId,
-        deviceId: CLIENT_DEVICE_ID,
-        forceReset,
-        prebuiltSnapshot: leanSnapshot,
-      }).then((res) => {
-        if (res.ok) {
-          lastCommittedActionIdRef.current = actionId;
-          sbConnectedRef.current = true;
-          remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
-          setLastSyncedAt(res.updatedAt || Date.now());
-          setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
-          setLastSyncLatencyMs(res.latencyMs);
-          setFirestoreStatus('connected');
+      const activeMatch =
+        nextState.matches.find((m) => m.id === nextState.activeMatchId) ?? nextState.matches[0];
+      const innIdx = activeMatch?.currentInningsIndex ?? 0;
+      const mainCardKind = nextState.overlay?.mainCard?.kind ?? 'NONE';
+      const mainCardMode =
+        nextState.overlay?.mainCard && 'mode' in nextState.overlay.mainCard
+          ? nextState.overlay.mainCard.mode
+          : '';
+      const contextSig = activeMatch
+        ? [
+            activeMatch.id,
+            activeMatch.tournamentId,
+            activeMatch.team1Id,
+            activeMatch.team2Id,
+            innIdx,
+            nextState.user?.userTheme || '',
+            mainCardKind,
+            mainCardMode,
+            nextState.overlay?.customMsgHeading || '',
+            nextState.overlay?.customMsgDescription || '',
+          ].join('|')
+        : '';
+
+      const canSendUltraLightDelta = Boolean(
+        !forceReset &&
+          !options?.forceFullSnapshot &&
+          activeMatch &&
+          contextSig &&
+          contextSig === lastFullBroadcastContextRef.current
+      );
+
+      if (canSendUltraLightDelta) {
+        const delta = buildMinimalLiveScoreDelta({
+          state: nextState,
+          roomId: uid,
+          actionId,
+          deviceId: CLIENT_DEVICE_ID,
+          seq,
+        });
+        if (delta) {
+          // 1A. INSTANT PRIMARY (0ms, ~1 KB): Fire-and-forget Supabase WebSocket delta broadcast
+          void broadcastSupabaseScoreDeltaInstant({
+            roomId: uid,
+            delta,
+          }).then((res) => {
+            if (res.ok) {
+              lastCommittedActionIdRef.current = actionId;
+              sbConnectedRef.current = true;
+              remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
+              setLastSyncedAt(res.updatedAt || Date.now());
+              setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
+              setLastSyncLatencyMs(res.latencyMs);
+              setFirestoreStatus('connected');
+            }
+          });
+
+          // 2. INSTANT FALLBACK (0ms, ~1 KB): Express SSE Hub delta push (latest-wins queue)
+          sseQueuedCommitRef.current = {
+            state: nextState,
+            actionId,
+            seq,
+            delta,
+            forceFull: false,
+            forceReset: false,
+          };
+          void flushRealtimeQueue();
         }
-      });
+      } else {
+        if (contextSig) {
+          lastFullBroadcastContextRef.current = contextSig;
+        }
+        const leanSnapshot = buildSupabaseScoreboardSnapshot({
+          state: nextState,
+          roomId: uid,
+          actionId,
+          deviceId: CLIENT_DEVICE_ID,
+          seq,
+          forceReset,
+        });
 
-      // 1B. DURABLE BACKGROUND: Coalesced Supabase Postgres table upsert (350ms latest-wins) for cold starts/reloads
-      sbQueuedCommitRef.current = { state: nextState, actionId, forceReset };
-      if (forceReset) {
+        // 1A. INSTANT PRIMARY (0ms): Full compact snapshot on match/innings/card/theme change
+        void broadcastSupabaseScoreboardInstant({
+          roomId: uid,
+          state: nextState,
+          actionId,
+          deviceId: CLIENT_DEVICE_ID,
+          forceReset,
+          prebuiltSnapshot: leanSnapshot,
+        }).then((res) => {
+          if (res.ok) {
+            lastCommittedActionIdRef.current = actionId;
+            sbConnectedRef.current = true;
+            remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
+            setLastSyncedAt(res.updatedAt || Date.now());
+            setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
+            setLastSyncLatencyMs(res.latencyMs);
+            setFirestoreStatus('connected');
+          }
+        });
+
+        // 2. INSTANT FALLBACK (0ms): Express Real-Time SSE Hub full snapshot
+        sseQueuedCommitRef.current = {
+          state: nextState,
+          actionId,
+          seq,
+          delta: null,
+          forceFull: true,
+          forceReset,
+        };
+        void flushRealtimeQueue();
+      }
+
+      // 1B. DURABLE BACKGROUND: Coalesced Supabase Postgres table upsert (900ms latest-wins)
+      // Keeps slow 2G/3G mobile networks completely clear for instant ~1 KB live score deltas
+      sbQueuedCommitRef.current = { state: nextState, actionId, seq, forceReset };
+      if (forceReset || options?.forceFullSnapshot) {
         if (sbTableTimerRef.current) {
           window.clearTimeout(sbTableTimerRef.current);
           sbTableTimerRef.current = null;
@@ -2787,17 +3105,13 @@ export function useCricketSuiteStore(
         sbTableTimerRef.current = window.setTimeout(() => {
           sbTableTimerRef.current = null;
           void flushSupabaseQueue();
-        }, 350);
+        }, 900);
       }
 
-      // 2. INSTANT FALLBACK (0ms): Express Real-Time SSE Hub so scoreboards never stall
-      sseQueuedCommitRef.current = { state: nextState, actionId, forceReset };
-      void flushRealtimeQueue();
-
-      // 3. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (120ms micro-coalesce prevents per-doc contention)
+      // 3. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (450ms latest-wins)
       if (auth.currentUser?.emailVerified) {
-        fsLiveQueuedCommitRef.current = { state: nextState, actionId };
-        if (forceReset) {
+        fsLiveQueuedCommitRef.current = { state: nextState, actionId, seq };
+        if (forceReset || options?.forceFullSnapshot) {
           if (fsLiveCoalesceTimerRef.current) {
             window.clearTimeout(fsLiveCoalesceTimerRef.current);
             fsLiveCoalesceTimerRef.current = null;
@@ -2807,7 +3121,7 @@ export function useCricketSuiteStore(
           fsLiveCoalesceTimerRef.current = window.setTimeout(() => {
             fsLiveCoalesceTimerRef.current = null;
             void flushFirestoreLiveQueue();
-          }, 120);
+          }, 450);
         }
       }
     },
@@ -2835,6 +3149,7 @@ export function useCricketSuiteStore(
           fsLiveQueuedCommitRef.current = {
             state: stateRef.current,
             actionId: generateActionId('fs_auth'),
+            seq: Math.max(1, lastLiveSeqRef.current, getRevision(stateRef.current)),
           };
           void flushFirestoreLiveQueue();
         }
@@ -2968,6 +3283,12 @@ export function useCricketSuiteStore(
         remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(merged));
         remoteHasDataRef.current =
           remoteHasDataRef.current || hasMeaningfulUserData(merged);
+        saveLocalLiveMatchScoreBackup(
+          cloudUserKey,
+          uid,
+          merged,
+          Math.max(Number(snap.seq) || 0, getRevision(merged))
+        );
         try {
           channelRef.current?.postMessage(merged);
         } catch {
@@ -2976,6 +3297,66 @@ export function useCricketSuiteStore(
         return merged;
       });
       setLastSyncedAt(snap.updatedAt || Date.now());
+      setLastSyncSource(source);
+    };
+
+    const applyIncomingLiveDelta = (
+      delta: MinimalLiveScoreDelta,
+      source: 'supabase' | 'sse'
+    ) => {
+      if (!mounted || !isHydratedRef.current) return;
+      if (
+        delta.deviceId === CLIENT_DEVICE_ID ||
+        (delta.actionId &&
+          (delta.actionId === lastCommittedActionIdRef.current ||
+            recentLocalActionIdsRef.current.has(delta.actionId)))
+      ) {
+        return;
+      }
+      if (
+        (sbInFlightRef.current ||
+          Boolean(sbQueuedCommitRef.current) ||
+          sseInFlightRef.current ||
+          Boolean(sseQueuedCommitRef.current) ||
+          Boolean(pendingRecordRef.current)) &&
+        delta.seq <= Math.max(lastLiveSeqRef.current, getRevision(stateRef.current))
+      ) {
+        return;
+      }
+
+      setState((prev) => {
+        const prevUpdatedAt = getUpdatedAt(prev);
+        const currentSeq = Math.max(lastLiveSeqRef.current, getRevision(prev));
+        if (delta.seq < currentSeq && delta.updatedAt <= prevUpdatedAt + 1_500) {
+          return prev;
+        }
+        if (delta.seq === currentSeq && delta.updatedAt <= prevUpdatedAt) {
+          return prev;
+        }
+        const prevActiveTour = prev.activeTournamentId
+          ? prev.tournaments.find(
+              (t) => t.id === prev.activeTournamentId && !isTournamentExpired(t)
+            )
+          : undefined;
+        if (prevActiveTour && delta.activeTournamentId && delta.activeTournamentId !== prevActiveTour.id) {
+          return prev;
+        }
+
+        const mergedRes = applyMinimalLiveScoreDeltaToSuiteState(prev, delta, uid);
+        if (!mergedRes) return prev;
+        const merged = mergedRes.state;
+        stateRef.current = merged;
+        lastLiveSeqRef.current = Math.max(lastLiveSeqRef.current, delta.seq);
+        remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(merged));
+        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, merged, delta.seq);
+        try {
+          channelRef.current?.postMessage(merged);
+        } catch {
+          // ignore
+        }
+        return merged;
+      });
+      setLastSyncedAt(delta.updatedAt || Date.now());
       setLastSyncSource(source);
     };
 
@@ -2997,6 +3378,10 @@ export function useCricketSuiteStore(
         sbConnectedRef.current = true;
         applyIncomingLiveSnapshot(snap, 'supabase');
       },
+      onDelta: (delta) => {
+        sbConnectedRef.current = true;
+        applyIncomingLiveDelta(delta, 'supabase');
+      },
     });
 
     const unsubscribeStream = subscribeRealtimeScoreboardStream({
@@ -3016,6 +3401,9 @@ export function useCricketSuiteStore(
       onSnapshot: (snap) => {
         applyIncomingLiveSnapshot(snap, 'sse');
       },
+      onDelta: (delta) => {
+        applyIncomingLiveDelta(delta, 'sse');
+      },
     });
 
     return () => {
@@ -3023,7 +3411,7 @@ export function useCricketSuiteStore(
       unsubscribeSupabase();
       unsubscribeStream();
     };
-  }, [uid, flushSupabaseQueue, flushRealtimeQueue]);
+  }, [uid, cloudUserKey, flushSupabaseQueue, flushRealtimeQueue]);
 
   // Same-browser instant cross-tab sync (Dashboard <-> /overlay?id=<access_id>)
   useEffect(() => {
@@ -3291,6 +3679,10 @@ export function useCricketSuiteStore(
     const onOnline = () => {
       setIsOffline(false);
       wasOfflineRef.current = true;
+      sseRetryDelayRef.current = 450;
+      sbRetryDelayRef.current = 800;
+      fsLiveRetryDelayRef.current = 900;
+      wsRetryDelayRef.current = 2000;
       setFirestoreStatus('reconnecting');
       if (sbQueuedCommitRef.current) {
         void flushSupabaseQueue();
@@ -3301,7 +3693,9 @@ export function useCricketSuiteStore(
       if (sseQueuedCommitRef.current) {
         void flushRealtimeQueue();
       } else if (!sbQueuedCommitRef.current && isHydratedRef.current) {
-        enqueueLiveCommit(stateRef.current, generateActionId('reconnect'));
+        enqueueLiveCommit(stateRef.current, generateActionId('reconnect'), false, {
+          forceFullSnapshot: true,
+        });
       }
       if (!isHydratedRef.current) {
         void hydrateFromCloud();
@@ -3323,19 +3717,46 @@ export function useCricketSuiteStore(
 
     const fireUnloadKeepaliveFlush = () => {
       if (!isHydratedRef.current) return;
+      if (localBackupTimerRef.current) {
+        window.clearTimeout(localBackupTimerRef.current);
+        localBackupTimerRef.current = null;
+      }
+      // Guarantee latest workspace + active match live score are in localStorage BEFORE refresh
+      if (hasMeaningfulUserData(stateRef.current)) {
+        saveLocalLiveMatchScoreBackup(
+          cloudUserKey,
+          uid,
+          stateRef.current,
+          Math.max(1, lastLiveSeqRef.current, getRevision(stateRef.current))
+        );
+        saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+      }
+
       const pending = pendingRecordRef.current;
       const recentEdit = Date.now() - lastLocalMutationAtRef.current < 10_000;
       const latestState = pending?.state ?? (recentEdit ? stateRef.current : null);
       if (!latestState) return;
 
       const unloadActionId = generateActionId('unload');
+      const unloadSeq = Math.max(1, lastLiveSeqRef.current, getRevision(latestState));
       if (uid && latestState.activeTournamentId) {
-        beaconPushRealtimeScoreboardUpdate({
-          roomId: uid,
+        const tinyDelta = buildMinimalLiveScoreDelta({
           state: latestState,
+          roomId: uid,
           actionId: unloadActionId,
           deviceId: CLIENT_DEVICE_ID,
+          seq: unloadSeq,
         });
+        if (tinyDelta) {
+          beaconPushRealtimeScoreDelta({ roomId: uid, delta: tinyDelta });
+        } else {
+          beaconPushRealtimeScoreboardUpdate({
+            roomId: uid,
+            state: latestState,
+            actionId: unloadActionId,
+            deviceId: CLIENT_DEVICE_ID,
+          });
+        }
       }
       if (cloudUserKey) {
         beaconPushServerWorkspace({
@@ -3534,22 +3955,58 @@ export function useCricketSuiteStore(
         updateDeletedTournamentIds(cloudUserKey, uid, removedTourIds, addedTourIds);
       }
 
-      // Update ref, React state, and localStorage backup synchronously so even an instant page refresh
-      // 1ms after creating a tournament NEVER loses it!
-      lastLocalMutationAtRef.current = Date.now();
+      // Detect undo (ball count decreased) so Undo always broadcasts a full compact snapshot
+      const prevActiveMatch = prev.matches.find((m) => m.id === prev.activeMatchId) ?? prev.matches[0];
+      const nextActiveMatch = next.matches.find((m) => m.id === next.activeMatchId) ?? next.matches[0];
+      const prevBallsCount = prevActiveMatch
+        ? (prevActiveMatch.innings[0]?.balls.length || 0) + (prevActiveMatch.innings[1]?.balls.length || 0)
+        : 0;
+      const nextBallsCount = nextActiveMatch
+        ? (nextActiveMatch.innings[0]?.balls.length || 0) + (nextActiveMatch.innings[1]?.balls.length || 0)
+        : 0;
+      const isUndoOrBallDecrease = nextBallsCount < prevBallsCount;
+
+      const nextSeq = readNextLiveSeq(
+        uid,
+        Math.max(lastLiveSeqRef.current, nextRevision - 1)
+      );
+      lastLiveSeqRef.current = nextSeq;
+
+      // Update React state IMMEDIATELY (0ms UI latency) + write ultra-fast (<0.5ms) localStorage backup
+      // FIRST so even on slow internet or an immediate F5 refresh, the score & all tournaments stay intact!
+      lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
-      saveLocalWorkspaceBackup(cloudUserKey, uid, next, explicitDeletion);
+      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq);
 
-      // 1. Emit live overlay updates FIRST (0ms delay)
+      if (isImmediateFlush) {
+        if (localBackupTimerRef.current) {
+          window.clearTimeout(localBackupTimerRef.current);
+          localBackupTimerRef.current = null;
+        }
+        saveLocalWorkspaceBackup(cloudUserKey, uid, next, explicitDeletion);
+      } else {
+        if (localBackupTimerRef.current) {
+          window.clearTimeout(localBackupTimerRef.current);
+        }
+        localBackupTimerRef.current = window.setTimeout(() => {
+          localBackupTimerRef.current = null;
+          saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+        }, 200);
+      }
+
+      // 1. Emit live overlay updates FIRST (0ms delay: ~1 KB delta on ball taps, full snapshot on structural/undo)
       try {
         channelRef.current?.postMessage(next);
       } catch {
         // Ignore closed channel
       }
-      enqueueLiveCommit(next, actionId, false);
+      enqueueLiveCommit(next, actionId, false, {
+        seq: nextSeq,
+        forceFullSnapshot: isImmediateFlush || isUndoOrBallDecrease,
+      });
 
-      // 2. Permanent cloud database save (Firebase Firestore + Supabase + Server Hub) & real-time broadcast
+      // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 1.8s for rapid balls)
       scheduleCloudPush(
         next,
         baseRev,
@@ -3716,6 +4173,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   const currentStateRef = useRef<CricketSuiteState | null>(null);
   const lastAppliedActionIdRef = useRef<string>('');
   const lastAppliedFingerprintRef = useRef<string>('');
+  const lastAppliedSeqRef = useRef<number>(0);
+  const lastAppliedMatchIdRef = useRef<string>('');
   const supabaseActiveRef = useRef(false);
   const firestoreActiveRef = useRef(false);
 
@@ -3724,6 +4183,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       currentStateRef.current = null;
       lastAppliedActionIdRef.current = '';
       lastAppliedFingerprintRef.current = '';
+      lastAppliedSeqRef.current = 0;
+      lastAppliedMatchIdRef.current = '';
       setState(null);
       setLastUpdatedAt(null);
       setLastSyncSource('none');
@@ -3735,6 +4196,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     firestoreActiveRef.current = false;
     let sseStreamConnected = false;
     let lastDataFrameAt = 0;
+    let deltaHydrateTimer: number | null = null;
 
     const updateAggregatedStatus = (
       source: 'supabase' | 'firestore' | 'sse',
@@ -3777,6 +4239,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     const shouldAcceptOverlayUpdate = (
       prev: CricketSuiteState | null,
       meta: {
+        seq?: number;
         revision: number;
         updatedAt: number;
         deviceId?: string;
@@ -3810,23 +4273,30 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       }
 
       const prevRev = getRevision(prev);
+      const prevSeq = Math.max(lastAppliedSeqRef.current, prevRev);
+      const incomingSeq = Math.max(0, Number(meta.seq) || meta.revision || 0);
       const prevUpdatedAt = getUpdatedAt(prev);
 
-      if (meta.revision > prevRev) {
-        return { accept: true, allowRevisionAdopt: false };
-      }
-
-      // Same scoring device sending a strictly older revision (e.g. slower Firestore/table commit
-      // arriving after a newer WebSocket Broadcast ball): reject so the score NEVER jumps backward!
+      // Strict latest-wins check using `seq` + `updatedAt`: delayed slow-internet packets NEVER revert newer scores!
       const isSameDevice =
         Boolean(meta.deviceId) &&
         Boolean(prev.lastModifiedByDevice) &&
         meta.deviceId === prev.lastModifiedByDevice;
+      if (incomingSeq > 0 && prevSeq > 0 && incomingSeq < prevSeq) {
+        if (isSameDevice || meta.updatedAt <= prevUpdatedAt + 1_500) {
+          return { accept: false, allowRevisionAdopt: false };
+        }
+      }
+
+      if (incomingSeq > prevSeq || meta.revision > prevRev) {
+        return { accept: true, allowRevisionAdopt: false };
+      }
+
       if (isSameDevice && meta.revision < prevRev) {
         return { accept: false, allowRevisionAdopt: false };
       }
 
-      // Cross-device handoff or newer timestamp wins so overlay NEVER freezes after switching scorer device
+      // Cross-device handoff or strictly newer timestamp wins so overlay NEVER freezes after switching scorer device
       if (meta.updatedAt > prevUpdatedAt) {
         return { accept: true, allowRevisionAdopt: true };
       }
@@ -3855,12 +4325,26 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       nextState: CricketSuiteState,
       meta: {
         source: 'supabase' | 'sse' | 'firestore' | 'local';
+        seq?: number;
         updatedAt: number;
         actionId?: string;
         fingerprint: string;
       }
     ) => {
       currentStateRef.current = nextState;
+      const matchIdChanged =
+        Boolean(nextState.activeMatchId) &&
+        nextState.activeMatchId !== lastAppliedMatchIdRef.current;
+      if (matchIdChanged) {
+        lastAppliedMatchIdRef.current = nextState.activeMatchId;
+        lastAppliedSeqRef.current = Math.max(Number(meta.seq) || 0, getRevision(nextState));
+      } else {
+        lastAppliedSeqRef.current = Math.max(
+          lastAppliedSeqRef.current,
+          Number(meta.seq) || 0,
+          getRevision(nextState)
+        );
+      }
       if (meta.actionId) {
         lastAppliedActionIdRef.current = meta.actionId;
         rememberAppliedActionId(meta.actionId);
@@ -3870,6 +4354,63 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       setState(nextState);
       setLastUpdatedAt(meta.updatedAt || Date.now());
       setLastSyncSource(meta.source);
+    };
+
+    const scheduleBackgroundHydrate = () => {
+      if (!mounted || deltaHydrateTimer !== null) return;
+      deltaHydrateTimer = window.setTimeout(() => {
+        deltaHydrateTimer = null;
+        if (!mounted) return;
+        void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
+          if (!mounted || !snap) return;
+          applyLiveSnapshot(snap, 'sse');
+        });
+        void fetchLatestSupabaseScoreboard(canonicalRoomId).then((snap) => {
+          if (!mounted || !snap) return;
+          applyLiveSnapshot(snap, 'supabase');
+        });
+      }, 250);
+    };
+
+    const applyLiveDelta = (
+      delta: MinimalLiveScoreDelta,
+      source: 'supabase' | 'sse'
+    ) => {
+      if (!mounted) return;
+      if (!matchesRequestedMatch(delta.matchId, delta.matchId)) {
+        return;
+      }
+      const prev = currentStateRef.current;
+      const mergedRes = applyMinimalLiveScoreDeltaToSuiteState(prev, delta, canonicalRoomId);
+      if (!mergedRes) {
+        // Cold-started mid-over without base teams/match yet — pull compact snapshot in background
+        scheduleBackgroundHydrate();
+        return;
+      }
+      const candidate = mergedRes.state;
+      const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
+      const decision = shouldAcceptOverlayUpdate(prev, {
+        seq: delta.seq,
+        revision: delta.revision || delta.seq || 1,
+        updatedAt: delta.updatedAt || Date.now(),
+        deviceId: delta.deviceId,
+        actionId: delta.actionId,
+        activeMatchId: delta.matchId,
+        nextFingerprint,
+      });
+      if (!decision.accept) return;
+
+      commitOverlayState(candidate, {
+        source,
+        seq: delta.seq,
+        updatedAt: delta.updatedAt || Date.now(),
+        actionId: delta.actionId,
+        fingerprint: nextFingerprint,
+      });
+
+      if (mergedRes.needsFullHydrate) {
+        scheduleBackgroundHydrate();
+      }
     };
 
     const applyLiveSnapshot = (
@@ -3887,6 +4428,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
 
       const decision = shouldAcceptOverlayUpdate(prev, {
+        seq: snap.seq || snap.revision || 1,
         revision: snap.revision || 1,
         updatedAt: snap.updatedAt || Date.now(),
         deviceId: snap.deviceId,
@@ -3905,6 +4447,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
       commitOverlayState(resolvedState, {
         source,
+        seq: snap.seq || snap.revision || 1,
         updatedAt: snap.updatedAt || Date.now(),
         actionId: snap.actionId,
         fingerprint: nextFingerprint,
@@ -3926,9 +4469,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         allowRevisionAdopt: true,
       });
       const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
+      const docRev = Math.max(1, Number(liveDoc.revision) || 1);
 
       const decision = shouldAcceptOverlayUpdate(prev, {
-        revision: Math.max(1, Number(liveDoc.revision) || 1),
+        seq: docRev,
+        revision: docRev,
         updatedAt: docUpdatedAt,
         deviceId: liveDoc.deviceId,
         actionId: liveDoc.lastActionId,
@@ -3945,6 +4490,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
       commitOverlayState(resolvedState, {
         source: 'firestore',
+        seq: docRev,
         updatedAt: docUpdatedAt,
         actionId: liveDoc.lastActionId,
         fingerprint: nextFingerprint,
@@ -3962,6 +4508,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         if (!mounted) return;
         updateAggregatedStatus('supabase', 'connected');
         applyLiveSnapshot(snap, 'supabase');
+      },
+      onDelta: (delta) => {
+        if (!mounted) return;
+        updateAggregatedStatus('supabase', 'connected');
+        applyLiveDelta(delta, 'supabase');
       },
     });
 
@@ -3985,7 +4536,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       },
     });
 
-    // 3. AUTOMATIC FALLBACK: Express Real-Time SSE Stream (<50ms push)
+    // 3. AUTOMATIC FALLBACK: Express Real-Time SSE Stream (<50ms push, supports ~1 KB deltas)
     const unsubscribeSse = subscribeRealtimeScoreboardStream({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
@@ -4000,6 +4551,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         if (!mounted) return;
         updateAggregatedStatus('sse', 'connected');
         applyLiveSnapshot(snap, 'sse');
+      },
+      onDelta: (delta) => {
+        if (!mounted) return;
+        updateAggregatedStatus('sse', 'connected');
+        applyLiveDelta(delta, 'sse');
       },
     });
 
@@ -4022,8 +4578,10 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         if (!incoming) return;
         const prev = currentStateRef.current;
         const nextFingerprint = computeOverlayContentFingerprint(incoming, requestedMatchId);
+        const rev = getRevision(incoming);
         const decision = shouldAcceptOverlayUpdate(prev, {
-          revision: getRevision(incoming),
+          seq: rev,
+          revision: rev,
           updatedAt: getUpdatedAt(incoming) || Date.now(),
           deviceId: incoming.lastModifiedByDevice,
           activeMatchId: incoming.activeMatchId,
@@ -4033,6 +4591,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         const merged = preserveNewerTheme(incoming, prev, canonicalRoomId);
         commitOverlayState(merged, {
           source: 'local',
+          seq: rev,
           updatedAt: merged.updatedAt || Date.now(),
           fingerprint: nextFingerprint,
         });
@@ -4092,6 +4651,10 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     return () => {
       mounted = false;
+      if (deltaHydrateTimer !== null) {
+        window.clearTimeout(deltaHydrateTimer);
+        deltaHydrateTimer = null;
+      }
       window.clearInterval(fallbackTimer);
       unsubscribeSupabase();
       unsubscribeFirestore();

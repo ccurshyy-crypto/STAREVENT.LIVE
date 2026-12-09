@@ -355,21 +355,6 @@ export function RoyalHexScoreboardBar({
     return () => window.removeEventListener('resize', measure);
   }, [compact]);
 
-  // Score pop micro-animation
-  const scoreKey = `${runs}-${wickets}`;
-  const prevScoreRef = useRef(scoreKey);
-  const [scorePop, setScorePop] = useState(false);
-
-  useEffect(() => {
-    if (prevScoreRef.current !== scoreKey) {
-      prevScoreRef.current = scoreKey;
-      setScorePop(true);
-      const t = window.setTimeout(() => setScorePop(false), 320);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [scoreKey]);
-
   // Dynamic left (batting) & right (bowling) palettes — default Blue & Yellow
   const leftPalette = useMemo(
     () => resolveHexWingPalette(batTeamColor, DEFAULT_LEFT_BLUE, batTeamTextColor),
@@ -891,14 +876,13 @@ export function RoyalHexScoreboardBar({
 
                   {/* Jet-Black Rounded Score Capsule */}
                   <div
-                    className="flex items-center justify-center px-4 rounded-lg shrink-0 transition-transform duration-200"
+                    className="flex items-center justify-center px-4 rounded-lg shrink-0"
                     style={{
                       height: 32,
                       minWidth: 102,
                       background: 'linear-gradient(180deg, #171B26 0%, #05070B 100%)',
                       border: '1px solid rgba(255, 255, 255, 0.25)',
                       boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), 0 2px 4px rgba(0,0,0,0.35)',
-                      transform: scorePop ? 'scale(1.06)' : 'scale(1)',
                     }}
                   >
                     <RollingScoreText
@@ -1016,7 +1000,7 @@ export function RoyalHexScoreboardBar({
 
                   {/* Bottom Row: Dynamic Ball Circles (ONLY bowled balls — ZERO empty placeholders; dims on completed over until new bowler selected) */}
                   <div
-                    className="flex items-center gap-[6px] h-[30px] overflow-hidden transition-opacity duration-300"
+                    className="flex items-center gap-[6px] h-[30px] overflow-hidden transition-opacity duration-100"
                     style={{
                       opacity: overCompletedDimmed ? 0.42 : 1,
                     }}
@@ -1046,11 +1030,8 @@ export function RoyalHexScoreboardBar({
 
                       const isLongLabel = ball.label.length > 2;
                       return (
-                        <motion.span
+                        <span
                           key={ball.id}
-                          initial={{ scale: 0.55, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                           className="inline-flex items-center justify-center rounded-full font-black tabular-nums shrink-0"
                           style={{
                             minWidth: 25,
@@ -1065,7 +1046,7 @@ export function RoyalHexScoreboardBar({
                           }}
                         >
                           {ball.label}
-                        </motion.span>
+                        </span>
                       );
                     })}
                   </div>

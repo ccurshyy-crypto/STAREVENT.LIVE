@@ -3,8 +3,10 @@ import type { CricketSuiteState } from '../types/cricketSuite';
 import type { FirestoreConnectionStatus } from './firestoreLiveSync';
 import {
   buildCompactLiveSnapshot,
+  isMinimalLiveScoreDelta,
   sanitizeLiveRoomId,
   type CompactLiveScoreboardSnapshot,
+  type MinimalLiveScoreDelta,
 } from './realtimeLiveSync';
 import { unwrapFirestoreValues } from './safeRender';
 import { getSupabaseClient, SUPABASE_SCOREBOARD_TABLE } from './supabaseClient';
@@ -47,6 +49,7 @@ export function buildSupabaseScoreboardSnapshot(params: {
   roomId: string;
   actionId: string;
   deviceId: string;
+  seq?: number;
   forceReset?: boolean;
 }): CompactLiveScoreboardSnapshot {
   const compact = buildCompactLiveSnapshot(params);
@@ -136,6 +139,7 @@ function parseSupabasePayloadToSnapshot(
 interface RoomListener {
   matchId?: string;
   onSnapshot: (snap: CompactLiveScoreboardSnapshot) => void;
+  onDelta?: (delta: MinimalLiveScoreDelta) => void;
   onStatusChange?: (status: FirestoreConnectionStatus) => void;
 }
 
@@ -188,6 +192,25 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
         return;
       }
       listener.onSnapshot(snap);
+    });
+  };
+
+  const deliverDeltaToAll = (rawPayload: unknown) => {
+    const safeRaw = unwrapFirestoreValues(rawPayload);
+    if (!isMinimalLiveScoreDelta(safeRaw)) return;
+    const normalizedDelta: MinimalLiveScoreDelta = {
+      ...safeRaw,
+      roomId: sanitizeLiveRoomId(safeRaw.roomId || cleanRoom),
+    };
+    listeners.forEach((listener) => {
+      if (
+        listener.matchId &&
+        normalizedDelta.matchId &&
+        listener.matchId.trim().toLowerCase() !== normalizedDelta.matchId.trim().toLowerCase()
+      ) {
+        return;
+      }
+      listener.onDelta?.(normalizedDelta);
     });
   };
 
@@ -271,6 +294,10 @@ function getOrCreateRoomChannel(roomId: string): SharedRoomChannel {
       .on('broadcast', { event: 'score_update' }, (msg) => {
         if (closed || mySeq !== connectSeq) return;
         deliverToAll(parseSupabasePayloadToSnapshot(msg?.payload, cleanRoom));
+      })
+      .on('broadcast', { event: 'score_delta' }, (msg) => {
+        if (closed || mySeq !== connectSeq) return;
+        deliverDeltaToAll(msg?.payload);
       })
       .on(
         'postgres_changes',
@@ -471,6 +498,79 @@ export async function broadcastSupabaseScoreboardInstant(params: {
 }
 
 /**
+ * ULTRA-LIGHT (~1 KB) instant Supabase WebSocket Broadcast for slow 2G/3G networks.
+ * Transmits ONLY minimal score delta fields (`runs`, `wickets`, `overs`, `balls`, `striker`,
+ * `nonStriker`, `bowler`, `recentBalls`, `seq`, `updatedAt`) in a single WebSocket frame.
+ */
+export async function broadcastSupabaseScoreDeltaInstant(params: {
+  roomId: string;
+  delta: MinimalLiveScoreDelta;
+}): Promise<SupabaseLivePushResult> {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const cleanRoom = sanitizeLiveRoomId(params.roomId);
+  const delta: MinimalLiveScoreDelta = {
+    ...params.delta,
+    roomId: cleanRoom,
+  };
+
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      roomId: cleanRoom,
+      revision: delta.revision,
+      updatedAt: delta.updatedAt,
+      latencyMs: 0,
+      viaBroadcast: false,
+      viaTable: false,
+      offline: true,
+    };
+  }
+
+  let viaBroadcast = false;
+  let errorMessage: string | undefined;
+
+  try {
+    const shared = getOrCreateRoomChannel(cleanRoom);
+    if (!shared.subscribed) {
+      if (shared.failed && !shared.connecting) {
+        shared.connect();
+      }
+      await shared.readyPromise;
+    }
+    if (shared.subscribed && shared.channel) {
+      const sendRes = await withPromiseTimeout(
+        shared.channel.send({
+          type: 'broadcast',
+          event: 'score_delta',
+          payload: delta,
+        }),
+        2000,
+        'Supabase score_delta broadcast timeout'
+      );
+      viaBroadcast = sendRes === 'ok';
+      if (!viaBroadcast) {
+        shared.subscribed = false;
+        shared.failed = true;
+      }
+    }
+  } catch (err) {
+    errorMessage = err instanceof Error ? err.message : 'Supabase score_delta broadcast failed.';
+  }
+
+  const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  return {
+    ok: viaBroadcast,
+    roomId: cleanRoom,
+    revision: delta.revision,
+    updatedAt: delta.updatedAt,
+    latencyMs: Math.max(1, Math.round(endedAt - startedAt)),
+    viaBroadcast,
+    viaTable: false,
+    error: viaBroadcast ? undefined : errorMessage,
+  };
+}
+
+/**
  * Durable background Postgres upsert into `live_scoreboards` with a strict 3.5s timeout
  * so cold-start overlays and browser reloads always load the latest score without ever
  * blocking the real-time WebSocket broadcast lane.
@@ -537,7 +637,7 @@ export async function upsertSupabaseScoreboardSnapshot(params: {
         },
         { onConflict: 'match_id' }
       ),
-      3500,
+      5500,
       'Supabase table upsert timeout'
     );
 
@@ -682,6 +782,7 @@ export function subscribeSupabaseScoreboard(params: {
   roomId: string;
   matchId?: string;
   onSnapshot: (snap: CompactLiveScoreboardSnapshot) => void;
+  onDelta?: (delta: MinimalLiveScoreDelta) => void;
   onStatusChange?: (status: FirestoreConnectionStatus) => void;
 }): () => void {
   const cleanRoom = sanitizeLiveRoomId(params.roomId);
@@ -691,6 +792,7 @@ export function subscribeSupabaseScoreboard(params: {
   const listener: RoomListener = {
     matchId: params.matchId,
     onSnapshot: params.onSnapshot,
+    onDelta: params.onDelta,
     onStatusChange: params.onStatusChange,
   };
   shared.listeners.add(listener);

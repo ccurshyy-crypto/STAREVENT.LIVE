@@ -878,8 +878,10 @@ export function createApiApp(): express.Express {
     roomId: string;
     latestSnapshot: Record<string, unknown>;
     byMatchId: Map<string, Record<string, unknown>>;
+    seq: number;
     revision: number;
     deviceRevisions: Map<string, number>;
+    deviceSeqs: Map<string, number>;
     recentActionIds: string[];
     updatedAt: number;
   }
@@ -1075,9 +1077,233 @@ export function createApiApp(): express.Express {
     }
 
     const body = req.body as {
+      kind?: string;
+      delta?: Record<string, unknown>;
       snapshot?: Record<string, unknown>;
       forceReset?: boolean;
     };
+
+    // Fast Path: Ultra-light (~1 KB) score_delta packet for slow 2G/3G networks
+    if (body?.kind === 'score_delta' && body.delta && typeof body.delta === 'object') {
+      const delta = body.delta;
+      const matchId =
+        typeof delta.matchId === 'string' ? delta.matchId.trim().slice(0, 128) : '';
+      const actionId =
+        typeof delta.actionId === 'string' && delta.actionId.trim()
+          ? delta.actionId.trim().slice(0, 80)
+          : `dlt_${Date.now()}`;
+      const deviceId =
+        typeof delta.deviceId === 'string' && delta.deviceId.trim()
+          ? delta.deviceId.trim().slice(0, 80)
+          : '';
+      const incomingSeq = Math.max(
+        1,
+        Math.floor(Number(delta.seq) || Number(delta.revision) || 1)
+      );
+      const incomingRev = Math.max(1, Math.floor(Number(delta.revision) || incomingSeq));
+      const incomingUpdatedAt = Math.max(0, Math.floor(Number(delta.updatedAt) || 0));
+
+      const room = liveSyncRooms.get(roomKey);
+      if (room && room.recentActionIds.includes(actionId)) {
+        res.json({
+          ok: true,
+          deduplicated: true,
+          roomId: roomKey,
+          seq: room.seq,
+          revision: room.revision,
+          updatedAt: room.updatedAt,
+          subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
+        });
+        return;
+      }
+
+      // Strict latest-wins check: delayed slow-internet requests NEVER overwrite newer scores
+      if (room) {
+        const lastDeviceSeq = deviceId ? room.deviceSeqs.get(deviceId) ?? 0 : 0;
+        const isOlderFromSameDevice = Boolean(deviceId) && incomingSeq < lastDeviceSeq;
+        const isOlderSeq =
+          incomingSeq < room.seq &&
+          (incomingUpdatedAt === 0 || incomingUpdatedAt <= room.updatedAt + 1_500);
+        const isOlderSameSeq =
+          incomingSeq === room.seq &&
+          incomingUpdatedAt > 0 &&
+          incomingUpdatedAt <= room.updatedAt;
+        if (isOlderFromSameDevice || isOlderSeq || isOlderSameSeq) {
+          res.json({
+            ok: true,
+            deduplicated: true,
+            stale: true,
+            roomId: roomKey,
+            seq: room.seq,
+            revision: room.revision,
+            updatedAt: room.updatedAt,
+            subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
+          });
+          return;
+        }
+      }
+
+      const nowTs = Date.now();
+      const committedSeq = room ? Math.max(incomingSeq, room.seq + 1) : incomingSeq;
+      const committedRev = room ? Math.max(incomingRev, room.revision) : incomingRev;
+
+      const committedDelta: Record<string, unknown> = {
+        ...delta,
+        kind: 'score_delta',
+        roomId: roomKey,
+        seq: committedSeq,
+        revision: committedRev,
+        actionId,
+        updatedAt: Math.max(nowTs, incomingUpdatedAt),
+      };
+
+      // Non-destructively merge delta into cached server snapshot for /latest & reconnects
+      const mergeDeltaIntoCachedSnap = (
+        cached: Record<string, unknown> | undefined
+      ): Record<string, unknown> | undefined => {
+        if (!cached || typeof cached !== 'object') return cached;
+        const matchObj = cached.matchState as Record<string, unknown> | null | undefined;
+        if (!matchObj || typeof matchObj !== 'object' || String(matchObj.id || '') !== matchId) {
+          return cached;
+        }
+        const inningsArr = Array.isArray(matchObj.innings) ? [...matchObj.innings] : [];
+        const innIdx = Number(delta.inningsIndex) === 1 ? 1 : 0;
+        const prevInn = inningsArr[innIdx] as Record<string, unknown> | undefined;
+        if (prevInn && typeof prevInn === 'object') {
+          const prevBalls = Array.isArray(prevInn.balls)
+            ? (prevInn.balls as Array<Record<string, unknown>>)
+            : [];
+          const recentBalls = Array.isArray(delta.recentBalls)
+            ? (delta.recentBalls as Array<Record<string, unknown>>)
+            : [];
+          let nextBalls = prevBalls;
+          if (recentBalls.length > 0) {
+            const firstId = recentBalls[0]?.id;
+            const overlapIdx =
+              typeof firstId === 'string'
+                ? prevBalls.findIndex((b) => b?.id === firstId)
+                : -1;
+            if (overlapIdx >= 0) {
+              nextBalls = [...prevBalls.slice(0, overlapIdx), ...recentBalls];
+            } else {
+              const seen = new Set(prevBalls.map((b) => b?.id).filter(Boolean));
+              const fresh = recentBalls.filter((b) => b?.id && !seen.has(b.id));
+              nextBalls = [...prevBalls, ...fresh];
+            }
+          } else if (Number(delta.totalBallEvents) === 0) {
+            nextBalls = [];
+          }
+
+          const strikerObj = delta.striker as Record<string, unknown> | null | undefined;
+          const nonStrikerObj = delta.nonStriker as Record<string, unknown> | null | undefined;
+          const bowlerObj = delta.bowler as Record<string, unknown> | null | undefined;
+          const extrasObj = delta.extras as Record<string, unknown> | undefined;
+          inningsArr[innIdx] = {
+            ...prevInn,
+            runs: typeof delta.runs === 'number' ? delta.runs : prevInn.runs,
+            wickets: typeof delta.wickets === 'number' ? delta.wickets : prevInn.wickets,
+            legalBalls: typeof delta.balls === 'number' ? delta.balls : prevInn.legalBalls,
+            extras: extrasObj ? { ...(prevInn.extras as Record<string, unknown>), ...extrasObj } : prevInn.extras,
+            strikerId: strikerObj && typeof strikerObj.id === 'string' ? strikerObj.id : '',
+            nonStrikerId:
+              nonStrikerObj && typeof nonStrikerObj.id === 'string' ? nonStrikerObj.id : '',
+            bowlerId: bowlerObj && typeof bowlerObj.id === 'string' ? bowlerObj.id : '',
+            balls: nextBalls,
+            completed: typeof delta.completed === 'boolean' ? delta.completed : prevInn.completed,
+            ...(innIdx === 1 && typeof delta.target === 'number' && delta.target > 0
+              ? { target: delta.target }
+              : {}),
+          };
+        }
+
+        const prevOverlay =
+          cached.overlayState && typeof cached.overlayState === 'object'
+            ? (cached.overlayState as Record<string, unknown>)
+            : {};
+
+        return {
+          ...cached,
+          seq: committedSeq,
+          revision: committedRev,
+          actionId,
+          deviceId: deviceId || cached.deviceId,
+          updatedAt: committedDelta.updatedAt,
+          runs: typeof delta.runs === 'number' ? delta.runs : cached.runs,
+          wickets: typeof delta.wickets === 'number' ? delta.wickets : cached.wickets,
+          oversText: typeof delta.overs === 'string' ? delta.overs : cached.oversText,
+          crr: typeof delta.crr === 'string' ? delta.crr : cached.crr,
+          target: typeof delta.target === 'number' ? delta.target : cached.target,
+          matchState: {
+            ...matchObj,
+            status: typeof delta.matchStatus === 'string' ? delta.matchStatus : matchObj.status,
+            currentInningsIndex: Number(delta.inningsIndex) === 1 ? 1 : 0,
+            innings: inningsArr,
+            ...(typeof delta.resultText === 'string' ? { resultText: delta.resultText } : {}),
+          },
+          overlayState: {
+            ...prevOverlay,
+            ...(typeof delta.overlayMode === 'string'
+              ? { bottomScoreMode: delta.overlayMode }
+              : {}),
+            ...(delta.activeTransition !== undefined
+              ? { activeTransition: delta.activeTransition }
+              : {}),
+          },
+        };
+      };
+
+      if (room) {
+        room.seq = committedSeq;
+        room.revision = committedRev;
+        room.updatedAt = Number(committedDelta.updatedAt) || nowTs;
+        if (deviceId) {
+          room.deviceSeqs.set(deviceId, Math.max(room.deviceSeqs.get(deviceId) ?? 0, incomingSeq));
+          room.deviceRevisions.set(
+            deviceId,
+            Math.max(room.deviceRevisions.get(deviceId) ?? 0, incomingRev)
+          );
+        }
+        room.recentActionIds.push(actionId);
+        if (room.recentActionIds.length > 100) {
+          room.recentActionIds.splice(0, room.recentActionIds.length - 100);
+        }
+        const mergedLatest = mergeDeltaIntoCachedSnap(room.latestSnapshot);
+        if (mergedLatest) room.latestSnapshot = mergedLatest;
+        if (matchId && room.byMatchId.has(matchId)) {
+          const mergedMatch = mergeDeltaIntoCachedSnap(room.byMatchId.get(matchId));
+          if (mergedMatch) room.byMatchId.set(matchId, mergedMatch);
+        }
+      }
+
+      const subs = liveSyncSubscribers.get(roomKey);
+      let deliveredCount = 0;
+      if (subs && subs.size > 0) {
+        for (const sub of Array.from(subs)) {
+          if (sub.matchId && matchId && sub.matchId !== matchId) {
+            continue;
+          }
+          const sent = emitSseEvent(sub.res, 'delta', committedDelta);
+          if (sent) {
+            deliveredCount += 1;
+          } else {
+            subs.delete(sub);
+          }
+        }
+      }
+
+      res.json({
+        ok: true,
+        deduplicated: false,
+        roomId: roomKey,
+        seq: committedSeq,
+        revision: committedRev,
+        updatedAt: committedDelta.updatedAt,
+        subscribers: deliveredCount,
+        serverTime: Date.now(),
+      });
+      return;
+    }
+
     const snapshot = body?.snapshot;
     if (!snapshot || typeof snapshot !== 'object') {
       res.status(400).json({ ok: false, error: 'Snapshot payload required.' });
@@ -1093,6 +1319,7 @@ export function createApiApp(): express.Express {
         ? snapshot.deviceId.trim().slice(0, 80)
         : '';
     const incomingRev = Math.max(1, Math.floor(Number(snapshot.revision) || 1));
+    const incomingSeq = Math.max(1, Math.floor(Number(snapshot.seq) || incomingRev));
     const activeMatchId =
       typeof snapshot.activeMatchId === 'string' ? snapshot.activeMatchId.trim().slice(0, 128) : '';
 
@@ -1102,6 +1329,7 @@ export function createApiApp(): express.Express {
         ok: true,
         deduplicated: true,
         roomId: roomKey,
+        seq: room.seq,
         revision: room.revision,
         updatedAt: room.updatedAt,
         subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
@@ -1114,17 +1342,21 @@ export function createApiApp(): express.Express {
     const incomingLiveUpdatedAt = Math.max(0, Math.floor(Number(snapshot.updatedAt) || 0));
     if (room && !body.forceReset) {
       const lastDeviceRev = deviceId ? room.deviceRevisions.get(deviceId) ?? 0 : 0;
-      const isOlderFromSameDevice = Boolean(deviceId) && incomingRev < lastDeviceRev;
+      const lastDeviceSeq = deviceId ? room.deviceSeqs.get(deviceId) ?? 0 : 0;
+      const isOlderFromSameDevice =
+        Boolean(deviceId) && (incomingRev < lastDeviceRev || incomingSeq < lastDeviceSeq);
       const isStrictlyOlderTimestamp =
         incomingLiveUpdatedAt > 0 &&
         room.updatedAt > incomingLiveUpdatedAt + 2_000 &&
-        incomingRev <= room.revision;
+        incomingRev <= room.revision &&
+        incomingSeq <= room.seq;
       if (isOlderFromSameDevice || isStrictlyOlderTimestamp) {
         res.json({
           ok: true,
           deduplicated: true,
           stale: true,
           roomId: roomKey,
+          seq: room.seq,
           revision: room.revision,
           updatedAt: room.updatedAt,
           subscribers: liveSyncSubscribers.get(roomKey)?.size ?? 0,
@@ -1142,15 +1374,21 @@ export function createApiApp(): express.Express {
           ? incomingRev
           : room.revision + 1
         : incomingRev;
+    const committedSeq = body.forceReset
+      ? incomingSeq
+      : room
+        ? Math.max(incomingSeq, room.seq + 1)
+        : incomingSeq;
     const nowTs = Date.now();
 
     const committedSnapshot: Record<string, unknown> = {
       ...snapshot,
       roomId: roomKey,
+      seq: committedSeq,
       revision: committedRevision,
       actionId,
       forceReset: Boolean(body.forceReset),
-      updatedAt: nowTs,
+      updatedAt: Math.max(nowTs, incomingLiveUpdatedAt),
     };
 
     if (!room) {
@@ -1159,24 +1397,33 @@ export function createApiApp(): express.Express {
         if (oldestKey) liveSyncRooms.delete(oldestKey);
       }
       const deviceRevisions = new Map<string, number>();
-      if (deviceId) deviceRevisions.set(deviceId, incomingRev);
+      const deviceSeqs = new Map<string, number>();
+      if (deviceId) {
+        deviceRevisions.set(deviceId, incomingRev);
+        deviceSeqs.set(deviceId, incomingSeq);
+      }
       room = {
         roomId: roomKey,
         latestSnapshot: committedSnapshot,
         byMatchId: new Map(),
+        seq: committedSeq,
         revision: committedRevision,
         deviceRevisions,
+        deviceSeqs,
         recentActionIds: [actionId],
-        updatedAt: nowTs,
+        updatedAt: Number(committedSnapshot.updatedAt) || nowTs,
       };
       liveSyncRooms.set(roomKey, room);
     } else {
       room.latestSnapshot = committedSnapshot;
+      room.seq = committedSeq;
       room.revision = committedRevision;
-      room.updatedAt = nowTs;
+      room.updatedAt = Number(committedSnapshot.updatedAt) || nowTs;
       if (deviceId) {
         const prevDevRev = body.forceReset ? 0 : room.deviceRevisions.get(deviceId) ?? 0;
+        const prevDevSeq = body.forceReset ? 0 : room.deviceSeqs.get(deviceId) ?? 0;
         room.deviceRevisions.set(deviceId, Math.max(prevDevRev, incomingRev));
+        room.deviceSeqs.set(deviceId, Math.max(prevDevSeq, incomingSeq));
       }
       room.recentActionIds.push(actionId);
       if (room.recentActionIds.length > 100) {
@@ -1213,8 +1460,9 @@ export function createApiApp(): express.Express {
       ok: true,
       deduplicated: false,
       roomId: roomKey,
+      seq: committedSeq,
       revision: committedRevision,
-      updatedAt: nowTs,
+      updatedAt: committedSnapshot.updatedAt,
       subscribers: deliveredCount,
       serverTime: Date.now(),
     });

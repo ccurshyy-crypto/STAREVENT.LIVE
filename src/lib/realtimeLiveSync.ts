@@ -1,10 +1,13 @@
 import {
   calcRunRate,
+  computeBattingCard,
+  computeBowlingCard,
   createInitialCricketSuiteState,
   formatOvers,
   getActiveTournament,
 } from '../data/cricketSampleData';
 import type {
+  BallEvent,
   CricketMatch,
   CricketSuiteState,
   CustomThemeColors,
@@ -35,10 +38,84 @@ export function sanitizeLiveRoomId(raw: string): string {
   return cleaned || 'DEFAULT_ROOM';
 }
 
+export interface MinimalPlayerScore {
+  id: string;
+  name: string;
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+}
+
+export interface MinimalBowlerScore {
+  id: string;
+  name: string;
+  legalBalls: number;
+  runs: number;
+  wickets: number;
+  maidens: number;
+}
+
+/**
+ * Ultra-lightweight (~1 KB) live cricket score delta packet optimized for slow 2G/3G networks.
+ * Contains ONLY minimal live score fields + monotonic `seq` / `updatedAt` for latest-wins ordering.
+ */
+export interface MinimalLiveScoreDelta {
+  kind: 'score_delta';
+  roomId: string;
+  matchId: string;
+  activeTournamentId?: string;
+  inningsIndex: number;
+  seq: number;
+  revision: number;
+  updatedAt: number;
+  actionId: string;
+  deviceId: string;
+  runs: number;
+  wickets: number;
+  overs: string;
+  balls: number;
+  totalBallEvents: number;
+  target: number;
+  crr: string;
+  extras: {
+    wd: number;
+    nb: number;
+    bye: number;
+    lb: number;
+    penalty: number;
+  };
+  striker: MinimalPlayerScore | null;
+  nonStriker: MinimalPlayerScore | null;
+  bowler: MinimalBowlerScore | null;
+  recentBalls: BallEvent[];
+  matchStatus: CricketMatch['status'];
+  completed: boolean;
+  battingTeamId: string;
+  bowlingTeamId: string;
+  themeId?: OverlayThemeId;
+  themeUpdatedAt?: number;
+  overlayMode?: OverlayControlState['bottomScoreMode'];
+  activeTransition?: OverlayControlState['activeTransition'];
+  resultText?: string;
+}
+
+export function isMinimalLiveScoreDelta(raw: unknown): raw is MinimalLiveScoreDelta {
+  if (!raw || typeof raw !== 'object') return false;
+  const obj = raw as Record<string, unknown>;
+  return (
+    obj.kind === 'score_delta' &&
+    typeof obj.matchId === 'string' &&
+    typeof obj.runs === 'number' &&
+    typeof obj.wickets === 'number'
+  );
+}
+
 export interface CompactLiveScoreboardSnapshot {
   roomId: string;
   activeMatchId: string;
   activeTournamentId?: string;
+  seq?: number;
   revision: number;
   actionId: string;
   deviceId: string;
@@ -60,12 +137,16 @@ export interface CompactLiveScoreboardSnapshot {
   tournamentSummary: LiveTournamentSummary | null;
 }
 
+export type LiveRealtimePacket = CompactLiveScoreboardSnapshot | MinimalLiveScoreDelta;
+
 export interface LivePushResult {
   ok: boolean;
   roomId?: string;
+  seq?: number;
   revision?: number;
   updatedAt?: number;
   deduplicated?: boolean;
+  stale?: boolean;
   subscribers?: number;
   latencyMs?: number;
   offline?: boolean;
@@ -77,6 +158,7 @@ export function buildCompactLiveSnapshot(params: {
   roomId: string;
   actionId: string;
   deviceId: string;
+  seq?: number;
   forceReset?: boolean;
 }): CompactLiveScoreboardSnapshot {
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
@@ -169,11 +251,18 @@ export function buildCompactLiveSnapshot(params: {
       }
     : null;
 
+  const resolvedRev = Math.max(1, Number(state.revision) || 1);
+  const resolvedSeq =
+    typeof params.seq === 'number' && Number.isFinite(params.seq) && params.seq > 0
+      ? Math.floor(params.seq)
+      : resolvedRev;
+
   return {
     roomId: cleanRoomId,
     activeMatchId: activeMatch?.id || '',
     activeTournamentId: activeTour?.id || state.activeTournamentId || '',
-    revision: Math.max(1, Number(state.revision) || 1),
+    seq: resolvedSeq,
+    revision: resolvedRev,
     actionId: params.actionId,
     deviceId: params.deviceId,
     updatedAt: Date.now(),
@@ -206,6 +295,326 @@ export function buildCompactLiveSnapshot(params: {
     },
     tournamentSummary,
   };
+}
+
+/**
+ * Builds an ultra-lightweight (~1 KB) live score delta containing ONLY minimal live score fields
+ * (`runs`, `wickets`, `overs`, `balls`, `striker`, `nonStriker`, `bowler`, `recentBalls`, `seq`, `updatedAt`)
+ * so slow 2G/3G mobile networks transmit every ball in a single TCP packet.
+ */
+export function buildMinimalLiveScoreDelta(params: {
+  state: CricketSuiteState;
+  roomId: string;
+  actionId: string;
+  deviceId: string;
+  seq: number;
+}): MinimalLiveScoreDelta | null {
+  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  const { state } = params;
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const eligibleMatches = activeTour
+    ? state.matches.filter((m) => m.tournamentId === activeTour.id)
+    : state.matches;
+  const activeMatch =
+    eligibleMatches.find((m) => m.id === state.activeMatchId) ??
+    eligibleMatches[0] ??
+    null;
+  if (!activeMatch) return null;
+
+  const inningsIndex = activeMatch.currentInningsIndex ?? 0;
+  const inn = activeMatch.innings[inningsIndex] ?? activeMatch.innings[0];
+  if (!inn) return null;
+
+  const batTeam = state.teams.find((t) => t.id === inn.battingTeamId);
+  const bowlTeam = state.teams.find((t) => t.id === inn.bowlingTeamId);
+  const batCard = computeBattingCard(inn, batTeam);
+  const bowlCard = computeBowlingCard(inn, bowlTeam);
+
+  const strikerRow = inn.strikerId ? batCard.find((r) => r.playerId === inn.strikerId) : undefined;
+  const nonStrikerRow = inn.nonStrikerId
+    ? batCard.find((r) => r.playerId === inn.nonStrikerId)
+    : undefined;
+  const bowlerRow = inn.bowlerId ? bowlCard.find((r) => r.playerId === inn.bowlerId) : undefined;
+
+  const targetVal = inningsIndex === 1 ? Math.max(0, inn.target ?? 0) : 0;
+  const recentBalls = Array.isArray(inn.balls) ? inn.balls.slice(-12) : [];
+
+  return {
+    kind: 'score_delta',
+    roomId: cleanRoomId,
+    matchId: activeMatch.id,
+    activeTournamentId: activeTour?.id || state.activeTournamentId || activeMatch.tournamentId || '',
+    inningsIndex,
+    seq: Math.max(1, Math.floor(params.seq)),
+    revision: Math.max(1, Number(state.revision) || 1),
+    updatedAt: Date.now(),
+    actionId: params.actionId,
+    deviceId: params.deviceId,
+    runs: inn.runs,
+    wickets: inn.wickets,
+    overs: formatOvers(inn.legalBalls),
+    balls: inn.legalBalls,
+    totalBallEvents: Array.isArray(inn.balls) ? inn.balls.length : 0,
+    target: targetVal,
+    crr: calcRunRate(inn.runs, inn.legalBalls),
+    extras: {
+      wd: inn.extras?.wd ?? 0,
+      nb: inn.extras?.nb ?? 0,
+      bye: inn.extras?.bye ?? 0,
+      lb: inn.extras?.lb ?? 0,
+      penalty: inn.extras?.penalty ?? 0,
+    },
+    striker: strikerRow
+      ? {
+          id: strikerRow.playerId,
+          name: strikerRow.playerName,
+          runs: strikerRow.runs,
+          balls: strikerRow.balls,
+          fours: strikerRow.fours,
+          sixes: strikerRow.sixes,
+        }
+      : inn.strikerId
+        ? { id: inn.strikerId, name: 'Batter', runs: 0, balls: 0, fours: 0, sixes: 0 }
+        : null,
+    nonStriker: nonStrikerRow
+      ? {
+          id: nonStrikerRow.playerId,
+          name: nonStrikerRow.playerName,
+          runs: nonStrikerRow.runs,
+          balls: nonStrikerRow.balls,
+          fours: nonStrikerRow.fours,
+          sixes: nonStrikerRow.sixes,
+        }
+      : inn.nonStrikerId
+        ? { id: inn.nonStrikerId, name: 'Batter', runs: 0, balls: 0, fours: 0, sixes: 0 }
+        : null,
+    bowler: bowlerRow
+      ? {
+          id: bowlerRow.playerId,
+          name: bowlerRow.playerName,
+          legalBalls: bowlerRow.legalBalls,
+          runs: bowlerRow.runs,
+          wickets: bowlerRow.wickets,
+          maidens: bowlerRow.maidens,
+        }
+      : inn.bowlerId
+        ? { id: inn.bowlerId, name: 'Bowler', legalBalls: 0, runs: 0, wickets: 0, maidens: 0 }
+        : null,
+    recentBalls,
+    matchStatus: activeMatch.status,
+    completed: Boolean(inn.completed),
+    battingTeamId: inn.battingTeamId,
+    bowlingTeamId: inn.bowlingTeamId,
+    themeId: state.user?.userTheme,
+    themeUpdatedAt: Math.max(
+      0,
+      Number(state.user?.userThemeUpdatedAt) ||
+        Number(state.overlay?.themeUpdatedAt) ||
+        0
+    ),
+    overlayMode: state.overlay?.bottomScoreMode,
+    activeTransition: state.overlay?.activeTransition ?? null,
+    resultText: activeMatch.resultText,
+  };
+}
+
+/**
+ * Non-destructively merges a ~1 KB `MinimalLiveScoreDelta` into an existing `CricketSuiteState`,
+ * updating ONLY the targeted match's live innings fields while keeping all tournaments, teams,
+ * logos, and other matches completely intact.
+ */
+export function applyMinimalLiveScoreDeltaToSuiteState(
+  prevState: CricketSuiteState | null,
+  rawDelta: MinimalLiveScoreDelta,
+  roomId: string
+): { state: CricketSuiteState; needsFullHydrate: boolean } | null {
+  if (!prevState || !rawDelta?.matchId) return null;
+  const delta = unwrapFirestoreValues(rawDelta) as MinimalLiveScoreDelta;
+  const targetMatchIdx = prevState.matches.findIndex((m) => m.id === delta.matchId);
+  if (targetMatchIdx < 0) return null;
+
+  const prevMatch = prevState.matches[targetMatchIdx];
+  const innIdx = delta.inningsIndex === 1 ? 1 : 0;
+  const prevInn = prevMatch.innings[innIdx];
+  if (!prevInn) return null;
+
+  // Merge recentBalls cleanly into existing balls array so full innings history is preserved
+  const prevBalls = Array.isArray(prevInn.balls) ? prevInn.balls : [];
+  const recentBalls = Array.isArray(delta.recentBalls) ? delta.recentBalls : [];
+  let nextBalls: BallEvent[];
+  let needsFullHydrate = false;
+
+  if (recentBalls.length === 0) {
+    nextBalls = delta.totalBallEvents === 0 ? [] : prevBalls;
+  } else {
+    const firstRecentId = recentBalls[0]?.id;
+    const overlapIdx = firstRecentId ? prevBalls.findIndex((b) => b.id === firstRecentId) : -1;
+    if (overlapIdx >= 0) {
+      nextBalls = [...prevBalls.slice(0, overlapIdx), ...recentBalls];
+    } else if (delta.totalBallEvents <= recentBalls.length) {
+      nextBalls = recentBalls;
+    } else if (delta.totalBallEvents <= prevBalls.length) {
+      // Undo or trimmed history without overlap — splice tail and request background full sync
+      const keepCount = Math.max(0, delta.totalBallEvents - recentBalls.length);
+      nextBalls = [...prevBalls.slice(0, keepCount), ...recentBalls];
+      needsFullHydrate = keepCount > 0;
+    } else {
+      // Slow-network gap (>12 balls skipped): append unseen recent balls & adjust offsets below
+      const existingIds = new Set(prevBalls.map((b) => b.id));
+      const freshBalls = recentBalls.filter((b) => b?.id && !existingIds.has(b.id));
+      nextBalls = [...prevBalls, ...freshBalls];
+      if (nextBalls.length !== delta.totalBallEvents) {
+        needsFullHydrate = true;
+      }
+    }
+  }
+
+  const nextBattingOrder = Array.isArray(prevInn.battingOrder) ? [...prevInn.battingOrder] : [];
+  const ensureInOrder = (playerId?: string) => {
+    if (playerId && !nextBattingOrder.includes(playerId)) {
+      nextBattingOrder.push(playerId);
+    }
+  };
+  ensureInOrder(delta.striker?.id);
+  ensureInOrder(delta.nonStriker?.id);
+
+  let nextInn: typeof prevInn = {
+    ...prevInn,
+    battingTeamId: delta.battingTeamId || prevInn.battingTeamId,
+    bowlingTeamId: delta.bowlingTeamId || prevInn.bowlingTeamId,
+    runs: delta.runs,
+    wickets: delta.wickets,
+    legalBalls: delta.balls,
+    extras: {
+      wd: delta.extras?.wd ?? prevInn.extras.wd,
+      nb: delta.extras?.nb ?? prevInn.extras.nb,
+      bye: delta.extras?.bye ?? prevInn.extras.bye,
+      lb: delta.extras?.lb ?? prevInn.extras.lb,
+      penalty: delta.extras?.penalty ?? prevInn.extras.penalty,
+    },
+    strikerId: delta.striker?.id ?? '',
+    nonStrikerId: delta.nonStriker?.id ?? '',
+    bowlerId: delta.bowler?.id ?? '',
+    battingOrder: nextBattingOrder,
+    balls: nextBalls,
+    completed: delta.completed,
+    target: innIdx === 1 && delta.target > 0 ? delta.target : prevInn.target,
+  };
+
+  // If a slow-network gap occurred, align batter/bowler offsets immediately so the overlay
+  // displays 100% exact striker/non-striker/bowler stats even before the background backfill finishes.
+  if (needsFullHydrate) {
+    const batTeam = prevState.teams.find((t) => t.id === nextInn.battingTeamId);
+    const bowlTeam = prevState.teams.find((t) => t.id === nextInn.bowlingTeamId);
+    const computedBat = computeBattingCard(nextInn, batTeam);
+    const computedBowl = computeBowlingCard(nextInn, bowlTeam);
+    const nextBatOffsets = { ...(nextInn.battingStatOffsets || {}) };
+    const nextBowlOffsets = { ...(nextInn.bowlingStatOffsets || {}) };
+
+    for (const targetBatter of [delta.striker, delta.nonStriker]) {
+      if (!targetBatter?.id) continue;
+      const row = computedBat.find((r) => r.playerId === targetBatter.id);
+      if (row) {
+        const prevOff = nextBatOffsets[targetBatter.id] || {
+          runs: 0,
+          balls: 0,
+          fours: 0,
+          sixes: 0,
+        };
+        const dRuns = targetBatter.runs - row.runs;
+        const dBalls = targetBatter.balls - row.balls;
+        const dFours = targetBatter.fours - row.fours;
+        const dSixes = targetBatter.sixes - row.sixes;
+        if (dRuns !== 0 || dBalls !== 0 || dFours !== 0 || dSixes !== 0) {
+          nextBatOffsets[targetBatter.id] = {
+            runs: prevOff.runs + dRuns,
+            balls: prevOff.balls + dBalls,
+            fours: prevOff.fours + dFours,
+            sixes: prevOff.sixes + dSixes,
+          };
+        }
+      }
+    }
+
+    if (delta.bowler?.id) {
+      const bRow = computedBowl.find((r) => r.playerId === delta.bowler?.id);
+      if (bRow) {
+        const prevOff = nextBowlOffsets[delta.bowler.id] || {
+          legalBalls: 0,
+          maidens: 0,
+          runs: 0,
+          wickets: 0,
+        };
+        const dLegal = delta.bowler.legalBalls - bRow.legalBalls;
+        const dRuns = delta.bowler.runs - bRow.runs;
+        const dWkts = delta.bowler.wickets - bRow.wickets;
+        const dMaid = delta.bowler.maidens - bRow.maidens;
+        if (dLegal !== 0 || dRuns !== 0 || dWkts !== 0 || dMaid !== 0) {
+          nextBowlOffsets[delta.bowler.id] = {
+            legalBalls: prevOff.legalBalls + dLegal,
+            maidens: prevOff.maidens + dMaid,
+            runs: prevOff.runs + dRuns,
+            wickets: prevOff.wickets + dWkts,
+          };
+        }
+      }
+    }
+
+    nextInn = {
+      ...nextInn,
+      battingStatOffsets: nextBatOffsets,
+      bowlingStatOffsets: nextBowlOffsets,
+    };
+  }
+
+  const nextInnings: CricketMatch['innings'] =
+    innIdx === 0 ? [nextInn, prevMatch.innings[1]] : [prevMatch.innings[0], nextInn];
+
+  const nextMatch: CricketMatch = {
+    ...prevMatch,
+    status: delta.matchStatus || prevMatch.status,
+    currentInningsIndex: innIdx,
+    innings: nextInnings,
+    resultText: delta.resultText !== undefined ? delta.resultText : prevMatch.resultText,
+  };
+
+  const nextMatches = prevState.matches.slice();
+  nextMatches[targetMatchIdx] = nextMatch;
+
+  const baseThemeTs = Math.max(
+    0,
+    Number(prevState.user?.userThemeUpdatedAt) ||
+      Number(prevState.overlay?.themeUpdatedAt) ||
+      0
+  );
+  const deltaThemeTs = Math.max(0, Number(delta.themeUpdatedAt) || 0);
+  const adoptTheme = Boolean(delta.themeId) && deltaThemeTs > baseThemeTs;
+
+  const nextState: CricketSuiteState = {
+    ...prevState,
+    uid: sanitizeLiveRoomId(roomId),
+    revision: Math.max(prevState.revision || 0, delta.revision || 1, delta.seq || 1),
+    updatedAt: Math.max(prevState.updatedAt || 0, delta.updatedAt || Date.now()),
+    lastModifiedByDevice: delta.deviceId || prevState.lastModifiedByDevice,
+    matches: nextMatches,
+    user: adoptTheme
+      ? {
+          ...prevState.user,
+          userTheme: delta.themeId!,
+          userThemeUpdatedAt: deltaThemeTs,
+        }
+      : prevState.user,
+    overlay: {
+      ...prevState.overlay,
+      ...(delta.overlayMode ? { bottomScoreMode: delta.overlayMode } : {}),
+      ...(delta.activeTransition !== undefined
+        ? { activeTransition: delta.activeTransition }
+        : {}),
+      ...(adoptTheme ? { themeUpdatedAt: deltaThemeTs } : {}),
+    },
+  };
+
+  return { state: nextState, needsFullHydrate };
 }
 
 export function applyCompactLiveSnapshotToSuiteState(
@@ -471,7 +880,7 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
         },
         body: bodyStr,
       },
-      3000
+      5000
     );
 
     if (!res.ok) {
@@ -481,21 +890,25 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       roomId?: string;
+      seq?: number;
       revision?: number;
       updatedAt?: number;
       deduplicated?: boolean;
+      stale?: boolean;
       subscribers?: number;
     };
 
     return {
       ok: Boolean(data.ok),
       roomId: data.roomId || cleanRoomId,
+      seq: typeof data.seq === 'number' ? data.seq : Number(params.snapshot.seq) || undefined,
       revision:
         typeof data.revision === 'number'
           ? data.revision
           : Number(params.snapshot.revision) || 1,
       updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
       deduplicated: Boolean(data.deduplicated),
+      stale: Boolean(data.stale),
       subscribers: typeof data.subscribers === 'number' ? data.subscribers : 0,
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
@@ -504,6 +917,112 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
       ok: false,
       offline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
     };
+  }
+}
+
+/**
+ * Ultra-light (~1 KB) score delta push for slow 2G/3G networks.
+ * Server enforces strict `seq` / `updatedAt` latest-wins check and merges into room cache.
+ */
+export async function pushRealtimeScoreDelta(params: {
+  roomId: string;
+  delta: MinimalLiveScoreDelta;
+}): Promise<LivePushResult> {
+  if (typeof window === 'undefined') return { ok: false };
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { ok: false, offline: true };
+  }
+
+  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  const startedAt = performance.now();
+  const bodyStr = JSON.stringify({
+    kind: 'score_delta',
+    delta: {
+      ...params.delta,
+      roomId: cleanRoomId,
+    },
+  });
+
+  try {
+    const res = await fetchWithTimeout(
+      `/api/live-sync/${encodeURIComponent(cleanRoomId)}`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: bodyStr,
+      },
+      5000
+    );
+
+    if (!res.ok) {
+      return { ok: false, status: res.status };
+    }
+
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      roomId?: string;
+      seq?: number;
+      revision?: number;
+      updatedAt?: number;
+      deduplicated?: boolean;
+      stale?: boolean;
+      subscribers?: number;
+    };
+
+    return {
+      ok: Boolean(data.ok),
+      roomId: data.roomId || cleanRoomId,
+      seq: typeof data.seq === 'number' ? data.seq : params.delta.seq,
+      revision: typeof data.revision === 'number' ? data.revision : params.delta.revision,
+      updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : Date.now(),
+      deduplicated: Boolean(data.deduplicated),
+      stale: Boolean(data.stale),
+      subscribers: typeof data.subscribers === 'number' ? data.subscribers : 0,
+      latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
+    };
+  } catch {
+    return {
+      ok: false,
+      offline: typeof navigator !== 'undefined' ? !navigator.onLine : false,
+    };
+  }
+}
+
+/**
+ * Ultra-tiny (~1 KB) `keepalive` score delta beacon on pagehide/beforeunload
+ * so instant refreshes right after clicking a ball NEVER lose the latest score.
+ */
+export function beaconPushRealtimeScoreDelta(params: {
+  roomId: string;
+  delta: MinimalLiveScoreDelta;
+}): void {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const cleanRoomId = sanitizeLiveRoomId(params.roomId);
+  if (!cleanRoomId) return;
+  try {
+    void fetch(`/api/live-sync/${encodeURIComponent(cleanRoomId)}`, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      body: JSON.stringify({
+        kind: 'score_delta',
+        delta: {
+          ...params.delta,
+          roomId: cleanRoomId,
+        },
+      }),
+    }).catch(() => {});
+  } catch {
+    // ignore unload errors
   }
 }
 
@@ -694,6 +1213,14 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
       handlePayload((evt as MessageEvent).data);
     });
 
+    source.addEventListener('delta', (evt) => {
+      if (closed) return;
+      retryDelayMs = 350;
+      armWatchdog();
+      params.onStatusChange?.('connected');
+      handlePayload((evt as MessageEvent).data);
+    });
+
     source.onopen = () => {
       if (closed) return;
       retryDelayMs = 350;
@@ -768,6 +1295,7 @@ export async function pushRealtimeScoreboardUpdate(params: {
   state: CricketSuiteState;
   actionId: string;
   deviceId: string;
+  seq?: number;
   forceReset?: boolean;
 }): Promise<LivePushResult> {
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
@@ -776,6 +1304,7 @@ export async function pushRealtimeScoreboardUpdate(params: {
     roomId: cleanRoomId,
     actionId: params.actionId,
     deviceId: params.deviceId,
+    seq: params.seq,
     forceReset: params.forceReset,
   });
 
@@ -797,15 +1326,21 @@ export function subscribeRealtimeScoreboardStream(params: {
   roomId: string;
   matchId?: string;
   onSnapshot: (snapshot: CompactLiveScoreboardSnapshot) => void;
+  onDelta?: (delta: MinimalLiveScoreDelta) => void;
   onStatusChange?: (status: FirestoreConnectionStatus) => void;
   onHeartbeat?: (serverTs: number) => void;
 }): () => void {
-  return subscribeRealtimeRoomStream<CompactLiveScoreboardSnapshot>({
+  return subscribeRealtimeRoomStream<LiveRealtimePacket>({
     roomId: params.roomId,
     matchId: params.matchId,
-    onSnapshot: (snap) => {
-      if (snap && snap.roomId) {
-        params.onSnapshot(snap);
+    onSnapshot: (packet) => {
+      if (!packet) return;
+      if (isMinimalLiveScoreDelta(packet)) {
+        params.onDelta?.(packet);
+        return;
+      }
+      if (packet.roomId) {
+        params.onSnapshot(packet);
       }
     },
     onStatusChange: params.onStatusChange,

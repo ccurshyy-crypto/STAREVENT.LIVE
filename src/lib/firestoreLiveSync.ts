@@ -450,6 +450,15 @@ export async function commitLiveScoreboardTransaction(params: {
 
     const prevRev = lastSyncedRoomRevision.get(cleanRoomId) || 0;
     const stateRev = Math.max(1, params.state.revision || 1);
+    // Latest-wins guard: never let a delayed slow-internet retry overwrite a newer committed score
+    if (prevRev > 0 && stateRev < prevRev && knownExistingRooms.has(cleanRoomId)) {
+      return {
+        ok: true,
+        deduplicated: true,
+        committedRevision: prevRev,
+        latencyMs: 1,
+      };
+    }
     const nextRevision = stateRev > prevRev ? stateRev : prevRev + 1;
 
     const built = buildCoreScoreboardPayload(
@@ -548,7 +557,7 @@ export async function commitLiveScoreboardTransaction(params: {
       };
     }
 
-    await withTimeout(batch.commit(), 4500, 'batch commit');
+    await withTimeout(batch.commit(), 6000, 'batch commit');
 
     knownExistingRooms.add(cleanRoomId);
     knownExistingMatches.add(matchCacheKey);
@@ -563,17 +572,22 @@ export async function commitLiveScoreboardTransaction(params: {
       latencyMs: Math.max(1, Math.round(performance.now() - startedAt)),
     };
   } catch (error) {
-    // Clear cached existence on failure so the next retry re-verifies cleanly
-    knownExistingRooms.delete(cleanRoomId);
-    knownExistingMatches.delete(matchCacheKey);
-
     const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-    if (
+    const isTransientTimeoutOrNetwork =
       msg.includes('offline') ||
       msg.includes('unavailable') ||
+      msg.includes('timeout') ||
       msg.includes('failed to get document because the client is offline') ||
-      msg.includes('network')
-    ) {
+      msg.includes('network');
+
+    // Only invalidate existence cache if it was NOT a transient slow-network timeout,
+    // avoiding extra getDoc round-trips when retrying on slow 2G/3G mobile data.
+    if (!isTransientTimeoutOrNetwork) {
+      knownExistingRooms.delete(cleanRoomId);
+      knownExistingMatches.delete(matchCacheKey);
+    }
+
+    if (isTransientTimeoutOrNetwork) {
       return { ok: false, offline: true };
     }
     if (msg.includes('permission') || msg.includes('insufficient')) {
