@@ -57,7 +57,8 @@ service cloud.firestore {
         'worldcup',
         'lightning-pro',
         'star-navy-orange',
-        'carbon-red-pro'
+        'carbon-red-pro',
+        'royal-hex-pro'
       ];
     }
 

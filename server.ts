@@ -1738,9 +1738,25 @@ export function createApiApp(): express.Express {
     const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
     const incomingUpdatedAt = Math.max(0, Math.floor(Number(incoming.updatedAt) || 0));
 
+    const existingTours = Array.isArray(existing?.workspace?.tournaments)
+      ? (existing.workspace.tournaments as Array<Record<string, unknown>>).filter(
+          (t): t is Record<string, unknown> => Boolean(t && typeof t === 'object' && typeof t.id === 'string')
+        )
+      : [];
+    const incomingTours = Array.isArray(incoming.tournaments)
+      ? (incoming.tournaments as Array<Record<string, unknown>>).filter(
+          (t): t is Record<string, unknown> => Boolean(t && typeof t === 'object' && typeof t.id === 'string')
+        )
+      : [];
+    const existingTourIdSet = new Set(existingTours.map((t) => String(t.id)));
+    const incomingIntroducesNewTournament = incomingTours.some(
+      (t) => !existingTourIdSet.has(String(t.id))
+    );
+
     // CRITICAL STALE-WRITE GUARD:
-    // Never let an older out-of-order HTTP request overwrite a newer tournament, match, or score!
-    if (existing && !allowEmptyOrDelete) {
+    // Never let an older out-of-order HTTP request overwrite a newer tournament, match, or score,
+    // while ALWAYS accepting writes that introduce a brand-new tournament!
+    if (existing && !allowEmptyOrDelete && !incomingIntroducesNewTournament) {
       const lastDevRev = deviceId ? existing.deviceRevisions.get(deviceId) ?? 0 : 0;
       const isOlderFromSameDevice = Boolean(deviceId) && incomingRev < lastDevRev;
       const isStrictlyOlderRevisionAndTime =
@@ -1779,6 +1795,26 @@ export function createApiApp(): express.Express {
       }
     }
 
+    // Non-destructive tournament preservation on normal saves:
+    // Never silently drop pre-existing cloud tournaments unless `explicitDeletion` / `allowDestructiveReset` is true.
+    let finalTournaments = incomingTours;
+    if (existing && !allowEmptyOrDelete && existingTours.length > 0) {
+      const incomingIdSet = new Set(incomingTours.map((t) => String(t.id)));
+      const missingFromIncoming = existingTours.filter(
+        (t) => !incomingIdSet.has(String(t.id))
+      );
+      if (missingFromIncoming.length > 0) {
+        finalTournaments = [
+          ...incomingTours,
+          ...missingFromIncoming.map((t) =>
+            incomingIntroducesNewTournament
+              ? { ...t, isActive: false, status: 'expired' }
+              : t
+          ),
+        ];
+      }
+    }
+
     const committedRevision = allowEmptyOrDelete
       ? Math.max(incomingRev, existing ? existing.revision + 1 : incomingRev)
       : existing
@@ -1792,6 +1828,7 @@ export function createApiApp(): express.Express {
 
     const committedWorkspace: Record<string, unknown> = {
       ...incoming,
+      tournaments: finalTournaments,
       version: 2,
       uid: roomKey,
       revision: committedRevision,

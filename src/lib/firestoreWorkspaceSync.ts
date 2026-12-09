@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
   query,
   serverTimestamp,
@@ -366,19 +367,22 @@ export async function loadWorkspaceFromFirestore(
       getDocs(
         query(
           collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TOURNAMENTS_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid)
+          where('ownerUid', '==', docOwnerUid),
+          limit(100)
         )
       ),
       getDocs(
         query(
           collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TEAMS_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid)
+          where('ownerUid', '==', docOwnerUid),
+          limit(200)
         )
       ),
       getDocs(
         query(
           collection(db, WORKSPACES_COLLECTION, activeDocRoomId, MATCHES_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid)
+          where('ownerUid', '==', docOwnerUid),
+          limit(250)
         )
       ),
     ]);
@@ -639,6 +643,7 @@ export async function saveWorkspaceToFirestore(params: {
   state: CricketSuiteState;
   deviceId: string;
   forceFullSync?: boolean;
+  allowDeletes?: boolean;
 }): Promise<SaveWorkspaceResult> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.emailVerified) {
@@ -732,12 +737,14 @@ export async function saveWorkspaceToFirestore(params: {
         });
       }
     }
-    for (const existingId of Array.from(cache.tournamentIds)) {
-      if (!nextTournamentIds.has(existingId)) {
-        ops.push({
-          type: 'delete',
-          ref: doc(db, WORKSPACES_COLLECTION, roomId, TOURNAMENTS_SUBCOLLECTION, existingId),
-        });
+    if (params.allowDeletes) {
+      for (const existingId of Array.from(cache.tournamentIds)) {
+        if (!nextTournamentIds.has(existingId)) {
+          ops.push({
+            type: 'delete',
+            ref: doc(db, WORKSPACES_COLLECTION, roomId, TOURNAMENTS_SUBCOLLECTION, existingId),
+          });
+        }
       }
     }
 
@@ -778,12 +785,14 @@ export async function saveWorkspaceToFirestore(params: {
         });
       }
     }
-    for (const existingId of Array.from(cache.teamIds)) {
-      if (!nextTeamIds.has(existingId)) {
-        ops.push({
-          type: 'delete',
-          ref: doc(db, WORKSPACES_COLLECTION, roomId, TEAMS_SUBCOLLECTION, existingId),
-        });
+    if (params.allowDeletes) {
+      for (const existingId of Array.from(cache.teamIds)) {
+        if (!nextTeamIds.has(existingId)) {
+          ops.push({
+            type: 'delete',
+            ref: doc(db, WORKSPACES_COLLECTION, roomId, TEAMS_SUBCOLLECTION, existingId),
+          });
+        }
       }
     }
 
@@ -829,12 +838,14 @@ export async function saveWorkspaceToFirestore(params: {
         });
       }
     }
-    for (const existingId of Array.from(cache.matchIds)) {
-      if (!nextMatchIds.has(existingId)) {
-        ops.push({
-          type: 'delete',
-          ref: doc(db, WORKSPACES_COLLECTION, roomId, MATCHES_SUBCOLLECTION, existingId),
-        });
+    if (params.allowDeletes) {
+      for (const existingId of Array.from(cache.matchIds)) {
+        if (!nextMatchIds.has(existingId)) {
+          ops.push({
+            type: 'delete',
+            ref: doc(db, WORKSPACES_COLLECTION, roomId, MATCHES_SUBCOLLECTION, existingId),
+          });
+        }
       }
     }
 
@@ -844,15 +855,24 @@ export async function saveWorkspaceToFirestore(params: {
 
     await commitChunkedBatches(ops);
 
-    // Commit succeeded — update local diff cache
+    // Commit succeeded — update local diff cache (preserve non-deleted cloud IDs)
     cache.workspaceExists = true;
     cache.workspaceFingerprint = metaFp;
-    cache.tournamentIds = nextTournamentIds;
-    cache.tournamentFingerprints = nextTournamentFingerprints;
-    cache.teamIds = nextTeamIds;
-    cache.teamFingerprints = nextTeamFingerprints;
-    cache.matchIds = nextMatchIds;
-    cache.matchFingerprints = nextMatchFingerprints;
+    if (params.allowDeletes) {
+      cache.tournamentIds = nextTournamentIds;
+      cache.tournamentFingerprints = nextTournamentFingerprints;
+      cache.teamIds = nextTeamIds;
+      cache.teamFingerprints = nextTeamFingerprints;
+      cache.matchIds = nextMatchIds;
+      cache.matchFingerprints = nextMatchFingerprints;
+    } else {
+      for (const id of nextTournamentIds) cache.tournamentIds.add(id);
+      for (const [k, v] of nextTournamentFingerprints) cache.tournamentFingerprints.set(k, v);
+      for (const id of nextTeamIds) cache.teamIds.add(id);
+      for (const [k, v] of nextTeamFingerprints) cache.teamFingerprints.set(k, v);
+      for (const id of nextMatchIds) cache.matchIds.add(id);
+      for (const [k, v] of nextMatchFingerprints) cache.matchFingerprints.set(k, v);
+    }
 
     return { ok: true, writtenOps: ops.length };
   };
@@ -943,6 +963,61 @@ export function subscribeWorkspaceRevision(params: {
       if (!isOfflineFirestoreError(err)) {
         try {
           handleFirestoreError(err, OperationType.GET, workspacePath);
+        } catch {
+          // Logged cleanly by handleFirestoreError
+        }
+      }
+    }
+  );
+}
+
+/**
+ * Real-time Firestore listener on `/cricketWorkspaces/{roomId}/tournaments` scoped strictly
+ * by `ownerUid` (Pillar 8 compliant) so newly created or updated tournaments stay in sync
+ * across tabs and devices immediately.
+ */
+export function subscribeWorkspaceTournaments(params: {
+  roomId: string;
+  onTournaments: (tournaments: CricketTournament[]) => void;
+}): Unsubscribe {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    return () => {};
+  }
+
+  const roomId = sanitizeWorkspaceRoomId(params.roomId);
+  const colPath = `${WORKSPACES_COLLECTION}/${roomId}/${TOURNAMENTS_SUBCOLLECTION}`;
+  const q = query(
+    collection(db, WORKSPACES_COLLECTION, roomId, TOURNAMENTS_SUBCOLLECTION),
+    where('ownerUid', '==', currentUser.uid),
+    limit(100)
+  );
+
+  let isFirstSnapshot = true;
+  return onSnapshot(
+    q,
+    (snap) => {
+      if (isFirstSnapshot) {
+        isFirstSnapshot = false;
+        if (snap.empty) return;
+      }
+      const list: CricketTournament[] = [];
+      snap.forEach((docSnap) => {
+        const data = unwrapFirestoreValues(
+          docSnap.data() as { tournamentData?: CricketTournament }
+        );
+        if (data?.tournamentData && typeof data.tournamentData === 'object') {
+          list.push(data.tournamentData);
+        }
+      });
+      if (list.length > 0) {
+        params.onTournaments(list);
+      }
+    },
+    (err) => {
+      if (!isOfflineFirestoreError(err)) {
+        try {
+          handleFirestoreError(err, OperationType.LIST, colPath);
         } catch {
           // Logged cleanly by handleFirestoreError
         }

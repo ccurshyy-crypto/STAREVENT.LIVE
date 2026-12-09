@@ -27,6 +27,7 @@ import {
   loadWorkspaceFromFirestore,
   saveWorkspaceToFirestore,
   subscribeWorkspaceRevision,
+  subscribeWorkspaceTournaments,
 } from '../lib/firestoreWorkspaceSync';
 import {
   applyCompactLiveSnapshotToSuiteState,
@@ -71,8 +72,9 @@ import {
 } from '../lib/safeRender';
 import { CricketSuiteState, OverlayThemeId } from '../types/cricketSuite';
 
-const CACHE_STORAGE_PREFIX = 'starevent_cricket_suite_v2:';
-const PENDING_STORAGE_PREFIX = 'starevent_cricket_pending_v2:';
+const WORKSPACE_BACKUP_PREFIX = 'starevent_workspace_backup_v1:';
+const TOURNAMENT_BACKUP_PREFIX = 'starevent_tournaments_backup_v1:';
+const DELETED_TOURNAMENTS_PREFIX = 'starevent_deleted_tournaments_v1:';
 const CHANNEL_PREFIX = 'starevent_cricket_overlay_v2:';
 
 // Stable per-tab device identifier persisted in sessionStorage (survives page refresh
@@ -124,22 +126,328 @@ function escapeLikePattern(raw: string): string {
   return raw.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-function clearLegacyBrowserTournamentCaches(keys: string[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    for (const rawKey of keys) {
-      const clean = sanitizeUid(rawKey);
-      if (!clean) continue;
-      window.localStorage.removeItem(`${CACHE_STORAGE_PREFIX}${clean}`);
-      window.localStorage.removeItem(`${PENDING_STORAGE_PREFIX}${clean}`);
-      window.localStorage.removeItem(`${CACHE_STORAGE_PREFIX}${clean.toUpperCase()}`);
-      window.localStorage.removeItem(`${PENDING_STORAGE_PREFIX}${clean.toUpperCase()}`);
-      window.localStorage.removeItem(`${CACHE_STORAGE_PREFIX}${clean.toLowerCase()}`);
-      window.localStorage.removeItem(`${PENDING_STORAGE_PREFIX}${clean.toLowerCase()}`);
+function getBackupStorageKeys(cloudUserKey: string, uid: string): string[] {
+  const keys = new Set<string>();
+  const normCloud = normalizeCloudUserKey(cloudUserKey);
+  const normUid = normalizeCloudUserKey(uid);
+  if (normCloud) keys.add(normCloud);
+  if (normUid) keys.add(normUid);
+  return Array.from(keys);
+}
+
+function loadDeletedTournamentIds(cloudUserKey: string, uid: string): Set<string> {
+  const result = new Set<string>();
+  if (typeof window === 'undefined') return result;
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      const raw = window.localStorage.getItem(`${DELETED_TOURNAMENTS_PREFIX}${key}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === 'string' && id.trim()) {
+            result.add(id.trim());
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
     }
-  } catch {
-    // ignore storage errors
   }
+  return result;
+}
+
+function updateDeletedTournamentIds(
+  cloudUserKey: string,
+  uid: string,
+  addIds: string[],
+  removeIds: string[] = []
+): void {
+  if (typeof window === 'undefined') return;
+  if (addIds.length === 0 && removeIds.length === 0) return;
+  const current = loadDeletedTournamentIds(cloudUserKey, uid);
+  for (const id of addIds) {
+    if (id) current.add(id);
+  }
+  for (const id of removeIds) {
+    if (id) current.delete(id);
+  }
+  const serialized = JSON.stringify(Array.from(current).slice(-100));
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      window.localStorage.setItem(`${DELETED_TOURNAMENTS_PREFIX}${key}`, serialized);
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
+
+interface LightweightTournamentBackup {
+  version: 1;
+  userKey: string;
+  revision: number;
+  updatedAt: number;
+  activeTournamentId: string;
+  tournaments: CricketSuiteState['tournaments'];
+}
+
+function stripHeavyMediaForLocalBackup(state: CricketSuiteState): CricketSuiteState {
+  return {
+    ...state,
+    user: {
+      ...state.user,
+      channelLogoUrl:
+        typeof state.user?.channelLogoUrl === 'string' &&
+        state.user.channelLogoUrl.startsWith('data:image/') &&
+        state.user.channelLogoUrl.length > 40_000
+          ? ''
+          : state.user?.channelLogoUrl || '',
+    },
+    tournaments: state.tournaments.map((t) => ({
+      ...t,
+      logoUrl:
+        typeof t.logoUrl === 'string' && t.logoUrl.startsWith('data:image/') && t.logoUrl.length > 40_000
+          ? ''
+          : t.logoUrl || '',
+    })),
+    teams: state.teams.map((tm) => ({
+      ...tm,
+      logoUrl:
+        typeof tm.logoUrl === 'string' && tm.logoUrl.startsWith('data:image/') && tm.logoUrl.length > 30_000
+          ? ''
+          : tm.logoUrl || '',
+      players: Array.isArray(tm.players)
+        ? tm.players.map((p) => ({
+            ...p,
+            photoUrl:
+              typeof p.photoUrl === 'string' && p.photoUrl.startsWith('data:image/')
+                ? ''
+                : p.photoUrl || '',
+          }))
+        : [],
+    })),
+    matches: state.matches.map((m) => ({
+      ...m,
+      undoStack: [],
+    })),
+  };
+}
+
+function readExistingBackupTournamentCount(keys: string[]): number {
+  if (typeof window === 'undefined') return 0;
+  let maxCount = 0;
+  for (const key of keys) {
+    try {
+      const rawT = window.localStorage.getItem(`${TOURNAMENT_BACKUP_PREFIX}${key}`);
+      if (rawT) {
+        const parsed = JSON.parse(rawT) as Partial<LightweightTournamentBackup> | null;
+        if (Array.isArray(parsed?.tournaments)) {
+          maxCount = Math.max(maxCount, parsed.tournaments.length);
+        }
+      }
+      const rawW = window.localStorage.getItem(`${WORKSPACE_BACKUP_PREFIX}${key}`);
+      if (rawW) {
+        const parsed = JSON.parse(rawW) as Partial<CricketSuiteState> | null;
+        if (Array.isArray(parsed?.tournaments)) {
+          maxCount = Math.max(maxCount, parsed.tournaments.length);
+        }
+      }
+    } catch {
+      // ignore malformed storage
+    }
+  }
+  return maxCount;
+}
+
+/**
+ * Persists a non-destructive backup copy of tournaments and workspace in `localStorage`.
+ * NEVER overwrites existing backed-up tournaments with an empty list unless `allowEmptyOverwrite`
+ * is explicitly true (user deleted the last tournament or confirmed a full workspace reset).
+ */
+function saveLocalWorkspaceBackup(
+  cloudUserKey: string,
+  uid: string,
+  state: CricketSuiteState,
+  allowEmptyOverwrite = false
+): void {
+  if (typeof window === 'undefined') return;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  if (keys.length === 0) return;
+
+  if (!allowEmptyOverwrite && state.tournaments.length === 0) {
+    if (readExistingBackupTournamentCount(keys) > 0) {
+      return;
+    }
+  }
+
+  const primaryKey = keys[0];
+  const lightweightPayload: LightweightTournamentBackup = {
+    version: 1,
+    userKey: primaryKey,
+    revision: Math.max(1, getRevision(state)),
+    updatedAt: Math.max(Date.now(), getUpdatedAt(state)),
+    activeTournamentId: state.activeTournamentId || '',
+    tournaments: state.tournaments.map((t) => ({
+      ...t,
+      logoUrl:
+        typeof t.logoUrl === 'string' && t.logoUrl.startsWith('data:image/') && t.logoUrl.length > 50_000
+          ? ''
+          : t.logoUrl || '',
+    })),
+  };
+
+  let serializedLight = '';
+  try {
+    serializedLight = JSON.stringify(lightweightPayload);
+  } catch {
+    return;
+  }
+
+  let serializedWorkspace = '';
+  try {
+    const compact = compactStateForPersistence(state);
+    const rawWs = JSON.stringify(compact);
+    serializedWorkspace =
+      rawWs.length <= 1_400_000 ? rawWs : JSON.stringify(stripHeavyMediaForLocalBackup(compact));
+  } catch {
+    try {
+      serializedWorkspace = JSON.stringify(stripHeavyMediaForLocalBackup(state));
+    } catch {
+      serializedWorkspace = '';
+    }
+  }
+
+  for (const key of keys) {
+    try {
+      window.localStorage.setItem(`${TOURNAMENT_BACKUP_PREFIX}${key}`, serializedLight);
+    } catch {
+      // If quota is tight, save without any logo data URIs so tournaments are never lost
+      try {
+        const ultraLight = JSON.stringify({
+          ...lightweightPayload,
+          tournaments: lightweightPayload.tournaments.map((t) => ({
+            ...t,
+            logoUrl: t.logoUrl?.startsWith('data:image/') ? '' : t.logoUrl || '',
+          })),
+        });
+        window.localStorage.setItem(`${TOURNAMENT_BACKUP_PREFIX}${key}`, ultraLight);
+      } catch {
+        // ignore storage unavailable
+      }
+    }
+    if (serializedWorkspace) {
+      try {
+        window.localStorage.setItem(`${WORKSPACE_BACKUP_PREFIX}${key}`, serializedWorkspace);
+      } catch {
+        try {
+          window.localStorage.setItem(
+            `${WORKSPACE_BACKUP_PREFIX}${key}`,
+            JSON.stringify(stripHeavyMediaForLocalBackup(state))
+          );
+        } catch {
+          // Lightweight tournament backup already succeeded above
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Loads the persisted `localStorage` backup copy (both full workspace and lightweight
+ * tournament backup) without ever clearing or mutating storage.
+ */
+function loadLocalWorkspaceBackup(
+  cloudUserKey: string,
+  uid: string,
+  userLabel?: string
+): CricketSuiteState | null {
+  if (typeof window === 'undefined' || !uid) return null;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  if (keys.length === 0) return null;
+
+  const workspaceCandidates: CricketSuiteState[] = [];
+  const tournamentBackupCandidates: LightweightTournamentBackup[] = [];
+
+  for (const key of keys) {
+    try {
+      const rawW = window.localStorage.getItem(`${WORKSPACE_BACKUP_PREFIX}${key}`);
+      if (rawW) {
+        const parsed = JSON.parse(rawW) as Partial<CricketSuiteState> | null;
+        const norm = normalizeLoadedState(parsed, uid, userLabel);
+        if (norm) workspaceCandidates.push(norm);
+      }
+    } catch {
+      // ignore corrupted entry
+    }
+    try {
+      const rawT = window.localStorage.getItem(`${TOURNAMENT_BACKUP_PREFIX}${key}`);
+      if (rawT) {
+        const parsed = JSON.parse(rawT) as Partial<LightweightTournamentBackup> | null;
+        if (parsed && Array.isArray(parsed.tournaments) && parsed.tournaments.length > 0) {
+          tournamentBackupCandidates.push({
+            version: 1,
+            userKey: typeof parsed.userKey === 'string' ? parsed.userKey : key,
+            revision: Math.max(1, Number(parsed.revision) || 1),
+            updatedAt: Number(parsed.updatedAt) || 0,
+            activeTournamentId:
+              typeof parsed.activeTournamentId === 'string' ? parsed.activeTournamentId : '',
+            tournaments: parsed.tournaments,
+          });
+        }
+      }
+    } catch {
+      // ignore corrupted entry
+    }
+  }
+
+  workspaceCandidates.sort(compareCloudStatesDesc);
+  tournamentBackupCandidates.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+  const bestWorkspace = workspaceCandidates[0] ?? null;
+  const bestTourBackup = tournamentBackupCandidates[0] ?? null;
+
+  if (!bestWorkspace && !bestTourBackup) return null;
+
+  if (!bestWorkspace && bestTourBackup) {
+    const base = createInitialCricketSuiteState(uid, userLabel);
+    return normalizeLoadedState(
+      {
+        ...base,
+        revision: bestTourBackup.revision,
+        updatedAt: bestTourBackup.updatedAt,
+        activeTournamentId: bestTourBackup.activeTournamentId,
+        tournaments: bestTourBackup.tournaments,
+      },
+      uid,
+      userLabel
+    );
+  }
+
+  if (bestWorkspace && bestTourBackup) {
+    const tourMap = new Map(bestWorkspace.tournaments.map((t) => [t.id, t]));
+    let added = false;
+    for (const t of bestTourBackup.tournaments) {
+      if (t?.id && !tourMap.has(t.id)) {
+        tourMap.set(t.id, t);
+        added = true;
+      }
+    }
+    if (added) {
+      const reconciled = reconcileActiveTournamentList(
+        Array.from(tourMap.values()),
+        bestTourBackup.activeTournamentId || bestWorkspace.activeTournamentId
+      );
+      return {
+        ...bestWorkspace,
+        updatedAt: Math.max(bestWorkspace.updatedAt || 0, bestTourBackup.updatedAt || 0),
+        revision: Math.max(bestWorkspace.revision || 1, bestTourBackup.revision || 1),
+        tournaments: reconciled.tournaments,
+        activeTournamentId: reconciled.activeTournamentId,
+      };
+    }
+  }
+
+  return bestWorkspace;
 }
 
 /**
@@ -241,15 +549,18 @@ function reconcileActiveTournamentList(
   if (requestedActiveId) {
     const exactRequested = tournaments.find((t) => t.id === requestedActiveId);
     if (exactRequested) {
-      if (!isTournamentExpired(exactRequested, now)) {
+      const reqCreatedMs = getTournamentCreatedMs(exactRequested);
+      // Even if exactRequested is non-expired, check if a strictly NEWER non-expired tournament
+      // exists (e.g., merged from cloud or local backup) so a stale activeTournamentId NEVER
+      // supersedes or expires a newly created tournament!
+      const strictlyNewerNonExpired = nonExpired
+        .filter((t) => t.id !== exactRequested.id && getTournamentCreatedMs(t) > reqCreatedMs)
+        .sort((a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a))[0];
+
+      if (strictlyNewerNonExpired) {
+        activeTour = strictlyNewerNonExpired;
+      } else if (!isTournamentExpired(exactRequested, now)) {
         activeTour = exactRequested;
-      } else {
-        // Requested tournament expired (date ended or superseded): ONLY switch if there
-        // is a strictly NEWER non-expired tournament — NEVER revert to an older tournament!
-        const reqCreatedMs = getTournamentCreatedMs(exactRequested);
-        activeTour = nonExpired
-          .filter((t) => getTournamentCreatedMs(t) > reqCreatedMs)
-          .sort((a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a))[0];
       }
     }
   }
@@ -407,6 +718,8 @@ function normalizeLoadedState(
           const safePin = toSafeText(t.pin, '').trim() || undefined;
           const safeCreatedAt = toSafeIsoDateString(t.createdAt, '') || undefined;
           const safeExpiresAt = toSafeIsoDateString(t.expiresAt, '') || undefined;
+          const safeOwnerEmail = toSafeText(t.ownerEmail, '').trim().toLowerCase() || undefined;
+          const safeOwnerUserId = toSafeText(t.ownerUserId, '').trim().toLowerCase() || undefined;
           // Preserve 'expired' status strictly so older tournaments NEVER auto-reactivate on reload!
           const resolvedStatus: CricketSuiteState['tournaments'][number]['status'] =
             t.status === 'expired' || t.status === 'active' || t.status === 'completed' || t.status === 'upcoming'
@@ -437,6 +750,8 @@ function normalizeLoadedState(
             createdAt: safeCreatedAt,
             expiresAt: safeExpiresAt,
             pin: safePin,
+            ownerEmail: safeOwnerEmail,
+            ownerUserId: safeOwnerUserId,
           };
         })
     : [];
@@ -1155,8 +1470,10 @@ export function useCricketSuiteStore(
   const userLabelRef = useRef<string | undefined>(userLabel);
   userLabelRef.current = userLabel;
 
-  const [state, setState] = useState<CricketSuiteState>(() =>
-    createInitialCricketSuiteState(uid, userLabel)
+  const [state, setState] = useState<CricketSuiteState>(
+    () =>
+      loadLocalWorkspaceBackup(cloudUserKey, uid, userLabel) ??
+      createInitialCricketSuiteState(uid, userLabel)
   );
   const [loadStatus, setLoadStatus] = useState<WorkspaceLoadStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -1494,20 +1811,21 @@ export function useCricketSuiteStore(
           const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
           const actionId = generateActionId('ws');
 
-          // Direct Cloud Database Commit (ZERO localStorage reliance, ZERO parallel same-row overwrite race):
-          // 1. Shared Server Workspace Hub (`/api/workspace-sync/<key>`) performs the single serialized
-          //    Supabase Postgres upsert to `ws:<key>` + disk mirror + SSE fan-out.
-          // 2. Supabase Realtime Broadcast (`broadcastOnly: true`) fires in parallel (<50ms PC <-> Mobile).
-          // 3. Firebase Firestore (`/cricketWorkspaces/:ROOM`) whenever Google Auth is verified.
-          // 4. Automatic direct client Supabase table fallback ONLY if the server hub fails.
-          const [sbBroadcastRes, serverRes, fsRes] = await Promise.all([
+          // Durable Multi-Cloud Database Commit:
+          // 1. Always write directly to Supabase (`ws:<normalized_user_key>`) when tournaments changed
+          //    or on full sync, AND fire instant Realtime Broadcast (<50ms PC <-> Mobile).
+          // 2. Shared Server Workspace Hub (`/api/workspace-sync/<key>`) commits + disk mirror + SSE fan-out.
+          // 3. Firebase Firestore (`/cricketWorkspaces/:ROOM`) whenever Google Auth is verified
+          //    (never deletes existing tournament docs unless `allowDestructiveOrDelete` is true).
+          const mustDirectWriteSupabase = Boolean(record.forceFullSync || allowDestructiveOrDelete);
+          const [sbInitialRes, serverRes, fsRes] = await Promise.all([
             saveCloudWorkspaceToSupabase({
               userKey: cloudUserKey,
               state: candidateState,
               deviceId: CLIENT_DEVICE_ID,
               actionId,
               explicitDeletion: allowDestructiveOrDelete,
-              broadcastOnly: true,
+              broadcastOnly: !mustDirectWriteSupabase,
             }),
             pushServerWorkspace({
               roomId: cloudUserKey,
@@ -1523,20 +1841,23 @@ export function useCricketSuiteStore(
                   state: candidateState,
                   deviceId: CLIENT_DEVICE_ID,
                   forceFullSync: Boolean(allowDestructiveOrDelete || record.forceFullSync),
+                  allowDeletes: allowDestructiveOrDelete,
                 })
               : Promise.resolve(null),
           ]);
 
-          const sbRes = serverRes.ok
-            ? sbBroadcastRes
-            : await saveCloudWorkspaceToSupabase({
-                userKey: cloudUserKey,
-                state: candidateState,
-                deviceId: CLIENT_DEVICE_ID,
-                actionId,
-                explicitDeletion: allowDestructiveOrDelete,
-                broadcastOnly: false,
-              });
+          const serverAcceptedWrite = Boolean(serverRes.ok && !serverRes.stale);
+          const sbRes =
+            mustDirectWriteSupabase || serverAcceptedWrite
+              ? sbInitialRes
+              : await saveCloudWorkspaceToSupabase({
+                  userKey: cloudUserKey,
+                  state: candidateState,
+                  deviceId: CLIENT_DEVICE_ID,
+                  actionId,
+                  explicitDeletion: allowDestructiveOrDelete,
+                  broadcastOnly: false,
+                });
 
           // If server preserved existing cloud data against an accidental empty write, adopt it
           if (
@@ -1555,6 +1876,7 @@ export function useCricketSuiteStore(
               remoteHasDataRef.current = hasMeaningfulUserData(adopted);
               stateRef.current = adopted;
               setState(adopted);
+              saveLocalWorkspaceBackup(cloudUserKey, uid, adopted, false);
               pendingRecordRef.current = null;
               setHasPendingSync(false);
               setSyncStatus('synced');
@@ -1566,7 +1888,7 @@ export function useCricketSuiteStore(
             }
           }
 
-          const cloudDbOk = Boolean(serverRes.ok || sbRes.viaTable);
+          const cloudDbOk = Boolean(serverAcceptedWrite || sbRes.viaTable);
           const firebaseOk = Boolean(fsRes?.ok);
           const anyCloudSaved = cloudDbOk || firebaseOk;
 
@@ -1762,10 +2084,13 @@ export function useCricketSuiteStore(
     [uid, cloudUserKey, flushPendingToCloud]
   );
 
-  // 100% Cloud-Authoritative Hydration:
-  // Always fetches tournaments & workspace directly from the cloud database
-  // (Supabase + Server Hub + Firebase Firestore) filtered strictly by the logged-in user's
-  // normalized lowercase email/UID — ZERO localStorage tournament loading!
+  // Non-Destructive Cloud-First Hydration with Instant localStorage Backup Recovery:
+  // 1. Immediately displays backed-up tournaments from localStorage so page refreshes never flash empty.
+  // 2. Fetches all active (non-expired) tournaments & workspace directly from Firebase Firestore,
+  //    Supabase, and the Server Hub filtered by the logged-in user's normalized lowercase email/UID.
+  // 3. NEVER clears or overwrites existing tournaments in the cloud DB or localStorage on mount/refresh;
+  //    unions any tournaments present in cloud or local backup (excluding explicitly deleted IDs) and
+  //    automatically backfills any unsynced tournaments permanently to the cloud DB!
   const hydrateFromCloud = useCallback(async () => {
     if (!uid || !cloudUserKey) {
       setLoadStatus('error');
@@ -1773,8 +2098,14 @@ export function useCricketSuiteStore(
       return;
     }
 
-    // Proactively remove any legacy localStorage tournament caches so old browser data never interferes
-    clearLegacyBrowserTournamentCaches([uid, rawSanitizedUid, cloudUserKey]);
+    const localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
+    const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
+
+    // Immediately show backed-up tournaments while cloud databases respond
+    if (localBackup && hasMeaningfulUserData(localBackup)) {
+      stateRef.current = localBackup;
+      setState(localBackup);
+    }
 
     isHydratedRef.current = false;
     setLoadStatus('loading');
@@ -1792,7 +2123,6 @@ export function useCricketSuiteStore(
 
     // Fetch directly from Supabase Cloud DB (`ws:<normalized_lowercase_user_key>`),
     // Server Workspace Hub, Firebase Firestore, AND the latest live scoreboard snapshots in parallel
-    // so any ball tapped milliseconds before a page refresh is never lost!
     const [supabaseResult, serverResult, firestoreResult, realtimeLiveSnap, supabaseLiveSnap] =
       await Promise.all([
         fetchCloudWorkspaceFromSupabase(cloudUserKey, [uid, rawSanitizedUid]),
@@ -1836,14 +2166,19 @@ export function useCricketSuiteStore(
         supabaseResult.error ||
         serverResult.error ||
         firestoreResult?.error ||
-        'Could not reach the cloud database right now. Please check your connection.';
+        'Could not reach the cloud database right now. Showing local backup.';
       const safeErrMsg = toSafeErrorMessage(errMsg, 'Could not reach the cloud database right now.');
       setLastCloudError(safeErrMsg);
 
-      const fallbackBlank = createInitialCricketSuiteState(uid, userLabelRef.current);
+      // NEVER clear or overwrite backed-up tournaments when offline or cloud is unreachable!
+      const preservedFallback =
+        localBackup ||
+        (hasMeaningfulUserData(stateRef.current)
+          ? stateRef.current
+          : createInitialCricketSuiteState(uid, userLabelRef.current));
       isHydratedRef.current = true;
-      stateRef.current = fallbackBlank;
-      setState(fallbackBlank);
+      stateRef.current = preservedFallback;
+      setState(preservedFallback);
       setIsOffline(offlineFlag);
       setSyncStatus(offlineFlag ? 'offline' : 'error');
       setLoadStatus('offline-cache');
@@ -1859,21 +2194,77 @@ export function useCricketSuiteStore(
     });
     setLastCloudError(firebaseError ? toSafeErrorMessage(firebaseError, '') : null);
 
-    // Pick the authoritative newest cloud state (strictly from cloud DB — never localStorage!)
-    const cloudCandidates = [supabaseState, serverState, firebaseState].filter(
-      (s): s is CricketSuiteState => Boolean(s)
+    // Collect ALL candidates (cloud DBs + localStorage backup) so newly created tournaments
+    // NEVER disappear on page refresh even if a cloud write was interrupted mid-flight!
+    const allCandidates = [supabaseState, serverState, firebaseState, localBackup].filter(
+      (s): s is CricketSuiteState => Boolean(s && hasMeaningfulUserData(s))
     );
-    cloudCandidates.sort(compareCloudStatesDesc);
+    allCandidates.sort(compareCloudStatesDesc);
 
-    const cloudState: CricketSuiteState | null = cloudCandidates[0] ?? null;
+    const primaryState: CricketSuiteState | null = allCandidates[0] ?? null;
     let needsCanonicalBackfill = Boolean(supabaseResult.fromLegacyKey);
 
-    if (cloudState) {
+    if (primaryState) {
+      // Non-destructively union ALL tournaments across Supabase, Server Hub, Firebase, and localBackup
+      // (excluding only tournaments that the user explicitly deleted).
+      let mergedState: CricketSuiteState = primaryState;
+      const tourMap = new Map<string, CricketSuiteState['tournaments'][number]>();
+      // Iterate oldest -> newest so newer copies win on field updates, while no tournament ID is ever dropped
+      for (const candidate of [...allCandidates].reverse()) {
+        for (const t of candidate.tournaments) {
+          if (!t?.id || deletedTournamentIds.has(t.id)) continue;
+          const prevT = tourMap.get(t.id);
+          tourMap.set(t.id, prevT ? { ...prevT, ...t } : t);
+        }
+      }
+
+      if (tourMap.size > 0) {
+        const unionTours = Array.from(tourMap.values());
+        const reconciledUnion = reconcileActiveTournamentList(
+          unionTours,
+          primaryState.activeTournamentId
+        );
+        const primaryTourIds = new Set(primaryState.tournaments.map((t) => t.id));
+        const addedFromOtherSource = reconciledUnion.tournaments.some(
+          (t) => !primaryTourIds.has(t.id)
+        );
+        if (
+          addedFromOtherSource ||
+          reconciledUnion.activeTournamentId !== primaryState.activeTournamentId
+        ) {
+          mergedState = {
+            ...primaryState,
+            tournaments: reconciledUnion.tournaments,
+            activeTournamentId: reconciledUnion.activeTournamentId,
+          };
+          needsCanonicalBackfill = true;
+        }
+      }
+
+      // Also non-destructively preserve any teams/matches from localBackup if they belong to the active tournament
+      if (localBackup && localBackup !== primaryState) {
+        const mergedTeams = mergeById(mergedState.teams, localBackup.teams);
+        const existingMatchIds = new Set(mergedState.matches.map((m) => m.id));
+        const extraMatches = localBackup.matches.filter(
+          (m) => m?.id && !existingMatchIds.has(m.id)
+        );
+        if (mergedTeams.length > mergedState.teams.length || extraMatches.length > 0) {
+          mergedState = {
+            ...mergedState,
+            teams: mergedTeams,
+            matches: [...mergedState.matches, ...extraMatches].sort(
+              (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
+            ),
+          };
+          needsCanonicalBackfill = true;
+        }
+      }
+
       const isBackendBehind = (other: CricketSuiteState | null): boolean => {
         if (!other) return true;
-        if (other.activeTournamentId !== cloudState.activeTournamentId) return true;
-        if (buildTournamentsSignature(other) !== buildTournamentsSignature(cloudState)) return true;
-        if (getUpdatedAt(other) + 5_000 < getUpdatedAt(cloudState)) return true;
+        if (other.activeTournamentId !== mergedState.activeTournamentId) return true;
+        if (buildTournamentsSignature(other) !== buildTournamentsSignature(mergedState)) return true;
+        if (getUpdatedAt(other) + 5_000 < getUpdatedAt(mergedState)) return true;
         return false;
       };
 
@@ -1892,7 +2283,7 @@ export function useCricketSuiteStore(
       }
 
       let resolvedState = compactStateForPersistence({
-        ...cloudState,
+        ...mergedState,
         uid,
       });
 
@@ -1949,7 +2340,8 @@ export function useCricketSuiteStore(
             remoteRev,
             getRevision(supabaseState),
             getRevision(serverState),
-            getRevision(firebaseState)
+            getRevision(firebaseState),
+            getRevision(localBackup)
           ) + 1;
         const bumpedState: CricketSuiteState = {
           ...resolvedState,
@@ -1962,6 +2354,7 @@ export function useCricketSuiteStore(
         isHydratedRef.current = true;
         stateRef.current = bumpedState;
         setState(bumpedState);
+        saveLocalWorkspaceBackup(cloudUserKey, uid, bumpedState, false);
         setLoadStatus('ready');
         setLastCloudSavedAt(bumpedState.updatedAt);
 
@@ -1980,6 +2373,7 @@ export function useCricketSuiteStore(
         isHydratedRef.current = true;
         stateRef.current = resolvedState;
         setState(resolvedState);
+        saveLocalWorkspaceBackup(cloudUserKey, uid, resolvedState, false);
         setLoadStatus('ready');
         setLastCloudSavedAt(getUpdatedAt(resolvedState) || Date.now());
         pendingRecordRef.current = null;
@@ -2003,6 +2397,7 @@ export function useCricketSuiteStore(
         const migrationRecord: PendingSyncRecord = {
           state: migrated,
           baseRevision: 0,
+          forceFullSync: true,
           queuedAt: Date.now(),
         };
         pendingRecordRef.current = migrationRecord;
@@ -2011,6 +2406,7 @@ export function useCricketSuiteStore(
         remoteHasDataRef.current = false;
         stateRef.current = migrated;
         setState(migrated);
+        saveLocalWorkspaceBackup(cloudUserKey, uid, migrated, false);
         setLoadStatus('ready');
         setHasPendingSync(true);
         void flushPendingToCloud(migrationRecord);
@@ -2020,6 +2416,7 @@ export function useCricketSuiteStore(
       // Ignore legacy fallback failures
     }
 
+    // Truly new account with zero cloud or local data — do NOT write blank state to DB or localStorage!
     const freshBlank = createInitialCricketSuiteState(uid, userLabelRef.current);
     isHydratedRef.current = true;
     remoteRevisionRef.current = 0;
@@ -2726,6 +3123,7 @@ export function useCricketSuiteStore(
           getRevision(withLocalMedia)
         );
         remoteHasDataRef.current = hasMeaningfulUserData(withLocalMedia);
+        saveLocalWorkspaceBackup(cloudUserKey, uid, withLocalMedia, explicitDeletion);
         try {
           channelRef.current?.postMessage(withLocalMedia);
         } catch {
@@ -2837,7 +3235,7 @@ export function useCricketSuiteStore(
       },
     });
 
-    // 3. Firebase `/cricketWorkspaces/{ROOM}` revision listener when Google Auth is active
+    // 3. Firebase `/cricketWorkspaces/{ROOM}` revision + tournaments subcollection real-time listeners
     const unsubscribeWorkspace = firebaseUser?.emailVerified
       ? subscribeWorkspaceRevision({
           roomId: uid,
@@ -2851,6 +3249,41 @@ export function useCricketSuiteStore(
             ) {
               void pullLatestFromCloud();
             }
+          },
+        })
+      : () => {};
+
+    const unsubscribeFirestoreTournaments = firebaseUser?.emailVerified
+      ? subscribeWorkspaceTournaments({
+          roomId: uid,
+          onTournaments: (remoteTournaments) => {
+            if (!mounted || !isHydratedRef.current || remoteTournaments.length === 0) return;
+            const deletedIds = loadDeletedTournamentIds(cloudUserKey, uid);
+            setState((prev) => {
+              const tourMap = new Map(prev.tournaments.map((t) => [t.id, t]));
+              let changed = false;
+              for (const rt of remoteTournaments) {
+                if (!rt?.id || deletedIds.has(rt.id)) continue;
+                const existing = tourMap.get(rt.id);
+                if (!existing) {
+                  tourMap.set(rt.id, rt);
+                  changed = true;
+                }
+              }
+              if (!changed) return prev;
+              const reconciled = reconcileActiveTournamentList(
+                Array.from(tourMap.values()),
+                prev.activeTournamentId
+              );
+              const next: CricketSuiteState = {
+                ...prev,
+                tournaments: reconciled.tournaments,
+                activeTournamentId: reconciled.activeTournamentId,
+              };
+              stateRef.current = next;
+              saveLocalWorkspaceBackup(cloudUserKey, uid, next, false);
+              return next;
+            });
           },
         })
       : () => {};
@@ -2986,6 +3419,7 @@ export function useCricketSuiteStore(
       unsubscribeSupabaseWorkspace();
       unsubscribeServerWorkspace();
       unsubscribeWorkspace();
+      unsubscribeFirestoreTournaments();
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
       window.removeEventListener('focus', onWindowFocus);
@@ -3087,10 +3521,25 @@ export function useCricketSuiteStore(
         next.activeMatchId !== prev.activeMatchId ||
         matchCompletionChanged;
 
-      // Update ref & React state synchronously so UI responds immediately
+      // Track explicitly deleted vs newly created tournament IDs so refreshes never resurrect deleted ones
+      const nextTourIds = new Set(next.tournaments.map((t) => t.id));
+      const prevTourIds = new Set(prev.tournaments.map((t) => t.id));
+      const removedTourIds = prev.tournaments
+        .filter((t) => !nextTourIds.has(t.id))
+        .map((t) => t.id);
+      const addedTourIds = next.tournaments
+        .filter((t) => !prevTourIds.has(t.id))
+        .map((t) => t.id);
+      if (removedTourIds.length > 0 || addedTourIds.length > 0) {
+        updateDeletedTournamentIds(cloudUserKey, uid, removedTourIds, addedTourIds);
+      }
+
+      // Update ref, React state, and localStorage backup synchronously so even an instant page refresh
+      // 1ms after creating a tournament NEVER loses it!
       lastLocalMutationAtRef.current = Date.now();
       stateRef.current = next;
       setState(next);
+      saveLocalWorkspaceBackup(cloudUserKey, uid, next, explicitDeletion);
 
       // 1. Emit live overlay updates FIRST (0ms delay)
       try {
@@ -3100,7 +3549,7 @@ export function useCricketSuiteStore(
       }
       enqueueLiveCommit(next, actionId, false);
 
-      // 2. Direct cloud database save & real-time cross-device broadcast (ZERO localStorage)
+      // 2. Permanent cloud database save (Firebase Firestore + Supabase + Server Hub) & real-time broadcast
       scheduleCloudPush(
         next,
         baseRev,
@@ -3124,8 +3573,13 @@ export function useCricketSuiteStore(
       updatedAt: Date.now(),
       lastModifiedByDevice: CLIENT_DEVICE_ID,
     };
+    const allPrevTourIds = stateRef.current.tournaments.map((t) => t.id);
+    if (allPrevTourIds.length > 0) {
+      updateDeletedTournamentIds(cloudUserKey, uid, allPrevTourIds, []);
+    }
     stateRef.current = fresh;
     setState(fresh);
+    saveLocalWorkspaceBackup(cloudUserKey, uid, fresh, true);
     try {
       channelRef.current?.postMessage(fresh);
     } catch {

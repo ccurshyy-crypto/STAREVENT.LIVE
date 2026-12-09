@@ -149,6 +149,8 @@ export interface Tournament {
   createdAt?: string;
   expiresAt?: string;
   pin?: string;
+  ownerEmail?: string;
+  ownerUserId?: string;
 }
 
 export interface BallEvent {

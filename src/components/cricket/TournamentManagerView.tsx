@@ -39,7 +39,10 @@ import {
   normalizeTournamentDates,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
-import { useOverlayAccess } from '../../context/OverlayAccessContext';
+import {
+  getSessionCloudUserKey,
+  useOverlayAccess,
+} from '../../context/OverlayAccessContext';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 import {
   clampTournamentDays,
@@ -139,7 +142,7 @@ export function TournamentManagerView({
   onFlushCloudSave,
   onToast,
 }: TournamentManagerViewProps) {
-  const { getPaymentAuthHeaders } = useOverlayAccess();
+  const { session, getPaymentAuthHeaders } = useOverlayAccess();
   const { quota, refresh: refreshQuota } = useTournamentQuota();
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -373,6 +376,29 @@ export function TournamentManagerView({
     const firstDate = normalizedDates[0] || tStartDate || today;
     const lastDate = normalizedDates[normalizedDates.length - 1] || tEndDate || firstDate;
 
+    const buildEndOfLocalDayIso = (ymd: string): string => {
+      if (isValidIsoDateStr(ymd)) {
+        const [y, m, d] = ymd.split('-').map(Number);
+        return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+      }
+      return new Date(Date.now() + MS_PER_DAY).toISOString();
+    };
+    const normalizedOwnerEmail = (
+      session?.email ||
+      state.user.userEmail ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    const normalizedOwnerUserId = (
+      getSessionCloudUserKey(session) ||
+      session?.accessId ||
+      state.uid ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
     if (editingId) {
       setSavingTournament(true);
       try {
@@ -381,6 +407,9 @@ export function TournamentManagerView({
           setModalOpen(false);
           return;
         }
+        const editDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
+        const editEndDate = editDates[editDates.length - 1] || lastDate || firstDate;
+        const editValidDays = Math.max(1, editDates.length);
         const updatedTour: Tournament = {
           ...existing,
           name: cleanName,
@@ -392,8 +421,13 @@ export function TournamentManagerView({
           ballType: tBallType,
           matchFormat: tFormat,
           startDate: firstDate,
-          endDate: lastDate,
-          tournamentDates: normalizedDates.length > 0 ? normalizedDates : [firstDate],
+          endDate: editEndDate,
+          tournamentDates: editDates,
+          validDays: editValidDays,
+          expiresAt: buildEndOfLocalDayIso(editEndDate),
+          createdAt: existing.createdAt || new Date().toISOString(),
+          ownerEmail: existing.ownerEmail || normalizedOwnerEmail || undefined,
+          ownerUserId: existing.ownerUserId || normalizedOwnerUserId || undefined,
           status: tStatus === 'expired' ? 'active' : tStatus,
         };
         updateState((prev) => ({
@@ -420,7 +454,9 @@ export function TournamentManagerView({
         : [firstDate];
     const finalStartDate = finalDates[0] || firstDate;
     const finalEndDate = finalDates[finalDates.length - 1] || lastDate || finalStartDate;
+    const computedValidDays = Math.max(1, finalDates.length);
     const createdAt = new Date().toISOString();
+    const expiresAt = buildEndOfLocalDayIso(finalEndDate);
     const pin = generateSixDigitPin();
     const newId = `tour_${Date.now()}`;
 
@@ -437,11 +473,15 @@ export function TournamentManagerView({
       startDate: finalStartDate,
       endDate: finalEndDate,
       tournamentDates: finalDates,
+      validDays: computedValidDays,
       isActive: true,
       status: 'active',
       amountPaid: 0,
       createdAt,
+      expiresAt,
       pin,
+      ownerEmail: normalizedOwnerEmail || undefined,
+      ownerUserId: normalizedOwnerUserId || undefined,
     };
 
     setSavingTournament(true);
