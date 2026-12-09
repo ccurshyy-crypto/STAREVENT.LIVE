@@ -14,9 +14,13 @@ export interface StarNavyOrangeScoreboardBarProps {
   batTeamName: string;
   batTeamCode: string;
   batTeamLogo?: string;
+  batTeamColor?: string;
+  batTeamTextColor?: string;
   bowlTeamName: string;
   bowlTeamCode: string;
   bowlTeamLogo?: string;
+  bowlTeamColor?: string;
+  bowlTeamTextColor?: string;
   showTeamLogo?: boolean;
   runs: number;
   wickets: number;
@@ -75,6 +79,162 @@ function CricketBatIcon({ animate = false }: { animate?: boolean }) {
       />
     </svg>
   );
+}
+
+interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+}
+
+interface StarSidePalette {
+  isCustom: boolean;
+  isLight: boolean;
+  baseHex: string;
+  bgGradient: string;
+  primaryText: string;
+  secondaryText: string;
+  mutedText: string;
+  dividerColor: string;
+  emptyBallBorder: string;
+  emptyBallBg: string;
+  normalBallBg: string;
+  normalBallBorder: string;
+  normalBallText: string;
+  logoCircleBg: string;
+  logoCircleBorder: string;
+  textShadow: string;
+}
+
+function parseHexRgb(hex?: string): RgbColor | null {
+  if (!hex || typeof hex !== 'string') return null;
+  const clean = hex.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    return {
+      r: parseInt(clean[0] + clean[0], 16),
+      g: parseInt(clean[1] + clean[1], 16),
+      b: parseInt(clean[2] + clean[2], 16),
+    };
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16),
+    };
+  }
+  return null;
+}
+
+function mixRgb(a: RgbColor, b: RgbColor, weightB: number): RgbColor {
+  const w = Math.max(0, Math.min(1, weightB));
+  return {
+    r: Math.round(a.r * (1 - w) + b.r * w),
+    g: Math.round(a.g * (1 - w) + b.g * w),
+    b: Math.round(a.b * (1 - w) + b.b * w),
+  };
+}
+
+function rgbToHex(c: RgbColor): string {
+  const toHex = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  return `#${toHex(c.r)}${toHex(c.g)}${toHex(c.b)}`;
+}
+
+function getRelativeLuminance(c: RgbColor): number {
+  const toLinear = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(c.r) + 0.7152 * toLinear(c.g) + 0.0722 * toLinear(c.b);
+}
+
+function getContrastRatio(a: RgbColor, b: RgbColor): number {
+  const l1 = getRelativeLuminance(a);
+  const l2 = getRelativeLuminance(b);
+  const bright = Math.max(l1, l2);
+  const dark = Math.min(l1, l2);
+  return (bright + 0.05) / (dark + 0.05);
+}
+
+function resolveSidePalette(teamColor?: string, teamTextColor?: string): StarSidePalette {
+  const rgb = parseHexRgb(teamColor);
+  if (!rgb) {
+    return {
+      isCustom: false,
+      isLight: false,
+      baseHex: '#0b3575',
+      bgGradient: 'linear-gradient(180deg, #0b3575 0%, #062049 100%)',
+      primaryText: '#ffffff',
+      secondaryText: '#dbe7ff',
+      mutedText: '#cbdcf7',
+      dividerColor: '#f58220',
+      emptyBallBorder: 'rgba(255, 255, 255, 0.5)',
+      emptyBallBg: 'rgba(255, 255, 255, 0.04)',
+      normalBallBg: 'rgba(255, 255, 255, 0.14)',
+      normalBallBorder: '#ffffff',
+      normalBallText: '#ffffff',
+      logoCircleBg: 'rgba(255, 255, 255, 0.1)',
+      logoCircleBorder: '#ffffff',
+      textShadow: '0 1px 2px rgba(0, 0, 0, 0.35)',
+    };
+  }
+
+  const white: RgbColor = { r: 255, g: 255, b: 255 };
+  const black: RgbColor = { r: 6, g: 12, b: 24 };
+  const darkInk: RgbColor = { r: 9, g: 21, b: 43 };
+  const orangeAccent: RgbColor = { r: 245, g: 130, b: 32 };
+
+  const lum = getRelativeLuminance(rgb);
+  // Keep black/very dark colors rich obsidian rather than flat void
+  const topRgb = lum < 0.03 ? mixRgb(rgb, white, 0.16) : mixRgb(rgb, white, 0.12);
+  const midRgb = rgb;
+  const botRgb = lum < 0.03 ? mixRgb(rgb, black, 0.5) : mixRgb(rgb, black, 0.38);
+  const bgGradient = `linear-gradient(180deg, ${rgbToHex(topRgb)} 0%, ${rgbToHex(midRgb)} 42%, ${rgbToHex(botRgb)} 100%)`;
+
+  const effectiveBgRgb = mixRgb(midRgb, botRgb, 0.35);
+  const whiteContrast = getContrastRatio(effectiveBgRgb, white);
+  const darkContrast = getContrastRatio(effectiveBgRgb, darkInk);
+  const autoUseDarkInk = darkContrast > whiteContrast && lum > 0.38;
+
+  const explicitTextRgb = parseHexRgb(teamTextColor);
+  const explicitReadable =
+    explicitTextRgb !== null && getContrastRatio(effectiveBgRgb, explicitTextRgb) >= 3.2;
+
+  const primaryText = explicitReadable
+    ? rgbToHex(explicitTextRgb)
+    : autoUseDarkInk
+      ? '#09152b'
+      : '#ffffff';
+
+  const resolvedPrimaryRgb = parseHexRgb(primaryText) ?? (autoUseDarkInk ? darkInk : white);
+  const isLightInk = getRelativeLuminance(resolvedPrimaryRgb) > 0.45;
+
+  const orangeContrast = getContrastRatio(effectiveBgRgb, orangeAccent);
+  const dividerColor =
+    orangeContrast >= 2.2
+      ? '#f58220'
+      : isLightInk
+        ? 'rgba(255, 255, 255, 0.85)'
+        : 'rgba(9, 21, 43, 0.78)';
+
+  return {
+    isCustom: true,
+    isLight: !isLightInk,
+    baseHex: rgbToHex(rgb),
+    bgGradient,
+    primaryText,
+    secondaryText: isLightInk ? 'rgba(255, 255, 255, 0.88)' : 'rgba(9, 21, 43, 0.84)',
+    mutedText: isLightInk ? 'rgba(255, 255, 255, 0.78)' : 'rgba(9, 21, 43, 0.72)',
+    dividerColor,
+    emptyBallBorder: isLightInk ? 'rgba(255, 255, 255, 0.56)' : 'rgba(9, 21, 43, 0.45)',
+    emptyBallBg: isLightInk ? 'rgba(255, 255, 255, 0.08)' : 'rgba(9, 21, 43, 0.08)',
+    normalBallBg: isLightInk ? 'rgba(255, 255, 255, 0.18)' : 'rgba(9, 21, 43, 0.14)',
+    normalBallBorder: isLightInk ? '#ffffff' : '#09152b',
+    normalBallText: isLightInk ? '#ffffff' : '#09152b',
+    logoCircleBg: isLightInk ? 'rgba(255, 255, 255, 0.14)' : 'rgba(9, 21, 43, 0.1)',
+    logoCircleBorder: isLightInk ? '#ffffff' : '#09152b',
+    textShadow: isLightInk ? '0 1px 2px rgba(0, 0, 0, 0.42)' : 'none',
+  };
 }
 
 function CricketBallIcon({ size = 15 }: { size?: number }) {
@@ -215,12 +375,20 @@ function SideFlipSlot({
   showTeamLogo,
   showText,
   flipping,
+  textColor = '#ffffff',
+  textShadow = '0 1px 2px rgba(0, 0, 0, 0.35)',
+  circleBg = 'rgba(255, 255, 255, 0.1)',
+  circleBorder = '#ffffff',
 }: {
   teamName: string;
   teamLogo?: string;
   showTeamLogo: boolean;
   showText: boolean;
   flipping: boolean;
+  textColor?: string;
+  textShadow?: string;
+  circleBg?: string;
+  circleBorder?: string;
 }) {
   return (
     <div className="h-full flex items-center justify-center px-[6px] overflow-hidden">
@@ -233,8 +401,8 @@ function SideFlipSlot({
       >
         {showText ? (
           <div
-            className="text-center font-black uppercase text-white break-words line-clamp-3 px-1"
-            style={{ fontSize: 12.5, lineHeight: 1.2 }}
+            className="text-center font-black uppercase break-words line-clamp-3 px-1"
+            style={{ fontSize: 12.5, lineHeight: 1.2, color: textColor, textShadow }}
           >
             {teamName}
           </div>
@@ -250,9 +418,9 @@ function SideFlipSlot({
           <div
             className="w-[62px] h-[62px] rounded-full flex items-center justify-center overflow-hidden shrink-0"
             style={{
-              background: 'rgba(255, 255, 255, 0.1)',
-              border: '3px solid #ffffff',
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.4)',
+              background: circleBg,
+              border: `3px solid ${circleBorder}`,
+              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
             }}
           />
         )}
@@ -265,9 +433,13 @@ export function StarNavyOrangeScoreboardBar({
   batTeamName,
   batTeamCode,
   batTeamLogo,
+  batTeamColor,
+  batTeamTextColor,
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
+  bowlTeamColor,
+  bowlTeamTextColor,
   showTeamLogo = true,
   runs,
   wickets,
@@ -468,6 +640,20 @@ export function StarNavyOrangeScoreboardBar({
         }
       : null;
 
+  // Resolve dynamic Left (batting) & Right (bowling) team palettes split from center
+  const leftPalette = useMemo(
+    () => resolveSidePalette(batTeamColor, batTeamTextColor),
+    [batTeamColor, batTeamTextColor]
+  );
+  const rightPalette = useMemo(
+    () => resolveSidePalette(bowlTeamColor, bowlTeamTextColor),
+    [bowlTeamColor, bowlTeamTextColor]
+  );
+  const hasTeamSplitColors = leftPalette.isCustom || rightPalette.isCustom;
+  const hasDistinctSides =
+    leftPalette.baseHex.toLowerCase() !== rightPalette.baseHex.toLowerCase();
+  const centerSplitPercent = activeBanner ? 50 : showChaseRight ? 50.4 : 54;
+
   const barContent = (
     <div
       className="w-full star-navy-slide-up select-none"
@@ -480,13 +666,59 @@ export function StarNavyOrangeScoreboardBar({
         className="w-full relative"
         style={{
           height: 78,
-          background: 'linear-gradient(180deg, #0b3575 0%, #062049 100%)',
+          background: leftPalette.bgGradient,
           borderRadius: '36px 36px 0 0',
           borderBottom: '4px solid #f58220',
           boxShadow: '0 -4px 18px rgba(0, 0, 0, 0.45)',
           color: '#ffffff',
         }}
       >
+        {/* Center-Split Dual Team Color Background Layer (Left Team <- Center -> Right Team) */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden pointer-events-none"
+          style={{ borderRadius: '36px 36px 0 0', zIndex: 0 }}
+        >
+          {/* Left Half: Batting Team Color */}
+          <div
+            className="absolute top-0 bottom-0 left-0 transition-[background] duration-300"
+            style={{
+              width: `${centerSplitPercent}%`,
+              background: leftPalette.bgGradient,
+            }}
+          />
+          {/* Right Half: Bowling Team Color */}
+          <div
+            className="absolute top-0 bottom-0 right-0 transition-[background] duration-300"
+            style={{
+              left: `${centerSplitPercent}%`,
+              background: rightPalette.bgGradient,
+            }}
+          />
+          {/* Subtle Center Seam Glow when Left & Right team colors differ */}
+          {hasDistinctSides && (
+            <div
+              className="absolute top-0 bottom-0"
+              style={{
+                left: `calc(${centerSplitPercent}% - 1px)`,
+                width: 2,
+                background:
+                  'linear-gradient(180deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.16) 100%)',
+                boxShadow: '0 0 12px rgba(0, 0, 0, 0.35)',
+              }}
+            />
+          )}
+          {/* Subtle Broadcast Top Gloss Sheen */}
+          <div
+            className="absolute inset-x-0 top-0"
+            style={{
+              height: '44%',
+              background:
+                'linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0) 100%)',
+            }}
+          />
+        </div>
+
         {/* ================= FULL-BAR EVENT BANNER (FOUR / SIX / WICKET / NB / WD / FREE HIT) ================= */}
         {eventPreset ? (
           <motion.div
@@ -494,7 +726,7 @@ export function StarNavyOrangeScoreboardBar({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.18 }}
-            className="w-full h-full grid items-center relative overflow-hidden"
+            className="w-full h-full grid items-center relative z-10 overflow-hidden"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
               background: eventPreset.bg,
@@ -533,7 +765,7 @@ export function StarNavyOrangeScoreboardBar({
         ) : activeBanner ? (
           /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / TOURNAMENT / MESSAGE) ================= */
           <div
-            className="w-full h-full grid items-center star-navy-fade-scale"
+            className="w-full h-full grid items-center relative z-10 star-navy-fade-scale"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
               borderRadius: '36px 36px 0 0',
@@ -545,8 +777,19 @@ export function StarNavyOrangeScoreboardBar({
               showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
               showText={false}
               flipping={false}
+              textColor={leftPalette.primaryText}
+              textShadow={leftPalette.textShadow}
+              circleBg={leftPalette.logoCircleBg}
+              circleBorder={leftPalette.logoCircleBorder}
             />
-            <div className="flex flex-col items-center justify-center px-4 text-center overflow-hidden">
+            <div
+              className="flex flex-col items-center justify-center px-5 py-1.5 text-center overflow-hidden rounded-full mx-2"
+              style={{
+                background: hasTeamSplitColors
+                  ? 'linear-gradient(90deg, rgba(4, 14, 34, 0.2) 0%, rgba(4, 14, 34, 0.68) 20%, rgba(4, 14, 34, 0.68) 80%, rgba(4, 14, 34, 0.2) 100%)'
+                  : 'transparent',
+              }}
+            >
               <div className="flex items-center gap-2.5">
                 <span
                   className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
@@ -563,6 +806,7 @@ export function StarNavyOrangeScoreboardBar({
                   style={{
                     fontSize: 22,
                     color: activeBanner.kind === 'WINNER' ? '#ffd54f' : '#ffffff',
+                    textShadow: '0 1px 4px rgba(0, 0, 0, 0.5)',
                   }}
                 >
                   {activeBanner.headline}
@@ -574,6 +818,7 @@ export function StarNavyOrangeScoreboardBar({
                   style={{
                     fontSize: activeBanner.kind === 'WINNER' ? 15 : 12.5,
                     color: activeBanner.kind === 'WINNER' ? '#ffea00' : '#dbe7ff',
+                    textShadow: '0 1px 3px rgba(0, 0, 0, 0.45)',
                   }}
                 >
                   {activeBanner.subline}
@@ -586,12 +831,16 @@ export function StarNavyOrangeScoreboardBar({
               showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
               showText={false}
               flipping={false}
+              textColor={rightPalette.primaryText}
+              textShadow={rightPalette.textShadow}
+              circleBg={rightPalette.logoCircleBg}
+              circleBorder={rightPalette.logoCircleBorder}
             />
           </div>
         ) : (
           /* ================= MAIN 6-COLUMN BROADCAST SCOREBOARD ================= */
           <div
-            className="w-full h-full grid items-center"
+            className="w-full h-full grid items-center relative z-10"
             style={{
               gridTemplateColumns: showChaseRight
                 ? '112px 1.12fr 104px 350px 1.58fr 112px'
@@ -605,6 +854,10 @@ export function StarNavyOrangeScoreboardBar({
               showTeamLogo={showTeamLogo}
               showText={sideShowText}
               flipping={sideFlipping}
+              textColor={leftPalette.primaryText}
+              textShadow={leftPalette.textShadow}
+              circleBg={leftPalette.logoCircleBg}
+              circleBorder={leftPalette.logoCircleBorder}
             />
 
             {/* 2. Left Batters Section */}
@@ -621,7 +874,9 @@ export function StarNavyOrangeScoreboardBar({
                     className="font-black uppercase truncate"
                     style={{
                       fontSize: 15,
-                      color: strikerIndex === 1 ? '#ffffff' : '#cbdcf7',
+                      color:
+                        strikerIndex === 1 ? leftPalette.primaryText : leftPalette.mutedText,
+                      textShadow: leftPalette.textShadow,
                     }}
                   >
                     {batter1Name}
@@ -630,10 +885,21 @@ export function StarNavyOrangeScoreboardBar({
                 <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
                   <RollingScoreText
                     value={batter1Runs === '' ? 0 : batter1Runs}
-                    className="font-black text-white"
-                    style={{ fontSize: 16 }}
+                    className="font-black"
+                    style={{
+                      fontSize: 16,
+                      color: leftPalette.primaryText,
+                      textShadow: leftPalette.textShadow,
+                    }}
                   />
-                  <span className="font-bold" style={{ fontSize: 12.5, color: '#dbe7ff' }}>
+                  <span
+                    className="font-bold"
+                    style={{
+                      fontSize: 12.5,
+                      color: leftPalette.secondaryText,
+                      textShadow: leftPalette.textShadow,
+                    }}
+                  >
                     ({batter1Balls === '' ? 0 : batter1Balls})
                   </span>
                 </div>
@@ -651,7 +917,9 @@ export function StarNavyOrangeScoreboardBar({
                     className="font-black uppercase truncate"
                     style={{
                       fontSize: 15,
-                      color: strikerIndex === 2 ? '#ffffff' : '#cbdcf7',
+                      color:
+                        strikerIndex === 2 ? leftPalette.primaryText : leftPalette.mutedText,
+                      textShadow: leftPalette.textShadow,
                     }}
                   >
                     {batter2Name}
@@ -660,10 +928,21 @@ export function StarNavyOrangeScoreboardBar({
                 <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
                   <RollingScoreText
                     value={batter2Runs === '' ? 0 : batter2Runs}
-                    className="font-black text-white"
-                    style={{ fontSize: 16 }}
+                    className="font-black"
+                    style={{
+                      fontSize: 16,
+                      color: leftPalette.primaryText,
+                      textShadow: leftPalette.textShadow,
+                    }}
                   />
-                  <span className="font-bold" style={{ fontSize: 12.5, color: '#dbe7ff' }}>
+                  <span
+                    className="font-bold"
+                    style={{
+                      fontSize: 12.5,
+                      color: leftPalette.secondaryText,
+                      textShadow: leftPalette.textShadow,
+                    }}
+                  >
                     ({batter2Balls === '' ? 0 : batter2Balls})
                   </span>
                 </div>
@@ -674,7 +953,7 @@ export function StarNavyOrangeScoreboardBar({
             <div
               className="flex flex-col items-center justify-center px-[10px] overflow-hidden"
               style={{
-                borderLeft: '2.5px solid #f58220',
+                borderLeft: `2.5px solid ${leftPalette.dividerColor}`,
                 height: 52,
               }}
             >
@@ -687,13 +966,21 @@ export function StarNavyOrangeScoreboardBar({
               >
                 <span
                   className="font-extrabold uppercase tracking-[0.5px] leading-tight"
-                  style={{ fontSize: 11, color: '#cbdcf7' }}
+                  style={{
+                    fontSize: 11,
+                    color: leftPalette.mutedText,
+                    textShadow: leftPalette.textShadow,
+                  }}
                 >
                   {activeStat.label}
                 </span>
                 <span
-                  className="font-black text-white tabular-nums leading-tight mt-[1px]"
-                  style={{ fontSize: 21 }}
+                  className="font-black tabular-nums leading-tight mt-[1px]"
+                  style={{
+                    fontSize: 21,
+                    color: leftPalette.primaryText,
+                    textShadow: leftPalette.textShadow,
+                  }}
                 >
                   {activeStat.value}
                 </span>
@@ -751,13 +1038,24 @@ export function StarNavyOrangeScoreboardBar({
               {/* Below-Pill Animated Ticker (Marquee -> Bowling Team -> Batting Team) */}
               <div
                 className="flex items-center justify-center overflow-hidden relative"
-                style={{ width: 315, height: 28, marginTop: 2 }}
+                style={{
+                  width: 315,
+                  height: hasTeamSplitColors ? 22 : 28,
+                  marginTop: hasTeamSplitColors ? 4 : 2,
+                  padding: hasTeamSplitColors ? '0 10px' : 0,
+                  borderRadius: hasTeamSplitColors ? 999 : 0,
+                  background: hasTeamSplitColors ? 'rgba(4, 14, 34, 0.56)' : 'transparent',
+                }}
               >
                 {tickerStep === 0 && (
                   <div className="w-full overflow-hidden whitespace-nowrap">
                     <div
                       className="inline-block font-extrabold uppercase tracking-[0.6px] star-navy-marquee"
-                      style={{ fontSize: 12, color: '#dbe7ff' }}
+                      style={{
+                        fontSize: 12,
+                        color: hasTeamSplitColors ? '#f8fafc' : '#dbe7ff',
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.5)',
+                      }}
                     >
                       {cleanTickerTitle} &nbsp;&bull;&nbsp; {batTeamName.toUpperCase()} VS{' '}
                       {bowlTeamName.toUpperCase()} &nbsp;&bull;&nbsp; {cleanTickerTitle}
@@ -773,7 +1071,12 @@ export function StarNavyOrangeScoreboardBar({
                     <CricketBallIcon size={14} />
                     <span
                       className="font-black uppercase truncate"
-                      style={{ fontSize: 12.5, color: '#ffffff', maxWidth: 270 }}
+                      style={{
+                        fontSize: 12.5,
+                        color: '#ffffff',
+                        maxWidth: 270,
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.5)',
+                      }}
                     >
                       {bowlTeamName}
                     </span>
@@ -788,7 +1091,12 @@ export function StarNavyOrangeScoreboardBar({
                     <CricketBatIcon />
                     <span
                       className="font-black uppercase truncate"
-                      style={{ fontSize: 12.5, color: '#ffffff', maxWidth: 270 }}
+                      style={{
+                        fontSize: 12.5,
+                        color: '#ffffff',
+                        maxWidth: 270,
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.5)',
+                      }}
                     >
                       {batTeamName}
                     </span>
@@ -809,14 +1117,22 @@ export function StarNavyOrangeScoreboardBar({
                     <div className="flex items-center gap-[6px] min-w-0">
                       <CricketBallIcon size={14} />
                       <span
-                        className="font-extrabold uppercase text-white truncate"
-                        style={{ fontSize: 14.5 }}
+                        className="font-extrabold uppercase truncate"
+                        style={{
+                          fontSize: 14.5,
+                          color: rightPalette.primaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       >
                         {bowlerName}
                       </span>
                       <span
                         className="font-extrabold tabular-nums shrink-0"
-                        style={{ fontSize: 13.5, color: '#dbe7ff' }}
+                        style={{
+                          fontSize: 13.5,
+                          color: rightPalette.secondaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       >
                         {bowlerFigs} ({bowlerOvers})
                       </span>
@@ -832,16 +1148,16 @@ export function StarNavyOrangeScoreboardBar({
                               style={{
                                 width: 15,
                                 height: 15,
-                                border: '2px solid #ffffff',
-                                background: 'rgba(255, 255, 255, 0.15)',
+                                border: `2px solid ${rightPalette.emptyBallBorder}`,
+                                background: rightPalette.emptyBallBg,
                               }}
                             />
                           );
                         }
 
-                        let bg = 'rgba(255, 255, 255, 0.2)';
-                        let borderColor = '#ffffff';
-                        let color = '#ffffff';
+                        let bg = rightPalette.normalBallBg;
+                        let borderColor = rightPalette.normalBallBorder;
+                        let color = rightPalette.normalBallText;
 
                         if (ball.isWicket) {
                           bg = '#e60000';
@@ -878,14 +1194,18 @@ export function StarNavyOrangeScoreboardBar({
                     </div>
                   </div>
 
-                  {/* Right Sub-Column: Orange Divider + TO WIN | RUNS | BALLS */}
+                  {/* Right Sub-Column: Divider + TO WIN | RUNS | BALLS */}
                   <div
                     className="flex items-center gap-[12px] pl-[12px] shrink-0"
-                    style={{ borderLeft: '2px solid #f58220' }}
+                    style={{ borderLeft: `2px solid ${rightPalette.dividerColor}` }}
                   >
                     <span
-                      className="font-black uppercase text-white whitespace-nowrap"
-                      style={{ fontSize: 17.5 }}
+                      className="font-black uppercase whitespace-nowrap"
+                      style={{
+                        fontSize: 17.5,
+                        color: rightPalette.primaryText,
+                        textShadow: rightPalette.textShadow,
+                      }}
                     >
                       {displayNeedHeading}
                     </span>
@@ -893,28 +1213,44 @@ export function StarNavyOrangeScoreboardBar({
                     <div className="flex flex-col items-center justify-center">
                       <span
                         className="font-extrabold uppercase"
-                        style={{ fontSize: 11, color: '#dbe7ff' }}
+                        style={{
+                          fontSize: 11,
+                          color: rightPalette.secondaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       >
                         {displayFirstStatLabel}
                       </span>
                       <RollingScoreText
                         value={displayNeedRuns}
-                        className="font-black text-white tabular-nums leading-[1.1]"
-                        style={{ fontSize: 20 }}
+                        className="font-black tabular-nums leading-[1.1]"
+                        style={{
+                          fontSize: 20,
+                          color: rightPalette.primaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       />
                     </div>
 
                     <div className="flex flex-col items-center justify-center">
                       <span
                         className="font-extrabold uppercase"
-                        style={{ fontSize: 11, color: '#dbe7ff' }}
+                        style={{
+                          fontSize: 11,
+                          color: rightPalette.secondaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       >
                         {displaySecondStatLabel}
                       </span>
                       <RollingScoreText
                         value={displayNeedBalls}
-                        className="font-black text-white tabular-nums leading-[1.1]"
-                        style={{ fontSize: 20 }}
+                        className="font-black tabular-nums leading-[1.1]"
+                        style={{
+                          fontSize: 20,
+                          color: rightPalette.primaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       />
                     </div>
                   </div>
@@ -929,17 +1265,35 @@ export function StarNavyOrangeScoreboardBar({
                     <div className="flex items-center gap-[7px] min-w-0">
                       <CricketBallIcon size={15} />
                       <span
-                        className="font-black uppercase text-white truncate"
-                        style={{ fontSize: 14.5 }}
+                        className="font-black uppercase truncate"
+                        style={{
+                          fontSize: 14.5,
+                          color: rightPalette.primaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
                       >
                         {bowlerName}
                       </span>
                     </div>
                     <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
-                      <span className="font-black text-white" style={{ fontSize: 15.5 }}>
+                      <span
+                        className="font-black"
+                        style={{
+                          fontSize: 15.5,
+                          color: rightPalette.primaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
+                      >
                         {bowlerFigs}
                       </span>
-                      <span className="font-bold" style={{ fontSize: 12, color: '#dbe7ff' }}>
+                      <span
+                        className="font-bold"
+                        style={{
+                          fontSize: 12,
+                          color: rightPalette.secondaryText,
+                          textShadow: rightPalette.textShadow,
+                        }}
+                      >
                         ({bowlerOvers})
                       </span>
                     </div>
@@ -956,16 +1310,16 @@ export function StarNavyOrangeScoreboardBar({
                             style={{
                               width: 28,
                               height: 24,
-                              border: '1.5px solid rgba(255, 255, 255, 0.5)',
-                              background: 'rgba(255, 255, 255, 0.04)',
+                              border: `1.5px solid ${rightPalette.emptyBallBorder}`,
+                              background: rightPalette.emptyBallBg,
                             }}
                           />
                         );
                       }
 
-                      let bg = 'rgba(255, 255, 255, 0.14)';
-                      let borderColor = '#ffffff';
-                      let color = '#ffffff';
+                      let bg = rightPalette.normalBallBg;
+                      let borderColor = rightPalette.normalBallBorder;
+                      let color = rightPalette.normalBallText;
 
                       if (ball.isWicket) {
                         bg = '#e60000';
@@ -1010,6 +1364,10 @@ export function StarNavyOrangeScoreboardBar({
               showTeamLogo={showTeamLogo}
               showText={sideShowText}
               flipping={sideFlipping}
+              textColor={rightPalette.primaryText}
+              textShadow={rightPalette.textShadow}
+              circleBg={rightPalette.logoCircleBg}
+              circleBorder={rightPalette.logoCircleBorder}
             />
           </div>
         )}

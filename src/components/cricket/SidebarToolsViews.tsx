@@ -1155,8 +1155,10 @@ export function SidebarToolsViews({
                     <StarNavyOrangeScoreboardBar
                       batTeamName="NERAL WARRIORS"
                       batTeamCode="NER"
+                      batTeamColor="#1D24B8"
                       bowlTeamName="KARJAT LIONS"
                       bowlTeamCode="KAR"
+                      bowlTeamColor="#B91C1C"
                       runs={48}
                       wickets={2}
                       oversText="4.3"

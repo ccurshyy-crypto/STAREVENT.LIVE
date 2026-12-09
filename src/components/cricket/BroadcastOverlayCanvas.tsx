@@ -1851,15 +1851,38 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             ).toUpperCase()
           : infoStrip;
 
+      const leftTeamHasColor = Boolean(
+        displayLeftTeam &&
+          ((displayLeftTeam.customColor && displayLeftTeam.customColor.trim()) ||
+            (displayLeftTeam.colorTag && displayLeftTeam.colorTag !== 'Defoult'))
+      );
+      const rightTeamHasColor = Boolean(
+        displayRightTeam &&
+          ((displayRightTeam.customColor && displayRightTeam.customColor.trim()) ||
+            (displayRightTeam.colorTag && displayRightTeam.colorTag !== 'Defoult'))
+      );
+
       return (
         <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
           <StarNavyOrangeScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
             batTeamLogo={displayLeftTeam?.logoUrl}
+            batTeamColor={leftTeamHasColor ? getTeamColorHex(displayLeftTeam) : undefined}
+            batTeamTextColor={
+              leftTeamHasColor && displayLeftTeam?.textColor
+                ? getTeamTextColorHex(displayLeftTeam)
+                : undefined
+            }
             bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
             bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
             bowlTeamLogo={displayRightTeam?.logoUrl}
+            bowlTeamColor={rightTeamHasColor ? getTeamColorHex(displayRightTeam) : undefined}
+            bowlTeamTextColor={
+              rightTeamHasColor && displayRightTeam?.textColor
+                ? getTeamTextColorHex(displayRightTeam)
+                : undefined
+            }
             showTeamLogo={displayShowLogo}
             runs={activeInn.runs}
             wickets={activeInn.wickets}
