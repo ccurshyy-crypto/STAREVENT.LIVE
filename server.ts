@@ -1221,6 +1221,46 @@ export function createApiApp(): express.Express {
             ? (cached.overlayState as Record<string, unknown>)
             : {};
 
+        // Also propagate updated striker / non-striker / bowler names into cached.teams
+        // so /latest & reconnecting overlays never serve stale player names.
+        const nameUpdates = new Map<string, string>();
+        const isRealPlayerName = (val: unknown): val is string => {
+          if (typeof val !== 'string') return false;
+          const trimmed = val.trim();
+          if (!trimmed) return false;
+          const lower = trimmed.toLowerCase();
+          return lower !== 'batter' && lower !== 'bowler' && lower !== 'striker' && lower !== 'non-striker';
+        };
+        const dStriker = delta.striker as Record<string, unknown> | null | undefined;
+        const dNonStriker = delta.nonStriker as Record<string, unknown> | null | undefined;
+        const dBowler = delta.bowler as Record<string, unknown> | null | undefined;
+        if (dStriker && typeof dStriker.id === 'string' && isRealPlayerName(dStriker.name)) {
+          nameUpdates.set(dStriker.id, dStriker.name.trim());
+        }
+        if (dNonStriker && typeof dNonStriker.id === 'string' && isRealPlayerName(dNonStriker.name)) {
+          nameUpdates.set(dNonStriker.id, dNonStriker.name.trim());
+        }
+        if (dBowler && typeof dBowler.id === 'string' && isRealPlayerName(dBowler.name)) {
+          nameUpdates.set(dBowler.id, dBowler.name.trim());
+        }
+
+        const cachedTeams = Array.isArray(cached.teams)
+          ? (cached.teams as Array<Record<string, unknown>>).map((tm) => {
+              if (nameUpdates.size === 0 || !tm || !Array.isArray(tm.players)) return tm;
+              let changed = false;
+              const nextPlayers = (tm.players as Array<Record<string, unknown>>).map((p) => {
+                if (!p || typeof p.id !== 'string') return p;
+                const fresh = nameUpdates.get(p.id);
+                if (fresh && fresh !== p.name) {
+                  changed = true;
+                  return { ...p, name: fresh };
+                }
+                return p;
+              });
+              return changed ? { ...tm, players: nextPlayers } : tm;
+            })
+          : cached.teams;
+
         return {
           ...cached,
           seq: committedSeq,
@@ -1233,6 +1273,7 @@ export function createApiApp(): express.Express {
           oversText: typeof delta.overs === 'string' ? delta.overs : cached.oversText,
           crr: typeof delta.crr === 'string' ? delta.crr : cached.crr,
           target: typeof delta.target === 'number' ? delta.target : cached.target,
+          teams: cachedTeams,
           matchState: {
             ...matchObj,
             status: typeof delta.matchStatus === 'string' ? delta.matchStatus : matchObj.status,

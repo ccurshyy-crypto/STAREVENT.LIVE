@@ -26,9 +26,12 @@ function formatClock(ts: number | null): string {
 }
 
 /**
- * Lightweight, toggleable real-time sync diagnostic HUD for OBS / vMix Browser Source overlays.
- * Hidden by default during live air so broadcasts stay 100% clean.
- * Enable anytime via `?debug=1` in the overlay URL or by pressing `D` in a browser preview.
+ * Lightweight real-time connection & sync status indicator for OBS / vMix Browser Source overlays.
+ * - Shows a compact corner live status pill on connect so you can verify live updates without refreshing,
+ *   then gently minimizes to a tiny translucent status dot after 8 seconds of steady connection.
+ * - Automatically expands whenever status changes to RECONNECTING / OFFLINE.
+ * - Click the indicator (or press `D` / add `?debug=1`) to inspect full Room/Revision/Source diagnostics.
+ * - Pass `?hud=0` or `?clean=1` in the URL to hide completely.
  */
 export function SyncDebugHud({
   roomId,
@@ -39,25 +42,47 @@ export function SyncDebugHud({
   source = 'none',
   label = 'LIVE SYNC',
 }: SyncDebugHudProps) {
-  const [visible, setVisible] = useState<boolean>(() => {
+  const [hiddenByParam] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    const hud = params.get('hud')?.toLowerCase();
+    const clean = params.get('clean')?.toLowerCase();
+    return hud === '0' || hud === 'false' || clean === '1' || clean === 'true';
+  });
+
+  const [dismissed, setDismissed] = useState(false);
+  const [expanded, setExpanded] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const dbg = params.get('debug')?.toLowerCase();
     return dbg === '1' || dbg === 'true' || dbg === 'yes';
   });
+  const [minimized, setMinimized] = useState(false);
+
+  useEffect(() => {
+    if (status === 'connected') {
+      const timer = window.setTimeout(() => {
+        setMinimized(true);
+      }, 8000);
+      return () => window.clearTimeout(timer);
+    }
+    setMinimized(false);
+    return undefined;
+  }, [status]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        setVisible((prev) => !prev);
+        setDismissed(false);
+        setExpanded((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  if (!visible) return null;
+  if (hiddenByParam || dismissed) return null;
 
   const dotColor =
     status === 'connected'
@@ -68,7 +93,7 @@ export function SyncDebugHud({
 
   const statusText =
     status === 'connected'
-      ? 'CONNECTED'
+      ? 'LIVE'
       : status === 'syncing'
         ? 'SYNCING'
         : status === 'reconnecting'
@@ -76,6 +101,42 @@ export function SyncDebugHud({
           : status === 'auth-required'
             ? 'AUTH NEEDED'
             : 'OFFLINE';
+
+  if (!expanded) {
+    return (
+      <button
+        type="button"
+        onClick={() => setExpanded(true)}
+        title={`${label}: ${statusText} (${formatClock(lastUpdatedAt)}) · Click for details`}
+        className={`fixed top-2 right-2 z-[9999] pointer-events-auto flex items-center gap-1.5 rounded-full border backdrop-blur-xs font-mono text-[10px] font-bold tracking-wider transition-opacity duration-200 ${
+          minimized && status === 'connected'
+            ? 'p-1.5 bg-slate-950/35 border-white/10 opacity-45 hover:opacity-100'
+            : 'px-2.5 py-1 bg-slate-950/80 border-white/20 text-white shadow-lg opacity-90 hover:opacity-100'
+        }`}
+        role="status"
+        aria-live="polite"
+      >
+        <span
+          className={`inline-block w-2 h-2 rounded-full shrink-0 ${dotColor} ${
+            status === 'connected' || status === 'syncing' ? 'animate-pulse' : ''
+          }`}
+        />
+        {(!minimized || status !== 'connected') && (
+          <span
+            className={
+              status === 'connected'
+                ? 'text-emerald-300'
+                : status === 'offline'
+                  ? 'text-red-300'
+                  : 'text-amber-300'
+            }
+          >
+            {statusText}
+          </span>
+        )}
+      </button>
+    );
+  }
 
   return (
     <div
@@ -100,14 +161,24 @@ export function SyncDebugHud({
             {statusText}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => setVisible(false)}
-          title="Hide Sync HUD (Press D to toggle)"
-          className="text-slate-400 hover:text-white px-1 leading-none"
-        >
-          ×
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            title="Minimize Sync HUD"
+            className="text-slate-400 hover:text-white px-1 leading-none"
+          >
+            –
+          </button>
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            title="Hide Sync HUD (Press D to show again)"
+            className="text-slate-400 hover:text-white px-1 leading-none"
+          >
+            ×
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px]">
         <span className="text-slate-400">ROOM ID:</span>
@@ -129,3 +200,4 @@ export function SyncDebugHud({
     </div>
   );
 }
+

@@ -581,6 +581,56 @@ export function applyMinimalLiveScoreDeltaToSuiteState(
   const nextMatches = prevState.matches.slice();
   nextMatches[targetMatchIdx] = nextMatch;
 
+  // Also sync any updated striker / non-striker / bowler player names into `teams`
+  // so renaming a player immediately reflects on overlays without waiting for a full snapshot.
+  const updatedPlayerNames = new Map<string, string>();
+  const isRealName = (name: unknown): name is string => {
+    if (typeof name !== 'string') return false;
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    const lower = trimmed.toLowerCase();
+    return lower !== 'batter' && lower !== 'bowler' && lower !== 'striker' && lower !== 'non-striker';
+  };
+  if (delta.striker?.id && isRealName(delta.striker.name)) {
+    updatedPlayerNames.set(delta.striker.id, delta.striker.name.trim());
+  }
+  if (delta.nonStriker?.id && isRealName(delta.nonStriker.name)) {
+    updatedPlayerNames.set(delta.nonStriker.id, delta.nonStriker.name.trim());
+  }
+  if (delta.bowler?.id && isRealName(delta.bowler.name)) {
+    updatedPlayerNames.set(delta.bowler.id, delta.bowler.name.trim());
+  }
+
+  let nextTeams = prevState.teams;
+  if (updatedPlayerNames.size > 0) {
+    let anyTeamChanged = false;
+    const mappedTeams = prevState.teams.map((team) => {
+      if (
+        team.id !== nextInn.battingTeamId &&
+        team.id !== nextInn.bowlingTeamId &&
+        team.id !== prevMatch.team1Id &&
+        team.id !== prevMatch.team2Id
+      ) {
+        return team;
+      }
+      let teamPlayersChanged = false;
+      const nextPlayers = team.players.map((p) => {
+        const freshName = updatedPlayerNames.get(p.id);
+        if (freshName && freshName !== p.name) {
+          teamPlayersChanged = true;
+          return { ...p, name: freshName };
+        }
+        return p;
+      });
+      if (!teamPlayersChanged) return team;
+      anyTeamChanged = true;
+      return { ...team, players: nextPlayers };
+    });
+    if (anyTeamChanged) {
+      nextTeams = mappedTeams;
+    }
+  }
+
   const baseThemeTs = Math.max(
     0,
     Number(prevState.user?.userThemeUpdatedAt) ||
@@ -596,6 +646,7 @@ export function applyMinimalLiveScoreDeltaToSuiteState(
     revision: Math.max(prevState.revision || 0, delta.revision || 1, delta.seq || 1),
     updatedAt: Math.max(prevState.updatedAt || 0, delta.updatedAt || Date.now()),
     lastModifiedByDevice: delta.deviceId || prevState.lastModifiedByDevice,
+    teams: nextTeams,
     matches: nextMatches,
     user: adoptTheme
       ? {

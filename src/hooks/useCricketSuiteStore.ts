@@ -249,6 +249,7 @@ interface LocalLiveMatchScoreBackup {
   revision: number;
   updatedAt: number;
   match: CricketSuiteState['matches'][number];
+  teams?: CricketSuiteState['teams'];
 }
 
 function readNextLiveSeq(roomId: string, minFloor = 0): number {
@@ -275,9 +276,9 @@ function readNextLiveSeq(roomId: string, minFloor = 0): number {
 }
 
 /**
- * Ultra-fast (<0.5ms) synchronous per-match live score backup in `localStorage`.
- * Updates ONLY the targeted active match record without touching or overwriting
- * existing tournaments, teams, or other matches in `localStorage`.
+ * Ultra-fast (<0.5ms) synchronous per-match live score & lineup backup in `localStorage`.
+ * Updates ONLY the targeted active match + its two playing teams (lean, no heavy base64)
+ * without touching or overwriting existing tournaments or other matches in `localStorage`.
  */
 function saveLocalLiveMatchScoreBackup(
   cloudUserKey: string,
@@ -292,6 +293,37 @@ function saveLocalLiveMatchScoreBackup(
     state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
   if (!activeMatch?.id) return;
 
+  const playingTeamIds = new Set(
+    [
+      activeMatch.team1Id,
+      activeMatch.team2Id,
+      activeMatch.innings[0]?.battingTeamId,
+      activeMatch.innings[0]?.bowlingTeamId,
+      activeMatch.innings[1]?.battingTeamId,
+      activeMatch.innings[1]?.bowlingTeamId,
+    ].filter(Boolean)
+  );
+  const leanPlayingTeams = state.teams
+    .filter((t) => playingTeamIds.has(t.id))
+    .map((t) => ({
+      ...t,
+      logoUrl:
+        typeof t.logoUrl === 'string' && t.logoUrl.startsWith('data:image/') && t.logoUrl.length > 6000
+          ? ''
+          : t.logoUrl || '',
+      players: Array.isArray(t.players)
+        ? t.players.map((p) => ({
+            ...p,
+            photoUrl:
+              typeof p.photoUrl === 'string' &&
+              p.photoUrl.startsWith('data:image/') &&
+              p.photoUrl.length > 6000
+                ? ''
+                : p.photoUrl || '',
+          }))
+        : [],
+    }));
+
   const payload: LocalLiveMatchScoreBackup = {
     version: 1,
     matchId: activeMatch.id,
@@ -303,6 +335,7 @@ function saveLocalLiveMatchScoreBackup(
       ...activeMatch,
       undoStack: [],
     },
+    teams: leanPlayingTeams,
   };
 
   let serialized = '';
@@ -344,6 +377,7 @@ function loadLocalLiveMatchScoreBackup(
         revision: Math.max(1, Number(parsed.revision) || 1),
         updatedAt: Number(parsed.updatedAt) || 0,
         match: parsed.match as CricketSuiteState['matches'][number],
+        teams: Array.isArray(parsed.teams) ? (parsed.teams as CricketSuiteState['teams']) : undefined,
       };
       if (
         !best ||
@@ -583,9 +617,8 @@ function loadLocalWorkspaceBackup(
     }
   }
 
-  // Non-destructively overlay the ultra-fast per-match live score backup if it has a newer
-  // ball/seq than the workspace snapshot (so F5 1ms after tapping a ball never loses that ball
-  // while preserving every single tournament, team, and other match intact!).
+  // Non-destructively overlay the ultra-fast per-match live score & lineup backup ONLY if it
+  // has a strictly newer revision/timestamp than the workspace backup (preserving logos & all tournaments).
   if (resolved) {
     const liveMatchBackup = loadLocalLiveMatchScoreBackup(cloudUserKey, uid);
     if (liveMatchBackup?.match?.id) {
@@ -597,9 +630,34 @@ function loadLocalWorkspaceBackup(
         (existingMatch &&
           getMatchProgressRank(liveMatchBackup.match) > getMatchProgressRank(existingMatch));
       if (isLiveNewer) {
+        let nextTeams = resolved.teams;
+        if (Array.isArray(liveMatchBackup.teams) && liveMatchBackup.teams.length > 0) {
+          const teamMap = new Map(resolved.teams.map((t) => [t.id, t]));
+          for (const liveT of liveMatchBackup.teams) {
+            if (!liveT?.id) continue;
+            const prevT = teamMap.get(liveT.id);
+            if (!prevT) {
+              teamMap.set(liveT.id, liveT);
+            } else {
+              const prevPhotos = new Map((prevT.players || []).map((p) => [p.id, p.photoUrl]));
+              teamMap.set(liveT.id, {
+                ...liveT,
+                logoUrl: liveT.logoUrl || prevT.logoUrl,
+                players: Array.isArray(liveT.players)
+                  ? liveT.players.map((p) => ({
+                      ...p,
+                      photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+                    }))
+                  : prevT.players,
+              });
+            }
+          }
+          nextTeams = Array.from(teamMap.values());
+        }
+
         const reconciledLiveMatch = reconcileMatchCompletion(
           liveMatchBackup.match,
-          resolved.teams
+          nextTeams
         );
         const nextMatches = resolved.matches.slice();
         if (matchIdx >= 0) {
@@ -611,6 +669,7 @@ function loadLocalWorkspaceBackup(
           ...resolved,
           revision: Math.max(resolved.revision || 1, liveMatchBackup.revision),
           updatedAt: Math.max(resolved.updatedAt || 0, liveMatchBackup.updatedAt),
+          teams: nextTeams,
           matches: nextMatches,
         };
       }
@@ -1261,7 +1320,10 @@ function mergeStatesNonDestructively(
   );
 
   const mergedGroups = mergeById(remote.groups, hydratedLocal.groups);
-  const mergedTeams = mergeById(remote.teams, hydratedLocal.teams);
+  // Prefer the newer state's team & player names while preserving any unique teams/players from both
+  const mergedTeams = remoteIsNewer
+    ? mergeById(hydratedLocal.teams, remote.teams)
+    : mergeById(remote.teams, hydratedLocal.teams);
 
   // For matches, keep every match from both remote & local pending (newest-first order)
   // and for matching IDs, always prefer the more progressed / completed copy!
@@ -1604,6 +1666,40 @@ function buildTournamentsSignature(state: CricketSuiteState): string {
     .join(';;');
 }
 
+function buildTeamsSignature(state: CricketSuiteState): string {
+  return state.teams
+    .map(
+      (t) =>
+        `${t.id}|${t.name}|${t.shortName}|${t.colorTag || ''}|${t.customColor || ''}|${t.textColor || ''}|${(t.players || [])
+          .map((p) => `${p.id}:${p.name}:${p.role || ''}:${p.isCaptain ? 1 : 0}:${p.isWicketKeeper ? 1 : 0}`)
+          .join(',')}`
+    )
+    .join(';;');
+}
+
+function buildActiveLineupSignature(state: CricketSuiteState): string {
+  const m = state.matches.find((item) => item.id === state.activeMatchId) ?? state.matches[0];
+  if (!m) return '';
+  return [
+    m.id,
+    m.team1Id,
+    m.team2Id,
+    m.currentInningsIndex,
+    ...m.innings.map((inn) =>
+      [
+        inn.battingTeamId,
+        inn.bowlingTeamId,
+        inn.strikerId || '',
+        inn.nonStrikerId || '',
+        inn.bowlerId || '',
+        (inn.battingOrder || []).join(','),
+        inn.battingStatOffsets ? JSON.stringify(inn.battingStatOffsets) : '',
+        inn.bowlingStatOffsets ? JSON.stringify(inn.bowlingStatOffsets) : '',
+      ].join(':')
+    ),
+  ].join('|');
+}
+
 function hasWorkspaceEntityDifference(a: CricketSuiteState, b: CricketSuiteState): boolean {
   if (
     a.teams.length !== b.teams.length ||
@@ -1615,6 +1711,12 @@ function hasWorkspaceEntityDifference(a: CricketSuiteState, b: CricketSuiteState
     return true;
   }
   if (buildTournamentsSignature(a) !== buildTournamentsSignature(b)) {
+    return true;
+  }
+  if (buildTeamsSignature(a) !== buildTeamsSignature(b)) {
+    return true;
+  }
+  if (buildActiveLineupSignature(a) !== buildActiveLineupSignature(b)) {
     return true;
   }
   const aTeamIds = new Set(a.teams.map((t) => t.id));
@@ -2386,22 +2488,44 @@ export function useCricketSuiteStore(
     });
     setLastCloudError(firebaseError ? toSafeErrorMessage(firebaseError, '') : null);
 
-    // Collect ALL candidates (cloud DBs + localStorage backup) so newly created tournaments
-    // NEVER disappear on page refresh even if a cloud write was interrupted mid-flight!
-    const allCandidates = [supabaseState, serverState, firebaseState, localBackup].filter(
+    // Cloud DBs (Supabase, Express Server Hub, Firebase Firestore) are the authoritative
+    // Single Source of Truth on page load/refresh! Only adopt `localBackup` ahead of cloud
+    // if NO cloud record exists yet, OR if this exact device has a strictly newer unflushed
+    // local edit (e.g. user refreshed 100ms after editing before the HTTP write finished).
+    const cloudCandidates = [supabaseState, serverState, firebaseState].filter(
       (s): s is CricketSuiteState => Boolean(s && hasMeaningfulUserData(s))
     );
-    allCandidates.sort(compareCloudStatesDesc);
+    cloudCandidates.sort(compareCloudStatesDesc);
+    const bestCloudState = cloudCandidates[0] ?? null;
+
+    const localHasStrictlyNewerUnflushedEdit = Boolean(
+      localBackup &&
+        hasMeaningfulUserData(localBackup) &&
+        bestCloudState &&
+        localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID &&
+        (getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 350 ||
+          getRevision(localBackup) > getRevision(bestCloudState))
+    );
+
+    const allCandidates: CricketSuiteState[] = localHasStrictlyNewerUnflushedEdit && localBackup
+      ? [localBackup, ...cloudCandidates]
+      : bestCloudState
+        ? [...cloudCandidates, ...(localBackup && hasMeaningfulUserData(localBackup) ? [localBackup] : [])]
+        : localBackup && hasMeaningfulUserData(localBackup)
+          ? [localBackup]
+          : [];
 
     const primaryState: CricketSuiteState | null = allCandidates[0] ?? null;
-    let needsCanonicalBackfill = Boolean(supabaseResult.fromLegacyKey);
+    let needsCanonicalBackfill = Boolean(
+      supabaseResult.fromLegacyKey || localHasStrictlyNewerUnflushedEdit
+    );
 
     if (primaryState) {
-      // Non-destructively union ALL tournaments across Supabase, Server Hub, Firebase, and localBackup
+      // Non-destructively union ALL tournaments across cloud DBs and localBackup
       // (excluding only tournaments that the user explicitly deleted).
       let mergedState: CricketSuiteState = primaryState;
       const tourMap = new Map<string, CricketSuiteState['tournaments'][number]>();
-      // Iterate oldest -> newest so newer copies win on field updates, while no tournament ID is ever dropped
+      // Iterate oldest -> newest so primaryState's copies win on field updates, while no tournament ID is ever dropped
       for (const candidate of [...allCandidates].reverse()) {
         for (const t of candidate.tournaments) {
           if (!t?.id || deletedTournamentIds.has(t.id)) continue;
@@ -2433,17 +2557,20 @@ export function useCricketSuiteStore(
         }
       }
 
-      // Also non-destructively preserve any teams/matches from localBackup if they belong to the active tournament
+      // CRITICAL FIX: Append ONLY missing teams/matches from `localBackup` — NEVER overwrite
+      // authoritative cloud teams, player names, or match striker/non-striker/bowler slots
+      // with stale `localBackup` entries!
       if (localBackup && localBackup !== primaryState) {
-        const mergedTeams = mergeById(mergedState.teams, localBackup.teams);
+        const existingTeamIds = new Set(mergedState.teams.map((t) => t.id));
+        const extraTeams = localBackup.teams.filter((t) => t?.id && !existingTeamIds.has(t.id));
         const existingMatchIds = new Set(mergedState.matches.map((m) => m.id));
         const extraMatches = localBackup.matches.filter(
           (m) => m?.id && !existingMatchIds.has(m.id)
         );
-        if (mergedTeams.length > mergedState.teams.length || extraMatches.length > 0) {
+        if (extraTeams.length > 0 || extraMatches.length > 0) {
           mergedState = {
             ...mergedState,
-            teams: mergedTeams,
+            teams: [...mergedState.teams, ...extraTeams],
             matches: [...mergedState.matches, ...extraMatches].sort(
               (a, b) => (b.createdAt || 0) - (a.createdAt || 0)
             ),
@@ -2456,6 +2583,8 @@ export function useCricketSuiteStore(
         if (!other) return true;
         if (other.activeTournamentId !== mergedState.activeTournamentId) return true;
         if (buildTournamentsSignature(other) !== buildTournamentsSignature(mergedState)) return true;
+        if (buildTeamsSignature(other) !== buildTeamsSignature(mergedState)) return true;
+        if (buildActiveLineupSignature(other) !== buildActiveLineupSignature(mergedState)) return true;
         if (getUpdatedAt(other) + 5_000 < getUpdatedAt(mergedState)) return true;
         return false;
       };
@@ -2983,6 +3112,22 @@ export function useCricketSuiteStore(
       const activeMatch =
         nextState.matches.find((m) => m.id === nextState.activeMatchId) ?? nextState.matches[0];
       const innIdx = activeMatch?.currentInningsIndex ?? 0;
+      const activeInn = activeMatch?.innings?.[innIdx];
+      const activeBatTeam = activeInn
+        ? nextState.teams.find((t) => t.id === activeInn.battingTeamId)
+        : undefined;
+      const activeBowlTeam = activeInn
+        ? nextState.teams.find((t) => t.id === activeInn.bowlingTeamId)
+        : undefined;
+      const strikerName = activeInn?.strikerId
+        ? activeBatTeam?.players.find((p) => p.id === activeInn.strikerId)?.name || ''
+        : '';
+      const nonStrikerName = activeInn?.nonStrikerId
+        ? activeBatTeam?.players.find((p) => p.id === activeInn.nonStrikerId)?.name || ''
+        : '';
+      const bowlerName = activeInn?.bowlerId
+        ? activeBowlTeam?.players.find((p) => p.id === activeInn.bowlerId)?.name || ''
+        : '';
       const mainCardKind = nextState.overlay?.mainCard?.kind ?? 'NONE';
       const mainCardMode =
         nextState.overlay?.mainCard && 'mode' in nextState.overlay.mainCard
@@ -2994,6 +3139,18 @@ export function useCricketSuiteStore(
             activeMatch.tournamentId,
             activeMatch.team1Id,
             activeMatch.team2Id,
+            activeBatTeam?.name || '',
+            activeBowlTeam?.name || '',
+            activeBatTeam?.players.length ?? 0,
+            activeBowlTeam?.players.length ?? 0,
+            activeInn?.strikerId || '',
+            strikerName,
+            activeInn?.nonStrikerId || '',
+            nonStrikerName,
+            activeInn?.bowlerId || '',
+            bowlerName,
+            activeInn?.battingStatOffsets ? JSON.stringify(activeInn.battingStatOffsets) : '',
+            activeInn?.bowlingStatOffsets ? JSON.stringify(activeInn.bowlingStatOffsets) : '',
             innIdx,
             nextState.user?.userTheme || '',
             mainCardKind,
@@ -3060,7 +3217,7 @@ export function useCricketSuiteStore(
           forceReset,
         });
 
-        // 1A. INSTANT PRIMARY (0ms): Full compact snapshot on match/innings/card/theme change
+        // 1A. INSTANT PRIMARY (0ms): Full compact snapshot on player/team/match/innings/card/theme change
         void broadcastSupabaseScoreboardInstant({
           roomId: uid,
           state: nextState,
@@ -3092,8 +3249,7 @@ export function useCricketSuiteStore(
         void flushRealtimeQueue();
       }
 
-      // 1B. DURABLE BACKGROUND: Coalesced Supabase Postgres table upsert (900ms latest-wins)
-      // Keeps slow 2G/3G mobile networks completely clear for instant ~1 KB live score deltas
+      // 1B. DURABLE BACKGROUND: Immediate for player/lineup/structural edits, fast 250ms coalesce for rapid balls
       sbQueuedCommitRef.current = { state: nextState, actionId, seq, forceReset };
       if (forceReset || options?.forceFullSnapshot) {
         if (sbTableTimerRef.current) {
@@ -3105,10 +3261,10 @@ export function useCricketSuiteStore(
         sbTableTimerRef.current = window.setTimeout(() => {
           sbTableTimerRef.current = null;
           void flushSupabaseQueue();
-        }, 900);
+        }, 250);
       }
 
-      // 3. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (450ms latest-wins)
+      // 3. CLOUD REAL-TIME MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (0ms for player/lineup, 150ms for rapid balls)
       if (auth.currentUser?.emailVerified) {
         fsLiveQueuedCommitRef.current = { state: nextState, actionId, seq };
         if (forceReset || options?.forceFullSnapshot) {
@@ -3121,7 +3277,7 @@ export function useCricketSuiteStore(
           fsLiveCoalesceTimerRef.current = window.setTimeout(() => {
             fsLiveCoalesceTimerRef.current = null;
             void flushFirestoreLiveQueue();
-          }, 450);
+          }, 150);
         }
       }
     },
@@ -3406,10 +3562,81 @@ export function useCricketSuiteStore(
       },
     });
 
+    const unsubscribeFirestoreLive = subscribeLiveScoreboardDoc({
+      roomId: uid,
+      onStatusChange: (status) => {
+        if (!mounted) return;
+        fsLiveConnectedRef.current = status === 'connected';
+        if (status === 'connected' && !sbConnectedRef.current && !sseConnectedRef.current) {
+          setFirestoreStatus(fsLiveInFlightRef.current ? 'syncing' : 'connected');
+        }
+      },
+      onData: ({ doc: liveDoc }) => {
+        if (!mounted || !isHydratedRef.current) return;
+        fsLiveConnectedRef.current = true;
+        if (
+          liveDoc.deviceId === CLIENT_DEVICE_ID ||
+          (liveDoc.lastActionId &&
+            (liveDoc.lastActionId === lastCommittedActionIdRef.current ||
+              recentLocalActionIdsRef.current.has(liveDoc.lastActionId)))
+        ) {
+          return;
+        }
+        if (
+          (sbInFlightRef.current ||
+            Boolean(sbQueuedCommitRef.current) ||
+            sseInFlightRef.current ||
+            Boolean(sseQueuedCommitRef.current) ||
+            Boolean(pendingRecordRef.current)) &&
+          (Number(liveDoc.revision) || 0) <= getRevision(stateRef.current)
+        ) {
+          return;
+        }
+        const docUpdatedAt = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+        setState((prev) => {
+          const prevRev = getRevision(prev);
+          const prevUpdatedAt = getUpdatedAt(prev);
+          const docRev = Number(liveDoc.revision) || 0;
+          if (docRev < prevRev && docUpdatedAt <= prevUpdatedAt + 1_500) {
+            return prev;
+          }
+          if (docRev === prevRev && docUpdatedAt <= prevUpdatedAt) {
+            return prev;
+          }
+          const incomingTourId = liveDoc.tournamentSummary?.id || liveDoc.matchState?.tournamentId || '';
+          const prevActiveTour = prev.activeTournamentId
+            ? prev.tournaments.find(
+                (t) => t.id === prev.activeTournamentId && !isTournamentExpired(t)
+              )
+            : undefined;
+          if (prevActiveTour && incomingTourId && incomingTourId !== prevActiveTour.id) {
+            return prev;
+          }
+          const mergedRaw = applyLiveDocToSuiteState(prev, liveDoc, uid);
+          const merged: CricketSuiteState =
+            prevActiveTour && mergedRaw.activeTournamentId !== prevActiveTour.id
+              ? {
+                  ...mergedRaw,
+                  activeTournamentId: prevActiveTour.id,
+                  tournaments: prev.tournaments,
+                }
+              : mergedRaw;
+          stateRef.current = merged;
+          remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(merged));
+          saveLocalLiveMatchScoreBackup(cloudUserKey, uid, merged, Math.max(docRev, getRevision(merged)));
+          saveLocalWorkspaceBackup(cloudUserKey, uid, merged, false);
+          return merged;
+        });
+        setLastSyncedAt(docUpdatedAt || Date.now());
+        setLastSyncSource('firestore');
+      },
+    });
+
     return () => {
       mounted = false;
       unsubscribeSupabase();
       unsubscribeStream();
+      unsubscribeFirestoreLive();
     };
   }, [uid, cloudUserKey, flushSupabaseQueue, flushRealtimeQueue]);
 
@@ -3933,9 +4160,14 @@ export function useCricketSuiteStore(
         next.teams.length < prev.teams.length ||
         next.matches.length < prev.matches.length;
 
+      const teamsOrLineupChanged =
+        buildTeamsSignature(next) !== buildTeamsSignature(prev) ||
+        buildActiveLineupSignature(next) !== buildActiveLineupSignature(prev);
+
       const isImmediateFlush =
         themeChanged ||
         tournamentsChanged ||
+        teamsOrLineupChanged ||
         explicitDeletion ||
         next.matches.length !== prev.matches.length ||
         next.teams.length !== prev.teams.length ||
@@ -4125,6 +4357,17 @@ function computeOverlayContentFingerprint(
       ? `${mainCard.kind}:${mainCard.mode}`
       : mainCard.kind
     : '';
+  const batTeam = inn ? state.teams.find((t) => t.id === inn.battingTeamId) : undefined;
+  const bowlTeam = inn ? state.teams.find((t) => t.id === inn.bowlingTeamId) : undefined;
+  const strikerName = inn?.strikerId
+    ? batTeam?.players.find((p) => p.id === inn.strikerId)?.name ?? ''
+    : '';
+  const nonStrikerName = inn?.nonStrikerId
+    ? batTeam?.players.find((p) => p.id === inn.nonStrikerId)?.name ?? ''
+    : '';
+  const bowlerName = inn?.bowlerId
+    ? bowlTeam?.players.find((p) => p.id === inn.bowlerId)?.name ?? ''
+    : '';
   return [
     state.activeMatchId || '',
     match?.id || '',
@@ -4135,9 +4378,16 @@ function computeOverlayContentFingerprint(
     inn?.legalBalls ?? 0,
     ballsCount,
     lastBall?.id ?? '',
+    batTeam?.name ?? '',
+    bowlTeam?.name ?? '',
     inn?.strikerId ?? '',
+    strikerName,
     inn?.nonStrikerId ?? '',
+    nonStrikerName,
     inn?.bowlerId ?? '',
+    bowlerName,
+    inn?.battingStatOffsets ? JSON.stringify(inn.battingStatOffsets) : '',
+    inn?.bowlingStatOffsets ? JSON.stringify(inn.bowlingStatOffsets) : '',
     state.user?.userTheme ?? '',
     state.overlay?.bottomScoreMode ?? '',
     mainCardKey,
@@ -4615,22 +4865,22 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       });
     };
 
-    // 5. Safety reconciliation poll for vMix CEF:
-    // Checks every 2s if all push channels look down, or every 6s when idle, so vMix CEF NEVER freezes!
+    // 5. Disconnect-only recovery check for vMix CEF:
+    // Real-time push channels (Supabase Broadcast, Firestore onSnapshot, SSE) deliver updates in milliseconds;
+    // only run a recovery pull when ALL realtime subscriptions drop so we avoid wasteful polling while connected.
     let lastFallbackPullAt = 0;
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const now = Date.now();
       const anyRealtimeConnected =
         supabaseActiveRef.current || firestoreActiveRef.current || sseStreamConnected;
-      const dataSilentMs = lastDataFrameAt > 0 ? now - lastDataFrameAt : 10_000;
-      const sinceLastPullMs = now - lastFallbackPullAt;
-      if (!anyRealtimeConnected || (dataSilentMs >= 6_000 && sinceLastPullMs >= 5_500)) {
+      if (anyRealtimeConnected) return;
+      const now = Date.now();
+      if (now - lastFallbackPullAt >= 2_500) {
         lastFallbackPullAt = now;
         pullLatestFromAll();
       }
-    }, 2_000);
+    }, 2_500);
 
     // 6. Online / Visibility reconnect hooks
     const onOnline = () => {

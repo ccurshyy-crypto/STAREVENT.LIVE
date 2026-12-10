@@ -150,14 +150,14 @@ export function ScoringDashboardView({
   onNavigateToMatches,
   onRequestLogout,
   onToast,
-  firestoreStatus: _firestoreStatus,
-  lastSyncLatencyMs: _lastSyncLatencyMs,
-  lastSyncedAt: _lastSyncedAt,
-  lastSyncSource: _lastSyncSource,
+  firestoreStatus = 'reconnecting',
+  lastSyncLatencyMs = null,
+  lastSyncedAt = null,
+  lastSyncSource = 'local',
   canonicalRoomId: _canonicalRoomId,
   firebaseUserEmail: _firebaseUserEmail,
   onConnectFirebaseLive: _onConnectFirebaseLive,
-  onSyncNow: _onSyncNow,
+  onSyncNow,
 }: ScoringDashboardViewProps) {
   const lastScoringActionTsRef = useRef<number>(0);
   const lastUndoActionTsRef = useRef<number>(0);
@@ -2283,32 +2283,84 @@ export function ScoringDashboardView({
             </div>
           </div>
 
-          {tournament && tournamentCountdown.hasExpiry && (
-            <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            {/* Lightweight Live Connection / Sync Status Indicator */}
+            <button
+              type="button"
+              onClick={() => {
+                onSyncNow?.();
+                onToast('Live sync refreshed.');
+              }}
+              title={
+                lastSyncedAt
+                  ? `Real-time sync (${lastSyncSource.toUpperCase()}) · Last synced ${new Date(
+                      lastSyncedAt
+                    ).toLocaleTimeString()} · Click to force sync`
+                  : 'Real-time sync status · Click to force sync'
+              }
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border transition-colors cursor-pointer ${
+                firestoreStatus === 'connected'
+                  ? 'bg-emerald-500/20 text-emerald-50 border-emerald-300/50 hover:bg-emerald-500/30'
+                  : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
+                    ? 'bg-amber-400/25 text-amber-50 border-amber-200/50 hover:bg-amber-400/35'
+                    : 'bg-red-600/80 text-white border-red-200/60 hover:bg-red-600'
+              }`}
+            >
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold tabular-nums border ${
-                  tournamentCountdown.isExpired
-                    ? 'bg-red-600 text-white border-red-300/60'
-                    : tournamentCountdown.urgency === 'critical'
-                      ? 'bg-amber-300 text-slate-950 border-amber-200'
-                      : 'bg-black/20 text-white border-white/25'
+                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                  firestoreStatus === 'connected'
+                    ? 'bg-emerald-300 animate-pulse'
+                    : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
+                      ? 'bg-amber-300 animate-pulse'
+                      : 'bg-red-200'
                 }`}
-              >
-                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                <span>{tournamentCountdown.label}</span>
+                aria-hidden="true"
+              />
+              <span>
+                {firestoreStatus === 'connected'
+                  ? 'LIVE SYNC'
+                  : firestoreStatus === 'syncing'
+                    ? 'SYNCING'
+                    : firestoreStatus === 'reconnecting'
+                      ? 'CONNECTING'
+                      : 'OFFLINE'}
               </span>
-              {(tournamentCountdown.isExpired || tournamentCountdown.urgency === 'critical') && (
-                <button
-                  type="button"
-                  onClick={() => setRenewModalOpen(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#C2410C] hover:bg-orange-50 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
+              {firestoreStatus === 'connected' &&
+                typeof lastSyncLatencyMs === 'number' &&
+                lastSyncLatencyMs > 0 && (
+                  <span className="hidden sm:inline opacity-85 tabular-nums font-mono text-[10px]">
+                    {lastSyncLatencyMs}ms
+                  </span>
+                )}
+            </button>
+
+            {tournament && tournamentCountdown.hasExpiry && (
+              <>
+                <span
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold tabular-nums border ${
+                    tournamentCountdown.isExpired
+                      ? 'bg-red-600 text-white border-red-300/60'
+                      : tournamentCountdown.urgency === 'critical'
+                        ? 'bg-amber-300 text-slate-950 border-amber-200'
+                        : 'bg-black/20 text-white border-white/25'
+                  }`}
                 >
-                  <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                  <span>{tournamentCountdown.isExpired ? 'Renew ₹1/Day' : 'Extend'}</span>
-                </button>
-              )}
-            </div>
-          )}
+                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>{tournamentCountdown.label}</span>
+                </span>
+                {(tournamentCountdown.isExpired || tournamentCountdown.urgency === 'critical') && (
+                  <button
+                    type="button"
+                    onClick={() => setRenewModalOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#C2410C] hover:bg-orange-50 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
+                  >
+                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                    <span>{tournamentCountdown.isExpired ? 'Renew ₹1/Day' : 'Extend'}</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
         {/* 4 Main Tabs: SCORING PANEL | SCORECARD | OVERS | OVERLAY */}
