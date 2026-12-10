@@ -178,6 +178,19 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   height: 0 !important;
 }
 
+/* Instant 0ms render mode for all broadcast overlays & scoreboards (zero CSS transitions/animations) */
+.overlay-instant-render,
+.overlay-instant-render *,
+.overlay-instant-render *::before,
+.overlay-instant-render *::after {
+  animation: none !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition: none !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
+
 @keyframes broadcastGradientShift {
   0% {
     background-position: 0% 50%;
@@ -623,11 +636,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .kabaddi-alert-pop {
-  animation: kabaddiAlertPop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 .kabaddi-graphic-enter {
-  animation: kabaddiGraphicEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 /* Subtle, graceful Wedding Frame bottom bar animations (compositor-only, light feel) */
@@ -772,19 +785,20 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .scoreboard-inner-reveal {
-  animation: scoreboardInnerReveal 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 .scoreboard-cap-slot-in {
-  animation: scoreboardCapSlotIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 .scoreboard-score-pop {
-  animation: scoreboardScorePop 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: none;
 }
 
 .scoreboard-wing-sweep {
-  animation: scoreboardWingSweep 5.8s ease-in-out infinite;
+  animation: none;
+  display: none;
 }
 
 /* Tactile Beginner-Friendly Button System across the website & broadcast studio */
@@ -1079,8 +1093,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   align-items: stretch;
   position: relative;
   filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.78));
-  animation: iplPattiCenterReveal 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  will-change: transform, opacity, clip-path;
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact {
@@ -1129,7 +1142,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   clip-path: polygon(0 5px, 100% 0, 86% 100%, 16% 100%);
   margin-right: -16px;
   padding: 2.5px 3px;
-  animation: iplWingSlideLeft 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+  animation: none;
 }
 
 .ipl-wing-shield-right {
@@ -1137,7 +1150,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   clip-path: polygon(0 0, 100% 5px, 84% 100%, 14% 100%);
   margin-left: -16px;
   padding: 2.5px 3px;
-  animation: iplWingSlideRight 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s backwards;
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-wing-shield-left {
@@ -1202,25 +1215,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .ipl-wing-inner-left::after,
 .ipl-wing-inner-right::after {
-  content: '';
-  position: absolute;
-  top: -20%;
-  left: -120%;
-  width: 70%;
-  height: 140%;
-  background: linear-gradient(105deg, transparent 20%, rgba(255, 255, 255, 0.24) 50%, transparent 80%);
-  transform: skewX(-22deg);
-  animation: iplWingSheenLoop 6.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.ipl-wing-inner-right::after {
-  animation-delay: 0.35s;
-}
-
-@keyframes iplWingSheenLoop {
-  0%, 68% { left: -120%; }
-  88%, 100% { left: 170%; }
+  content: none;
 }
 
 .ipl-team-crest-box {
@@ -1231,7 +1226,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   justify-content: center;
   position: relative;
   z-index: 2;
-  animation: iplCrestFloat 4.5s ease-in-out infinite;
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-team-crest-box {
@@ -1275,24 +1270,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .ipl-patti-core::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -45%;
-  width: 35%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.28) 48%,
-    rgba(255, 255, 255, 0.45) 50%,
-    rgba(255, 255, 255, 0.28) 52%,
-    transparent 100%
-  );
-  transform: skewX(-28deg);
-  pointer-events: none;
-  z-index: 15;
-  animation: iplBarMetallicSweep 7s cubic-bezier(0.4, 0, 0.2, 1) 0.45s infinite;
+  content: none;
 }
 
 @keyframes iplBarMetallicSweep {
@@ -1317,8 +1295,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ipl-seg-team-score {
   width: 29%;
   background: linear-gradient(110deg, #6b0208 0%, #3d030d 46%, #0a1033 100%);
-  background-size: 200% 200%;
-  animation: broadcastGradientShift 10s ease-in-out infinite;
+  animation: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1345,8 +1322,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   height: 7px;
   border-radius: 50%;
   background: #ffe600;
-  box-shadow: 0 0 0 0 rgba(255, 230, 0, 0.85);
-  animation: iplLiveDotPulse 1.8s infinite;
+  animation: none;
   flex-shrink: 0;
 }
 
@@ -1437,7 +1413,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   justify-content: space-between;
   padding: 0 14px 0 11px;
   color: #ffffff;
-  transition: background-color 0.25s ease;
+  transition: none;
   min-width: 0;
 }
 
@@ -1471,7 +1447,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  animation: iplStrikerTrianglePulse 1.35s ease-in-out infinite;
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-strike-arrow {
@@ -1566,8 +1542,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ipl-seg-bowler {
   width: 36%;
   background: linear-gradient(105deg, var(--ipl-bowl-pink-top) 0%, var(--ipl-bowl-pink-mid) 48%, var(--ipl-bowl-pink-bot) 100%);
-  background-size: 200% 200%;
-  animation: broadcastGradientShift 9s ease-in-out infinite;
+  animation: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1641,7 +1616,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   align-items: center;
   justify-content: center;
   line-height: 1;
-  animation: iplDotEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-ball-dot {
@@ -1777,8 +1752,8 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   overflow: hidden;
   opacity: 0;
   pointer-events: none;
-  transform: scaleX(0.05);
-  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+  transform: scaleX(1);
+  transition: none;
 }
 
 .ipl-event-banner.active {
@@ -1839,7 +1814,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     transparent 18px,
     transparent 36px
   );
-  animation: iplEventStripesMove 1.2s linear infinite;
+  animation: none;
 }
 
 @keyframes iplEventStripesMove {
@@ -1880,7 +1855,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   color: #ffffff;
   text-transform: uppercase;
   text-shadow: 0 4px 14px rgba(0, 0, 0, 0.72);
-  animation: iplEventHeadlineZoom 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: none;
   white-space: nowrap;
 }
 
@@ -2391,8 +2366,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     rgba(36, 3, 14, 0.96) 50%,
     rgba(7, 11, 40, 0.97) 100%
   );
-  background-size: 200% 200%;
-  animation: broadcastGradientShift 12s ease-in-out infinite;
+  animation: none;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.75),
     0 0 28px rgba(220, 38, 38, 0.42),
@@ -2400,21 +2374,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .overlay-canvas-card::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -130%;
-  width: 34%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 230, 0, 0.14) 50%,
-    transparent 100%
-  );
-  transform: skewX(-24deg);
-  animation: bannerSheenGlide 7.2s ease-in-out infinite;
-  pointer-events: none;
+  content: none;
 }
 
 /* Inside-Scoreboard Match Winner Animated Strip (same scoreboard bar proportions) */
@@ -2438,9 +2398,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     #070b28 100%
   );
   background-size: 220% 100%;
-  animation:
-    iplWinReveal 0.5s cubic-bezier(0.16, 1, 0.3, 1) both,
-    iplWinBgFlow 5.5s ease-in-out infinite;
+  animation: none;
 }
 
 .ipl-win-strip::before {
@@ -2454,26 +2412,12 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     transparent 14px,
     transparent 28px
   );
-  animation: iplEventStripesMove 1.8s linear infinite;
+  animation: none;
   pointer-events: none;
 }
 
 .ipl-win-strip::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -45%;
-  width: 34%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 240, 130, 0.36) 50%,
-    transparent 100%
-  );
-  transform: skewX(-24deg);
-  animation: iplWinSweep 2.6s ease-in-out infinite;
-  pointer-events: none;
+  content: none;
 }
 
 .ipl-win-trophy {
@@ -2485,7 +2429,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   font-size: 24px;
   line-height: 1;
   filter: drop-shadow(0 0 10px rgba(255, 230, 0, 0.85));
-  animation: iplWinTrophyPulse 1.6s ease-in-out infinite;
+  animation: none;
 }
 
 .ipl-win-badge {
@@ -2522,7 +2466,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     0 2px 0 #3b0207,
     0 4px 16px rgba(0, 0, 0, 0.8),
     0 0 18px rgba(255, 230, 0, 0.45);
-  animation: iplWinTextPulse 2.1s ease-in-out infinite;
+  animation: none;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-win-headline {
@@ -2784,11 +2728,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .star-navy-slide-up {
-  animation: starNavySlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: none;
 }
 
 .star-navy-bat-wiggle {
-  animation: starNavyBatWiggle 1.8s infinite ease-in-out;
+  animation: none;
   transform-origin: bottom left;
 }
 
@@ -2797,15 +2741,15 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .star-navy-marquee {
-  animation: starNavyMarquee 9.5s linear infinite;
+  animation: none;
 }
 
 .star-navy-reveal-up {
-  animation: starNavyRevealUp 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: none;
 }
 
 .star-navy-fade-scale {
-  animation: starNavyFadeScale 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: none;
 }
 
 /* ================= INSTANT NON-BLOCKING SCORE UPDATE CLASSES ================= */
@@ -2908,12 +2852,12 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   z-index: 4;
   opacity: 0;
   background: radial-gradient(circle at 50% 82%, rgba(255, 25, 75, 0.36) 0%, rgba(190, 0, 45, 0.16) 55%, transparent 85%);
-  transition: opacity 0.3s ease;
+  transition: none;
 }
 
 .auction-red-flash.is-active {
   opacity: 1;
-  animation: auctionRedPulseWave 1.4s ease-in-out infinite alternate;
+  animation: none;
 }
 
 .auction-red-flash.is-full-strike {
@@ -2933,18 +2877,18 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  transition: opacity 0.4s ease, transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: none;
   z-index: 10;
 }
 
 .auction-stage.is-hidden-board {
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 44px) scale(0.94);
+  transform: translate(-50%, 0px) scale(1);
 }
 
 .auction-stage.is-switching {
-  animation: auctionBoardPopSwitch 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: none;
 }
 
 .auction-player-showcase {
@@ -2956,7 +2900,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   align-items: flex-end;
   margin-bottom: -22px;
   z-index: 2;
-  animation: auctionFloatPlayer 3.8s ease-in-out infinite;
+  animation: none;
 }
 
 .auction-gavel-ring {
@@ -2981,7 +2925,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   border-radius: 50%;
   border: 6px dashed #f3c64f;
   opacity: 0.9;
-  animation: auctionSpinSlow 24s linear infinite;
+  animation: none;
 }
 
 .auction-player-photo {
@@ -2994,7 +2938,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   object-position: bottom center;
   transform-origin: bottom center;
   filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.92));
-  transition: transform 0.2s ease, opacity 0.25s ease;
+  transition: none;
 }
 
 .auction-three-plate-bar {
@@ -3060,16 +3004,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .auction-t-inner::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -120%;
-  width: 55%;
-  height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
-  transform: skewX(-25deg);
-  animation: auctionSheenSweep 4.2s infinite ease-in-out;
-  pointer-events: none;
+  content: none;
 }
 
 .auction-t-inner::before {
@@ -3157,11 +3092,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   color: #ffffff;
   letter-spacing: 0.5px;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
-  transition: transform 0.22s cubic-bezier(0.175, 0.885, 0.32, 1.275), color 0.25s ease;
+  transition: none;
 }
 
 .auction-val-pts.is-bid-flash {
-  transform: scale(1.18);
+  transform: none;
   color: #ffd700;
   text-shadow: 0 0 20px rgba(255, 215, 0, 0.85);
 }
@@ -3193,14 +3128,14 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .auction-gavel-hammer.is-striking {
-  animation: auctionHammerSmashVideo 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: none;
 }
 
 .auction-sold-banner {
   position: absolute;
   bottom: 50px;
   left: 50%;
-  transform: translateX(-50%) scaleX(0);
+  transform: translateX(-50%) scaleX(1);
   width: 1060px;
   height: 108px;
   z-index: 22;
@@ -3215,7 +3150,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.85);
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.22s ease;
+  transition: none;
 }
 
 .auction-sold-banner.is-active {
@@ -3310,7 +3245,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .auc-name-sold-pop {
-  animation: aucSoldNamePopIn 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
 }
 
 /* Right-Side 2-Column Team Balance Sidebar */
@@ -3322,7 +3257,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   grid-template-columns: repeat(2, 300px);
   gap: 14px 16px;
   z-index: 18;
-  animation: aucSlideInRight 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
 }
 
 .auc-sidebar-team-frame {
@@ -3426,7 +3361,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   border-radius: 20px;
   border: 4px solid #e6c266;
   background: #0b101d;
-  animation: aucProfilePicEnter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both, aucProfileGoldAura 2.8s ease-in-out infinite 0.6s;
+  animation: none;
 }
 
 .auc-profile-right {
@@ -3443,7 +3378,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   letter-spacing: 2px;
   margin-bottom: 14px;
   text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
-  animation: aucProfileItemUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both 0.08s;
+  animation: none;
 }
 
 .auc-profile-big-name {
@@ -3455,7 +3390,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   text-transform: uppercase;
   margin-bottom: 18px;
   text-shadow: 0 6px 20px rgba(0, 0, 0, 0.8);
-  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.18s;
+  animation: none;
 }
 
 .auc-profile-village {
@@ -3464,7 +3399,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   color: #f6d365;
   margin-bottom: 24px;
   text-transform: uppercase;
-  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.28s;
+  animation: none;
 }
 
 .auc-profile-role-pill {
@@ -3475,13 +3410,13 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   padding: 10px 36px;
   margin-bottom: 34px;
   text-transform: uppercase;
-  animation: aucProfileItemUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both 0.36s;
+  animation: none;
 }
 
 .auc-profile-bids-row {
   display: flex;
   gap: 36px;
-  animation: aucProfileBidPop 0.55s cubic-bezier(0.22, 1, 0.36, 1) both 0.44s;
+  animation: none;
 }
 
 .auc-profile-bid-label {
@@ -3740,7 +3675,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   clip-path: polygon(0 0, 96% 0, 100% 50%, 96% 100%, 0 100%, 2% 50%);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
   position: relative;
-  animation: aucSlideInLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: none;
 }
 
 .auc-top5-team-logo {
@@ -3839,7 +3774,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   color: #ffffff;
   letter-spacing: 0.8px;
   padding-left: 100%;
-  animation: aucTickerScroll 55s linear infinite;
+  animation: none;
 }
 
 

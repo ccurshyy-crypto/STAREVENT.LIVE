@@ -1,5 +1,4 @@
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import {
   calcRunRate,
@@ -85,20 +84,17 @@ function CenteredMatchSummaryStage({ children }: { children: ReactNode }) {
       ref={containerRef}
       className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden pointer-events-none select-none"
     >
-      <motion.div
-        initial={{ opacity: 0, scale: Math.max(0.1, scale * 0.94), y: 12 }}
-        animate={{ opacity: 1, scale, y: 0 }}
-        exit={{ opacity: 0, scale: Math.max(0.1, scale * 0.96), y: -8 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      <div
         className="relative shrink-0 flex items-center justify-center"
         style={{
           width: SUMMARY_STAGE_WIDTH,
           height: SUMMARY_STAGE_HEIGHT,
+          transform: `scale(${scale})`,
           transformOrigin: 'center center',
         }}
       >
         <div className="w-[980px] max-w-[92%]">{children}</div>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -492,10 +488,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       wide?: boolean;
     }) => (
       <div className="absolute inset-0 flex items-center justify-center px-8 pb-24 pt-12 pointer-events-none">
-        <motion.div
-          initial={{ opacity: 0, y: 18, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 310, damping: 25 }}
+        <div
           className={`${wide ? 'w-full max-w-4xl' : 'w-full max-w-2xl'} rounded-2xl overflow-hidden shadow-2xl border-2 ${
             useTataIplPatti ? 'overlay-canvas-card' : ''
           }`}
@@ -526,7 +519,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
                 >
-                  <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-[#EF1A1A] to-[#FFE600] opacity-90 topbar-beam-sweep" />
+                  <div className="h-full w-full bg-gradient-to-r from-transparent via-[#EF1A1A] to-[#FFE600] opacity-90" />
                 </div>
               </>
             )}
@@ -550,7 +543,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             </span>
           </div>
           <div className="relative z-10 p-5 text-white">{children}</div>
-        </motion.div>
+        </div>
       </div>
     );
 
@@ -2532,20 +2525,15 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           maxWidth: 'min(660px, 82%)',
         }}
       >
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`compact-patti-${mode}-${isWicketMode ? lastW?.wicketNumber ?? 'none' : lastBowlerStats?.playerId ?? 'none'}`}
-            initial={{ opacity: 0, y: 24, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-            className="flex items-center gap-4 rounded-xl overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.72)] pr-5"
-            style={{
-              background: shellBg,
-              border: `2px solid ${borderAccent}`,
-              borderLeftWidth: 6,
-            }}
-          >
+        <div
+          key={`compact-patti-${mode}-${isWicketMode ? lastW?.wicketNumber ?? 'none' : lastBowlerStats?.playerId ?? 'none'}`}
+          className="flex items-center gap-4 rounded-xl overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.72)] pr-5"
+          style={{
+            background: shellBg,
+            border: `2px solid ${borderAccent}`,
+            borderLeftWidth: 6,
+          }}
+        >
             {/* Broadcast Label Pill */}
             <div
               className="self-stretch px-4 py-3.5 flex flex-col items-center justify-center shrink-0 leading-none"
@@ -2621,15 +2609,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                 </p>
               </div>
             )}
-          </motion.div>
-        </AnimatePresence>
+        </div>
       </div>
     );
   };
 
   return (
     <div
-      className="relative w-full h-full select-none overflow-hidden font-sans"
+      className="overlay-instant-render relative w-full h-full select-none overflow-hidden font-sans"
       style={bgStyle}
       aria-label="Live Cricket Broadcast Overlay"
     >

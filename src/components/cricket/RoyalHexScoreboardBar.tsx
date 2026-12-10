@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -494,11 +493,8 @@ export function RoyalHexScoreboardBar({
       >
         {eventPreset ? (
           /* ================= FULL-BAR EVENT BANNER ================= */
-          <motion.div
+          <div
             key={`rhx-evt-${activeEvent?.id ?? eventPreset.label}`}
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.18 }}
             className="relative w-full h-full flex items-center justify-center"
             style={{
               filter:
@@ -542,7 +538,7 @@ export function RoyalHexScoreboardBar({
                 {bowlTeamName}
               </span>
             </div>
-          </motion.div>
+          </div>
         ) : activeBanner ? (
           /* ================= FULL-BAR PATI / WINNER / VERSUS BANNER ================= */
           <div
@@ -645,7 +641,7 @@ export function RoyalHexScoreboardBar({
             >
               {/* Gold/Chrome Outer Rim for Entire Left Assembly */}
               <div
-                className="absolute inset-0 transition-[background] duration-300"
+                className="absolute inset-0"
                 style={{
                   background:
                     'linear-gradient(180deg, #FEF08A 0%, #F59E0B 48%, #FFFBEB 100%)',
@@ -932,7 +928,7 @@ export function RoyalHexScoreboardBar({
             >
               {/* Gold/Chrome Outer Rim for Entire Right Assembly */}
               <div
-                className="absolute inset-0 transition-[background] duration-300"
+                className="absolute inset-0"
                 style={{
                   background:
                     'linear-gradient(180deg, #FEF08A 0%, #F59E0B 48%, #FFFBEB 100%)',
@@ -1000,7 +996,7 @@ export function RoyalHexScoreboardBar({
 
                   {/* Bottom Row: Dynamic Ball Circles (ONLY bowled balls — ZERO empty placeholders; dims on completed over until new bowler selected) */}
                   <div
-                    className="flex items-center gap-[6px] h-[30px] overflow-hidden transition-opacity duration-100"
+                    className="flex items-center gap-[6px] h-[30px] overflow-hidden"
                     style={{
                       opacity: overCompletedDimmed ? 0.42 : 1,
                     }}

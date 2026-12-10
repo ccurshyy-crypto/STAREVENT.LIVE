@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -74,22 +74,6 @@ export interface TataIplScoreboardBarProps {
   compact?: boolean;
 }
 
-function useBumpAnimation(value: string | number | undefined, durationMs = 450): boolean {
-  const prevRef = useRef<string | number | undefined>(value);
-  const [animating, setAnimating] = useState(false);
-
-  useEffect(() => {
-    if (prevRef.current !== value) {
-      prevRef.current = value;
-      setAnimating(true);
-      const timer = window.setTimeout(() => setAnimating(false), durationMs);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
-  }, [value, durationMs]);
-
-  return animating;
-}
 
 function resolveEventPreset(
   type: string,
@@ -211,14 +195,6 @@ export function TataIplScoreboardBar({
   compact = false,
 }: TataIplScoreboardBarProps) {
   const uid = useId().replace(/:/g, '');
-  const scoreFlip = useBumpAnimation(scoreText, 450);
-  const oversBump = useBumpAnimation(oversText, 380);
-  const p1rBump = useBumpAnimation(batter1Runs, 380);
-  const p1bBump = useBumpAnimation(batter1Balls, 380);
-  const p2rBump = useBumpAnimation(batter2Runs, 380);
-  const p2bBump = useBumpAnimation(batter2Balls, 380);
-  const bfigBump = useBumpAnimation(bowlerFigs, 380);
-  const bovBump = useBumpAnimation(bowlerOvers, 380);
 
   const cleanBat = (batTeamCode || 'BAT').toUpperCase();
   const cleanBowl = (bowlTeamCode || 'BOWL').toUpperCase();
@@ -391,18 +367,10 @@ export function TataIplScoreboardBar({
                 <span className="ipl-live-pulse-dot" title="Live" />
                 <span className="ipl-bat-team-code">{cleanBat}</span>
               </div>
-              <div
-                className={`ipl-score-gold-box tabular-nums ${
-                  scoreFlip ? 'digit-flip' : ''
-                }`}
-              >
+              <div className="ipl-score-gold-box tabular-nums">
                 <RollingScoreText value={scoreText} />
               </div>
-              <span
-                className={`ipl-overs-display tabular-nums ${
-                  oversBump ? 'ipl-num-bump' : ''
-                }`}
-              >
+              <span className="ipl-overs-display tabular-nums">
                 <RollingScoreText value={oversText} />
               </span>
             </div>
@@ -426,18 +394,10 @@ export function TataIplScoreboardBar({
                 </div>
                 {batter1Runs !== undefined && batter1Runs !== '' && (
                   <div className="ipl-batter-stats tabular-nums">
-                    <span
-                      className={`ipl-batter-runs ${
-                        p1rBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-batter-runs">
                       <RollingScoreText value={batter1Runs} />
                     </span>
-                    <span
-                      className={`ipl-batter-balls ${
-                        p1bBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-batter-balls">
                       {batter1Balls ?? 0}
                     </span>
                   </div>
@@ -461,18 +421,10 @@ export function TataIplScoreboardBar({
                 </div>
                 {batter2Runs !== undefined && batter2Runs !== '' && (
                   <div className="ipl-batter-stats tabular-nums">
-                    <span
-                      className={`ipl-batter-runs ${
-                        p2rBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-batter-runs">
                       <RollingScoreText value={batter2Runs} />
                     </span>
-                    <span
-                      className={`ipl-batter-balls ${
-                        p2bBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-batter-balls">
                       {batter2Balls ?? 0}
                     </span>
                   </div>
@@ -572,18 +524,10 @@ export function TataIplScoreboardBar({
                     )}
                   </div>
                   <div className="ipl-bowler-figures-box tabular-nums">
-                    <span
-                      className={`ipl-bowler-figs ${
-                        bfigBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-bowler-figs">
                       {bowlerFigs}
                     </span>
-                    <span
-                      className={`ipl-bowler-overs ${
-                        bovBump ? 'ipl-num-bump' : ''
-                      }`}
-                    >
+                    <span className="ipl-bowler-overs">
                       {bowlerOvers}
                     </span>
                   </div>

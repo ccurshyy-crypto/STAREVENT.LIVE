@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -51,12 +50,11 @@ export interface StarNavyOrangeScoreboardBarProps {
   compact?: boolean;
 }
 
-function CricketBatIcon({ animate = false }: { animate?: boolean }) {
+function CricketBatIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className={animate ? 'star-navy-bat-wiggle' : undefined}
       style={{
         width: 17,
         height: 17,
@@ -374,7 +372,6 @@ function SideFlipSlot({
   teamLogo,
   showTeamLogo,
   showText,
-  flipping,
   textColor = '#ffffff',
   textShadow = '0 1px 2px rgba(0, 0, 0, 0.35)',
   circleBg = 'rgba(255, 255, 255, 0.1)',
@@ -384,7 +381,6 @@ function SideFlipSlot({
   teamLogo?: string;
   showTeamLogo: boolean;
   showText: boolean;
-  flipping: boolean;
   textColor?: string;
   textShadow?: string;
   circleBg?: string;
@@ -392,13 +388,7 @@ function SideFlipSlot({
 }) {
   return (
     <div className="h-full flex items-center justify-center px-[6px] overflow-hidden">
-      <div
-        className="w-full h-full flex items-center justify-center transition-all duration-300 ease-in-out"
-        style={{
-          transform: flipping ? 'rotateY(90deg) scale(0.85)' : 'rotateY(0deg) scale(1)',
-          opacity: flipping ? 0 : 1,
-        }}
-      >
+      <div className="w-full h-full flex items-center justify-center">
         {showText ? (
           <div
             className="text-center font-black uppercase break-words line-clamp-3 px-1"
@@ -498,41 +488,19 @@ export function StarNavyOrangeScoreboardBar({
     return () => window.removeEventListener('resize', measure);
   }, [compact]);
 
-  // 1. Score Pop Animation when runs or wickets change
-  const scoreKey = `${runs}/${wickets}`;
-  const prevScoreRef = useRef(scoreKey);
-  const [scorePop, setScorePop] = useState(false);
-
-  useEffect(() => {
-    if (prevScoreRef.current !== scoreKey) {
-      prevScoreRef.current = scoreKey;
-      setScorePop(true);
-      const t = window.setTimeout(() => setScorePop(false), 380);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [scoreKey]);
-
-  // 2. Side Slots 3D Flip (Circle/Logo <-> Team Name every 5.5s)
+  // 1. Side Slots (Circle/Logo <-> Team Name every 5.5s, instant 0ms switch)
   const [sideShowText, setSideShowText] = useState(false);
-  const [sideFlipping, setSideFlipping] = useState(false);
 
   useEffect(() => {
-    let innerTimer: number | undefined;
     const interval = window.setInterval(() => {
-      setSideFlipping(true);
-      innerTimer = window.setTimeout(() => {
-        setSideShowText((prev) => !prev);
-        setSideFlipping(false);
-      }, 340);
+      setSideShowText((prev) => !prev);
     }, 5500);
     return () => {
       window.clearInterval(interval);
-      if (innerTimer) window.clearTimeout(innerTimer);
     };
   }, []);
 
-  // 3. Stat Box Rotator:
+  // 2. Stat Box Rotator (instant 0ms switch):
   //    - Bottom Need mode (with target): TARGET -> CRR -> RRR
   //    - Score / normal mode (1st or 2nd innings): PROJECTED <-> CRR (never forces chase mode on 2nd innings)
   const statItems = useMemo(() => {
@@ -550,24 +518,17 @@ export function StarNavyOrangeScoreboardBar({
   }, [bottomNeed, target, rrr, crr, projectedScore, runs]);
 
   const [statIdx, setStatIdx] = useState(0);
-  const [statSliding, setStatSliding] = useState(false);
 
   useEffect(() => {
     setStatIdx(0);
   }, [inningsNumber, Boolean(bottomNeed)]);
 
   useEffect(() => {
-    let innerTimer: number | undefined;
     const interval = window.setInterval(() => {
-      setStatSliding(true);
-      innerTimer = window.setTimeout(() => {
-        setStatIdx((prev) => (prev + 1) % statItems.length);
-        setStatSliding(false);
-      }, 280);
+      setStatIdx((prev) => (prev + 1) % statItems.length);
     }, 3400);
     return () => {
       window.clearInterval(interval);
-      if (innerTimer) window.clearTimeout(innerTimer);
     };
   }, [statItems.length]);
 
@@ -681,7 +642,7 @@ export function StarNavyOrangeScoreboardBar({
         >
           {/* Left Half: Batting Team Color */}
           <div
-            className="absolute top-0 bottom-0 left-0 transition-[background] duration-300"
+            className="absolute top-0 bottom-0 left-0"
             style={{
               width: `${centerSplitPercent}%`,
               background: leftPalette.bgGradient,
@@ -689,7 +650,7 @@ export function StarNavyOrangeScoreboardBar({
           />
           {/* Right Half: Bowling Team Color */}
           <div
-            className="absolute top-0 bottom-0 right-0 transition-[background] duration-300"
+            className="absolute top-0 bottom-0 right-0"
             style={{
               left: `${centerSplitPercent}%`,
               background: rightPalette.bgGradient,
@@ -721,11 +682,8 @@ export function StarNavyOrangeScoreboardBar({
 
         {/* ================= FULL-BAR EVENT BANNER (FOUR / SIX / WICKET / NB / WD / FREE HIT) ================= */}
         {eventPreset ? (
-          <motion.div
+          <div
             key={`sno-evt-${activeEvent?.id ?? eventPreset.label}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.18 }}
             className="w-full h-full grid items-center relative z-10 overflow-hidden"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
@@ -738,7 +696,6 @@ export function StarNavyOrangeScoreboardBar({
               teamLogo={batTeamLogo}
               showTeamLogo={showTeamLogo}
               showText={false}
-              flipping={false}
             />
             <div className="relative z-10 h-full overflow-hidden">
               <ScoreboardEventLineStrip
@@ -759,13 +716,12 @@ export function StarNavyOrangeScoreboardBar({
               teamLogo={bowlTeamLogo}
               showTeamLogo={showTeamLogo}
               showText={false}
-              flipping={false}
             />
-          </motion.div>
+          </div>
         ) : activeBanner ? (
           /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / TOURNAMENT / MESSAGE) ================= */
           <div
-            className="w-full h-full grid items-center relative z-10 star-navy-fade-scale"
+            className="w-full h-full grid items-center relative z-10"
             style={{
               gridTemplateColumns: '112px 1fr 112px',
               borderRadius: '36px 36px 0 0',
@@ -776,7 +732,6 @@ export function StarNavyOrangeScoreboardBar({
               teamLogo={batTeamLogo}
               showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
               showText={false}
-              flipping={false}
               textColor={leftPalette.primaryText}
               textShadow={leftPalette.textShadow}
               circleBg={leftPalette.logoCircleBg}
@@ -830,7 +785,6 @@ export function StarNavyOrangeScoreboardBar({
               teamLogo={bowlTeamLogo}
               showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
               showText={false}
-              flipping={false}
               textColor={rightPalette.primaryText}
               textShadow={rightPalette.textShadow}
               circleBg={rightPalette.logoCircleBg}
@@ -847,13 +801,12 @@ export function StarNavyOrangeScoreboardBar({
                 : '112px 1.25fr 118px 360px 1.35fr 112px',
             }}
           >
-            {/* 1. Far Left Slot: Batting Team Circle Logo <-> Full Team Name 3D Flip */}
+            {/* 1. Far Left Slot: Batting Team Circle Logo <-> Full Team Name */}
             <SideFlipSlot
               teamName={batTeamName}
               teamLogo={batTeamLogo}
               showTeamLogo={showTeamLogo}
               showText={sideShowText}
-              flipping={sideFlipping}
               textColor={leftPalette.primaryText}
               textShadow={leftPalette.textShadow}
               circleBg={leftPalette.logoCircleBg}
@@ -866,7 +819,7 @@ export function StarNavyOrangeScoreboardBar({
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-[7px] min-w-0">
                   {strikerIndex === 1 ? (
-                    <CricketBatIcon animate />
+                    <CricketBatIcon />
                   ) : (
                     <span className="w-[17px] shrink-0" />
                   )}
@@ -909,7 +862,7 @@ export function StarNavyOrangeScoreboardBar({
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-[7px] min-w-0">
                   {strikerIndex === 2 ? (
-                    <CricketBatIcon animate />
+                    <CricketBatIcon />
                   ) : (
                     <span className="w-[17px] shrink-0" />
                   )}
@@ -957,13 +910,7 @@ export function StarNavyOrangeScoreboardBar({
                 height: 52,
               }}
             >
-              <div
-                className="flex flex-col items-center justify-center transition-all duration-300 ease-in-out"
-                style={{
-                  transform: statSliding ? 'translateY(-10px)' : 'translateY(0)',
-                  opacity: statSliding ? 0 : 1,
-                }}
-              >
+              <div className="flex flex-col items-center justify-center">
                 <span
                   className="font-extrabold uppercase tracking-[0.5px] leading-tight"
                   style={{
@@ -1014,9 +961,7 @@ export function StarNavyOrangeScoreboardBar({
                   </span>
                   <RollingScoreText
                     value={`${runs}/${wickets}`}
-                    className={`font-black tabular-nums leading-none shrink-0 ${
-                      scorePop ? 'star-navy-score-pop' : ''
-                    }`}
+                    className="font-black tabular-nums leading-none shrink-0"
                     style={{ fontSize: 36, letterSpacing: '-0.5px' }}
                   />
                 </div>
@@ -1357,13 +1302,12 @@ export function StarNavyOrangeScoreboardBar({
               )}
             </div>
 
-            {/* 6. Far Right Slot: Bowling Team Circle Logo <-> Full Team Name 3D Flip */}
+            {/* 6. Far Right Slot: Bowling Team Circle Logo <-> Full Team Name */}
             <SideFlipSlot
               teamName={bowlTeamName}
               teamLogo={bowlTeamLogo}
               showTeamLogo={showTeamLogo}
               showText={sideShowText}
-              flipping={sideFlipping}
               textColor={rightPalette.primaryText}
               textShadow={rightPalette.textShadow}
               circleBg={rightPalette.logoCircleBg}

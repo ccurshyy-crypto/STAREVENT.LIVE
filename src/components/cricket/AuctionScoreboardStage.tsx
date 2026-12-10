@@ -26,12 +26,6 @@ export function AuctionScoreboardStage({
 }: AuctionScoreboardStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0.5);
-  const [isBidFlashing, setIsBidFlashing] = useState(false);
-  const [isStriking, setIsStriking] = useState(false);
-  const [isStyleSwitching, setIsStyleSwitching] = useState(false);
-  const prevStyleRef = useRef<AuctionStyleId>(overrideStyle ?? state.style);
-  const prevBidNonceRef = useRef<number>(state.bidFlashNonce);
-  const prevHammerNonceRef = useRef<number>(state.hammerStrikeNonce);
 
   const activeStyle: AuctionStyleId = overrideStyle ?? state.style;
   const activePlayer = state.players[state.activeIdx] ?? state.players[0];
@@ -54,36 +48,6 @@ export function AuctionScoreboardStage({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (overrideStyle) return;
-    if (prevStyleRef.current !== activeStyle) {
-      prevStyleRef.current = activeStyle;
-      setIsStyleSwitching(true);
-      const t = window.setTimeout(() => setIsStyleSwitching(false), 480);
-      return () => window.clearTimeout(t);
-    }
-  }, [activeStyle, overrideStyle]);
-
-  useEffect(() => {
-    if (overrideStyle) return;
-    if (state.bidFlashNonce !== prevBidNonceRef.current) {
-      prevBidNonceRef.current = state.bidFlashNonce;
-      setIsBidFlashing(true);
-      const t = window.setTimeout(() => setIsBidFlashing(false), 300);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.bidFlashNonce, overrideStyle]);
-
-  useEffect(() => {
-    if (overrideStyle) return;
-    if (state.hammerStrikeNonce !== prevHammerNonceRef.current) {
-      prevHammerNonceRef.current = state.hammerStrikeNonce;
-      setIsStriking(true);
-      const t = window.setTimeout(() => setIsStriking(false), 680);
-      return () => window.clearTimeout(t);
-    }
-  }, [state.hammerStrikeNonce, overrideStyle]);
 
   // Compute live team balances, sold lists & Top 5 Highest Bids
   const teamStatsList = useMemo(() => {
@@ -212,7 +176,7 @@ export function AuctionScoreboardStage({
     <div
       ref={containerRef}
       style={bgStyle}
-      className={`relative w-full aspect-video overflow-hidden flex items-center justify-center ${className}`}
+      className={`overlay-instant-render relative w-full aspect-video overflow-hidden flex items-center justify-center ${className}`}
     >
       <div
         className="auction-canvas-root shrink-0"
@@ -275,12 +239,11 @@ export function AuctionScoreboardStage({
             <div
               className={`auction-stage ${showTicker ? 'auc-stage-with-ticker' : ''} ${
                 !overrideStyle && !state.boardVisible ? 'is-hidden-board' : ''
-              } ${isStyleSwitching ? 'is-switching' : ''}`}
+              }`}
             >
               {/* Yellow/Gold Auction Hammer */}
               <svg
-                key={state.hammerStrikeNonce}
-                className={`auction-gavel-hammer ${isStriking ? 'is-striking' : ''}`}
+                className="auction-gavel-hammer"
                 viewBox="0 0 110 110"
                 aria-hidden="true"
               >
@@ -445,11 +408,7 @@ export function AuctionScoreboardStage({
                       <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
                         {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                       </div>
-                      <div
-                        className={`auction-val-pts tabular-nums ${
-                          isBidFlashing ? 'is-bid-flash' : ''
-                        }`}
-                      >
+                      <div className="auction-val-pts tabular-nums">
                         {currPts} PTS
                       </div>
                     </div>
@@ -465,11 +424,7 @@ export function AuctionScoreboardStage({
                       <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
                         {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                       </div>
-                      <div
-                        className={`auction-val-pts tabular-nums ${
-                          isBidFlashing ? 'is-bid-flash' : ''
-                        }`}
-                      >
+                      <div className="auction-val-pts tabular-nums">
                         {currPts} PTS
                       </div>
                     </div>
@@ -571,13 +526,11 @@ export function AuctionScoreboardStage({
                         {isSoldState ? 'SOLD' : 'POINTS'}
                       </span>
                       <span
-                        className={`tabular-nums ${isBidFlashing ? 'is-bid-flash' : ''}`}
+                        className="tabular-nums"
                         style={{
                           fontSize: '36px',
                           fontWeight: 900,
                           color: '#ffd700',
-                          transition: 'transform 0.2s ease',
-                          transform: isBidFlashing ? 'scale(1.16)' : 'scale(1)',
                         }}
                       >
                         {currPts} PTS
@@ -942,7 +895,6 @@ export function AuctionScoreboardStage({
                         className="auc-top5-row"
                         style={{
                           background: `linear-gradient(110deg, ${rowColor} 0%, #090d16 145%)`,
-                          animationDelay: `${idx * 70}ms`,
                         }}
                       >
                         <div className="auc-top5-team-logo">

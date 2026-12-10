@@ -108,7 +108,7 @@ export function SyncDebugHud({
         type="button"
         onClick={() => setExpanded(true)}
         title={`${label}: ${statusText} (${formatClock(lastUpdatedAt)}) · Click for details`}
-        className={`fixed top-2 right-2 z-[9999] pointer-events-auto flex items-center gap-1.5 rounded-full border backdrop-blur-xs font-mono text-[10px] font-bold tracking-wider transition-opacity duration-200 ${
+        className={`overlay-instant-render fixed top-2 right-2 z-[9999] pointer-events-auto flex items-center gap-1.5 rounded-full border backdrop-blur-xs font-mono text-[10px] font-bold tracking-wider ${
           minimized && status === 'connected'
             ? 'p-1.5 bg-slate-950/35 border-white/10 opacity-45 hover:opacity-100'
             : 'px-2.5 py-1 bg-slate-950/80 border-white/20 text-white shadow-lg opacity-90 hover:opacity-100'
@@ -117,9 +117,7 @@ export function SyncDebugHud({
         aria-live="polite"
       >
         <span
-          className={`inline-block w-2 h-2 rounded-full shrink-0 ${dotColor} ${
-            status === 'connected' || status === 'syncing' ? 'animate-pulse' : ''
-          }`}
+          className={`inline-block w-2 h-2 rounded-full shrink-0 ${dotColor}`}
         />
         {(!minimized || status !== 'connected') && (
           <span

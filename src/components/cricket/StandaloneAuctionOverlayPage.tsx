@@ -29,7 +29,7 @@ export function StandaloneAuctionOverlayPage({ uid }: StandaloneAuctionOverlayPa
   }, []);
 
   return (
-    <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-transparent flex items-center justify-center">
+    <div className="overlay-instant-render fixed inset-0 w-screen h-screen overflow-hidden bg-transparent flex items-center justify-center">
       <AuctionScoreboardStage
         state={state}
         stageBackground="transparent"

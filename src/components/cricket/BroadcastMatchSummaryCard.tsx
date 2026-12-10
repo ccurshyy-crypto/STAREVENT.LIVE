@@ -1,4 +1,3 @@
-import { motion } from 'motion/react';
 import { Trophy } from 'lucide-react';
 import {
   getTeamColorHex,
@@ -139,22 +138,12 @@ export function BroadcastMatchSummaryCard({
     channelTitle
   );
 
-  const renderInningsPanel = (inn: SummaryInningsBlock, delaySec: number) => {
-    const Wrapper = disableAnimation ? 'div' : motion.div;
-    const motionProps = disableAnimation
-      ? {}
-      : {
-          initial: { opacity: 0, y: 12 },
-          animate: { opacity: 1, y: 0 },
-          transition: { duration: 0.32, delay: delaySec, ease: [0.16, 1, 0.3, 1] as const },
-        };
-
+  const renderInningsPanel = (inn: SummaryInningsBlock) => {
     // Align row grid neatly (4 fixed slots on desktop when data exists, clean collapse on empty)
     const maxRows = Math.max(inn.topBatters.length, inn.topBowlers.length);
 
     return (
-      <Wrapper
-        {...motionProps}
+      <div
         className="rounded-xl overflow-hidden bg-white border border-slate-300/90 shadow-md"
       >
         {/* TEAM HEADER STRIP: Royal Navy -> Cyan Broadcast Bar */}
@@ -337,22 +326,14 @@ export function BroadcastMatchSummaryCard({
             )}
           </div>
         </div>
-      </Wrapper>
+      </div>
     );
   };
 
-  const RootWrapper = disableAnimation ? 'div' : motion.div;
-  const rootMotionProps = disableAnimation
-    ? {}
-    : {
-        initial: { opacity: 0, scale: 0.985 },
-        animate: { opacity: 1, scale: 1 },
-        transition: { duration: 0.3, ease: [0.16, 1, 0.3, 1] as const },
-      };
+  void disableAnimation;
 
   return (
-    <RootWrapper
-      {...rootMotionProps}
+    <div
       className="match-summary-broadcast-card w-full rounded-2xl overflow-hidden border-2 border-sky-400/70 shadow-[0_24px_60px_rgba(4,16,58,0.45)] select-none bg-[#F1F5F9]"
     >
       {/* 1. INTERNATIONAL BROADCAST HEADER: BLUE & CYAN GRADIENT */}
@@ -451,8 +432,8 @@ export function BroadcastMatchSummaryCard({
             'linear-gradient(180deg, #E2E8F0 0%, #F1F5F9 50%, #E2E8F0 100%)',
         }}
       >
-        {renderInningsPanel(summary.innings1, 0.06)}
-        {renderInningsPanel(summary.innings2, 0.14)}
+        {renderInningsPanel(summary.innings1)}
+        {renderInningsPanel(summary.innings2)}
       </div>
 
       {/* 6. BOTTOM BLUE BROADCAST MATCH RESULT BANNER */}
@@ -474,6 +455,6 @@ export function BroadcastMatchSummaryCard({
           {summary.resultHeadline}
         </p>
       </div>
-    </RootWrapper>
+    </div>
   );
 }

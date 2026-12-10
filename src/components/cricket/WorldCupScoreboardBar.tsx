@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -285,18 +284,6 @@ export function WorldCupScoreboardBar({
     return () => window.removeEventListener('resize', measure);
   }, [compact]);
 
-  const [scoreFlash, setScoreFlash] = useState(false);
-  const prevScoreRef = useRef(`${runs}/${wickets}`);
-  useEffect(() => {
-    const key = `${runs}/${wickets}`;
-    if (prevScoreRef.current !== key) {
-      prevScoreRef.current = key;
-      setScoreFlash(true);
-      const t = window.setTimeout(() => setScoreFlash(false), 380);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [runs, wickets]);
 
   const cleanBat = (batTeamCode || 'BAT').toUpperCase();
   const cleanBowl = (bowlTeamCode || 'BOWL').toUpperCase();
@@ -483,11 +470,8 @@ export function WorldCupScoreboardBar({
 
         {/* Full-Width World Cup Event Stinger OR In-Pati Banner (Cols 2–6 between team flags) */}
         {eventPreset ? (
-          <motion.div
+          <div
             key={`wc-evt-${activeEvent?.id}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.18 }}
             style={{
               gridColumn: '2 / 7',
               gridRow: '2 / 3',
@@ -515,7 +499,7 @@ export function WorldCupScoreboardBar({
               fontSize={31}
               compact={compact}
             />
-          </motion.div>
+          </div>
         ) : effectiveBanner ? (
           <div
             style={{
@@ -637,9 +621,7 @@ export function WorldCupScoreboardBar({
           className="flex items-center justify-center px-2"
         >
           <span
-            className={`font-black tabular-nums tracking-tight transition-transform duration-200 ${
-              scoreFlash ? 'scale-110' : 'scale-100'
-            }`}
+            className="font-black tabular-nums tracking-tight"
             style={{
               color: '#050505',
               fontSize: '23px',

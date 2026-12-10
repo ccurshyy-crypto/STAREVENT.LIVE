@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -456,115 +455,102 @@ export function CarbonRedScoreboardBar({
       />
 
       {/* ================= FULL-BAR EVENT BANNER / PATI BANNER / LIVE SCORE SLOTS ================= */}
-      <AnimatePresence initial={false} mode="wait">
-        {eventPreset ? (
-          <motion.div
-            key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="absolute inset-0 z-20 flex items-center justify-between gap-4 px-8 overflow-hidden"
-            style={{
-              background: eventPreset.bg,
-              borderTop: '1px solid rgba(255,255,255,0.28)',
-              borderBottom: '3px solid #ef4444',
-            }}
-          >
-            <TeamCircleEmblem
-              code={batTeamCode}
-              name={batTeamName}
-              logo={batTeamLogo}
-              showTeamLogo={showTeamLogo}
+      {eventPreset ? (
+        <div
+          key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
+          className="absolute inset-0 z-20 flex items-center justify-between gap-4 px-8 overflow-hidden"
+          style={{
+            background: eventPreset.bg,
+            borderTop: '1px solid rgba(255,255,255,0.28)',
+            borderBottom: '3px solid #ef4444',
+          }}
+        >
+          <TeamCircleEmblem
+            code={batTeamCode}
+            name={batTeamName}
+            logo={batTeamLogo}
+            showTeamLogo={showTeamLogo}
+          />
+          <div className="relative z-10 flex-1 h-full min-w-0 overflow-hidden">
+            <ScoreboardEventLineStrip
+              eventId={activeEvent?.id}
+              label={eventPreset.label}
+              badge={eventPreset.badge}
+              caption={eventPreset.caption}
+              textColor={
+                eventPreset.label === 'SIX' || eventPreset.label === 'FOUR'
+                  ? '#fef08a'
+                  : '#ffffff'
+              }
+              accentColor="#fef08a"
+              badgeBg={eventPreset.badgeBg}
+              badgeText={eventPreset.badgeText}
+              fontSize={40}
+              compact={compact}
             />
-            <div className="relative z-10 flex-1 h-full min-w-0 overflow-hidden">
-              <ScoreboardEventLineStrip
-                eventId={activeEvent?.id}
-                label={eventPreset.label}
-                badge={eventPreset.badge}
-                caption={eventPreset.caption}
-                textColor={
-                  eventPreset.label === 'SIX' || eventPreset.label === 'FOUR'
-                    ? '#fef08a'
-                    : '#ffffff'
-                }
-                accentColor="#fef08a"
-                badgeBg={eventPreset.badgeBg}
-                badgeText={eventPreset.badgeText}
-                fontSize={40}
-                compact={compact}
-              />
+          </div>
+          <TeamCircleEmblem
+            code={bowlTeamCode}
+            name={bowlTeamName}
+            logo={bowlTeamLogo}
+            showTeamLogo={showTeamLogo}
+          />
+        </div>
+      ) : activeBanner ? (
+        /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
+        <div
+          key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
+          className="absolute inset-0 z-20 flex items-center justify-between px-8"
+          style={{
+            background:
+              'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
+            borderTop: '1px solid rgba(255,255,255,0.2)',
+            borderBottom: '3px solid #ef4444',
+          }}
+        >
+          <TeamCircleEmblem
+            code={batTeamCode}
+            name={activeBanner.leftTeamName || batTeamName}
+            logo={batTeamLogo}
+            showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
+          />
+          <div className="flex flex-col items-center justify-center text-center min-w-0 px-4">
+            <div className="flex items-center gap-2.5 max-w-full">
+              <span
+                className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
+                style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
+              >
+                {activeBanner.badge}
+              </span>
+              <span
+                className="font-black uppercase tracking-wide text-white truncate"
+                style={{ fontSize: 22 }}
+              >
+                {activeBanner.headline}
+              </span>
             </div>
-            <TeamCircleEmblem
-              code={bowlTeamCode}
-              name={bowlTeamName}
-              logo={bowlTeamLogo}
-              showTeamLogo={showTeamLogo}
-            />
-          </motion.div>
-        ) : activeBanner ? (
-          /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
-          <motion.div
-            key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -12 }}
-            transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-0 z-20 flex items-center justify-between px-8"
-            style={{
-              background:
-                'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
-              borderTop: '1px solid rgba(255,255,255,0.2)',
-              borderBottom: '3px solid #ef4444',
-            }}
-          >
-            <TeamCircleEmblem
-              code={batTeamCode}
-              name={activeBanner.leftTeamName || batTeamName}
-              logo={batTeamLogo}
-              showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
-            />
-            <div className="flex flex-col items-center justify-center text-center min-w-0 px-4">
-              <div className="flex items-center gap-2.5 max-w-full">
-                <span
-                  className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
-                  style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
-                >
-                  {activeBanner.badge}
-                </span>
-                <span
-                  className="font-black uppercase tracking-wide text-white truncate"
-                  style={{ fontSize: 22 }}
-                >
-                  {activeBanner.headline}
-                </span>
-              </div>
-              {activeBanner.subline && (
-                <p
-                  className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
-                  style={{ fontSize: 12.5 }}
-                >
-                  {activeBanner.subline}
-                </p>
-              )}
-            </div>
-            <TeamCircleEmblem
-              code={bowlTeamCode}
-              name={activeBanner.rightTeamName || bowlTeamName}
-              logo={bowlTeamLogo}
-              showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
-            />
-          </motion.div>
-        ) : (
-          /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
-          <motion.div
-            key="cr-live-score-slots"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.22 }}
-            className="absolute inset-0 z-10"
-          >
+            {activeBanner.subline && (
+              <p
+                className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
+                style={{ fontSize: 12.5 }}
+              >
+                {activeBanner.subline}
+              </p>
+            )}
+          </div>
+          <TeamCircleEmblem
+            code={bowlTeamCode}
+            name={activeBanner.rightTeamName || bowlTeamName}
+            logo={bowlTeamLogo}
+            showTeamLogo={Boolean(showTeamLogo || activeBanner.forceShowLogos)}
+          />
+        </div>
+      ) : (
+        /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
+        <div
+          key="cr-live-score-slots"
+          className="absolute inset-0 z-10"
+        >
           {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left crimson red accent bar) */}
           <div
             className="absolute flex items-center justify-center"
@@ -723,8 +709,6 @@ export function CarbonRedScoreboardBar({
                   className="absolute inset-0 px-1.5 flex flex-col items-center justify-center text-center"
                   style={{
                     opacity: isActive ? 1 : 0,
-                    transform: isActive ? 'translateY(0px)' : 'translateY(6px)',
-                    transition: 'opacity 260ms ease, transform 260ms ease',
                     pointerEvents: 'none',
                   }}
                 >
@@ -869,41 +853,33 @@ export function CarbonRedScoreboardBar({
                 </span>
               </div>
 
-              {/* Animated Ball-by-Ball Boxes: Hidden Until Run/Ball Is Updated */}
+              {/* Ball-by-Ball Boxes: Instant 0ms render */}
               <div className="grid grid-cols-6 gap-[4px] pt-[2px] h-[32px] items-center">
-                <AnimatePresence mode="popLayout">
-                  {recentBalls.map((ball) => {
-                    const boxStyle = getBallBoxStyle(ball);
-                    const label = ball.label;
-                    return (
-                      <motion.div
-                        key={ball.id}
-                        layout
-                        initial={{ opacity: 0, scale: 0.35, y: 12 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.4, y: -8 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 24 }}
-                        className="w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
-                        style={{
-                          height: 30,
-                          background: boxStyle.bg,
-                          color: boxStyle.color,
-                          border: `1.5px solid ${boxStyle.border}`,
-                          fontSize:
-                            label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
-                        }}
-                      >
-                        {label}
-                      </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
+                {recentBalls.map((ball) => {
+                  const boxStyle = getBallBoxStyle(ball);
+                  const label = ball.label;
+                  return (
+                    <div
+                      key={ball.id}
+                      className="w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
+                      style={{
+                        height: 30,
+                        background: boxStyle.bg,
+                        color: boxStyle.color,
+                        border: `1.5px solid ${boxStyle.border}`,
+                        fontSize:
+                          label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
+                      }}
+                    >
+                      {label}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 

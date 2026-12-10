@@ -1,5 +1,4 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { isTournamentExpired } from '../../data/cricketSampleData';
 import type { CricketSuiteState, OverlayThemeId } from '../../types/cricketSuite';
 
@@ -270,38 +269,32 @@ export const LightningFullScreenBoundaryOverlay = memo(
           />
         </div>
 
-        <AnimatePresence>
-          {playback && (
-            <motion.div
-              key={playback.key}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              className={wrapperClass}
+        {playback && (
+          <div
+            key={playback.key}
+            className={`overlay-instant-render ${wrapperClass}`}
+            style={{ background: 'transparent' }}
+            aria-label={
+              playback.type === 'Six'
+                ? 'Lightning Premier full-screen sixer boundary overlay'
+                : 'Lightning Premier full-screen four boundary overlay'
+            }
+          >
+            <video
+              ref={videoRef}
+              key={`vid-${playback.key}`}
+              src={playback.videoSrc}
+              autoPlay
+              muted
+              playsInline
+              preload="auto"
+              onEnded={() => handlePlaybackEnded(playback.key)}
+              onError={() => handlePlaybackEnded(playback.key)}
+              className="w-full h-full object-contain block pointer-events-none bg-transparent"
               style={{ background: 'transparent' }}
-              aria-label={
-                playback.type === 'Six'
-                  ? 'Lightning Premier full-screen sixer boundary overlay'
-                  : 'Lightning Premier full-screen four boundary overlay'
-              }
-            >
-              <video
-                ref={videoRef}
-                key={`vid-${playback.key}`}
-                src={playback.videoSrc}
-                autoPlay
-                muted
-                playsInline
-                preload="auto"
-                onEnded={() => handlePlaybackEnded(playback.key)}
-                onError={() => handlePlaybackEnded(playback.key)}
-                className="w-full h-full object-contain block pointer-events-none bg-transparent"
-                style={{ background: 'transparent' }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
+            />
+          </div>
+        )}
       </>
     );
   }

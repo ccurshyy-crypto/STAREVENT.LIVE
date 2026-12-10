@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -262,18 +261,6 @@ export function LightningProScoreboardBar({
     return () => window.removeEventListener('resize', measure);
   }, [compact]);
 
-  const [scoreFlash, setScoreFlash] = useState(false);
-  const prevScoreRef = useRef(`${runs}-${wickets}`);
-  useEffect(() => {
-    const key = `${runs}-${wickets}`;
-    if (prevScoreRef.current !== key) {
-      prevScoreRef.current = key;
-      setScoreFlash(true);
-      const t = window.setTimeout(() => setScoreFlash(false), 380);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [runs, wickets]);
 
   const hoodSlides =
     crr !== undefined
@@ -388,7 +375,7 @@ export function LightningProScoreboardBar({
           ) : activeHoodSlide ? (
             <span
               key={`hood-${activeHoodSlide.key}`}
-              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5 transition-opacity duration-200"
+              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
               style={{
                 fontSize: '15px',
                 lineHeight: 1,
@@ -445,67 +432,61 @@ export function LightningProScoreboardBar({
               'polygon(20px 0%, calc(100% - 20px) 0%, 100% 50%, calc(100% - 20px) 100%, 20px 100%, 0% 50%)',
           }}
         >
-          {/* Full-width Animated Event Stinger Overlay inside Hexagonal Chevron */}
-          <AnimatePresence initial={false} mode="wait">
-            {eventPreset && (() => {
-              const isBoundaryVideo =
-                eventPreset.label === 'FOUR' || eventPreset.label === 'SIX';
-              const boundaryVideoSrc =
-                eventPreset.label === 'SIX'
-                  ? '/assets/aistudio/SIXER_c163b8e0.mp4'
-                  : '/assets/aistudio/FOUR_f7ab2d13.mp4';
+          {/* Full-width Instant Event Stinger Overlay inside Hexagonal Chevron */}
+          {eventPreset && (() => {
+            const isBoundaryVideo =
+              eventPreset.label === 'FOUR' || eventPreset.label === 'SIX';
+            const boundaryVideoSrc =
+              eventPreset.label === 'SIX'
+                ? '/assets/aistudio/SIXER_c163b8e0.mp4'
+                : '/assets/aistudio/FOUR_f7ab2d13.mp4';
 
-              return (
-                <motion.div
-                  key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                  className={`absolute inset-0 z-30 flex items-center overflow-hidden ${
-                    isBoundaryVideo ? 'p-0' : 'px-6'
-                  }`}
-                  style={{
-                    background: eventPreset.bg,
-                    borderTop: `2px solid ${eventPreset.border}`,
-                    borderBottom: `2px solid ${eventPreset.border}`,
-                    color: eventPreset.text,
-                  }}
-                >
-                  {isBoundaryVideo ? (
-                    <video
-                      key={`lp-vid-${activeEvent?.id ?? eventPreset.label}`}
-                      src={boundaryVideoSrc}
-                      autoPlay
-                      muted
-                      playsInline
-                      loop
-                      preload="auto"
-                      className="w-full h-full object-cover block"
-                      aria-label={
-                        eventPreset.label === 'SIX'
-                          ? 'Sixer boundary overlay animation'
-                          : 'Four boundary overlay animation'
-                      }
-                    />
-                  ) : (
-                    <ScoreboardEventLineStrip
-                      eventId={activeEvent?.id}
-                      label={eventPreset.label}
-                      badge={eventPreset.badge}
-                      caption={eventPreset.caption}
-                      textColor={eventPreset.text}
-                      accentColor={eventPreset.border}
-                      badgeBg={eventPreset.badgeBg}
-                      badgeText={eventPreset.badgeText}
-                      fontSize={38}
-                      compact={compact}
-                    />
-                  )}
-                </motion.div>
-              );
-            })()}
-          </AnimatePresence>
+            return (
+              <div
+                key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
+                className={`absolute inset-0 z-30 flex items-center overflow-hidden ${
+                  isBoundaryVideo ? 'p-0' : 'px-6'
+                }`}
+                style={{
+                  background: eventPreset.bg,
+                  borderTop: `2px solid ${eventPreset.border}`,
+                  borderBottom: `2px solid ${eventPreset.border}`,
+                  color: eventPreset.text,
+                }}
+              >
+                {isBoundaryVideo ? (
+                  <video
+                    key={`lp-vid-${activeEvent?.id ?? eventPreset.label}`}
+                    src={boundaryVideoSrc}
+                    autoPlay
+                    muted
+                    playsInline
+                    loop
+                    preload="auto"
+                    className="w-full h-full object-cover block"
+                    aria-label={
+                      eventPreset.label === 'SIX'
+                        ? 'Sixer boundary overlay animation'
+                        : 'Four boundary overlay animation'
+                    }
+                  />
+                ) : (
+                  <ScoreboardEventLineStrip
+                    eventId={activeEvent?.id}
+                    label={eventPreset.label}
+                    badge={eventPreset.badge}
+                    caption={eventPreset.caption}
+                    textColor={eventPreset.text}
+                    accentColor={eventPreset.border}
+                    badgeBg={eventPreset.badgeBg}
+                    badgeText={eventPreset.badgeText}
+                    fontSize={38}
+                    compact={compact}
+                  />
+                )}
+              </div>
+            );
+          })()}
 
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div
@@ -774,9 +755,7 @@ export function LightningProScoreboardBar({
 
               {/* Iconic Hot-Pink / Magenta Tapered Score Badge */}
               <div
-                className={`px-4 h-[38px] flex items-center justify-center rounded-md transition-transform duration-200 ${
-                  scoreFlash ? 'scale-105' : 'scale-100'
-                }`}
+                className="px-4 h-[38px] flex items-center justify-center rounded-md"
                 style={{
                   minWidth: '118px',
                   background:

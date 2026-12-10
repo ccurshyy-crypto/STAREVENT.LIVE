@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { STUDIO_CONTACT } from '../../data/content';
 import {
   computeLiveTimerSeconds,
@@ -112,67 +111,48 @@ function InBarScoreAlertOverlay({
   theme: KabaddiOverlayThemeId;
   roundedClass?: string;
 }) {
+  if (!alert) return null;
+
+  const alertStyle = getThemeAlertStyle(theme, alert);
+
   return (
-    <AnimatePresence mode="wait">
-      {alert && (
-        <motion.div
-          key={`${alert.triggeredAtMs}-${alert.type}`}
-          initial={{ opacity: 0, scaleX: 0.2 }}
-          animate={{ opacity: 1, scaleX: 1 }}
-          exit={{ opacity: 0, scaleX: 0.15 }}
-          transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-          className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden pointer-events-none ${roundedClass}`}
-          style={{
-            background: getThemeAlertStyle(theme, alert).bg,
-            boxShadow: `inset 0 0 0 2px ${getThemeAlertStyle(theme, alert).accent}`,
-          }}
-        >
-          {/* Animated broadcast light-sweep beam across the scoreboard bar */}
-          <motion.div
-            initial={{ x: '-120%' }}
-            animate={{ x: '220%' }}
-            transition={{ duration: 1.05, ease: 'easeInOut' }}
-            className="absolute inset-y-0 w-1/3 skew-x-[-24deg] bg-gradient-to-r from-transparent via-white/35 to-transparent"
-          />
-
-          <motion.div
-            initial={{ y: 16, opacity: 0, scale: 0.88 }}
-            animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: -14, opacity: 0, scale: 0.9 }}
-            transition={{ duration: 0.28, delay: 0.06 }}
-            className="relative z-10 flex items-center justify-center gap-4 px-6 w-full"
+    <div
+      className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden pointer-events-none ${roundedClass}`}
+      style={{
+        background: alertStyle.bg,
+        boxShadow: `inset 0 0 0 2px ${alertStyle.accent}`,
+      }}
+    >
+      <div className="relative z-10 flex items-center justify-center gap-4 px-6 w-full">
+        {alert.pointsBadge && (
+          <span
+            className="px-3.5 py-1 rounded-md font-mono text-sm font-black uppercase tracking-wider shadow-md shrink-0"
+            style={{
+              backgroundColor: alertStyle.badgeBg,
+              color: alertStyle.badgeText,
+            }}
           >
-            {alert.pointsBadge && (
-              <span
-                className="px-3.5 py-1 rounded-md font-mono text-sm font-black uppercase tracking-wider shadow-md shrink-0"
-                style={{
-                  backgroundColor: getThemeAlertStyle(theme, alert).badgeBg,
-                  color: getThemeAlertStyle(theme, alert).badgeText,
-                }}
-              >
-                {alert.pointsBadge}
-              </span>
-            )}
+            {alert.pointsBadge}
+          </span>
+        )}
 
-            <span
-              className="font-display text-3xl sm:text-4xl font-black uppercase tracking-wide leading-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] truncate"
-              style={{ color: getThemeAlertStyle(theme, alert).text }}
-            >
-              {alert.title}
-            </span>
+        <span
+          className="font-display text-3xl sm:text-4xl font-black uppercase tracking-wide leading-none drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] truncate"
+          style={{ color: alertStyle.text }}
+        >
+          {alert.title}
+        </span>
 
-            {alert.subtitle && (
-              <span
-                className="hidden sm:inline-block px-3 py-1 rounded-md bg-black/25 border border-white/25 font-display text-sm font-extrabold uppercase tracking-wider truncate max-w-[340px]"
-                style={{ color: getThemeAlertStyle(theme, alert).subText }}
-              >
-                {alert.subtitle}
-              </span>
-            )}
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        {alert.subtitle && (
+          <span
+            className="hidden sm:inline-block px-3 py-1 rounded-md bg-black/25 border border-white/25 font-display text-sm font-extrabold uppercase tracking-wider truncate max-w-[340px]"
+            style={{ color: alertStyle.subText }}
+          >
+            {alert.subtitle}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -211,7 +191,7 @@ function MatPlayerDots({
         return (
           <span
             key={idx}
-            className="w-2.5 h-2.5 rounded-[3px] border transition-all duration-200"
+            className="w-2.5 h-2.5 rounded-[3px] border"
             style={
               active
                 ? {
@@ -259,28 +239,25 @@ function TeamBadgeRow({
       }`}
     >
       {isRaiding && (
-        <motion.span
-          key={`classic-raid-${team.shortName}`}
-          initial={{ opacity: 0, scale: 0.85 }}
-          animate={{ opacity: 1, scale: 1 }}
+        <span
           className={`inline-flex items-center gap-1 px-2 py-[2px] rounded font-mono text-[10px] font-black uppercase tracking-wider shadow-sm ${
             raidUrgent
-              ? 'bg-[#EF1A1A] text-white border border-[#FFE600] animate-pulse'
+              ? 'bg-[#EF1A1A] text-white border border-[#FFE600]'
               : 'bg-[#FFE600] text-[#070B28]'
           }`}
         >
           {raidRunning && (
             <span
-              className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+              className={`w-1.5 h-1.5 rounded-full ${
                 raidUrgent ? 'bg-white' : 'bg-[#DC2626]'
               }`}
             />
           )}
           <span>RAID {String(raidSec).padStart(2, '0')}s</span>
-        </motion.span>
+        </span>
       )}
       {doOrDie && (
-        <span className="px-1.5 py-[1px] rounded bg-[#EF1A1A] text-white text-[9px] font-black uppercase tracking-wider border border-[#FFE600] animate-pulse">
+        <span className="px-1.5 py-[1px] rounded bg-[#EF1A1A] text-white text-[9px] font-black uppercase tracking-wider border border-[#FFE600]">
           DO OR DIE
         </span>
       )}
@@ -355,15 +332,13 @@ function TeamRaidClockBadge({
 
   const s = styleByTheme[theme];
 
+  void side;
+
   return (
-    <motion.div
-      key={`raid-badge-${theme}-${side}`}
-      initial={{ opacity: 0, scale: 0.82, x: side === 'A' ? -10 : 10 }}
-      animate={{ opacity: 1, scale: 1, x: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
+    <div
       className={`relative overflow-hidden rounded-lg border px-2.5 py-1 shadow-md shrink-0 min-w-[92px] ${
         urgent
-          ? 'bg-[#DC2626] text-white border-[#FFE600] animate-pulse'
+          ? 'bg-[#DC2626] text-white border-[#FFE600]'
           : `${s.bg} ${s.text} ${s.border}`
       }`}
     >
@@ -371,7 +346,7 @@ function TeamRaidClockBadge({
         <span className="inline-flex items-center gap-1 font-mono text-[10px] font-black uppercase tracking-wider">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
-              running ? `${urgent ? 'bg-white' : s.dot} animate-pulse` : 'bg-current opacity-45'
+              running ? (urgent ? 'bg-white' : s.dot) : 'bg-current opacity-45'
             }`}
           />
           RAID
@@ -382,11 +357,11 @@ function TeamRaidClockBadge({
       </div>
       <div className={`mt-1 h-[3px] w-full rounded-full overflow-hidden ${urgent ? 'bg-black/35' : s.barTrack}`}>
         <div
-          className={`h-full rounded-full transition-all duration-200 ${urgent ? 'bg-[#FFE600]' : s.barFill}`}
+          className={`h-full rounded-full ${urgent ? 'bg-[#FFE600]' : s.barFill}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -445,7 +420,7 @@ export function KabaddiScoreboardBar({
               background: 'linear-gradient(180deg, #3B82F6 0%, #1D4ED8 100%)',
             }}
           >
-            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-white" />
             <span className="font-mono text-sm font-black tracking-[0.18em] text-white uppercase">
               LIVE
             </span>
@@ -505,25 +480,13 @@ export function KabaddiScoreboardBar({
 
             {/* Center Jet-Black Score Box (0 - 0) */}
             <div className="relative z-10 bg-[#050508] border-x-2 border-slate-300/65 flex items-center justify-center gap-4 px-4 shadow-inner">
-              <motion.span
-                key={`rb-a-${state.teamA.score}`}
-                initial={{ scale: 1.28, color: '#60A5FA' }}
-                animate={{ scale: 1, color: '#FFFFFF' }}
-                transition={{ duration: 0.28 }}
-                className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-              >
+              <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                 {state.teamA.score}
-              </motion.span>
+              </span>
               <span className="w-4 h-1.5 rounded-full bg-white/95" />
-              <motion.span
-                key={`rb-b-${state.teamB.score}`}
-                initial={{ scale: 1.28, color: '#60A5FA' }}
-                animate={{ scale: 1, color: '#FFFFFF' }}
-                transition={{ duration: 0.28 }}
-                className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-              >
+              <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                 {state.teamB.score}
-              </motion.span>
+              </span>
             </div>
 
             {/* Team B Wing */}
@@ -644,15 +607,9 @@ export function KabaddiScoreboardBar({
             >
               {/* Team A Score */}
               <div className="flex items-center justify-center">
-                <motion.span
-                  key={`sn-a-${state.teamA.score}`}
-                  initial={{ scale: 1.28, color: '#38BDF8' }}
-                  animate={{ scale: 1, color: '#FFFFFF' }}
-                  transition={{ duration: 0.28 }}
-                  className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-                >
+                <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                   {state.teamA.score}
-                </motion.span>
+                </span>
               </div>
 
               {/* Inverted Sky Blue Trapezoid Clock */}
@@ -673,15 +630,9 @@ export function KabaddiScoreboardBar({
 
               {/* Team B Score */}
               <div className="flex items-center justify-center">
-                <motion.span
-                  key={`sn-b-${state.teamB.score}`}
-                  initial={{ scale: 1.28, color: '#38BDF8' }}
-                  animate={{ scale: 1, color: '#FFFFFF' }}
-                  transition={{ duration: 0.28 }}
-                  className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-                >
+                <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                   {state.teamB.score}
-                </motion.span>
+                </span>
               </div>
             </div>
 
@@ -744,7 +695,7 @@ export function KabaddiScoreboardBar({
               background: 'linear-gradient(180deg, #EF4444 0%, #B91C1C 100%)',
             }}
           >
-            <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-white" />
             <span className="font-mono text-sm font-black tracking-[0.2em] text-white uppercase">
               LIVE
             </span>
@@ -791,15 +742,9 @@ export function KabaddiScoreboardBar({
             {/* Center Black Score Chambers + Pure White Inverted Trapezoid Clock */}
             <div className="relative z-10 grid grid-cols-[1fr_138px_1fr] items-center bg-[#18181D] border-x border-white/15">
               <div className="flex items-center justify-center">
-                <motion.span
-                  key={`cn-a-${state.teamA.score}`}
-                  initial={{ scale: 1.28, color: '#EF4444' }}
-                  animate={{ scale: 1, color: '#FFFFFF' }}
-                  transition={{ duration: 0.28 }}
-                  className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-                >
+                <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                   {state.teamA.score}
-                </motion.span>
+                </span>
               </div>
 
               <div
@@ -817,15 +762,9 @@ export function KabaddiScoreboardBar({
               </div>
 
               <div className="flex items-center justify-center">
-                <motion.span
-                  key={`cn-b-${state.teamB.score}`}
-                  initial={{ scale: 1.28, color: '#EF4444' }}
-                  animate={{ scale: 1, color: '#FFFFFF' }}
-                  transition={{ duration: 0.28 }}
-                  className="font-mono text-5xl font-black text-white leading-none tabular-nums"
-                >
+                <span className="font-mono text-5xl font-black text-white leading-none tabular-nums">
                   {state.teamB.score}
-                </motion.span>
+                </span>
               </div>
             </div>
 
@@ -958,25 +897,13 @@ export function KabaddiScoreboardBar({
                 clipPath: 'polygon(0 0, 100% 0, 86% 100%, 14% 100%)',
               }}
             >
-              <motion.span
-                key={`sc-a-${state.teamA.score}`}
-                initial={{ scale: 1.3, color: '#FFFFFF' }}
-                animate={{ scale: 1, color: '#09090B' }}
-                transition={{ duration: 0.28 }}
-                className="font-mono text-5xl font-black text-slate-950 leading-none tabular-nums"
-              >
+              <span className="font-mono text-5xl font-black text-slate-950 leading-none tabular-nums">
                 {state.teamA.score}
-              </motion.span>
+              </span>
               <span className="w-3.5 h-1.5 rounded-full bg-slate-950" />
-              <motion.span
-                key={`sc-b-${state.teamB.score}`}
-                initial={{ scale: 1.3, color: '#FFFFFF' }}
-                animate={{ scale: 1, color: '#09090B' }}
-                transition={{ duration: 0.28 }}
-                className="font-mono text-5xl font-black text-slate-950 leading-none tabular-nums"
-              >
+              <span className="font-mono text-5xl font-black text-slate-950 leading-none tabular-nums">
                 {state.teamB.score}
-              </motion.span>
+              </span>
             </div>
 
             {/* Team B Glossy Silver Pill Capsule */}
@@ -1083,15 +1010,9 @@ export function KabaddiScoreboardBar({
 
         {/* TEAM A SCORE BOX */}
         <div className="bg-[#090C24] border-x-2 border-[#FFE600]/65 flex flex-col items-center justify-center px-2">
-          <motion.span
-            key={`cl-a-${state.teamA.score}`}
-            initial={{ scale: 1.25 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 0.25 }}
-            className="font-mono text-5xl font-black text-[#FFE600] leading-none tabular-nums drop-shadow-[0_2px_10px_rgba(255,230,0,0.45)]"
-          >
+          <span className="font-mono text-5xl font-black text-[#FFE600] leading-none tabular-nums drop-shadow-[0_2px_10px_rgba(255,230,0,0.45)]">
             {String(state.teamA.score).padStart(2, '0')}
-          </motion.span>
+          </span>
         </div>
 
         {/* CENTER MATCH CLOCK + 30s RAID TIMER */}
@@ -1112,9 +1033,9 @@ export function KabaddiScoreboardBar({
               </span>
             </div>
             <div
-              className={`w-[72px] text-center rounded-lg py-1 border-2 transition-colors ${
+              className={`w-[72px] text-center rounded-lg py-1 border-2 ${
                 raidUrgent || raidExpired
-                  ? 'bg-[#DC2626] border-[#FFE600] text-white animate-pulse'
+                  ? 'bg-[#DC2626] border-[#FFE600] text-white'
                   : state.raidClock.running
                     ? 'bg-[#FFE600] border-white text-[#070B28]'
                     : 'bg-[#171C42] border-[#FFE600]/60 text-[#FFE600]'
@@ -1129,15 +1050,9 @@ export function KabaddiScoreboardBar({
 
         {/* TEAM B SCORE BOX */}
         <div className="bg-[#090C24] border-x-2 border-[#FFE600]/65 flex flex-col items-center justify-center px-2">
-          <motion.span
-            key={`cl-b-${state.teamB.score}`}
-            initial={{ scale: 1.25 }}
-            animate={{ scale: 1 }}
-            transition={{ duration: 0.25 }}
-            className="font-mono text-5xl font-black text-[#FFE600] leading-none tabular-nums drop-shadow-[0_2px_10px_rgba(255,230,0,0.45)]"
-          >
+          <span className="font-mono text-5xl font-black text-[#FFE600] leading-none tabular-nums drop-shadow-[0_2px_10px_rgba(255,230,0,0.45)]">
             {String(state.teamB.score).padStart(2, '0')}
-          </motion.span>
+          </span>
         </div>
 
         {/* TEAM B PANEL */}
@@ -1266,12 +1181,12 @@ export function KabaddiOverlayCanvas({
 
   return (
     <div
-      className="relative w-[1280px] h-[720px] overflow-hidden select-none font-sans"
+      className="overlay-instant-render relative w-[1280px] h-[720px] overflow-hidden select-none font-sans"
       style={bgStyle}
     >
       {/* FULL BROADCAST CARD: MATCH VS BANNER */}
       {state.activeCard === 'VERSUS' && (
-        <div className="kabaddi-graphic-enter absolute inset-x-0 top-[145px] z-30 flex justify-center px-10">
+        <div className="absolute inset-x-0 top-[145px] z-30 flex justify-center px-10">
           <div className="w-[980px] rounded-3xl overflow-hidden border-2 border-[#FFE600]/85 bg-gradient-to-br from-[#3B0207]/96 via-[#160516]/96 to-[#070B28]/96 shadow-[0_28px_80px_rgba(0,0,0,0.88)]">
             <div className="px-8 py-4 bg-gradient-to-r from-[#8F050E] via-[#C60C16] to-[#8F050E] border-b border-[#FFE600]/60 flex items-center justify-between">
               <div className="flex items-center gap-3">
@@ -1346,7 +1261,7 @@ export function KabaddiOverlayCanvas({
 
       {/* FULL BROADCAST CARD: MATCH SUMMARY STATS */}
       {state.activeCard === 'SUMMARY' && (
-        <div className="kabaddi-graphic-enter absolute inset-x-0 top-[115px] z-30 flex justify-center px-10">
+        <div className="absolute inset-x-0 top-[115px] z-30 flex justify-center px-10">
           <div className="w-[920px] rounded-3xl overflow-hidden border-2 border-[#FFE600]/85 bg-gradient-to-br from-[#3B0207]/96 via-[#14051A]/96 to-[#070B28]/96 shadow-[0_28px_80px_rgba(0,0,0,0.9)]">
             <div className="px-7 py-4 bg-gradient-to-r from-[#8F050E] via-[#C60C16] to-[#8F050E] border-b border-[#FFE600]/60 flex items-center justify-between">
               <div className="flex items-center gap-3">

@@ -127,7 +127,7 @@ export function StandaloneOverlayPage({
 
   return (
     <div
-      className="fixed inset-0 w-full h-full overflow-hidden flex items-center justify-center"
+      className="overlay-instant-render fixed inset-0 w-full h-full overflow-hidden flex items-center justify-center"
       style={{ background: bgMode === 'green' ? '#00B140' : 'transparent' }}
     >
       <div
