@@ -248,6 +248,194 @@ interface OverlayAccountRecord {
 
 const overlayAccounts = new Map<string, OverlayAccountRecord>();
 
+// Self-service registered user accounts (Mobile Number or Gmail ID)
+// Stored ONLY with non-PII SHA-256 lookupKey and per-user salted scrypt password hash (NEVER plaintext).
+interface RegisteredUserRecord {
+  lookupKey: string;
+  accessId: string;
+  displayName: string;
+  loginType: 'mobile' | 'gmail';
+  salt: string;
+  hashHex: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const REGISTERED_USERS_STORE_PATH = path.join('/tmp', 'starevent-registered-users.json');
+const REGISTERED_VAULT_COOKIE = 'sel_reg_vault';
+const REGISTERED_VAULT_TTL_SEC = 365 * 24 * 60 * 60; // 1 year
+const registeredUsersByLookup = new Map<string, RegisteredUserRecord>();
+const registeredUsersByAccessId = new Map<string, RegisteredUserRecord>();
+let registeredUsersDiskLoaded = false;
+
+function normalizeMobileSignupIdentifier(raw: string): string | null {
+  const digits = String(raw || '').replace(/\D+/g, '');
+  if (digits.length === 10) return digits;
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  return null;
+}
+
+function normalizeGmailSignupIdentifier(raw: string): string | null {
+  const lower = String(raw || '').trim().toLowerCase();
+  if (lower.length < 6 || lower.length > 254) return null;
+  if (!/^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(lower)) return null;
+  return lower;
+}
+
+function computeRegisteredUserLookupKey(
+  loginType: 'mobile' | 'gmail',
+  normalizedIdentifier: string
+): string {
+  const prefix = loginType === 'mobile' ? 'mob:' : 'eml:';
+  const digest = crypto
+    .createHash('sha256')
+    .update(`stareventlive:registered-user:v1:${prefix}${normalizedIdentifier}`, 'utf8')
+    .digest('hex')
+    .slice(0, 32)
+    .toUpperCase();
+  return `USR_${digest}`;
+}
+
+function indexRegisteredUser(record: RegisteredUserRecord): void {
+  registeredUsersByLookup.set(record.lookupKey, record);
+  registeredUsersByAccessId.set(record.accessId.toUpperCase(), record);
+}
+
+function ensureRegisteredUsersLoaded(): void {
+  if (registeredUsersDiskLoaded) return;
+  registeredUsersDiskLoaded = true;
+  try {
+    if (!fs.existsSync(REGISTERED_USERS_STORE_PATH)) return;
+    const raw = fs.readFileSync(REGISTERED_USERS_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return;
+    for (const item of parsed) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as RegisteredUserRecord).lookupKey === 'string' &&
+        typeof (item as RegisteredUserRecord).accessId === 'string' &&
+        typeof (item as RegisteredUserRecord).salt === 'string' &&
+        typeof (item as RegisteredUserRecord).hashHex === 'string'
+      ) {
+        indexRegisteredUser(item as RegisteredUserRecord);
+      }
+    }
+  } catch {
+    // Non-fatal if /tmp store is unavailable
+  }
+}
+
+function persistRegisteredUsersToDisk(): void {
+  try {
+    const list = Array.from(registeredUsersByLookup.values());
+    fs.writeFileSync(REGISTERED_USERS_STORE_PATH, JSON.stringify(list), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // Non-fatal on read-only filesystems
+  }
+}
+
+function readSignedRegisteredVaultCookie(req: express.Request): RegisteredUserRecord[] {
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const rawCookie = cookies[REGISTERED_VAULT_COOKIE];
+    if (!rawCookie) return [];
+    const [payloadB64, sigB64] = rawCookie.split('.');
+    if (!payloadB64 || !sigB64) return [];
+    const expectedSig = crypto
+      .createHmac('sha256', SESSION_SIGNING_SECRET)
+      .update(payloadB64)
+      .digest('base64url');
+    const a = Buffer.from(sigB64, 'utf8');
+    const b = Buffer.from(expectedSig, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return [];
+    const decoded = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as unknown;
+    if (!Array.isArray(decoded)) return [];
+    return decoded.filter(
+      (item): item is RegisteredUserRecord =>
+        Boolean(
+          item &&
+            typeof item === 'object' &&
+            typeof (item as RegisteredUserRecord).lookupKey === 'string' &&
+            typeof (item as RegisteredUserRecord).accessId === 'string' &&
+            typeof (item as RegisteredUserRecord).salt === 'string' &&
+            typeof (item as RegisteredUserRecord).hashHex === 'string'
+        )
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeSignedRegisteredVaultCookie(
+  req: express.Request,
+  res: express.Response,
+  record: RegisteredUserRecord
+): void {
+  const existing = readSignedRegisteredVaultCookie(req).filter(
+    (item) => item.lookupKey !== record.lookupKey
+  );
+  const next = [record, ...existing].slice(0, 5);
+  const payloadB64 = Buffer.from(JSON.stringify(next), 'utf8').toString('base64url');
+  const sigB64 = crypto
+    .createHmac('sha256', SESSION_SIGNING_SECRET)
+    .update(payloadB64)
+    .digest('base64url');
+  appendSharedCookie(
+    res,
+    REGISTERED_VAULT_COOKIE,
+    `${payloadB64}.${sigB64}`,
+    REGISTERED_VAULT_TTL_SEC
+  );
+}
+
+function findRegisteredUserForLogin(
+  req: express.Request,
+  rawLoginId: string
+): RegisteredUserRecord | null {
+  ensureRegisteredUsersLoaded();
+  const trimmed = String(rawLoginId || '').trim();
+  if (!trimmed) return null;
+
+  const candidateLookupKeys: string[] = [];
+  const mobile = normalizeMobileSignupIdentifier(trimmed);
+  if (mobile && !trimmed.includes('@') && !/[a-zA-Z]/.test(trimmed)) {
+    candidateLookupKeys.push(computeRegisteredUserLookupKey('mobile', mobile));
+  }
+  const email = normalizeGmailSignupIdentifier(trimmed);
+  if (email) {
+    candidateLookupKeys.push(computeRegisteredUserLookupKey('gmail', email));
+  }
+  const upperId = sanitizeLoginId(trimmed);
+
+  for (const key of candidateLookupKeys) {
+    const found = registeredUsersByLookup.get(key);
+    if (found) return found;
+  }
+  if (upperId) {
+    const byAccessId = registeredUsersByAccessId.get(upperId);
+    if (byAccessId) return byAccessId;
+  }
+
+  // Fallback to server-signed HttpOnly vault cookie (for stateless serverless cold starts)
+  const vaultRecords = readSignedRegisteredVaultCookie(req);
+  for (const rec of vaultRecords) {
+    if (
+      candidateLookupKeys.includes(rec.lookupKey) ||
+      (upperId && rec.accessId.toUpperCase() === upperId)
+    ) {
+      indexRegisteredUser(rec);
+      return rec;
+    }
+  }
+  return null;
+}
+
 // Lightweight per-IP rate limiting for auth endpoints
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const RATE_MAX_ATTEMPTS = 15;
@@ -3020,9 +3208,112 @@ export function createApiApp(): express.Express {
   });
 
   // =========================================================================
-  // 4. SERVER-VERIFIED CUSTOMER AUTH FOR CASHFREE PAYMENTS
+  // 4. SERVER-VERIFIED CUSTOMER AUTH (SIGNUP + LOGIN)
   //    Issues signed HttpOnly session cookie + in-memory Bearer token.
   // =========================================================================
+  app.post('/api/customer-auth/signup', (req, res) => {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      res.status(429).json({ ok: false, error: 'Too many attempts. Please wait and try again.' });
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    const mode = req.body?.mode === 'mobile' ? 'mobile' : req.body?.mode === 'gmail' ? 'gmail' : '';
+    const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
+    const rawName = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 80) : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (!mode) {
+      res.status(400).json({ ok: false, error: 'Choose Mobile Number or Gmail ID to sign up.' });
+      return;
+    }
+    if (rawName.length < 2) {
+      res.status(400).json({ ok: false, error: 'Please enter your full name (at least 2 characters).' });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ ok: false, error: 'Password must be between 6 and 128 characters.' });
+      return;
+    }
+
+    let normalizedIdentifier = '';
+    if (mode === 'mobile') {
+      const mobile = normalizeMobileSignupIdentifier(rawIdentifier);
+      if (!mobile) {
+        res.status(400).json({
+          ok: false,
+          error: 'Please enter a valid 10-digit Mobile Number.',
+        });
+        return;
+      }
+      normalizedIdentifier = mobile;
+    } else {
+      const email = normalizeGmailSignupIdentifier(rawIdentifier);
+      if (!email) {
+        res.status(400).json({
+          ok: false,
+          error: 'Please enter a valid Gmail ID (e.g. yourname@gmail.com).',
+        });
+        return;
+      }
+      normalizedIdentifier = email;
+    }
+
+    ensureRegisteredUsersLoaded();
+    const lookupKey = computeRegisteredUserLookupKey(mode, normalizedIdentifier);
+
+    const existingInMemory = registeredUsersByLookup.get(lookupKey);
+    const existingInVault = readSignedRegisteredVaultCookie(req).find(
+      (r) => r.lookupKey === lookupKey
+    );
+    if (existingInMemory || existingInVault) {
+      res.status(409).json({
+        ok: false,
+        error:
+          mode === 'mobile'
+            ? 'This Mobile Number is already registered. Please switch to Login.'
+            : 'This Gmail ID is already registered. Please switch to Login.',
+      });
+      return;
+    }
+
+    let candidateAccessId =
+      mode === 'mobile'
+        ? `STAR-${normalizedIdentifier.slice(-6)}`
+        : `STAR-${lookupKey.slice(4, 10)}`;
+    if (registeredUsersByAccessId.has(candidateAccessId)) {
+      candidateAccessId = `STAR-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    }
+
+    const { salt, hashHex } = hashPasswordScrypt(password);
+    const nowIso = new Date().toISOString();
+    const record: RegisteredUserRecord = {
+      lookupKey,
+      accessId: candidateAccessId,
+      displayName: rawName,
+      loginType: mode,
+      salt,
+      hashHex,
+      isActive: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    indexRegisteredUser(record);
+    persistRegisteredUsersToDisk();
+    writeSignedRegisteredVaultCookie(req, res, record);
+    resetRateLimit(ip);
+
+    res.status(201).json({
+      ok: true,
+      accessId: record.accessId,
+      loginIdentifier: normalizedIdentifier,
+      loginType: mode,
+      displayName: record.displayName,
+    });
+  });
+
   app.post('/api/customer-auth/login', async (req, res) => {
     const ip = getClientIp(req);
     if (isRateLimited(ip)) {
@@ -3105,6 +3396,47 @@ export function createApiApp(): express.Express {
         token,
         customerId: canonicalUid,
         label,
+        isOwnerAccount: false,
+      });
+      return;
+    }
+
+    // 1.6. Check self-service Registered Users (Mobile Number / Gmail ID / Access ID)
+    const registeredUser = findRegisteredUserForLogin(req, loginId);
+    if (registeredUser) {
+      if (!registeredUser.isActive) {
+        clearOwnerGateCookie(res);
+        res.status(403).json({ ok: false, error: 'This account is inactive.' });
+        return;
+      }
+      if (!verifyScryptPassword(password, registeredUser)) {
+        clearOwnerGateCookie(res);
+        res.status(401).json({ ok: false, error: 'Invalid Mobile Number, Gmail ID, or Password.' });
+        return;
+      }
+
+      resetRateLimit(ip);
+      const canonicalUid = sanitizeCustomerId(registeredUser.accessId);
+      const label = registeredUser.displayName || canonicalUid;
+      const emailForToken =
+        registeredUser.loginType === 'gmail' && loginId.includes('@')
+          ? loginId.trim().toLowerCase()
+          : undefined;
+      const token = issueSignedToken({
+        role: 'customer_session',
+        uid: canonicalUid,
+        loginId: canonicalUid,
+        assignedUser: label,
+        email: emailForToken,
+      });
+      clearOwnerGateCookie(res);
+      setCustomerSessionCookie(res, token);
+      res.json({
+        ok: true,
+        token,
+        customerId: canonicalUid,
+        label,
+        email: emailForToken,
         isOwnerAccount: false,
       });
       return;

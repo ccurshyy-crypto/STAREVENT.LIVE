@@ -140,6 +140,22 @@ interface UnlockResult {
   session?: UnlockedOverlaySession;
 }
 
+export interface SignupInput {
+  mode: 'mobile' | 'gmail';
+  name: string;
+  identifier: string;
+  password: string;
+}
+
+export interface SignupResult {
+  ok: boolean;
+  error?: string;
+  accessId?: string;
+  loginIdentifier?: string;
+  loginType?: 'mobile' | 'gmail';
+  displayName?: string;
+}
+
 interface OverlayAccessContextValue {
   session: UnlockedOverlaySession | null;
   isUnlocked: boolean;
@@ -147,6 +163,7 @@ interface OverlayAccessContextValue {
   isOwnerAccount: boolean;
   ownerGateToken: string;
   unlockWithCredentials: (loginId: string, password: string) => Promise<UnlockResult>;
+  signupWithCredentials: (input: SignupInput) => Promise<SignupResult>;
   unlockWithGoogle: () => Promise<UnlockResult>;
   lockAndLogout: () => void;
   getPaymentAuthHeaders: () => Promise<Record<string, string>>;
@@ -573,8 +590,8 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
 
       const hasWildcardChars = /[*%]/.test(trimmedId);
 
-      // 0. Check server-side authentication first (Owner Admin, Overlay Accounts, Firebase Access Accounts, and Supabase fallback)
-      if (!hasWildcardChars && !trimmedId.includes('@')) {
+      // 0. Check server-side authentication first (Owner Admin, Overlay Accounts, Mobile/Gmail Signups, Firebase Access Accounts)
+      if (!hasWildcardChars) {
         try {
           const srvRes = await fetch('/api/customer-auth/login', {
             method: 'POST',
@@ -590,6 +607,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             token?: string;
             customerId?: string;
             label?: string;
+            email?: string;
             isOwnerAccount?: boolean;
             ownerGateToken?: string;
             error?: string;
@@ -605,12 +623,17 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               isOwner && typeof srvJson.ownerGateToken === 'string' ? srvJson.ownerGateToken : ''
             );
             const verifiedAccessId = String(srvJson.customerId || trimmedId).trim().toUpperCase();
+            const verifiedEmail =
+              typeof srvJson.email === 'string' && srvJson.email.includes('@')
+                ? srvJson.email.trim().toLowerCase()
+                : undefined;
             const nextSession: UnlockedOverlaySession = {
               accessId: verifiedAccessId,
               label: typeof srvJson.label === 'string' ? srvJson.label : '',
               unlockedAt: Date.now(),
               authType: 'access_key',
-              normalizedUserKey: normalizeCloudUserKey(verifiedAccessId),
+              email: verifiedEmail,
+              normalizedUserKey: normalizeCloudUserKey(verifiedEmail || verifiedAccessId),
             };
             setSession(nextSession);
             persistSession(nextSession);
@@ -628,37 +651,39 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         }
 
         // 0.5. Direct Firebase Firestore AccessAccount fallback (zero Supabase dependency)
-        try {
-          const fbAcct = await getFirebaseAccessAccountById(trimmedId);
-          if (fbAcct) {
-            const passOk = await verifyPasswordAgainstFirebaseAccount(trimmedPass, fbAcct);
-            if (!passOk) {
-              return {
-                ok: false,
-                error: 'Invalid Login ID or Password. Please check your credentials.',
+        if (!trimmedId.includes('@')) {
+          try {
+            const fbAcct = await getFirebaseAccessAccountById(trimmedId);
+            if (fbAcct) {
+              const passOk = await verifyPasswordAgainstFirebaseAccount(trimmedPass, fbAcct);
+              if (!passOk) {
+                return {
+                  ok: false,
+                  error: 'Invalid Login ID or Password. Please check your credentials.',
+                };
+              }
+              if (!fbAcct.isActive) {
+                return {
+                  ok: false,
+                  error: 'This account is currently inactive. Contact Star Event Live.',
+                };
+              }
+              setIsOwnerAccount(false);
+              setOwnerGateToken('');
+              const nextSession: UnlockedOverlaySession = {
+                accessId: fbAcct.accessId,
+                label: fbAcct.label || fbAcct.accessId,
+                unlockedAt: Date.now(),
+                authType: 'access_key',
+                normalizedUserKey: normalizeCloudUserKey(fbAcct.accessId),
               };
+              setSession(nextSession);
+              persistSession(nextSession);
+              return { ok: true, session: nextSession };
             }
-            if (!fbAcct.isActive) {
-              return {
-                ok: false,
-                error: 'This account is currently inactive. Contact Star Event Live.',
-              };
-            }
-            setIsOwnerAccount(false);
-            setOwnerGateToken('');
-            const nextSession: UnlockedOverlaySession = {
-              accessId: fbAcct.accessId,
-              label: fbAcct.label || fbAcct.accessId,
-              unlockedAt: Date.now(),
-              authType: 'access_key',
-              normalizedUserKey: normalizeCloudUserKey(fbAcct.accessId),
-            };
-            setSession(nextSession);
-            persistSession(nextSession);
-            return { ok: true, session: nextSession };
+          } catch {
+            // Continue to legacy fallback below
           }
-        } catch {
-          // Continue to legacy fallback below
         }
       }
 
@@ -922,6 +947,56 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const signupWithCredentials = useCallback(
+    async (input: SignupInput): Promise<SignupResult> => {
+      try {
+        const res = await fetch('/api/customer-auth/signup', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: JSON.stringify({
+            mode: input.mode,
+            name: input.name.trim(),
+            identifier: input.identifier.trim(),
+            password: input.password.trim(),
+          }),
+        });
+        const json = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          accessId?: string;
+          loginIdentifier?: string;
+          loginType?: 'mobile' | 'gmail';
+          displayName?: string;
+        } | null;
+
+        if (!res.ok || !json?.ok) {
+          return {
+            ok: false,
+            error: json?.error || 'Could not complete signup. Please check your details.',
+          };
+        }
+
+        return {
+          ok: true,
+          accessId: json.accessId,
+          loginIdentifier: json.loginIdentifier,
+          loginType: json.loginType,
+          displayName: json.displayName,
+        };
+      } catch {
+        return {
+          ok: false,
+          error: 'Network error while creating account. Please try again.',
+        };
+      }
+    },
+    []
+  );
+
   const value = useMemo<OverlayAccessContextValue>(
     () => ({
       session,
@@ -930,6 +1005,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       isOwnerAccount,
       ownerGateToken,
       unlockWithCredentials,
+      signupWithCredentials,
       unlockWithGoogle,
       lockAndLogout,
       getPaymentAuthHeaders,
@@ -940,6 +1016,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       isOwnerAccount,
       ownerGateToken,
       unlockWithCredentials,
+      signupWithCredentials,
       unlockWithGoogle,
       lockAndLogout,
       getPaymentAuthHeaders,

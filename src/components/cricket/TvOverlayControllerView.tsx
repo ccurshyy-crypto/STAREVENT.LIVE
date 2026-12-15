@@ -1,17 +1,15 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Eye,
-  EyeOff,
   LogOut,
   Monitor,
-  ShieldCheck,
   Sparkles,
   Timer,
   Trash2,
   Tv,
 } from 'lucide-react';
 import { useOverlayAccess } from '../../context/OverlayAccessContext';
+import { AuthLoginSignupForm } from '../AuthLoginSignupForm';
 import {
   BATSMAN_STATS_MODES,
   BOTTOM_SCORE_MODES,
@@ -66,16 +64,7 @@ export function TvOverlayControllerView({
   onToast,
   onRequestLogout,
 }: TvOverlayControllerViewProps) {
-  const { session, isUnlocked, unlockWithCredentials, unlockWithGoogle, lockAndLogout } =
-    useOverlayAccess();
-
-  // Unified Login Gate Form State (Firebase Access Accounts + Google Auth)
-  const [loginId, setLoginId] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [loginLoading, setLoginLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const [loginError, setLoginError] = useState<string | null>(null);
+  const { session, isUnlocked, lockAndLogout } = useOverlayAccess();
 
   // Controller UI State
   const [worldCupPayModalOpen, setWorldCupPayModalOpen] = useState(false);
@@ -234,50 +223,6 @@ export function TvOverlayControllerView({
     [activeTourTeams, state.overlay.selectedTeamForStatsId]
   );
 
-  const handleOverlayLoginSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoginError(null);
-    const cleanId = loginId.trim();
-    const cleanPass = password.trim();
-    if (!cleanId || !cleanPass) {
-      setLoginError('Please enter both Login ID and Password.');
-      return;
-    }
-
-    setLoginLoading(true);
-    try {
-      const result = await unlockWithCredentials(cleanId, cleanPass);
-      if (!result.ok) {
-        setLoginError(result.error || 'Invalid Login ID or Password.');
-        return;
-      }
-      setLoginId('');
-      setPassword('');
-      onToast(
-        `Signed in as ${result.session?.accessId || cleanId}`
-      );
-    } catch {
-      setLoginError('Unable to verify credentials. Please try again.');
-    } finally {
-      setLoginLoading(false);
-    }
-  };
-
-  const handleGoogleOverlayLogin = async () => {
-    setLoginError(null);
-    setGoogleLoading(true);
-    try {
-      const result = await unlockWithGoogle();
-      if (!result.ok) {
-        setLoginError(result.error || 'Could not sign in with Google.');
-        return;
-      }
-      onToast(`Signed in as ${result.session?.accessId || 'Google User'}`);
-    } finally {
-      setGoogleLoading(false);
-    }
-  };
-
   // ================= PROTECTED LOGIN GATE =================
   if (!isUnlocked || !session) {
     return (
@@ -295,92 +240,19 @@ export function TvOverlayControllerView({
             </h2>
           </div>
 
-          <form onSubmit={handleOverlayLoginSubmit} className="p-6 space-y-4">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/35 text-[#B45309] text-xs font-semibold">
-              <ShieldCheck className="w-4 h-4 text-[#FF8C00] shrink-0" aria-hidden="true" />
-              <span>Sign in with your Star Event Live Access ID and Password.</span>
-            </div>
-
-            {loginError && (
-              <div
-                role="alert"
-                className="px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
-              >
-                {loginError}
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="overlay-login-id"
-                className="block text-xs font-bold text-[#E87500] uppercase tracking-wide mb-1.5"
-              >
-                Login ID
-              </label>
-              <input
-                id="overlay-login-id"
-                type="text"
-                autoComplete="username"
-                value={loginId}
-                onChange={(e) => setLoginId(e.target.value)}
-                placeholder="e.g. STAREVENTLIVE35484"
-                className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-sm font-mono text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="overlay-login-password"
-                className="block text-xs font-bold text-[#E87500] uppercase tracking-wide mb-1.5"
-              >
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="overlay-login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter Password"
-                  className="w-full pl-3.5 pr-10 py-2.5 rounded-lg bg-white border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-[#FF8C00]"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-4 h-4" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loginLoading || googleLoading}
-              className="w-full py-3 rounded-lg wo-btn-primary disabled:opacity-60 text-white font-display font-bold text-sm tracking-wider"
-            >
-              {loginLoading ? 'VERIFYING...' : 'LOGIN'}
-            </button>
-
-            <button
-              type="button"
-              disabled={loginLoading || googleLoading}
-              onClick={() => void handleGoogleOverlayLogin()}
-              className="w-full py-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-display font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              <span>{googleLoading ? 'SIGNING IN...' : 'Continue with Google'}</span>
-            </button>
+          <div className="p-6 space-y-4">
+            <AuthLoginSignupForm
+              theme="light"
+              idPrefix="tv-overlay-auth"
+              onLoginSuccess={(sess) =>
+                onToast(`Signed in as ${sess?.accessId || 'User'}`)
+              }
+            />
 
             <p className="text-[11px] text-center text-slate-500 pt-1">
               Note: Public OBS &amp; vMix browser source links continue running live without requiring login.
             </p>
-          </form>
+          </div>
         </div>
       </div>
     );
