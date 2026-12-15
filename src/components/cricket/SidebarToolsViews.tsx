@@ -40,12 +40,8 @@ import {
   PointTableEntry,
 } from '../../types/cricketSuite';
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
-import { TataIplScoreboardBar } from './TataIplScoreboardBar';
-import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
-import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
-import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import { ThemeUpiQrModal } from './ThemeUpiQrModal';
 import {
@@ -1036,15 +1032,6 @@ export function SidebarToolsViews({
       onToast(`${unlockedProduct.productName} activated live!`);
     };
 
-    const previewZeroBalls = [
-      { id: 'wc-b1', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-      { id: 'wc-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-      { id: 'wc-b3', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-      { id: 'wc-b4', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-      { id: 'wc-b5', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-      { id: 'wc-b6', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
-    ];
-
     const previewLightningBalls = [
       { id: 'lp-b1', label: 'W', isBoundary4: false, isBoundary6: false, isWicket: true, isExtra: false },
       { id: 'lp-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
@@ -1055,48 +1042,48 @@ export function SidebarToolsViews({
     ).length;
 
     return (
-      <div className="rounded-2xl bg-[#09090D] border border-[#D4AF37]/25 p-4 sm:p-6 space-y-6 text-white shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
-        {/* Signature Star Event Live Black, Red & Gold Header */}
-        <div className="relative rounded-xl bg-[#121218] border border-white/10 overflow-hidden">
+      <div className="rounded-2xl bg-[#040B2D] border border-[#3B82F6]/35 p-4 sm:p-6 space-y-6 text-white shadow-[0_20px_60px_rgba(2,6,28,0.65)]">
+        {/* Deep Midnight Navy & Electric Royal Blue Header */}
+        <div className="relative rounded-xl bg-[#071240] border border-[#3B82F6]/30 overflow-hidden">
           <div
             className="h-1 w-full"
             style={{
               background:
-                'linear-gradient(90deg, #DC2626 0%, #D32F2F 48%, #F59E0B 82%, #D4AF37 100%)',
+                'linear-gradient(90deg, #1460E0 0%, #1A75FF 50%, #60A5FA 100%)',
             }}
           />
           <div className="p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-[#1A1214] border border-[#DC2626]/45 text-[#F59E0B] flex items-center justify-center shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-[#0A1852] border border-[#3B82F6]/45 text-[#60A5FA] flex items-center justify-center shrink-0">
                 <Palette className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F59E0B]">
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#60A5FA]">
                   Star Event Live · Broadcast Themes
                 </p>
                 <h2 className="font-display font-extrabold text-lg sm:text-xl text-white mt-0.5">
                   Scoreboard Theme Store
                 </h2>
-                <p className="text-xs text-zinc-400 mt-1">
-                  Unlock any broadcast scoreboard theme at{' '}
-                  <span className="text-[#F59E0B] font-bold">₹1 per 24 Hours</span> via single-use
+                <p className="text-xs text-[#93C5FD]/85 mt-1">
+                  Unlock Carbon Red Pro Theme or Lightning Premier Theme at{' '}
+                  <span className="text-[#60A5FA] font-bold">₹1 per 24 Hours</span> via single-use
                   Dynamic UPI QR. Auto-unlocks instantly and locks automatically on expiry.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs">
-              <div className="px-3.5 py-2 rounded-lg bg-[#0B0B10] border border-[#D4AF37]/30">
-                <span className="block text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+              <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/35">
+                <span className="block text-[10px] uppercase tracking-wider text-[#93C5FD]/75 font-semibold">
                   Active On Overlay
                 </span>
-                <span className="font-display font-bold text-[#F59E0B]">
+                <span className="font-display font-bold text-[#60A5FA]">
                   {activePalette.name}
                   {!currentThemeUnlocked ? ' (Lock Pending Renewal)' : ''}
                 </span>
               </div>
-              <div className="px-3.5 py-2 rounded-lg bg-[#0B0B10] border border-white/10">
-                <span className="block text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+              <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/30">
+                <span className="block text-[10px] uppercase tracking-wider text-[#93C5FD]/75 font-semibold">
                   Unlocked Passes
                 </span>
                 <span className="font-display font-bold text-white tabular-nums">
@@ -1107,15 +1094,10 @@ export function SidebarToolsViews({
           </div>
         </div>
 
-        {/* Scoreboard Theme Cards Grid */}
+        {/* Scoreboard Theme Cards Grid (Carbon Red Pro & Lightning Premier Only) */}
         <div className="space-y-5">
           {BROADCAST_THEMES.map((theme) => {
-            const isWorldCup = theme.id === 'worldcup';
             const isLightningPro = theme.id === 'lightning-pro';
-            const isStarNavyOrange = theme.id === 'star-navy-orange';
-            const isCarbonRedPro = theme.id === 'carbon-red-pro';
-            const isRoyalHexPro = theme.id === 'royal-hex-pro';
-
             const unlockEntry = getThemeEntry(theme.id);
             const isUnlockedNow = isThemeUnlockActive(unlockEntry, themeNowMs);
             const isAppliedLive = isUnlockedNow && state.user.userTheme === theme.id;
@@ -1128,90 +1110,59 @@ export function SidebarToolsViews({
             return (
               <div
                 key={theme.id}
-                className={`rounded-xl bg-[#121218] border overflow-hidden flex flex-col transition-all ${
+                className={`rounded-xl bg-[#071240] border overflow-hidden flex flex-col transition-all ${
                   isAppliedLive
-                    ? 'border-[#F59E0B] shadow-[0_0_28px_rgba(245,158,11,0.16)]'
+                    ? 'border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
                     : isUnlockedNow
-                      ? 'border-[#D4AF37]/50 hover:border-[#F59E0B]/80'
-                      : 'border-white/10 hover:border-[#DC2626]/55'
+                      ? 'border-[#3B82F6]/60 hover:border-[#60A5FA]'
+                      : 'border-[#3B82F6]/30 hover:border-[#60A5FA]/70'
                 }`}
               >
                 {/* Top Metadata Strip */}
-                <div className="px-4 py-3 bg-[#0E0E14] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                <div className="px-4 py-3 bg-[#050E36] border-b border-[#3B82F6]/25 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isUnlockedNow ? 'bg-[#F59E0B]' : 'bg-[#DC2626]'
+                        isUnlockedNow ? 'bg-emerald-400' : 'bg-[#1A75FF]'
                       }`}
                     />
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
                       {theme.name}
                     </h3>
-                    <span className="text-[11px] font-mono text-zinc-500 hidden sm:inline">
+                    <span className="text-[11px] font-mono text-[#93C5FD]/60 hidden sm:inline">
                       {theme.id}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    <span className="font-semibold text-[#D4AF37] tabular-nums">
+                    <span className="font-semibold text-[#60A5FA] tabular-nums">
                       ₹1 / 24h
                     </span>
                     {isUnlockedNow ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400 tabular-nums">
-                        <Clock className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
+                        <Clock className="w-3.5 h-3.5 text-[#60A5FA]" aria-hidden="true" />
                         {remainingLabel}
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 font-bold text-[#DC2626] uppercase tracking-wider text-[11px]">
-                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="inline-flex items-center gap-1 font-bold text-[#93C5FD] uppercase tracking-wider text-[11px]">
+                        <Lock className="w-3.5 h-3.5 text-[#60A5FA]" aria-hidden="true" />
                         Locked
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Live Broadcast Scoreboard Preview Stage */}
+                {/* Live Broadcast Scoreboard Preview Stage (isolated from dashboard theme overrides) */}
                 <div
+                  data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isWorldCup
-                      ? 'linear-gradient(135deg, #1E2430 0%, #2B3344 55%, #1A202C 100%)'
-                      : isLightningPro
-                        ? 'linear-gradient(135deg, #161B29 0%, #1E293B 55%, #0F172A 100%)'
-                        : isStarNavyOrange
-                          ? 'linear-gradient(135deg, #181E2E 0%, #242E44 55%, #121722 100%)'
-                          : isCarbonRedPro
-                            ? 'linear-gradient(135deg, #18181D 0%, #27272E 55%, #121216 100%)'
-                            : isRoyalHexPro
-                              ? 'linear-gradient(135deg, #090E1A 0%, #111827 55%, #0B1220 100%)'
-                              : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
+                    background: isLightningPro
+                      ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
+                      : 'linear-gradient(135deg, #121420 0%, #1D2130 55%, #0E1019 100%)',
                   }}
                 >
-                  {isWorldCup ? (
-                    <WorldCupScoreboardBar
-                      batTeamCode="IND"
-                      bowlTeamCode="AUS"
-                      runs={0}
-                      wickets={0}
-                      oversText="0.0"
-                      batter1Name="PAPYA"
-                      batter1Runs={0}
-                      batter1Balls={0}
-                      batter2Name="SURAJ"
-                      batter2Runs={0}
-                      batter2Balls={0}
-                      strikerIndex={1}
-                      bowlerName="CRUSHYY"
-                      bowlerFigs="0/0"
-                      bowlerOvers="0.0"
-                      balls={previewZeroBalls}
-                      showBalls
-                      rateLabel="RUN RATE"
-                      rateValue="0.00"
-                      tickerText="LIVE SCORE WORLD CUP"
-                      compact
-                    />
-                  ) : isLightningPro ? (
+                  {isLightningPro ? (
                     <LightningProScoreboardBar
                       batTeamName="MAMDAPURWADI"
                       batTeamCode="MDPW"
@@ -1240,39 +1191,7 @@ export function SidebarToolsViews({
                       bottomTickerText="NEED 28 RUNS FROM 18 BALLS"
                       compact
                     />
-                  ) : isStarNavyOrange ? (
-                    <StarNavyOrangeScoreboardBar
-                      batTeamName="NERAL WARRIORS"
-                      batTeamCode="NER"
-                      batTeamColor="#1D24B8"
-                      bowlTeamName="KARJAT LIONS"
-                      bowlTeamCode="KAR"
-                      bowlTeamColor="#B91C1C"
-                      runs={48}
-                      wickets={2}
-                      oversText="4.3"
-                      inningsNumber={1}
-                      projectedScore={112}
-                      crr="10.67"
-                      batter1Name="PAPYA"
-                      batter1Runs={26}
-                      batter1Balls={14}
-                      batter2Name="SURAJ"
-                      batter2Runs={15}
-                      batter2Balls={10}
-                      strikerIndex={1}
-                      bowlerName="CRUSHYY"
-                      bowlerFigs="1-14"
-                      bowlerOvers="1.3"
-                      balls={[
-                        { id: 'sn-1', label: '1' },
-                        { id: 'sn-2', label: '4', isBoundary4: true },
-                        { id: 'sn-3', label: 'W', isWicket: true },
-                      ]}
-                      tickerTitle="STAR EVENT LIVE"
-                      compact
-                    />
-                  ) : isCarbonRedPro ? (
+                  ) : (
                     <CarbonRedScoreboardBar
                       batTeamName="SARA XI"
                       batTeamCode="SXI"
@@ -1309,68 +1228,19 @@ export function SidebarToolsViews({
                       brandTitle="STAR EVENT LIVE"
                       compact
                     />
-                  ) : isRoyalHexPro ? (
-                    <RoyalHexScoreboardBar
-                      batTeamName="PETARWADI"
-                      batTeamCode="PET"
-                      bowlTeamName="MAMDAPURWADI B"
-                      bowlTeamCode="MDB"
-                      runs={0}
-                      wickets={0}
-                      oversText="0.0"
-                      maxOvers={2}
-                      inningsNumber={2}
-                      projectedScore={0}
-                      crr="0.00"
-                      rrr="0.00"
-                      target={0}
-                      batter1Name="PAPYA"
-                      batter1Runs={0}
-                      batter1Balls={0}
-                      batter2Name="SURAJ"
-                      batter2Runs={0}
-                      batter2Balls={0}
-                      strikerIndex={1}
-                      bowlerName="CRUSHYY"
-                      bowlerFigs="0-0"
-                      bowlerOvers="0.0"
-                      balls={[]}
-                      tickerTitle="STAR EVENT LIVE"
-                      compact
-                    />
-                  ) : (
-                    <TataIplScoreboardBar
-                      batTeamCode="GT"
-                      bowlTeamCode="RR"
-                      scoreText="0-0"
-                      oversText="0.0"
-                      batter1Name="PAPYA"
-                      batter1Runs={0}
-                      batter1Balls={0}
-                      batter2Name="SURAJ"
-                      batter2Runs={0}
-                      batter2Balls={0}
-                      strikerIndex={1}
-                      bowlerName="CRUSHYY"
-                      bowlerFigs="0-0"
-                      bowlerOvers="0.0"
-                      targetText="CRR 0.00"
-                      matchTitle="TATA IPL 2022 - THE FINAL"
-                      compact
-                    />
                   )}
                 </div>
 
-                {/* Black, Red & Gold Unlock / Apply Action Bar */}
-                <div className="p-4 bg-[#121218] border-t border-white/10">
+                {/* Deep Midnight Navy & Electric Royal Blue Unlock / Apply Action Bar */}
+                <div className="p-4 bg-[#071240] border-t border-[#3B82F6]/25">
                   {isUnlockedNow ? (
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-[#F59E0B] tabular-nums flex items-center gap-1.5">
+                        <p className="text-xs font-bold text-[#60A5FA] tabular-nums flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                           <span>{remainingLabel}</span>
                         </p>
-                        <p className="text-xs text-zinc-400 truncate">{theme.subtitle}</p>
+                        <p className="text-xs text-[#93C5FD]/80 truncate">{theme.subtitle}</p>
                       </div>
 
                       <div className="flex items-center gap-2.5 shrink-0">
@@ -1379,8 +1249,8 @@ export function SidebarToolsViews({
                           onClick={() => applyThemeNow(theme.id, theme.name)}
                           className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
                             isAppliedLive
-                              ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/50'
-                              : 'bg-gradient-to-r from-[#D4AF37] to-[#F59E0B] hover:from-[#F59E0B] hover:to-[#FBBF24] text-[#09090D] shadow-[0_6px_20px_rgba(245,158,11,0.28)]'
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+                              : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
                           }`}
                         >
                           {isAppliedLive ? (
@@ -1401,10 +1271,10 @@ export function SidebarToolsViews({
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                       <div className="space-y-2 min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-[#93C5FD]/85">
                             Select Unlock Duration
                           </span>
-                          <span className="text-[11px] text-zinc-500 truncate hidden sm:inline">
+                          <span className="text-[11px] text-[#93C5FD]/65 truncate hidden sm:inline">
                             {theme.subtitle}
                           </span>
                         </div>
@@ -1429,13 +1299,13 @@ export function SidebarToolsViews({
                                 }
                                 className={`px-3 py-2.5 rounded-lg text-left text-xs font-bold transition-all border tabular-nums ${
                                   activeChoice
-                                    ? 'bg-[#1D1114] border-[#DC2626] text-white ring-1 ring-[#F59E0B]/60'
-                                    : 'bg-[#0B0B10] border-white/10 text-zinc-300 hover:border-[#D4AF37]/45 hover:text-white'
+                                    ? 'bg-[#0C2066] border-[#1A75FF] text-white ring-1 ring-[#60A5FA]/70 shadow-[0_4px_14px_rgba(26,117,255,0.28)]'
+                                    : 'bg-[#050E36] border-[#3B82F6]/30 text-[#BFDBFE] hover:border-[#60A5FA]/65 hover:text-white'
                                 }`}
                               >
                                 <span
                                   className={
-                                    activeChoice ? 'text-[#F59E0B] font-extrabold' : 'text-zinc-200'
+                                    activeChoice ? 'text-[#93C5FD] font-extrabold' : 'text-[#DBEAFE]'
                                   }
                                 >
                                   {option.label}
@@ -1456,9 +1326,9 @@ export function SidebarToolsViews({
                               days: selectedDays,
                             })
                           }
-                          className="w-full lg:w-auto px-5 py-3 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#D32F2F] to-[#DC2626] hover:from-[#DC2626] hover:to-[#EF4444] border border-[#D4AF37]/55 text-white text-xs font-extrabold uppercase tracking-wider shadow-[0_8px_24px_rgba(220,38,38,0.32)] transition-all inline-flex items-center justify-center gap-2"
+                          className="w-full lg:w-auto px-5 py-3 rounded-lg bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] border border-[#60A5FA]/55 text-white text-xs font-extrabold uppercase tracking-wider shadow-[0_8px_24px_rgba(26,117,255,0.38)] transition-all inline-flex items-center justify-center gap-2"
                         >
-                          <QrCode className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
+                          <QrCode className="w-4 h-4 text-[#BFDBFE]" aria-hidden="true" />
                           <span>Generate UPI QR to Unlock</span>
                         </button>
                       </div>
