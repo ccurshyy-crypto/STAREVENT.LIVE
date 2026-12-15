@@ -13,8 +13,12 @@ import { Language, STUDIO_CONTACT } from '../data/content';
 
 export const BOOKED_MONTH_INDEX = 11; // December (0-indexed)
 export const BOOKED_DAY_NUMBERS: readonly number[] = [
-  2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 18, 19, 20,
+  2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24,
 ];
+
+const CURRENT_MONTH_BOOKED_DAYS: ReadonlySet<number> = new Set<number>([
+  18, 19, 20, 21, 22, 23, 24,
+]);
 
 const BOOKED_DAYS_BY_MONTH: Record<number, ReadonlySet<number>> = {
   [BOOKED_MONTH_INDEX]: new Set<number>(BOOKED_DAY_NUMBERS),
@@ -170,7 +174,10 @@ export function BookingCalendarSection({
 
   const isCurrentActiveMonth = viewYear === todayYear && viewMonth === todayMonth;
   const bookedDaysForViewMonth =
-    viewYear === todayYear ? BOOKED_DAYS_BY_MONTH[viewMonth] : undefined;
+    viewYear === todayYear
+      ? (BOOKED_DAYS_BY_MONTH[viewMonth] ??
+        (isCurrentActiveMonth ? CURRENT_MONTH_BOOKED_DAYS : undefined))
+      : undefined;
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
