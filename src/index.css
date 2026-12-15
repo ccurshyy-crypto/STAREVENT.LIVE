@@ -3015,6 +3015,80 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.38), 0 8px 20px -3px rgba(26, 117, 255, 0.65);
 }
 
+/* =========================================================================
+   DASHBOARD HOME PAGE — CRISP WHITE & ORANGE THEME (PRESERVED)
+   ========================================================================= */
+.wo-home-light {
+  background: linear-gradient(180deg, #fffbf5 0%, #f8fafc 42%, #ffffff 100%);
+  color: #0f172a;
+}
+
+.wo-home-light .wo-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #0f172a;
+  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.12);
+}
+
+.wo-home-light .wo-header {
+  background: linear-gradient(105deg, #ff9e1b 0%, #ff8c00 55%, #ea580c 100%);
+  color: #ffffff;
+  border-bottom: 1px solid rgba(234, 88, 12, 0.35);
+}
+
+.wo-home-light .wo-header::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 100%
+  );
+}
+
+.wo-home-light .wo-btn-primary {
+  background: linear-gradient(180deg, #ffa01a 0%, #ff8c00 55%, #ea580c 100%);
+  border: 1px solid rgba(255, 237, 213, 0.5);
+  color: #ffffff;
+  box-shadow: 0 6px 18px -4px rgba(234, 88, 12, 0.45);
+}
+
+.wo-home-light .wo-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffae33 0%, #ff9514 55%, #f97316 100%);
+  box-shadow: 0 8px 22px -3px rgba(234, 88, 12, 0.58);
+}
+
+.wo-home-light .wo-btn-secondary {
+  background: #ffffff;
+  border: 1px solid #fed7aa;
+  color: #c2410c;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.wo-home-light .wo-btn-secondary:hover:not(:disabled) {
+  background: #fff7ed;
+  border-color: #ff8c00;
+  color: #9a3412;
+}
+
+.wo-home-light .wo-btn-soft {
+  background: #fff3e0;
+  border: 1px solid rgba(255, 140, 0, 0.38);
+  color: #ea580c;
+}
+
+.wo-home-light .wo-btn-soft:hover:not(:disabled) {
+  background: #ffe4c4;
+  border-color: #ff8c00;
+  color: #c2410c;
+}
+
+.wo-home-light .wo-btn-active {
+  background: linear-gradient(135deg, #ff9e1b 0%, #ea580c 100%);
+  border: 1.5px solid #ff8c00;
+  color: #ffffff;
+  box-shadow: 0 6px 18px -3px rgba(234, 88, 12, 0.42);
+}
+
 /* Unified Deep Midnight Navy & Electric Royal Blue Dashboard Surface Layer
    Applies across every dashboard tab without altering live OBS/vMix broadcast scoreboards */
 .cricket-suite-animated {
@@ -4243,41 +4317,41 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   background-color: rgba(6, 17, 61, 0.94) !important;
 }
 
-.site-animated-ui .bg-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .bg-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #1a75ff !important;
 }
 
-.site-animated-ui .hover\:bg-\[\#E87500\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .hover\:bg-\[\#EA580C\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .hover\:bg-\[\#FF8C00\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .hover\:bg-\[\#E87500\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .hover\:bg-\[\#EA580C\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .hover\:bg-\[\#FF8C00\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #2580ff !important;
 }
 
-.site-animated-ui .text-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .text-\[\#EA580C\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .text-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .text-\[\#EA580C\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   color: #60a5fa !important;
 }
 
-.site-animated-ui .border-orange-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .border-t-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .border-orange-200:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .border-t-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   border-color: rgba(59, 130, 246, 0.35) !important;
   border-top-color: #1a75ff !important;
 }
 
-.site-animated-ui .from-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .from-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-from: #1460e0 !important;
 }
 
-.site-animated-ui .to-\[\#EA580C\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .to-\[\#EA580C\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-to: #1a75ff !important;
 }
 
-.site-animated-ui .via-\[\#FFE600\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .via-\[\#FFE600\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-via: #60a5fa !important;
 }
 
-.site-animated-ui .to-\[\#EF1A1A\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .from-\[\#EF1A1A\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .to-\[\#EF1A1A\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .from-\[\#EF1A1A\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-from: #1460e0 !important;
   --tw-gradient-to: #1a75ff !important;
 }
