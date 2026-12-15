@@ -677,8 +677,8 @@ export interface BroadcastThemeConfig {
   barStyle?: ScoreboardBarStyle;
 }
 
-const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
-  // ================= LEGACY: 2021-2022 TATA IPL ANIMATED PATTI =================
+export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
+  // ================= FEATURED: 2021-2022 TATA IPL ANIMATED PATTI =================
   {
     id: 'tata-ipl-2022',
     name: 'TATA IPL 2022',
@@ -740,10 +740,10 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isWorldCup: true,
     },
   },
-  // ================= LIGHTNING PREMIER ELECTRIC BLUE & MAGENTA PATTI =================
+  // ================= LIGHTNING PREMIER ELECTRIC BLUE & MAGENTA PATTI (₹79) =================
   {
     id: 'lightning-pro',
-    name: 'Lightning Premier Theme',
+    name: 'Lightning Premier',
     subtitle: 'Electric Royal Blue · Hot Magenta Score Pill · Golden Lightning Broadcast Scoreboard',
     primary: '#002882',
     secondary: '#CC0A7B',
@@ -805,7 +805,7 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
   // ================= CARBON BLACK & CRIMSON RED PRO BROADCAST PATTI =================
   {
     id: 'carbon-red-pro',
-    name: 'Carbon Red Pro Theme',
+    name: 'Carbon Red Pro',
     subtitle: 'Glossy Carbon Black · Metallic Silver Hub · Crimson Red Halftone Broadcast Scoreboard',
     primary: '#09090B',
     secondary: '#DC2626',
@@ -866,17 +866,12 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
   },
 ];
 
-export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
-  ALL_BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro')!,
-  ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
-];
-
 export function getThemePalette(
   themeId: OverlayThemeId | string,
   custom?: { enabled: boolean; primary: string; secondary: string; accent: string }
 ): BroadcastThemeConfig {
   const base =
-    ALL_BROADCAST_THEMES.find((t) => t.id === themeId) ?? BROADCAST_THEMES[0];
+    BROADCAST_THEMES.find((t) => t.id === themeId) ?? BROADCAST_THEMES[0];
   if (custom?.enabled) {
     return {
       ...base,
@@ -1916,7 +1911,7 @@ export function createInitialCricketSuiteState(
       userName: userLabel || uid,
       userEmail: 'stareventlive01@gmail.com',
       userMobile: '9890175727',
-      userTheme: 'carbon-red-pro',
+      userTheme: 'tata-ipl-2022',
       customThemeColors: {
         enabled: false,
         primary: '#303F9F',
