@@ -1,4 +1,4 @@
-import { ArrowLeft, Lock } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useOverlayAccess } from '../context/OverlayAccessContext';
 import { Language, tLang } from '../data/content';
 import { AuthLoginSignupForm } from './AuthLoginSignupForm';
@@ -20,68 +20,58 @@ export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPag
 
   if (!isReady && (!isUnlocked || !session)) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 text-[#F4F4F5]">
-        <div className="bg-[#111116] border border-white/15 rounded-2xl px-8 py-6 text-center space-y-2 shadow-2xl">
-          <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#FFE600]">
-            Star Event Live · Overlay Access
+      <div className="min-h-[75vh] bg-[#060E38] flex items-center justify-center px-4 py-16 text-white">
+        <div className="bg-[#0B174D] border border-white/15 rounded-xl px-8 py-6 text-center space-y-2 shadow-2xl">
+          <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#3B82F6]">
+            Star Event Live · Dashboard
           </p>
-          <p className="text-sm text-zinc-300">Verifying overlay access...</p>
+          <p className="text-sm text-blue-100/80">Verifying access...</p>
         </div>
       </div>
     );
   }
 
-  // Locked Gate: Login & Mobile/Gmail Sign Up
+  // Clean Admin-Provisioned ID & Password Login Page (matching reference layout)
   if (!isUnlocked || !session) {
     return (
-      <div className="min-h-[75vh] text-[#F4F4F5] py-8 sm:py-14 px-3 sm:px-6 lg:px-8">
-        <div className="max-w-lg mx-auto space-y-5">
-          <div className="flex items-center justify-start">
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="btn-glass-pro inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-zinc-100 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
-            >
-              <ArrowLeft className="w-4 h-4 text-[#FFE600]" aria-hidden="true" />
-              <span>
-                {tLang(
-                  {
-                    en: 'Back to Home',
-                    mr: 'मुख्य पृष्ठावर परत जा',
-                    hi: 'होम पेज पर वापस जाएं',
-                    gu: 'હોમ પેજ પર પાછા જાઓ',
-                  },
-                  lang
-                )}
+      <div className="min-h-[82vh] bg-gradient-to-b from-[#07113E] via-[#060E38] to-[#040926] text-white flex flex-col">
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium text-blue-100/85 hover:text-white bg-white/8 hover:bg-white/14 border border-white/15 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
+          >
+            <ArrowLeft className="w-4 h-4 text-[#3B82F6]" aria-hidden="true" />
+            <span>
+              {tLang(
+                {
+                  en: 'Back to Home',
+                  mr: 'मुख्य पृष्ठावर परत जा',
+                  hi: 'होम पेज पर वापस जाएं',
+                  gu: 'હોમ પેજ પર પાછા જાઓ',
+                },
+                lang
+              )}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex-1 flex items-center justify-center px-4 sm:px-6 py-12 sm:py-20">
+          <div className="w-full max-w-[460px] space-y-7">
+            <div className="flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1 text-center">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                Login
+              </h1>
+              <span className="text-base sm:text-lg font-semibold text-[#2563EB]">
+                Access Your Dashboard
               </span>
-            </button>
-          </div>
-
-          <div className="bg-[#111116] border border-[#FFE600]/35 rounded-2xl overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.78)]">
-            <div className="h-1 w-full bg-gradient-to-r from-[#DC2626] via-[#FFE600] to-[#DC2626]" />
-
-            <div className="p-5 sm:p-8 space-y-5">
-              <div className="text-center space-y-2">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-[#DC2626]/20 border border-[#FFE600]/45 flex items-center justify-center">
-                  <Lock className="w-7 h-7 text-[#FFE600]" aria-hidden="true" />
-                </div>
-                <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#FFE600]">
-                  STAR EVENT LIVE · ACCOUNT ACCESS
-                </p>
-                <h1 className="font-display text-2xl sm:text-3xl font-black text-white leading-tight">
-                  Login / Sign Up
-                </h1>
-                <p className="text-xs sm:text-sm text-zinc-400">
-                  Sign up using your Mobile Number or Gmail ID, then log in with your ID &amp; Password to open your live scoreboard dashboard.
-                </p>
-              </div>
-
-              <AuthLoginSignupForm
-                theme="dark"
-                initialLoginId={initialUrlId}
-                idPrefix="overlays-auth"
-              />
             </div>
+
+            <AuthLoginSignupForm
+              theme="navy"
+              initialLoginId={initialUrlId}
+              idPrefix="overlays-auth"
+            />
           </div>
         </div>
       </div>

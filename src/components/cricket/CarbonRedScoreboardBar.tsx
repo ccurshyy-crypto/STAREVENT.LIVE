@@ -61,7 +61,7 @@ function resolveCarbonRedEvent(
   bowlerName: string,
   customCaption?: string
 ): {
-  kind: 'SIX' | 'FOUR' | 'WICKET' | 'OTHER';
+  kind: 'SIX' | 'FOUR' | 'WICKET' | 'WIDE' | 'NOBALL' | 'FREEHIT' | 'OTHER';
   badge: string;
   label: string;
   caption: string;
@@ -109,33 +109,33 @@ function resolveCarbonRedEvent(
   }
   if (normalized === 'NOBALL' || normalized === 'NB') {
     return {
-      kind: 'OTHER',
+      kind: 'NOBALL',
       badge: 'FREE HIT NEXT',
       label: 'NO BALL',
       caption: cleanCaption || `${bowlerName} OVERSTEPPED`,
-      bg: 'linear-gradient(90deg, #050505 0%, #9a3412 24%, #ea580c 50%, #9a3412 76%, #050505 100%)',
+      bg: 'linear-gradient(180deg, #FB923C 0%, #EA580C 46%, #9A3412 58%, #C2410C 82%, #F97316 100%)',
       badgeBg: '#ffffff',
       badgeText: '#09090b',
     };
   }
   if (normalized === 'FREEHIT') {
     return {
-      kind: 'OTHER',
+      kind: 'FREEHIT',
       badge: batTeamCode,
       label: 'FREE HIT',
       caption: cleanCaption || `${strikerName} ON STRIKE`,
-      bg: 'linear-gradient(90deg, #050505 0%, #b91c1c 24%, #ef4444 50%, #b91c1c 76%, #050505 100%)',
-      badgeBg: '#ffffff',
-      badgeText: '#09090b',
+      bg: 'linear-gradient(180deg, #FACC15 0%, #EAB308 42%, #A16207 58%, #CA8A04 82%, #FDE047 100%)',
+      badgeBg: '#09090b',
+      badgeText: '#fef08a',
     };
   }
   if (normalized === 'WIDE' || normalized === 'WD' || normalized === 'WIDEBALL') {
     return {
-      kind: 'OTHER',
+      kind: 'WIDE',
       badge: 'EXTRA RUN',
       label: 'WIDE BALL',
       caption: cleanCaption || `${bowlerName} · RE-BOWL`,
-      bg: 'linear-gradient(90deg, #050505 0%, #15803d 24%, #16a34a 50%, #15803d 76%, #050505 100%)',
+      bg: 'linear-gradient(180deg, #22C55E 0%, #16A34A 46%, #14532D 58%, #15803D 82%, #22C55E 100%)',
       badgeBg: '#ffffff',
       badgeText: '#052e16',
     };
@@ -156,32 +156,35 @@ const BOUNDARY_MARQUEE_REPEATS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 function BroadcastBoundaryMarqueeRibbon({
   word,
   bg,
+  lightText = false,
 }: {
-  word: 'SIX' | 'FOUR' | 'WICKET';
+  word: string;
   bg: string;
+  lightText?: boolean;
 }) {
-  const isWicket = word === 'WICKET';
+  const isLongWord = word.length > 5;
+  const wordGap = word === 'SIX' ? 58 : isLongWord ? 54 : 48;
   const renderStrip = (suffix: string) => (
     <div
       className="flex items-center shrink-0"
       style={{
-        gap: word === 'SIX' ? 58 : isWicket ? 52 : 48,
-        paddingRight: word === 'SIX' ? 58 : isWicket ? 52 : 48,
+        gap: wordGap,
+        paddingRight: wordGap,
       }}
     >
       {BOUNDARY_MARQUEE_REPEATS.map((idx) => (
         <span
           key={`${suffix}-${idx}`}
-          className="font-black uppercase shrink-0 leading-none select-none"
+          className="font-black uppercase shrink-0 leading-none select-none whitespace-nowrap"
           style={{
             fontFamily: "'Oswald', 'Plus Jakarta Sans', system-ui, sans-serif",
-            fontSize: isWicket ? 50 : 54,
+            fontSize: isLongWord ? 48 : 54,
             letterSpacing: word === 'SIX' ? '0.07em' : '0.05em',
-            color: isWicket ? '#FFFFFF' : '#0B0C11',
-            textShadow: isWicket
-              ? '0 3px 10px rgba(0, 0, 0, 0.6)'
+            color: lightText ? '#FFFFFF' : '#0B0C11',
+            textShadow: lightText
+              ? '0 3px 10px rgba(0, 0, 0, 0.58)'
               : '0 1px 0 rgba(255, 240, 214, 0.45), 0 3px 6px rgba(0, 0, 0, 0.22)',
-            transform: isWicket ? 'scaleX(1.1)' : 'scaleX(1.16)',
+            transform: isLongWord ? 'scaleX(1.08)' : 'scaleX(1.16)',
             display: 'inline-block',
           }}
         >
@@ -1034,10 +1037,18 @@ export function CarbonRedScoreboardBar({
         >
           {eventPreset.kind === 'SIX' ||
           eventPreset.kind === 'FOUR' ||
-          eventPreset.kind === 'WICKET' ? (
+          eventPreset.kind === 'WICKET' ||
+          eventPreset.kind === 'WIDE' ||
+          eventPreset.kind === 'NOBALL' ||
+          eventPreset.kind === 'FREEHIT' ? (
             <BroadcastBoundaryMarqueeRibbon
-              word={eventPreset.kind}
+              word={eventPreset.label}
               bg={eventPreset.bg}
+              lightText={
+                eventPreset.kind === 'WICKET' ||
+                eventPreset.kind === 'WIDE' ||
+                eventPreset.kind === 'NOBALL'
+              }
             />
           ) : (
             <div

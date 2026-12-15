@@ -297,6 +297,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
+  const isCarbonRedFullScreenEventActive = Boolean(
+    useCarbonRedProPatti &&
+      overlay.fullScreenEventOverlay &&
+      showTransition &&
+      activeTransition
+  );
 
   const isCompletelyEmpty =
     overlay.bottomScoreMode === 'EMPTY' &&
@@ -1271,7 +1277,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   };
 
   const renderBottomBar = () => {
-    if (isMatchSummaryActive || isCarbonRedFullScreenCardActive) return null;
+    if (
+      isMatchSummaryActive ||
+      isCarbonRedFullScreenCardActive ||
+      isCarbonRedFullScreenEventActive
+    ) {
+      return null;
+    }
 
     if (isCarbonRedVersusWithLogoActive) {
       return (
@@ -2463,7 +2475,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       !activeInn ||
       isMatchSummaryActive ||
       isCarbonRedFullScreenCardActive ||
-      isCarbonRedVersusWithLogoActive
+      isCarbonRedVersusWithLogoActive ||
+      isCarbonRedFullScreenEventActive
     ) {
       return null;
     }
@@ -2878,15 +2891,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       {renderBottomBar()}
 
       {/* Full-Screen Broadcast Sunburst Overlay for Black & White Theme (ONLY when Full Screen toggle is ON) */}
-      {useCarbonRedProPatti &&
-        Boolean(overlay.fullScreenEventOverlay) &&
-        showTransition &&
-        activeTransition && (
-          <CarbonRedFullScreenEventOverlay
-            eventId={activeTransition.id}
-            type={activeTransition.type}
-          />
-        )}
+      {isCarbonRedFullScreenEventActive && activeTransition && (
+        <CarbonRedFullScreenEventOverlay
+          eventId={activeTransition.id}
+          type={activeTransition.type}
+        />
+      )}
 
       {/* Full-Screen 4/6 Boundary Overlay (STRICTLY gated to Lightning Premier Theme only) */}
       {!suppressFullScreenBoundaryOverlay && (

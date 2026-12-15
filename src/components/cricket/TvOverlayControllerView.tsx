@@ -226,33 +226,28 @@ export function TvOverlayControllerView({
   // ================= PROTECTED LOGIN GATE =================
   if (!isUnlocked || !session) {
     return (
-      <div className="min-h-[70vh] flex items-center justify-center py-6 px-3">
-        <div className="w-full max-w-md rounded-2xl wo-card overflow-hidden">
-          <div className="wo-header px-6 py-6 text-center text-white space-y-2">
-            <div className="w-12 h-12 rounded-xl bg-white/20 border border-white/40 flex items-center justify-center mx-auto shadow-sm">
-              <Tv className="w-6 h-6 text-white" aria-hidden="true" />
-            </div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-orange-100">
-              STAR EVENT LIVE
-            </p>
-            <h2 className="font-display font-black text-xl tracking-wide text-white">
-              SCOREBOARD OVERLAY CONTROL
+      <div className="min-h-[72vh] rounded-2xl bg-gradient-to-b from-[#07113E] via-[#060E38] to-[#040926] flex items-center justify-center py-10 px-4">
+        <div className="w-full max-w-[440px] space-y-6">
+          <div className="flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-1 text-center">
+            <h2 className="font-display font-extrabold text-3xl text-white tracking-tight">
+              Login
             </h2>
+            <span className="text-base font-semibold text-[#3B82F6]">
+              Access Your Dashboard
+            </span>
           </div>
 
-          <div className="p-6 space-y-4">
-            <AuthLoginSignupForm
-              theme="light"
-              idPrefix="tv-overlay-auth"
-              onLoginSuccess={(sess) =>
-                onToast(`Signed in as ${sess?.accessId || 'User'}`)
-              }
-            />
+          <AuthLoginSignupForm
+            theme="navy"
+            idPrefix="tv-overlay-auth"
+            onLoginSuccess={(sess) =>
+              onToast(`Signed in as ${sess?.accessId || 'User'}`)
+            }
+          />
 
-            <p className="text-[11px] text-center text-slate-500 pt-1">
-              Note: Public OBS &amp; vMix browser source links continue running live without requiring login.
-            </p>
-          </div>
+          <p className="text-[11px] text-center text-blue-200/70 pt-1">
+            Public OBS &amp; vMix browser source links continue running live without requiring login.
+          </p>
         </div>
       </div>
     );

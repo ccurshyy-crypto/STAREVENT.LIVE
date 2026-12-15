@@ -848,7 +848,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               return {
                 ok: false,
                 error:
-                  'Email login is temporarily unavailable — please click "Continue with Google" below.',
+                  'Invalid Login ID or Password. Please use the credentials provided by Star Event Live Admin.',
               };
             }
             if (msg.includes('ban') || msg.includes('deactivat') || msg.includes('disabled')) {
@@ -859,7 +859,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             }
             return {
               ok: false,
-              error: 'Invalid Email or Password. Or click "Continue with Google" below.',
+              error: 'Invalid Login ID or Password. Please check with Star Event Live Admin.',
             };
           }
 
@@ -937,7 +937,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         } catch {
           return {
             ok: false,
-            error: 'Please click "Continue with Google" below to sign in.',
+            error: 'Invalid Login ID or Password. Please check with Star Event Live Admin.',
           };
         }
       }
@@ -945,7 +945,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         error:
-          'Invalid Login ID or Password. You can sign in with Google below, or create/activate this ID in Admin Panel.',
+          'Invalid Login ID or Password. Please check the credentials created in Admin Panel.',
       };
     },
     []
