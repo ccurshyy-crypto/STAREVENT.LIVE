@@ -668,7 +668,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#3B0207] via-[#1C030C] to-[#070B28] text-[#F4F4F5] py-8 sm:py-14 px-4 sm:px-6 lg:px-8">
+    <div className="site-animated-ui owner-admin-navy min-h-screen bg-gradient-to-br from-[#030A2B] via-[#050E36] to-[#071240] text-white py-8 sm:py-14 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-5">
         <div className="flex items-center justify-between gap-3">
           <button
@@ -676,29 +676,29 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
             onClick={onBackHome}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl overlay-home-btn text-xs sm:text-sm font-semibold transition-all"
           >
-            <ArrowLeft className="w-4 h-4 text-[#FFE600]" aria-hidden="true" />
+            <ArrowLeft className="w-4 h-4 text-[#60A5FA]" aria-hidden="true" />
             <span>Back to Star Event Live</span>
           </button>
 
-          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FFE600]">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#60A5FA]">
             Star Event Live · Owner Admin Panel
           </span>
         </div>
 
         <div className="rounded-2xl overlay-home-card overflow-hidden">
-          <div className="h-1 w-full bg-gradient-to-r from-[#EF1A1A] via-[#FFE600] to-[#EF1A1A]" />
+          <div className="h-1 w-full bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#60A5FA]" />
 
           <div className="p-5 sm:p-8 space-y-5">
             {sessionChecking ? (
               <div className="py-12 text-center space-y-2">
-                <RefreshCw className="w-6 h-6 text-[#FFE600] animate-spin mx-auto" aria-hidden="true" />
-                <p className="text-xs sm:text-sm text-zinc-300 font-semibold">
+                <RefreshCw className="w-6 h-6 text-[#60A5FA] animate-spin mx-auto" aria-hidden="true" />
+                <p className="text-xs sm:text-sm text-blue-100/85 font-semibold">
                   Restoring Owner Admin session...
                 </p>
               </div>
             ) : adminToken ? (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#0B0618]/80 border border-[#FACC15]/25">
+                <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#040B2D]/90 border border-[#3B82F6]/30">
                   <button
                     type="button"
                     onClick={() => setActiveTab('tournament-codes')}
