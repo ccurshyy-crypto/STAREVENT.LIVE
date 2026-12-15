@@ -15,7 +15,7 @@ interface NavbarProps {
   onNavigateOverlays?: () => void;
   onNavigateKabaddi?: () => void;
   onNavigatePackages?: () => void;
-  onNavigateBooking: () => void;
+  onNavigateBooking?: () => void;
   onOpenAccessModal: () => void;
   onOpenOwnerAdmin?: () => void;
 }
@@ -26,7 +26,6 @@ export function Navbar({
   currentPage,
   onNavigateHome,
   onNavigateServices,
-  onNavigateBooking,
   onOpenAccessModal,
   onOpenOwnerAdmin,
 }: NavbarProps) {
@@ -53,19 +52,6 @@ export function Navbar({
               ? 'સેવા'
               : 'Service',
       page: 'services',
-    },
-    {
-      id: 'book',
-      href: '/booking',
-      label:
-        lang === 'mr'
-          ? 'बुकिंग'
-          : lang === 'hi'
-            ? 'बुकिंग'
-            : lang === 'gu'
-              ? 'બુકિંગ'
-              : 'Booking',
-      page: 'booking',
     },
     {
       id: 'booking-calendar',
@@ -106,8 +92,6 @@ export function Navbar({
       onNavigateHome('top');
     } else if (item.page === 'services') {
       onNavigateServices();
-    } else if (item.page === 'booking') {
-      onNavigateBooking();
     } else {
       onNavigateHome(item.id);
     }
@@ -157,7 +141,7 @@ export function Navbar({
           </span>
         </a>
 
-        {/* Zone 2: Desktop Navigation (Home, Service, Booking, Dates) */}
+        {/* Zone 2: Desktop Navigation (Home, Service, Dates) */}
         <nav
           aria-label="Primary navigation"
           className="hidden lg:flex items-center justify-center gap-5 xl:gap-7 2xl:gap-8 text-[13px] xl:text-sm font-semibold text-white min-w-0"
