@@ -1,5 +1,5 @@
 import { type MouseEvent, useState } from 'react';
-import { KeyRound, LockOpen, Menu, Phone, ShieldCheck, X } from 'lucide-react';
+import { KeyRound, LockOpen, Menu, ShieldCheck, X } from 'lucide-react';
 import { useOverlayAccess } from '../context/OverlayAccessContext';
 import { Language, STUDIO_CONTACT, UI_COPY } from '../data/content';
 import { LanguageSwitcher } from './LanguageSwitcher';
@@ -12,9 +12,9 @@ interface NavbarProps {
   currentPage: MainPageRoute;
   onNavigateHome: (sectionId?: string) => void;
   onNavigateServices: () => void;
-  onNavigateOverlays: () => void;
-  onNavigateKabaddi: () => void;
-  onNavigatePackages: () => void;
+  onNavigateOverlays?: () => void;
+  onNavigateKabaddi?: () => void;
+  onNavigatePackages?: () => void;
   onNavigateBooking: () => void;
   onOpenAccessModal: () => void;
   onOpenOwnerAdmin?: () => void;
@@ -26,14 +26,12 @@ export function Navbar({
   currentPage,
   onNavigateHome,
   onNavigateServices,
-  onNavigateOverlays,
-  onNavigateKabaddi,
-  onNavigatePackages,
   onNavigateBooking,
   onOpenAccessModal,
   onOpenOwnerAdmin,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [datesActive, setDatesActive] = useState(false);
   const { session, isUnlocked } = useOverlayAccess();
 
   const navItems: Array<{
@@ -43,17 +41,54 @@ export function Navbar({
     page?: MainPageRoute;
   }> = [
     { id: 'top', href: '/', label: UI_COPY.nav.home[lang], page: 'home' },
-    { id: 'services', href: '/services', label: UI_COPY.nav.services[lang], page: 'services' },
-    { id: 'overlays', href: '/overlays', label: UI_COPY.nav.studio[lang], page: 'overlays' },
     {
-      id: 'kabaddi',
-      href: '/kabaddi',
-      label: lang === 'mr' ? 'कबड्डी' : lang === 'hi' ? 'कबड्डी' : lang === 'gu' ? 'કબડ્ડી' : 'Kabaddi',
-      page: 'kabaddi',
+      id: 'services',
+      href: '/services',
+      label:
+        lang === 'mr'
+          ? 'सेवा'
+          : lang === 'hi'
+            ? 'सेवा'
+            : lang === 'gu'
+              ? 'સેવા'
+              : 'Service',
+      page: 'services',
     },
-    { id: 'packages', href: '/packages', label: UI_COPY.nav.packages[lang], page: 'packages' },
-    { id: 'book', href: '/booking', label: UI_COPY.nav.book[lang], page: 'booking' },
+    {
+      id: 'book',
+      href: '/booking',
+      label:
+        lang === 'mr'
+          ? 'बुकिंग'
+          : lang === 'hi'
+            ? 'बुकिंग'
+            : lang === 'gu'
+              ? 'બુકિંગ'
+              : 'Booking',
+      page: 'booking',
+    },
+    {
+      id: 'booking-calendar',
+      href: '/#booking-calendar',
+      label:
+        lang === 'mr'
+          ? 'तारखा'
+          : lang === 'hi'
+            ? 'तारीखें'
+            : lang === 'gu'
+              ? 'તારીખો'
+              : 'Dates',
+    },
   ];
+
+  const loginLabel =
+    lang === 'mr'
+      ? 'लॉगिन'
+      : lang === 'hi'
+        ? 'लॉगिन'
+        : lang === 'gu'
+          ? 'લૉગિન'
+          : 'Login';
 
   const handleNavClick = (
     e: MouseEvent<HTMLAnchorElement>,
@@ -61,16 +96,16 @@ export function Navbar({
   ) => {
     e.preventDefault();
     setMobileOpen(false);
+    if (item.id === 'booking-calendar') {
+      setDatesActive(true);
+      onNavigateHome('booking-calendar');
+      return;
+    }
+    setDatesActive(false);
     if (item.page === 'home') {
       onNavigateHome('top');
     } else if (item.page === 'services') {
       onNavigateServices();
-    } else if (item.page === 'overlays') {
-      onNavigateOverlays();
-    } else if (item.page === 'kabaddi') {
-      onNavigateKabaddi();
-    } else if (item.page === 'packages') {
-      onNavigatePackages();
     } else if (item.page === 'booking') {
       onNavigateBooking();
     } else {
@@ -89,12 +124,13 @@ export function Navbar({
       </div>
 
       <div className="relative z-10 max-w-[1440px] mx-auto min-h-[60px] sm:min-h-[68px] py-2 px-2.5 sm:px-4 lg:px-6 xl:px-8 flex items-center justify-between gap-2 lg:gap-3">
-        {/* Zone 1: Star Event Live Brand (never clipped on mobile or desktop) */}
+        {/* Zone 1: Star Event Live Brand */}
         <a
           href="/"
           onClick={(e) => {
             e.preventDefault();
             setMobileOpen(false);
+            setDatesActive(false);
             onNavigateHome('top');
           }}
           className="inline-flex items-center gap-1.5 sm:gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600] rounded-xl"
@@ -121,13 +157,18 @@ export function Navbar({
           </span>
         </a>
 
-        {/* Zone 2: Desktop Navigation */}
+        {/* Zone 2: Desktop Navigation (Home, Service, Booking, Dates) */}
         <nav
           aria-label="Primary navigation"
-          className="hidden lg:flex items-center justify-center gap-3.5 xl:gap-5 2xl:gap-6 text-[13px] xl:text-sm font-semibold text-white min-w-0"
+          className="hidden lg:flex items-center justify-center gap-5 xl:gap-7 2xl:gap-8 text-[13px] xl:text-sm font-semibold text-white min-w-0"
         >
           {navItems.map((item) => {
-            const isActive = Boolean(item.page && currentPage === item.page);
+            const isActive =
+              item.id === 'booking-calendar'
+                ? currentPage === 'home' && datesActive
+                : item.page === 'home'
+                  ? currentPage === 'home' && !datesActive
+                  : Boolean(item.page && currentPage === item.page);
             return (
               <a
                 key={item.id}
@@ -146,31 +187,30 @@ export function Navbar({
           })}
         </nav>
 
-        {/* Zone 3: Language + Overlay Access + Call + Mobile Menu */}
+        {/* Zone 3: Language + Login + Admin (Owner Only) + Mobile Menu */}
         <div className="flex items-center gap-1 sm:gap-1.5 xl:gap-2 shrink-0">
           <LanguageSwitcher lang={lang} onChangeLang={onChangeLang} variant="dropdown" />
 
           <button
             type="button"
             onClick={onOpenAccessModal}
-            className={`min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-bold rounded-xl transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
+            className={`min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
               isUnlocked
                 ? 'bg-emerald-950/90 hover:bg-emerald-900 text-emerald-200 border border-emerald-400/45'
-                : 'btn-glass-pro text-zinc-100'
+                : 'btn-primary-pro text-white'
             }`}
           >
             {isUnlocked && session ? (
               <>
                 <LockOpen className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />
-                <span className="max-w-[52px] min-[420px]:max-w-[78px] lg:max-w-[84px] xl:max-w-[110px] truncate font-mono text-[11px] sm:text-xs">
+                <span className="max-w-[68px] min-[420px]:max-w-[90px] lg:max-w-[100px] xl:max-w-[120px] truncate font-mono text-[11px] sm:text-xs">
                   {session.accessId}
                 </span>
               </>
             ) : (
               <>
                 <KeyRound className="w-3.5 h-3.5 text-[#FFE600] shrink-0" aria-hidden="true" />
-                <span className="hidden xl:inline">Unlock Overlays</span>
-                <span className="xl:hidden">Unlock</span>
+                <span>{loginLabel}</span>
               </>
             )}
           </button>
@@ -186,15 +226,6 @@ export function Navbar({
               <span className="sm:hidden">Admin</span>
             </button>
           )}
-
-          <a
-            href={STUDIO_CONTACT.phoneHref}
-            className="btn-primary-pro hidden sm:inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] tabular-nums"
-          >
-            <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden 2xl:inline">{UI_COPY.nav.callCta[lang]}</span>
-            <span className="2xl:hidden">Call</span>
-          </a>
 
           <button
             type="button"
@@ -215,7 +246,12 @@ export function Navbar({
           className="lg:hidden bg-[#070B28]/98 backdrop-blur-md border-t border-[#FFE600]/25 px-4 py-4 space-y-1.5 shadow-2xl"
         >
           {navItems.map((item) => {
-            const isActive = Boolean(item.page && currentPage === item.page);
+            const isActive =
+              item.id === 'booking-calendar'
+                ? currentPage === 'home' && datesActive
+                : item.page === 'home'
+                  ? currentPage === 'home' && !datesActive
+                  : Boolean(item.page && currentPage === item.page);
             return (
               <a
                 key={item.id}
@@ -234,6 +270,27 @@ export function Navbar({
           })}
 
           <div className="pt-2 border-t border-white/10 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onOpenAccessModal();
+              }}
+              className="btn-primary-pro w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold rounded-xl"
+            >
+              {isUnlocked && session ? (
+                <>
+                  <LockOpen className="w-4 h-4 text-emerald-300" aria-hidden="true" />
+                  <span>{session.accessId}</span>
+                </>
+              ) : (
+                <>
+                  <KeyRound className="w-4 h-4 text-[#FFE600]" aria-hidden="true" />
+                  <span>{loginLabel}</span>
+                </>
+              )}
+            </button>
+
             {onOpenOwnerAdmin && (
               <button
                 type="button"
@@ -247,13 +304,6 @@ export function Navbar({
                 <span>Admin Panel</span>
               </button>
             )}
-            <a
-              href={STUDIO_CONTACT.phoneHref}
-              className="btn-primary-pro w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-bold rounded-xl tabular-nums"
-            >
-              <Phone className="w-4 h-4 text-[#FACC15]" aria-hidden="true" />
-              <span>{UI_COPY.nav.callCta[lang]}</span>
-            </a>
           </div>
         </nav>
       )}
