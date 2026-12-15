@@ -34,6 +34,29 @@ interface OverlayAccountDTO {
   updatedAt: string;
 }
 
+function randomAdminInt(maxExclusive: number): number {
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    const arr = new Uint32Array(1);
+    window.crypto.getRandomValues(arr);
+    return arr[0] % maxExclusive;
+  }
+  return Math.floor(Math.random() * maxExclusive);
+}
+
+function generateClientLoginId(): string {
+  const num = 1000 + randomAdminInt(9000);
+  return `STAR-${num}`;
+}
+
+function generateClientPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += chars[randomAdminInt(chars.length)];
+  }
+  return out;
+}
+
 function OverlayAccountsManager({
   adminToken,
   onLockAdmin,
@@ -47,11 +70,18 @@ function OverlayAccountsManager({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Create form
-  const [loginId, setLoginId] = useState('');
-  const [password, setPassword] = useState('');
+  const [loginId, setLoginId] = useState(() => generateClientLoginId());
+  const [password, setPassword] = useState(() => generateClientPassword());
+  const [showCreatePass, setShowCreatePass] = useState(true);
   const [assignedUser, setAssignedUser] = useState('');
   const [uid, setUid] = useState('');
   const [saving, setSaving] = useState(false);
+  const [justCreated, setJustCreated] = useState<{
+    loginId: string;
+    password: string;
+    assignedUser: string;
+  } | null>(null);
+  const [copiedBundle, setCopiedBundle] = useState(false);
 
   // Edit / Reset password modal state
   const [editingAccount, setEditingAccount] = useState<OverlayAccountDTO | null>(null);
@@ -66,6 +96,7 @@ function OverlayAccountsManager({
     setErrorMsg(null);
     try {
       const res = await fetch('/api/admin/overlay-accounts', {
+        credentials: 'include',
         headers: { Authorization: `Bearer ${adminToken}` },
         cache: 'no-store',
       });
@@ -79,12 +110,12 @@ function OverlayAccountsManager({
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Failed to load overlay accounts.');
+        setErrorMsg(data.error || 'Failed to load generated user accounts.');
         return;
       }
       setAccounts(data.accounts || []);
     } catch {
-      setErrorMsg('Network error loading overlay accounts.');
+      setErrorMsg('Network error loading generated user accounts.');
     } finally {
       setLoading(false);
     }
@@ -94,22 +125,31 @@ function OverlayAccountsManager({
     void loadAccounts();
   }, [loadAccounts]);
 
+  const handleAutoGenerate = () => {
+    setLoginId(generateClientLoginId());
+    setPassword(generateClientPassword());
+  };
+
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+    const plainPassSnapshot = password.trim();
+    const assignedSnapshot = assignedUser.trim() || 'Authorized Operator';
     setSaving(true);
     try {
       const res = await fetch('/api/admin/overlay-accounts', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
           Authorization: `Bearer ${adminToken}`,
         },
         body: JSON.stringify({
           loginId,
-          password,
-          assignedUser,
+          password: plainPassSnapshot,
+          assignedUser: assignedSnapshot,
           uid: uid || loginId,
         }),
       });
@@ -119,19 +159,26 @@ function OverlayAccountsManager({
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Could not create overlay login.');
+        setErrorMsg(data.error || 'Could not create user login.');
         return;
       }
+      const createdId = data.account?.loginId || loginId.trim().toUpperCase();
+      setJustCreated({
+        loginId: createdId,
+        password: plainPassSnapshot,
+        assignedUser: data.account?.assignedUser || assignedSnapshot,
+      });
+      setCopiedBundle(false);
       setSuccessMsg(
-        `Created Overlay Login "${data.account?.loginId}" (password securely hashed on server).`
+        `Created Login ID "${createdId}" — ready to use on the Login page.`
       );
-      setLoginId('');
-      setPassword('');
+      setLoginId(generateClientLoginId());
+      setPassword(generateClientPassword());
       setAssignedUser('');
       setUid('');
       await loadAccounts();
     } catch {
-      setErrorMsg('Network error creating overlay login.');
+      setErrorMsg('Network error creating user login.');
     } finally {
       setSaving(false);
     }
@@ -144,8 +191,10 @@ function OverlayAccountsManager({
         `/api/admin/overlay-accounts/${encodeURIComponent(acct.loginId)}`,
         {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             Authorization: `Bearer ${adminToken}`,
           },
           body: JSON.stringify({ isActive: !acct.isActive }),
@@ -155,7 +204,7 @@ function OverlayAccountsManager({
         await loadAccounts();
       }
     } catch {
-      setErrorMsg('Failed to update overlay account status.');
+      setErrorMsg('Failed to update user account status.');
     }
   };
 
@@ -168,8 +217,10 @@ function OverlayAccountsManager({
         `/api/admin/overlay-accounts/${encodeURIComponent(editingAccount.loginId)}`,
         {
           method: 'PATCH',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
             Authorization: `Bearer ${adminToken}`,
           },
           body: JSON.stringify({
@@ -186,7 +237,7 @@ function OverlayAccountsManager({
       }
       setEditingAccount(null);
       setEditNewPassword('');
-      setSuccessMsg(`Updated Overlay Login "${editingAccount.loginId}".`);
+      setSuccessMsg(`Updated Login "${editingAccount.loginId}".`);
       await loadAccounts();
     } catch {
       setErrorMsg('Network error updating account.');
@@ -198,14 +249,18 @@ function OverlayAccountsManager({
     try {
       const res = await fetch(`/api/admin/overlay-accounts/${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${adminToken}` },
+        credentials: 'include',
+        headers: {
+          'X-Requested-With': 'XMLHttpRequest',
+          Authorization: `Bearer ${adminToken}`,
+        },
       });
       if (res.ok) {
         setConfirmDeleteId(null);
         await loadAccounts();
       }
     } catch {
-      setErrorMsg('Failed to revoke overlay account.');
+      setErrorMsg('Failed to revoke user account.');
     }
   };
 
@@ -265,72 +320,125 @@ function OverlayAccountsManager({
         </div>
       )}
 
+      {justCreated && (
+        <div className="rounded-xl bg-[#071E36] border border-emerald-400/50 p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+              New User Login Ready — Share With Client
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                const text = `Star Event Live Login\nID: ${justCreated.loginId}\nPassword: ${justCreated.password}`;
+                navigator.clipboard?.writeText(text).catch(() => {});
+                setCopiedBundle(true);
+                window.setTimeout(() => setCopiedBundle(false), 1800);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] text-white text-xs font-bold"
+            >
+              {copiedBundle ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedBundle ? 'Copied!' : 'Copy ID & Password'}</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono">
+            <div className="rounded-lg bg-[#040B2D] border border-[#3B82F6]/30 px-3 py-2">
+              <span className="text-[#93C5FD]/70 block text-[10px]">LOGIN ID</span>
+              <span className="text-white font-bold">{justCreated.loginId}</span>
+            </div>
+            <div className="rounded-lg bg-[#040B2D] border border-[#3B82F6]/30 px-3 py-2">
+              <span className="text-[#93C5FD]/70 block text-[10px]">PASSWORD</span>
+              <span className="text-emerald-300 font-bold">{justCreated.password}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
       <form
         onSubmit={handleCreate}
-        className="rounded-xl bg-[#09090D] border border-[#FFE600]/30 p-4 space-y-3.5"
+        className="rounded-xl bg-[#050E36] border border-[#3B82F6]/35 p-4 space-y-3.5"
       >
-        <p className="text-xs font-bold uppercase tracking-wider text-[#FFE600]">
-          Create Overlay Controller Login
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#60A5FA]">
+            Generate User Login ID &amp; Password
+          </p>
+          <button
+            type="button"
+            onClick={handleAutoGenerate}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/40 text-[11px] font-bold text-[#93C5FD] hover:text-white transition-colors"
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Auto-Generate ID &amp; Pass</span>
+          </button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="block text-[11px] font-semibold text-zinc-400">
-              Overlay Login ID *
+            <label className="block text-[11px] font-semibold text-[#93C5FD]">
+              User Login ID *
             </label>
             <input
               type="text"
               required
               value={loginId}
               onChange={(e) => setLoginId(e.target.value.toUpperCase())}
-              placeholder="e.g. OVL-BHARAT01"
-              className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono text-[#FFE600] uppercase"
+              placeholder="e.g. STAR-2045"
+              className="w-full px-3 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs font-mono text-white uppercase"
             />
           </div>
           <div className="space-y-1">
-            <label className="block text-[11px] font-semibold text-zinc-400">
-              Password (min 6 chars) *
+            <label className="block text-[11px] font-semibold text-[#93C5FD]">
+              Password (min 4 chars) *
             </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Set operator password"
-              className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs text-white"
-            />
+            <div className="relative">
+              <input
+                type={showCreatePass ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Set user password"
+                className="w-full pl-3 pr-9 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs font-mono text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCreatePass((v) => !v)}
+                aria-label={showCreatePass ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#93C5FD] hover:text-white"
+              >
+                {showCreatePass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </button>
+            </div>
           </div>
           <div className="space-y-1">
-            <label className="block text-[11px] font-semibold text-zinc-400">
-              Assigned User Name
+            <label className="block text-[11px] font-semibold text-[#93C5FD]">
+              Client / Operator Name
             </label>
             <input
               type="text"
               value={assignedUser}
               onChange={(e) => setAssignedUser(e.target.value)}
               placeholder="e.g. Bharat Nirguda"
-              className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs text-white"
+              className="w-full px-3 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs text-white"
             />
           </div>
           <div className="space-y-1">
-            <label className="block text-[11px] font-semibold text-zinc-400">
-              Assigned Workspace UID (optional)
+            <label className="block text-[11px] font-semibold text-[#93C5FD]">
+              Workspace UID (optional)
             </label>
             <input
               type="text"
               value={uid}
               onChange={(e) => setUid(e.target.value.toUpperCase())}
-              placeholder="e.g. STAR-101"
-              className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono text-white uppercase"
+              placeholder="Same as Login ID if blank"
+              className="w-full px-3 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs font-mono text-white uppercase"
             />
           </div>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF8C00] hover:bg-[#E87500] disabled:opacity-60 text-white font-display font-bold text-xs uppercase tracking-wide"
+          className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white font-display font-bold text-xs uppercase tracking-wide shadow-[0_6px_20px_rgba(26,117,255,0.35)]"
         >
-          <Plus className="w-4 h-4 text-[#FFE600]" />
-          <span>{saving ? 'Creating...' : 'Create Overlay Controller Account'}</span>
+          <Plus className="w-4 h-4 text-white" />
+          <span>{saving ? 'Generating...' : 'Create User ID & Password'}</span>
         </button>
       </form>
 
@@ -528,15 +636,15 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    'tournament-codes' | 'access-keys' | 'overlay-accounts' | 'generate-users' | 'payments'
+    'overlay-accounts' | 'access-keys' | 'tournament-codes' | 'generate-users' | 'payments'
   >(() => {
-    if (typeof window === 'undefined') return 'tournament-codes';
+    if (typeof window === 'undefined') return 'overlay-accounts';
     try {
       const saved = window.sessionStorage.getItem('starevent_owner_admin_tab_v1');
       if (
-        saved === 'tournament-codes' ||
-        saved === 'access-keys' ||
         saved === 'overlay-accounts' ||
+        saved === 'access-keys' ||
+        saved === 'tournament-codes' ||
         saved === 'generate-users' ||
         saved === 'payments'
       ) {
@@ -545,7 +653,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
     } catch {
       // ignore storage read error
     }
-    return 'tournament-codes';
+    return 'overlay-accounts';
   });
 
   useEffect(() => {
@@ -557,7 +665,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
     }
   }, [activeTab]);
 
-  const [clientInput, setClientInput] = useState('');
   const [accessIdInput, setAccessIdInput] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -602,12 +709,11 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const handleOwnerLogin = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    const trimmedClient = clientInput.trim();
     const trimmedAccessId = accessIdInput.trim();
     const trimmedPassword = password.trim();
 
-    if (!trimmedClient || !trimmedAccessId || !trimmedPassword) {
-      setErrorMsg('Please enter Client, Access ID, and Password.');
+    if (!trimmedAccessId || !trimmedPassword) {
+      setErrorMsg('Please enter your Admin ID and Password.');
       return;
     }
 
@@ -621,7 +727,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
           'X-Requested-With': 'XMLHttpRequest',
         },
         body: JSON.stringify({
-          client: trimmedClient,
           accessId: trimmedAccessId,
           password: trimmedPassword,
         }),
@@ -633,7 +738,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
       } | null;
 
       if (!res.ok || !data?.ok || !data.token) {
-        setErrorMsg(data?.error || 'Access denied. Invalid Owner Admin credentials.');
+        setErrorMsg(data?.error || 'Access denied. Invalid Owner Admin ID or Password.');
         return;
       }
       setAdminToken(data.token);
@@ -648,7 +753,6 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const handleLockAdmin = async () => {
     const token = adminToken;
     setAdminToken(null);
-    setClientInput('');
     setAccessIdInput('');
     setPassword('');
     if (token) {
@@ -701,8 +805,30 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                 <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#040B2D]/90 border border-[#3B82F6]/30">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('tournament-codes')}
+                    onClick={() => setActiveTab('overlay-accounts')}
                     className={`flex-1 min-w-[185px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                      activeTab === 'overlay-accounts'
+                        ? 'overlay-home-btn-active text-white'
+                        : 'overlay-home-btn'
+                    }`}
+                  >
+                    Generate User ID &amp; Pass
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('access-keys')}
+                    className={`flex-1 min-w-[170px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                      activeTab === 'access-keys'
+                        ? 'overlay-home-btn-active text-white'
+                        : 'overlay-home-btn'
+                    }`}
+                  >
+                    Firebase Access Keys
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('tournament-codes')}
+                    className={`flex-1 min-w-[165px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
                       activeTab === 'tournament-codes'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -712,30 +838,8 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActiveTab('access-keys')}
-                    className={`flex-1 min-w-[180px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
-                      activeTab === 'access-keys'
-                        ? 'overlay-home-btn-active text-white'
-                        : 'overlay-home-btn'
-                    }`}
-                  >
-                    Create User ID &amp; Password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('overlay-accounts')}
-                    className={`flex-1 min-w-[160px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
-                      activeTab === 'overlay-accounts'
-                        ? 'overlay-home-btn-active text-white'
-                        : 'overlay-home-btn'
-                    }`}
-                  >
-                    Overlay Accounts
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setActiveTab('generate-users')}
-                    className={`flex-1 min-w-[160px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[155px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
                       activeTab === 'generate-users'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -746,7 +850,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="button"
                     onClick={() => setActiveTab('payments')}
-                    className={`flex-1 min-w-[160px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[155px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
                       activeTab === 'payments'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -756,15 +860,15 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   </button>
                 </div>
 
-                {activeTab === 'tournament-codes' ? (
-                  <AdminTournamentCodesPanel
+                {activeTab === 'overlay-accounts' ? (
+                  <OverlayAccountsManager
                     adminToken={adminToken}
                     onLockAdmin={() => void handleLockAdmin()}
                   />
                 ) : activeTab === 'access-keys' ? (
                   <AdminAccessKeysPanel onLockAdmin={() => void handleLockAdmin()} />
-                ) : activeTab === 'overlay-accounts' ? (
-                  <OverlayAccountsManager
+                ) : activeTab === 'tournament-codes' ? (
+                  <AdminTournamentCodesPanel
                     adminToken={adminToken}
                     onLockAdmin={() => void handleLockAdmin()}
                   />
@@ -783,17 +887,17 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
             ) : (
               <div className="max-w-md mx-auto space-y-5">
                 <div className="text-center space-y-2">
-                  <div className="w-12 h-12 mx-auto rounded-xl bg-[#DC2626]/20 border border-[#FFE600]/45 flex items-center justify-center">
-                    <ShieldCheck className="w-6 h-6 text-[#FFE600]" aria-hidden="true" />
+                  <div className="w-12 h-12 mx-auto rounded-xl bg-[#0A1852] border border-[#3B82F6]/45 flex items-center justify-center">
+                    <ShieldCheck className="w-6 h-6 text-[#60A5FA]" aria-hidden="true" />
                   </div>
-                  <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#FFE600]">
-                    STAR EVENT LIVE · OWNER ONLY
+                  <p className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#60A5FA]">
+                    STAR EVENT LIVE · OWNER ADMIN
                   </p>
                   <h1 className="font-display text-2xl font-black text-white">
-                    Owner Admin Verification
+                    Owner Admin Login
                   </h1>
-                  <p className="text-xs sm:text-sm text-zinc-400">
-                    Enter your exact Owner Client Name, Access ID, and Password to unlock the Admin Panel.
+                  <p className="text-xs sm:text-sm text-[#93C5FD]/80">
+                    Enter your Owner Admin ID and Password to open the Admin Panel and generate client Login IDs.
                   </p>
                 </div>
 
@@ -809,28 +913,10 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                 <form onSubmit={handleOwnerLogin} className="space-y-4">
                   <div className="space-y-1.5">
                     <label
-                      htmlFor="owner-admin-client"
-                      className="block text-xs font-bold uppercase tracking-wider text-zinc-300"
-                    >
-                      Client Name
-                    </label>
-                    <input
-                      id="owner-admin-client"
-                      type="text"
-                      autoComplete="organization"
-                      value={clientInput}
-                      onChange={(e) => setClientInput(e.target.value)}
-                      placeholder="Enter owner client name"
-                      className="w-full px-4 py-3 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm font-mono uppercase text-white placeholder:text-zinc-500"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
                       htmlFor="owner-admin-access-id"
-                      className="block text-xs font-bold uppercase tracking-wider text-zinc-300"
+                      className="block text-xs font-bold uppercase tracking-wider text-[#BFDBFE]"
                     >
-                      Access ID
+                      Admin ID
                     </label>
                     <input
                       id="owner-admin-access-id"
@@ -838,15 +924,15 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                       autoComplete="username"
                       value={accessIdInput}
                       onChange={(e) => setAccessIdInput(e.target.value)}
-                      placeholder="Enter owner access ID"
-                      className="w-full px-4 py-3 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm font-mono uppercase text-white placeholder:text-zinc-500"
+                      placeholder="Enter Owner Admin ID"
+                      className="w-full px-4 py-3 rounded-xl bg-[#EDF2FA] border border-[#3B82F6]/40 focus:border-[#1A75FF] focus:ring-2 focus:ring-[#1A75FF]/30 focus:outline-none text-sm font-mono font-semibold uppercase text-[#0B132B] placeholder:text-slate-400"
                     />
                   </div>
 
                   <div className="space-y-1.5">
                     <label
                       htmlFor="owner-admin-password"
-                      className="block text-xs font-bold uppercase tracking-wider text-zinc-300"
+                      className="block text-xs font-bold uppercase tracking-wider text-[#BFDBFE]"
                     >
                       Password
                     </label>
@@ -857,14 +943,14 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter owner admin password"
-                        className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-sm text-white placeholder:text-zinc-500"
+                        placeholder="Enter Owner Admin Password"
+                        className="w-full pl-4 pr-11 py-3 rounded-xl bg-[#EDF2FA] border border-[#3B82F6]/40 focus:border-[#1A75FF] focus:ring-2 focus:ring-[#1A75FF]/30 focus:outline-none text-sm font-semibold text-[#0B132B] placeholder:text-slate-400"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-zinc-400 hover:text-white"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-900"
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
@@ -874,7 +960,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl btn-gold-pro disabled:opacity-60 text-[#070B28] font-display font-black text-sm uppercase tracking-wide transition-colors"
+                    className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white font-display font-black text-sm uppercase tracking-wide shadow-[0_8px_24px_rgba(26,117,255,0.4)] transition-colors"
                   >
                     <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{submitting ? 'Verifying...' : 'Open Admin Panel'}</span>

@@ -233,15 +233,15 @@ async function fetchFirestoreAccessAccount(
 // Server-side process.env overrides (OWNER_ADMIN_CLIENT, OWNER_ADMIN_ACCESS_ID, OWNER_ADMIN_PASSWORD/ADMIN_PASSCODE)
 // take precedence if configured in Settings -> Secrets.
 const LOCKED_OWNER_TUPLE_HASH = {
-  salt: '4b158288288ed7f28fb8e1daff2f0f15',
+  salt: '2688b9f723649ff5688341f15adb79b0',
   hashHex:
-    '99691d7a1e755677591ffa79b99d8a9fe5859ba54ac0b3303b3f778d4bf715afb63b386d66378c420eb31ba116445dd7d4bc25ad61cfb9848f676c51fe9fb397',
+    '49edcf1b63f466b5bf2ac2047829d00223a37bd353f3868243b54e72daf62c0d94ebf97489eb4f531033d98ce886bb46badad5ecd1ccd702f57d43e328033783',
 } as const;
 
 const LOCKED_OWNER_PAIR_HASH = {
-  salt: '8323492ff633da03ddf6ba733b7282da',
+  salt: 'deace431bfbc5eea2411a7ef72c9aa0b',
   hashHex:
-    '4a54d8ee4f34afb906c3090e822ace0acaa68031073d4b5d43fef2ce9fb9248907baa64c06f01a82b215fafd67fa1d9c8d2dbed4ba4e19faa189b31efe9577c9',
+    'c92314dc0b2ac05c8be8b930cb5fc00e6939aaea23504d13970b345dee3a4df2a76ed854ab2f96482fd401431ef85f3cebf2480ae3d76dbff52e3157ac5da783',
 } as const;
 
 const PUBLIC_HOME_REDIRECT_URL = 'https://starevent.live/';
@@ -260,7 +260,46 @@ interface OverlayAccountRecord {
   updatedAt: string;
 }
 
+const OVERLAY_ACCOUNTS_STORE_PATH = path.join('/tmp', 'starevent-overlay-accounts.json');
 const overlayAccounts = new Map<string, OverlayAccountRecord>();
+let overlayAccountsDiskLoaded = false;
+
+function ensureOverlayAccountsLoaded(): void {
+  if (overlayAccountsDiskLoaded) return;
+  overlayAccountsDiskLoaded = true;
+  try {
+    if (!fs.existsSync(OVERLAY_ACCOUNTS_STORE_PATH)) return;
+    const raw = fs.readFileSync(OVERLAY_ACCOUNTS_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return;
+    for (const item of parsed) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as OverlayAccountRecord).loginId === 'string' &&
+        typeof (item as OverlayAccountRecord).salt === 'string' &&
+        typeof (item as OverlayAccountRecord).hashHex === 'string'
+      ) {
+        const rec = item as OverlayAccountRecord;
+        overlayAccounts.set(rec.loginId.toUpperCase(), rec);
+      }
+    }
+  } catch {
+    // Non-fatal if /tmp store is unavailable
+  }
+}
+
+function persistOverlayAccountsToDisk(): void {
+  try {
+    const list = Array.from(overlayAccounts.values());
+    fs.writeFileSync(OVERLAY_ACCOUNTS_STORE_PATH, JSON.stringify(list), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // Non-fatal on read-only filesystems
+  }
+}
 
 // Self-service registered user accounts (Mobile Number or Gmail ID)
 // Stored ONLY with non-PII SHA-256 lookupKey and per-user salted scrypt password hash (NEVER plaintext).
@@ -618,6 +657,7 @@ function verifySignedToken(
       return { valid: false };
     }
     if (expectedRole === 'overlay_controller' && parsed.loginId) {
+      ensureOverlayAccountsLoaded();
       const acct = overlayAccounts.get(parsed.loginId);
       if (acct && !acct.isActive) return { valid: false };
     }
@@ -2901,7 +2941,6 @@ export function createApiApp(): express.Express {
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
 
     if (
-      !client ||
       !accessId ||
       !password ||
       client.length > 64 ||
@@ -2910,29 +2949,34 @@ export function createApiApp(): express.Express {
     ) {
       res.status(400).json({
         ok: false,
-        error: 'Client, Access ID, and Password are all required.',
+        error: 'Admin ID and Password are required.',
       });
       return;
     }
 
-    if (!verifyOwnerAdminTriple(client, accessId, password)) {
+    const validPair = verifyOwnerAdminPair(accessId, password);
+    const validTriple = client ? verifyOwnerAdminTriple(client, accessId, password) : false;
+
+    if (!validPair && !validTriple) {
       res.status(401).json({
         ok: false,
-        error: 'Access denied. Invalid Owner Admin credentials.',
+        error: 'Access denied. Invalid Owner Admin ID or Password.',
       });
       return;
     }
 
     resetRateLimit(ip);
+    const overrides = getConfiguredOwnerOverrides();
+    const resolvedClient = (client || overrides.client || 'STAREVENTLIVE').toUpperCase();
     const gateToken = issueSignedToken({
       role: 'owner_gate',
       loginId: accessId.toUpperCase(),
-      assignedUser: client.toUpperCase(),
+      assignedUser: resolvedClient,
     });
     const token = issueSignedToken({
       role: 'owner_admin',
       loginId: accessId.toUpperCase(),
-      assignedUser: client.toUpperCase(),
+      assignedUser: resolvedClient,
     });
     setOwnerGateCookie(res, gateToken);
     setOwnerAdminCookie(res, token);
@@ -3008,6 +3052,7 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/admin/overlay-accounts', requireOwnerAdmin, (_req, res) => {
+    ensureOverlayAccountsLoaded();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -3016,6 +3061,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/overlay-accounts', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.body?.loginId);
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
     const assignedUser =
@@ -3027,19 +3073,19 @@ export function createApiApp(): express.Express {
     if (loginId.length < 3) {
       res.status(400).json({
         ok: false,
-        error: 'Overlay Login ID must be at least 3 characters (letters, numbers, - or _).',
+        error: 'Login ID must be at least 3 characters (letters, numbers, - or _).',
       });
       return;
     }
-    if (password.length < 6 || password.length > 128) {
+    if (password.length < 4 || password.length > 128) {
       res.status(400).json({
         ok: false,
-        error: 'Overlay password must be between 6 and 128 characters.',
+        error: 'Password must be between 4 and 128 characters.',
       });
       return;
     }
     if (overlayAccounts.has(loginId)) {
-      res.status(409).json({ ok: false, error: `Overlay Login ID "${loginId}" already exists.` });
+      res.status(409).json({ ok: false, error: `Login ID "${loginId}" already exists.` });
       return;
     }
 
@@ -3056,16 +3102,18 @@ export function createApiApp(): express.Express {
       updatedAt: nowIso,
     };
     overlayAccounts.set(loginId, record);
+    persistOverlayAccountsToDisk();
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(201).json({ ok: true, account: serializeOverlayAccount(record) });
   });
 
   app.patch('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.params.loginId);
     const existing = overlayAccounts.get(loginId);
     if (!existing) {
-      res.status(404).json({ ok: false, error: 'Overlay account not found.' });
+      res.status(404).json({ ok: false, error: 'Account not found.' });
       return;
     }
 
@@ -3080,10 +3128,10 @@ export function createApiApp(): express.Express {
     }
     if (typeof req.body?.newPassword === 'string' && req.body.newPassword.trim().length > 0) {
       const nextPass = req.body.newPassword.trim();
-      if (nextPass.length < 6 || nextPass.length > 128) {
+      if (nextPass.length < 4 || nextPass.length > 128) {
         res.status(400).json({
           ok: false,
-          error: 'New password must be between 6 and 128 characters.',
+          error: 'New password must be between 4 and 128 characters.',
         });
         return;
       }
@@ -3093,17 +3141,20 @@ export function createApiApp(): express.Express {
     }
     existing.updatedAt = new Date().toISOString();
     overlayAccounts.set(loginId, existing);
+    persistOverlayAccountsToDisk();
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, account: serializeOverlayAccount(existing) });
   });
 
   app.delete('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.params.loginId);
     if (!overlayAccounts.delete(loginId)) {
-      res.status(404).json({ ok: false, error: 'Overlay account not found.' });
+      res.status(404).json({ ok: false, error: 'Account not found.' });
       return;
     }
+    persistOverlayAccountsToDisk();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
@@ -3479,6 +3530,7 @@ export function createApiApp(): express.Express {
   // 3. SEPARATE SCOREBOARD OVERLAY CONTROL AUTH (PRIVATE CONTROLLER GATE)
   // =========================================================================
   app.get('/api/overlay-auth/status', (_req, res) => {
+    ensureOverlayAccountsLoaded();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       hasOverlayAccounts: overlayAccounts.size > 0,
@@ -3502,6 +3554,7 @@ export function createApiApp(): express.Express {
     }
 
     // 1. Check dedicated hashed overlay accounts first
+    ensureOverlayAccountsLoaded();
     const account = overlayAccounts.get(loginId);
     if (account) {
       if (!account.isActive) {
@@ -3728,9 +3781,16 @@ export function createApiApp(): express.Express {
         loginId: canonicalUid,
         assignedUser: ownerLabel,
       });
+      const ownerAdminToken = issueSignedToken({
+        role: 'owner_admin',
+        uid: canonicalUid,
+        loginId: canonicalUid,
+        assignedUser: ownerLabel,
+      });
 
       setCustomerSessionCookie(res, customerToken);
       setOwnerGateCookie(res, ownerGateToken);
+      setOwnerAdminCookie(res, ownerAdminToken);
       res.json({
         ok: true,
         token: customerToken,
@@ -3743,6 +3803,7 @@ export function createApiApp(): express.Express {
     }
 
     // 1.5. Check server-side scrypt-hashed Overlay Accounts (works even when Supabase is unavailable)
+    ensureOverlayAccountsLoaded();
     const normalizedOverlayId = sanitizeLoginId(loginId);
     const serverOverlayAccount = normalizedOverlayId
       ? overlayAccounts.get(normalizedOverlayId)
