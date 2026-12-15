@@ -15,6 +15,7 @@ import {
   auth as firebaseAuth,
   signInWithGooglePopup,
   signOutFirebaseAuth,
+  subscribeFirebaseAuth,
 } from '../firebase';
 import {
   getFirebaseAccessAccountById,
@@ -245,13 +246,96 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // Re-verify active session against Supabase overlay_access_keys (or Supabase Auth) on load
+  // Re-verify active session on load without logging out active users during hydration or Supabase downtime
   useEffect(() => {
     let active = true;
 
+    const waitForFirebaseAuthUser = () =>
+      new Promise<typeof firebaseAuth.currentUser>((resolve) => {
+        if (firebaseAuth.currentUser) {
+          resolve(firebaseAuth.currentUser);
+          return;
+        }
+        let settled = false;
+        let unsub: (() => void) | null = null;
+        const timer = window.setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            if (unsub) unsub();
+            resolve(firebaseAuth.currentUser);
+          }
+        }, 2500);
+        unsub = subscribeFirebaseAuth((user) => {
+          if (!settled) {
+            settled = true;
+            window.clearTimeout(timer);
+            if (unsub) unsub();
+            resolve(user);
+          }
+        });
+      });
+
+    const syncFirebaseSessionWithServer = async (
+      fbUser: NonNullable<typeof firebaseAuth.currentUser>,
+      existingSession: UnlockedOverlaySession | null
+    ): Promise<boolean> => {
+      try {
+        const idToken = await fbUser.getIdToken();
+        const syncRes = await fetch('/api/customer-auth/sync-firebase', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+        });
+        const syncJson = (await syncRes.json().catch(() => null)) as {
+          ok?: boolean;
+          token?: string;
+          customerId?: string;
+          normalizedUserKey?: string;
+          email?: string;
+          label?: string;
+          isOwnerAccount?: boolean;
+          ownerGateToken?: string;
+        } | null;
+        if (!active) return true;
+        if (syncRes.ok && syncJson?.ok && syncJson.customerId) {
+          if (typeof syncJson.token === 'string') {
+            setCustomerBearerToken(syncJson.token);
+          }
+          const isOwner = syncJson.isOwnerAccount === true;
+          setIsOwnerAccount(isOwner);
+          setOwnerGateToken(
+            isOwner && typeof syncJson.ownerGateToken === 'string'
+              ? syncJson.ownerGateToken
+              : ''
+          );
+          const fbEmail = syncJson.email || fbUser.email?.trim().toLowerCase() || undefined;
+          const refreshed: UnlockedOverlaySession = {
+            accessId: syncJson.customerId,
+            label: syncJson.label || fbUser.displayName || fbEmail || syncJson.customerId,
+            unlockedAt: existingSession?.unlockedAt || Date.now(),
+            authType: 'firebase_auth',
+            userId: fbUser.uid,
+            email: fbEmail,
+            normalizedUserKey: normalizeCloudUserKey(
+              syncJson.normalizedUserKey || fbEmail || syncJson.customerId
+            ),
+          };
+          setSession(refreshed);
+          persistSession(refreshed);
+          return true;
+        }
+      } catch {
+        // Fall through so client session still stays intact
+      }
+      return false;
+    };
+
     const verifySession = async () => {
       try {
-        // 0. Always check server-verified HttpOnly owner gate cookie (never trust localStorage)
+        // 0. Always check server-verified HttpOnly owner gate cookie (never trust localStorage for admin privileges)
         let serverOwnerAuthorized = false;
         try {
           const gateRes = await fetch('/api/admin/gate-status', {
@@ -299,21 +383,28 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         const supabase = getSupabaseClient();
         const current = loadStoredSession();
 
-        // 1. If stored session is an access_key session, re-verify via server / Firebase first
+        // 1. If stored session is an access_key session (Mobile/Gmail signup, Access ID, Overlay Account, Owner Admin)
         if (current && current.authType === 'access_key') {
-          if (
-            serverOwnerAuthorized ||
-            (serverSession?.authenticated &&
-              typeof serverSession.customerId === 'string' &&
-              serverSession.customerId.trim().toLowerCase() === current.accessId.trim().toLowerCase())
-          ) {
+          const serverMatchesCurrent = Boolean(
+            serverSession?.authenticated &&
+              ((typeof serverSession.customerId === 'string' &&
+                serverSession.customerId.trim().toLowerCase() ===
+                  current.accessId.trim().toLowerCase()) ||
+                (typeof serverSession.normalizedUserKey === 'string' &&
+                  serverSession.normalizedUserKey.trim().toLowerCase() ===
+                    getSessionCloudUserKey(current).toLowerCase()))
+          );
+
+          if (serverOwnerAuthorized || serverMatchesCurrent) {
             const refreshedSession: UnlockedOverlaySession = {
               ...current,
               label:
                 typeof serverSession?.label === 'string' && serverSession.label.trim()
                   ? serverSession.label.trim()
                   : current.label,
-              normalizedUserKey: normalizeCloudUserKey(current.email || current.accessId),
+              normalizedUserKey: normalizeCloudUserKey(
+                serverSession?.normalizedUserKey || current.email || current.accessId
+              ),
             };
             setSession(refreshedSession);
             persistSession(refreshedSession);
@@ -321,7 +412,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           }
 
           const cleanId = current.accessId.trim();
-          // Check Firebase Firestore accessAccounts before falling back to legacy Supabase
+          // Check Firebase Firestore accessAccounts: only sign out if explicitly marked inactive
           try {
             const fbAcct = await getFirebaseAccessAccountById(cleanId);
             if (!active) return;
@@ -343,9 +434,11 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               return;
             }
           } catch {
-            // Non-fatal; continue to legacy fallback
+            // Non-fatal; keep session intact
           }
 
+          // Check legacy Supabase overlay_access_keys ONLY for explicit deactivation (never clear if row is absent,
+          // because Mobile/Gmail self-registered accounts and server accounts are not stored in Supabase)
           try {
             const { data, error } = await supabase
               .from(SUPABASE_ACCESS_KEYS_TABLE)
@@ -354,8 +447,8 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
 
             if (!active) return;
 
-            if (!error) {
-              const rows = (Array.isArray(data) ? data : []) as Array<{
+            if (!error && Array.isArray(data)) {
+              const rows = data as Array<{
                 access_id: string;
                 label: string | null;
                 is_active: boolean;
@@ -364,171 +457,153 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 (r) => String(r.access_id || '').trim().toLowerCase() === cleanId.toLowerCase()
               );
 
-              if (!exactRow || exactRow.is_active !== true) {
-                setSession(null);
-                persistSession(null);
-              } else {
-                const cleanAccessId = String(exactRow.access_id).trim();
-                const refreshed: UnlockedOverlaySession = {
-                  accessId: cleanAccessId,
-                  label: typeof exactRow.label === 'string' ? exactRow.label : '',
-                  unlockedAt: current.unlockedAt,
-                  authType: 'access_key',
-                  normalizedUserKey: normalizeCloudUserKey(cleanAccessId),
-                };
-                setSession(refreshed);
-                persistSession(refreshed);
+              if (exactRow) {
+                if (exactRow.is_active === false) {
+                  setSession(null);
+                  persistSession(null);
+                } else {
+                  const cleanAccessId = String(exactRow.access_id).trim();
+                  const refreshed: UnlockedOverlaySession = {
+                    accessId: cleanAccessId,
+                    label: typeof exactRow.label === 'string' ? exactRow.label : current.label,
+                    unlockedAt: current.unlockedAt,
+                    authType: 'access_key',
+                    normalizedUserKey: normalizeCloudUserKey(cleanAccessId),
+                  };
+                  setSession(refreshed);
+                  persistSession(refreshed);
+                }
+                return;
               }
             }
           } catch {
-            // Keep cached session if offline
+            // Keep cached session if Supabase is unavailable or paused
           }
-          return;
-        }
 
-        // 1.5. Check active Firebase Auth (Google) session
-        const activeFbUser = firebaseAuth.currentUser;
-        if (activeFbUser && activeFbUser.emailVerified) {
-          try {
-            const idToken = await activeFbUser.getIdToken();
-            const syncRes = await fetch('/api/customer-auth/sync-firebase', {
-              method: 'POST',
-              credentials: 'include',
-              headers: {
-                Authorization: `Bearer ${idToken}`,
-                'X-Requested-With': 'XMLHttpRequest',
-              },
-            });
-            const syncJson = (await syncRes.json().catch(() => null)) as {
-              ok?: boolean;
-              token?: string;
-              customerId?: string;
-              normalizedUserKey?: string;
-              email?: string;
-              label?: string;
-              isOwnerAccount?: boolean;
-              ownerGateToken?: string;
-            } | null;
-            if (!active) return;
-            if (syncRes.ok && syncJson?.ok && syncJson.customerId) {
-              if (typeof syncJson.token === 'string') {
-                setCustomerBearerToken(syncJson.token);
-              }
-              const isOwner = syncJson.isOwnerAccount === true;
-              setIsOwnerAccount(isOwner);
-              setOwnerGateToken(
-                isOwner && typeof syncJson.ownerGateToken === 'string'
-                  ? syncJson.ownerGateToken
-                  : ''
-              );
-              const fbEmail = syncJson.email || activeFbUser.email?.trim().toLowerCase() || undefined;
-              const refreshed: UnlockedOverlaySession = {
-                accessId: syncJson.customerId,
-                label: syncJson.label || activeFbUser.displayName || fbEmail || syncJson.customerId,
-                unlockedAt: current?.unlockedAt || Date.now(),
-                authType: 'firebase_auth',
-                userId: activeFbUser.uid,
-                email: fbEmail,
-                normalizedUserKey: normalizeCloudUserKey(
-                  syncJson.normalizedUserKey || fbEmail || syncJson.customerId
-                ),
-              };
-              setSession(refreshed);
-              persistSession(refreshed);
-              return;
-            }
-          } catch {
-            // Fall through to serverSession cookie check
-          }
-        }
-
-        // 1.75. Preserve stored Firebase Auth session if server cookie is valid
-        if (current && current.authType === 'firebase_auth' && serverSession?.authenticated) {
+          // Preserve active local session (self-service Mobile/Gmail signup or server account) across page refresh
           setSession(current);
           return;
         }
 
-        // 2. Check active Supabase Auth session (for email-based accounts)
-        const { data: authData } = await supabase.auth.getUser();
+        // 1.5. Wait for Firebase Auth (Google) hydration before deciding sign-in status
+        const activeFbUser = await waitForFirebaseAuthUser();
         if (!active) return;
 
-        if (authData?.user) {
-          const authUser = authData.user;
-          let profileUid: string | null = null;
-          let profileName: string | null = null;
-          let profileActive = true;
+        if (activeFbUser && activeFbUser.emailVerified) {
+          const synced = await syncFirebaseSessionWithServer(activeFbUser, current);
+          if (!active) return;
+          if (synced) return;
 
-          try {
-            const { data: prof } = await supabase
-              .from('profiles')
-              .select('uid, full_name, is_active')
-              .eq('id', authUser.id)
-              .maybeSingle();
-            if (prof) {
-              profileUid = typeof prof.uid === 'string' ? prof.uid : null;
-              profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
-              if (prof.is_active === false) profileActive = false;
-            }
-          } catch {
-            // profiles table may not be migrated yet; fall back to user_metadata
-          }
+          const fbEmail = activeFbUser.email?.trim().toLowerCase() || current?.email;
+          const fallbackAccessId =
+            current?.accessId || `FB_${activeFbUser.uid.slice(0, 24).toUpperCase()}`;
+          const preservedFbSession: UnlockedOverlaySession = {
+            accessId: fallbackAccessId,
+            label: current?.label || activeFbUser.displayName || fbEmail || fallbackAccessId,
+            unlockedAt: current?.unlockedAt || Date.now(),
+            authType: 'firebase_auth',
+            userId: activeFbUser.uid,
+            email: fbEmail,
+            normalizedUserKey: normalizeCloudUserKey(
+              current?.normalizedUserKey || fbEmail || fallbackAccessId
+            ),
+          };
+          setSession(preservedFbSession);
+          persistSession(preservedFbSession);
+          return;
+        }
 
+        // 1.75. Preserve stored Firebase Auth session across refresh (cleared explicitly on lockAndLogout)
+        if (current && current.authType === 'firebase_auth') {
+          setSession(current);
+          return;
+        }
+
+        // 2. Check active Supabase Auth session (for legacy email-based accounts)
+        try {
+          const { data: authData, error: authError } = await supabase.auth.getUser();
           if (!active) return;
 
-          if (!profileActive || authUser.user_metadata?.is_active === false) {
-            await supabase.auth.signOut();
-            if (active) {
-              setSession(null);
-              persistSession(null);
+          if (!authError && authData?.user) {
+            const authUser = authData.user;
+            let profileUid: string | null = null;
+            let profileName: string | null = null;
+            let profileActive = true;
+
+            try {
+              const { data: prof } = await supabase
+                .from('profiles')
+                .select('uid, full_name, is_active')
+                .eq('id', authUser.id)
+                .maybeSingle();
+              if (prof) {
+                profileUid = typeof prof.uid === 'string' ? prof.uid : null;
+                profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
+                if (prof.is_active === false) profileActive = false;
+              }
+            } catch {
+              // profiles table may not be migrated yet; fall back to user_metadata
             }
+
+            if (!active) return;
+
+            if (!profileActive || authUser.user_metadata?.is_active === false) {
+              await supabase.auth.signOut();
+              if (active) {
+                setSession(null);
+                persistSession(null);
+              }
+              return;
+            }
+
+            const workspaceUid = deriveWorkspaceUidFromAuthUser(
+              authUser.id,
+              profileUid,
+              authUser.user_metadata?.uid
+            );
+            const emailLower = authUser.email ? authUser.email.trim().toLowerCase() : undefined;
+
+            // Ensure shared .starevent.live HttpOnly session cookie is synced across www & non-www
+            try {
+              const { data: sbSessionData } = await supabase.auth.getSession();
+              const sbAccessToken = sbSessionData?.session?.access_token;
+              if (sbAccessToken && !serverSession?.authenticated) {
+                const syncRes = await fetch('/api/customer-auth/sync-supabase', {
+                  method: 'POST',
+                  credentials: 'include',
+                  headers: {
+                    Authorization: `Bearer ${sbAccessToken}`,
+                    'X-Requested-With': 'XMLHttpRequest',
+                  },
+                });
+                const syncJson = (await syncRes.json().catch(() => null)) as {
+                  ok?: boolean;
+                  token?: string;
+                } | null;
+                if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
+                  setCustomerBearerToken(syncJson.token);
+                }
+              }
+            } catch {
+              // Non-fatal
+            }
+
+            if (!active) return;
+            const refreshed: UnlockedOverlaySession = {
+              accessId: workspaceUid,
+              label: profileName || emailLower || workspaceUid,
+              unlockedAt: current?.unlockedAt || Date.now(),
+              authType: 'supabase_auth',
+              userId: authUser.id,
+              email: emailLower,
+              normalizedUserKey: normalizeCloudUserKey(emailLower || workspaceUid),
+            };
+            setSession(refreshed);
+            persistSession(refreshed);
             return;
           }
-
-          const workspaceUid = deriveWorkspaceUidFromAuthUser(
-            authUser.id,
-            profileUid,
-            authUser.user_metadata?.uid
-          );
-          const emailLower = authUser.email ? authUser.email.trim().toLowerCase() : undefined;
-
-          // Ensure shared .starevent.live HttpOnly session cookie is synced across www & non-www
-          try {
-            const { data: sbSessionData } = await supabase.auth.getSession();
-            const sbAccessToken = sbSessionData?.session?.access_token;
-            if (sbAccessToken && !serverSession?.authenticated) {
-              const syncRes = await fetch('/api/customer-auth/sync-supabase', {
-                method: 'POST',
-                credentials: 'include',
-                headers: {
-                  Authorization: `Bearer ${sbAccessToken}`,
-                  'X-Requested-With': 'XMLHttpRequest',
-                },
-              });
-              const syncJson = (await syncRes.json().catch(() => null)) as {
-                ok?: boolean;
-                token?: string;
-              } | null;
-              if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
-                setCustomerBearerToken(syncJson.token);
-              }
-            }
-          } catch {
-            // Non-fatal
-          }
-
-          if (!active) return;
-          const refreshed: UnlockedOverlaySession = {
-            accessId: workspaceUid,
-            label: profileName || emailLower || workspaceUid,
-            unlockedAt: Date.now(),
-            authType: 'supabase_auth',
-            userId: authUser.id,
-            email: emailLower,
-            normalizedUserKey: normalizeCloudUserKey(emailLower || workspaceUid),
-          };
-          setSession(refreshed);
-          persistSession(refreshed);
-          return;
+        } catch {
+          // Non-fatal if Supabase is paused or offline
         }
 
         // 3. Restore session from shared .starevent.live HttpOnly cookie when switching between www & non-www
@@ -544,8 +619,13 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               typeof serverSession.label === 'string' && serverSession.label.trim()
                 ? serverSession.label.trim()
                 : restoredEmail || restoredAccessId,
-            unlockedAt: Date.now(),
-            authType: restoredEmail ? 'supabase_auth' : 'access_key',
+            unlockedAt: current?.unlockedAt || Date.now(),
+            authType:
+              serverSession.authSource === 'firebase_jwt'
+                ? 'firebase_auth'
+                : restoredEmail && serverSession.authSource === 'supabase_jwt'
+                  ? 'supabase_auth'
+                  : 'access_key',
             email: restoredEmail,
             normalizedUserKey: normalizeCloudUserKey(
               serverSession.normalizedUserKey || restoredEmail || restoredAccessId
@@ -556,11 +636,13 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        // 4. No active session
-        setSession(null);
-        if (current?.authType === 'supabase_auth') {
-          persistSession(null);
+        // 4. Preserve stored session if present (explicit logout clears localStorage via lockAndLogout)
+        if (current) {
+          setSession(current);
+          return;
         }
+
+        setSession(null);
       } catch {
         // Keep cached localStorage session if offline
       } finally {
@@ -569,8 +651,18 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
     };
 
     void verifySession();
+
+    // Keep Firebase Auth state synced if IndexedDB hydrates after mount
+    const unsubscribeFb = subscribeFirebaseAuth((fbUser) => {
+      if (!active || !fbUser || !fbUser.emailVerified) return;
+      const existing = loadStoredSession();
+      if (existing && existing.authType !== 'firebase_auth') return;
+      void syncFirebaseSessionWithServer(fbUser, existing);
+    });
+
     return () => {
       active = false;
+      unsubscribeFb();
     };
   }, []);
 

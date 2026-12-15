@@ -168,7 +168,34 @@ export function CricketSuiteApp({
     activeRoute === 'tournament-teams'
   );
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [accountTab, setAccountTab] = useState<AccountSectionTab>('dashboard');
+  const accountTabStorageKey = `starevent_account_tab_v1:${uid}`;
+  const [accountTab, setAccountTab] = useState<AccountSectionTab>(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    try {
+      const saved = window.localStorage.getItem(`starevent_account_tab_v1:${uid}`);
+      if (
+        saved === 'dashboard' ||
+        saved === 'online-payment' ||
+        saved === 'user-plans' ||
+        saved === 'tickets-usage'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage read error
+    }
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(accountTabStorageKey, accountTab);
+    } catch {
+      // ignore storage write error
+    }
+  }, [accountTabStorageKey, accountTab]);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 

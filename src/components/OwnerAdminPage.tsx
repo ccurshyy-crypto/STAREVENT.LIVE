@@ -529,7 +529,33 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
 
   const [activeTab, setActiveTab] = useState<
     'tournament-codes' | 'access-keys' | 'overlay-accounts' | 'generate-users' | 'payments'
-  >('tournament-codes');
+  >(() => {
+    if (typeof window === 'undefined') return 'tournament-codes';
+    try {
+      const saved = window.sessionStorage.getItem('starevent_owner_admin_tab_v1');
+      if (
+        saved === 'tournament-codes' ||
+        saved === 'access-keys' ||
+        saved === 'overlay-accounts' ||
+        saved === 'generate-users' ||
+        saved === 'payments'
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore storage read error
+    }
+    return 'tournament-codes';
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.sessionStorage.setItem('starevent_owner_admin_tab_v1', activeTab);
+    } catch {
+      // ignore storage write error
+    }
+  }, [activeTab]);
 
   const [clientInput, setClientInput] = useState('');
   const [accessIdInput, setAccessIdInput] = useState('');

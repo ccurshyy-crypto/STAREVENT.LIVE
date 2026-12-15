@@ -18,7 +18,7 @@ export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPag
       ? (new URLSearchParams(window.location.search).get('id') || '').trim()
       : '';
 
-  if (!isReady) {
+  if (!isReady && (!isUnlocked || !session)) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 text-[#F4F4F5]">
         <div className="bg-[#111116] border border-white/15 rounded-2xl px-8 py-6 text-center space-y-2 shadow-2xl">

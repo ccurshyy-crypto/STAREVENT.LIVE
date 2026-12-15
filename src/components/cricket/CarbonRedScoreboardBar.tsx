@@ -907,10 +907,10 @@ export function CarbonRedScoreboardBar({
           ) : (
             <div
               key="cr-bowler-over-panel"
-              className="absolute flex flex-col justify-between px-2 py-[5px] rounded-sm cr-anim-panel-enter"
+              className="absolute flex flex-col justify-between px-1.5 py-[5px] rounded-sm cr-anim-panel-enter"
               style={{
-                left: '78.6%',
-                width: '16.5%',
+                left: '78.5%',
+                width: '17.3%',
                 top: '3%',
                 height: '93%',
                 background:
@@ -939,48 +939,86 @@ export function CarbonRedScoreboardBar({
                 </span>
               </div>
 
-              {/* Dynamic Ball-by-Ball Boxes: Added & animated only as runs/deliveries are entered */}
-              <div
-                className="grid pt-[2px] h-[32px] items-center"
-                style={{
-                  gridTemplateColumns: `repeat(${Math.max(6, recentBalls.length)}, minmax(0, 1fr))`,
-                  gap: recentBalls.length > 7 ? 2.5 : 4,
-                }}
-              >
-                {recentBalls.map((ball) => {
-                  const boxStyle = getBallBoxStyle(ball);
-                  const label = ball.label;
-                  const isNewlyAdded = newlyAddedBallIds.includes(ball.id);
-                  const compactCols = recentBalls.length > 7;
-                  return (
-                    <div
-                      key={ball.id}
-                      className={`w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs ${
-                        isNewlyAdded ? 'cr-anim-ball-enter' : ''
-                      }`}
-                      style={{
-                        height: 30,
-                        background: boxStyle.bg,
-                        color: boxStyle.color,
-                        border: `1.5px solid ${boxStyle.border}`,
-                        fontSize: compactCols
-                          ? label.length > 2
-                            ? 8
-                            : label.length > 1
+              {/* Dynamic Ball-by-Ball Boxes: Balanced square/pill proportions so boxes never stretch or clip */}
+              {(() => {
+                const ballMeta = recentBalls.map((ball) => {
+                  const cleanLabel = String(ball.label || '').trim();
+                  const len = cleanLabel.length;
+                  const weight = len >= 4 ? 1.85 : len === 3 ? 1.5 : len === 2 ? 1.28 : 1;
+                  return { ball, cleanLabel, len, weight };
+                });
+                const totalWeight = ballMeta.reduce((acc, item) => acc + item.weight, 0);
+                const denseMode = totalWeight > 6.4;
+                const veryDenseMode = totalWeight > 8.6;
+                const boxHeight = veryDenseMode ? 22 : denseMode ? 24 : 26;
+                const rowGap = veryDenseMode ? 2.5 : denseMode ? 3.5 : 4.5;
+
+                return (
+                  <div
+                    className="flex items-center justify-start pt-[2px] h-[30px] w-full overflow-hidden"
+                    style={{ gap: rowGap }}
+                  >
+                    {ballMeta.map(({ ball, cleanLabel, len, weight }) => {
+                      const boxStyle = getBallBoxStyle(ball);
+                      const isNewlyAdded = newlyAddedBallIds.includes(ball.id);
+                      const fontSize = veryDenseMode
+                        ? len >= 4
+                          ? 8
+                          : len === 3
+                            ? 8.5
+                            : len === 2
                               ? 9.5
-                              : 12.5
-                          : label.length > 2
-                            ? 9.5
-                            : label.length > 1
-                              ? 11.5
-                              : 14.5,
-                      }}
-                    >
-                      {label}
-                    </div>
-                  );
-                })}
-              </div>
+                              : 11.5
+                        : denseMode
+                          ? len >= 4
+                            ? 9
+                            : len === 3
+                              ? 9.5
+                              : len === 2
+                                ? 10.5
+                                : 12.5
+                          : len >= 4
+                            ? 10
+                            : len === 3
+                              ? 10.5
+                              : len === 2
+                                ? 11.5
+                                : 13.5;
+
+                      return (
+                        <div
+                          key={ball.id}
+                          className={`flex items-center justify-center rounded-[4px] font-black tabular-nums leading-none whitespace-nowrap overflow-hidden shadow-xs ${
+                            isNewlyAdded ? 'cr-anim-ball-enter' : ''
+                          }`}
+                          style={{
+                            flex: denseMode ? `${weight} 1 0%` : '0 0 auto',
+                            minWidth: denseMode
+                              ? 0
+                              : len >= 4
+                                ? 36
+                                : len === 3
+                                  ? 31
+                                  : len === 2
+                                    ? 28
+                                    : 26,
+                            height: boxHeight,
+                            paddingLeft: denseMode ? 1.5 : 3,
+                            paddingRight: denseMode ? 1.5 : 3,
+                            background: boxStyle.bg,
+                            color: boxStyle.color,
+                            border: `1.5px solid ${boxStyle.border}`,
+                            fontSize,
+                            letterSpacing: len >= 3 ? '-0.04em' : '-0.01em',
+                          }}
+                        >
+                          {cleanLabel}
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

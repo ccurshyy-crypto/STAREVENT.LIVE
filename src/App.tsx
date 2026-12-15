@@ -51,7 +51,15 @@ function isStandaloneAuctionTvRoute(): boolean {
 
 function isOwnerAdminRoute(): boolean {
   if (typeof window === 'undefined') return false;
-  return /^\/(owner-admin|admin)(\/.*)?$/i.test(window.location.pathname);
+  if (/^\/(owner-admin|admin)(\/.*)?$/i.test(window.location.pathname)) return true;
+  if (window.location.pathname === '/' && !window.location.hash) {
+    try {
+      return window.sessionStorage.getItem('starevent_last_page_v1') === 'owner-admin';
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }
 
 function getOverlayUidFromUrl(): string {
@@ -137,12 +145,40 @@ export default function App() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (
+      standaloneOverlay ||
+      standaloneKabaddiOverlay ||
+      standaloneAuctionOverlay ||
+      standaloneAuctionTv
+    ) {
+      return;
+    }
     try {
-      window.sessionStorage.setItem('starevent_last_page_v1', currentPage);
+      window.sessionStorage.setItem(
+        'starevent_last_page_v1',
+        ownerAdminRoute ? 'owner-admin' : currentPage
+      );
     } catch {
       // ignore storage errors
     }
-  }, [currentPage]);
+    if (window.location.pathname === '/' && !window.location.hash) {
+      const targetPath = ownerAdminRoute
+        ? '/owner-admin'
+        : currentPage !== 'home'
+          ? `/${currentPage}`
+          : '';
+      if (targetPath) {
+        window.history.replaceState({}, '', targetPath);
+      }
+    }
+  }, [
+    currentPage,
+    ownerAdminRoute,
+    standaloneOverlay,
+    standaloneKabaddiOverlay,
+    standaloneAuctionOverlay,
+    standaloneAuctionTv,
+  ]);
 
   useEffect(() => {
     if (
