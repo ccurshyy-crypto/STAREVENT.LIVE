@@ -56,14 +56,7 @@ export function Navbar({
     {
       id: 'booking-calendar',
       href: '/#booking-calendar',
-      label:
-        lang === 'mr'
-          ? 'तारखा'
-          : lang === 'hi'
-            ? 'तारीखें'
-            : lang === 'gu'
-              ? 'તારીખો'
-              : 'Dates',
+      label: UI_COPY.nav.book[lang],
     },
   ];
 

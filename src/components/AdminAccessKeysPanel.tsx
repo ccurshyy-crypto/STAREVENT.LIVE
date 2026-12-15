@@ -100,7 +100,15 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
         // Retry without ordering if created_at column does not exist
         const retry = await supabase.from(SUPABASE_ACCESS_KEYS_TABLE).select('*');
         if (retry.error) {
-          setErrorMsg(retry.error.message || 'Could not load overlay_access_keys.');
+          const msg = String(retry.error.message || '');
+          const lower = msg.toLowerCase();
+          if (lower.includes('exceed_egress_quota') || lower.includes('restricted')) {
+            setErrorMsg(
+              'Supabase project is restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore old Access IDs, or create active server accounts in the "Overlay Accounts" tab.'
+            );
+          } else {
+            setErrorMsg(msg || 'Could not load overlay_access_keys.');
+          }
         } else {
           setKeys((retry.data as OverlayAccessKeyRow[]) || []);
         }

@@ -2975,6 +2975,44 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    // 1.5. Check server-side scrypt-hashed Overlay Accounts (works even when Supabase is unavailable)
+    const normalizedOverlayId = sanitizeLoginId(loginId);
+    const serverOverlayAccount = normalizedOverlayId
+      ? overlayAccounts.get(normalizedOverlayId)
+      : undefined;
+    if (serverOverlayAccount) {
+      if (!serverOverlayAccount.isActive) {
+        clearOwnerGateCookie(res);
+        res.status(403).json({ ok: false, error: 'This account is inactive.' });
+        return;
+      }
+      if (!verifyScryptPassword(password, serverOverlayAccount)) {
+        clearOwnerGateCookie(res);
+        res.status(401).json({ ok: false, error: 'Invalid Login ID or Password.' });
+        return;
+      }
+
+      resetRateLimit(ip);
+      const canonicalUid = sanitizeCustomerId(serverOverlayAccount.uid || serverOverlayAccount.loginId);
+      const label = serverOverlayAccount.assignedUser || canonicalUid;
+      const token = issueSignedToken({
+        role: 'customer_session',
+        uid: canonicalUid,
+        loginId: serverOverlayAccount.loginId,
+        assignedUser: label,
+      });
+      clearOwnerGateCookie(res);
+      setCustomerSessionCookie(res, token);
+      res.json({
+        ok: true,
+        token,
+        customerId: canonicalUid,
+        label,
+        isOwnerAccount: false,
+      });
+      return;
+    }
+
     try {
       const sbClient =
         getSupabaseAdminClient() ||
@@ -2988,7 +3026,26 @@ export function createApiApp(): express.Express {
         .select('access_id, password, label, is_active')
         .ilike('access_id', escaped);
 
-      if (error || !Array.isArray(data) || data.length === 0) {
+      if (error) {
+        clearOwnerGateCookie(res);
+        const errText = String(error.message || '').toLowerCase();
+        if (errText.includes('exceed_egress_quota') || errText.includes('restricted')) {
+          res.status(503).json({
+            ok: false,
+            quotaRestricted: true,
+            error:
+              'Supabase project is temporarily restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore previous Supabase login IDs.',
+          });
+          return;
+        }
+        res.status(503).json({
+          ok: false,
+          error: 'Could not reach login database right now. Please try again.',
+        });
+        return;
+      }
+
+      if (!Array.isArray(data) || data.length === 0) {
         clearOwnerGateCookie(res);
         res.status(401).json({ ok: false, error: 'Invalid Login ID or Password.' });
         return;

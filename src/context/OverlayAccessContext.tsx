@@ -272,13 +272,22 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
 
         // 1. If stored session is an overlay_access_keys session, re-verify it directly
         if (current && current.authType !== 'supabase_auth') {
-          if (serverOwnerAuthorized) {
-            const ownerRefreshed: UnlockedOverlaySession = {
+          if (
+            serverOwnerAuthorized ||
+            (serverSession?.authenticated &&
+              typeof serverSession.customerId === 'string' &&
+              serverSession.customerId.trim().toLowerCase() === current.accessId.trim().toLowerCase())
+          ) {
+            const refreshedSession: UnlockedOverlaySession = {
               ...current,
+              label:
+                typeof serverSession?.label === 'string' && serverSession.label.trim()
+                  ? serverSession.label.trim()
+                  : current.label,
               normalizedUserKey: normalizeCloudUserKey(current.email || current.accessId),
             };
-            setSession(ownerRefreshed);
-            persistSession(ownerRefreshed);
+            setSession(refreshedSession);
+            persistSession(refreshedSession);
             return;
           }
 
@@ -461,7 +470,8 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
 
       const hasWildcardChars = /[*%]/.test(trimmedId);
 
-      // 0. Check server-side single Owner Admin account authentication first (no secrets in browser)
+      // 0. Check server-side authentication first (Owner Admin, Overlay Accounts, and Supabase fallback)
+      let serverQuotaRestrictedMsg: string | null = null;
       if (!hasWildcardChars && !trimmedId.includes('@')) {
         try {
           const srvRes = await fetch('/api/customer-auth/login', {
@@ -480,34 +490,48 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             label?: string;
             isOwnerAccount?: boolean;
             ownerGateToken?: string;
+            quotaRestricted?: boolean;
+            error?: string;
           } | null;
 
-          if (srvRes.ok && srvJson?.ok && srvJson.isOwnerAccount === true) {
+          if (srvRes.ok && srvJson?.ok) {
+            const isOwner = srvJson.isOwnerAccount === true;
             if (typeof srvJson.token === 'string') {
               setCustomerBearerToken(srvJson.token);
             }
-            setIsOwnerAccount(true);
+            setIsOwnerAccount(isOwner);
             setOwnerGateToken(
-              typeof srvJson.ownerGateToken === 'string' ? srvJson.ownerGateToken : ''
+              isOwner && typeof srvJson.ownerGateToken === 'string' ? srvJson.ownerGateToken : ''
             );
-            const ownerAccessId = String(srvJson.customerId || trimmedId).trim().toUpperCase();
+            const verifiedAccessId = String(srvJson.customerId || trimmedId).trim().toUpperCase();
             const nextSession: UnlockedOverlaySession = {
-              accessId: ownerAccessId,
+              accessId: verifiedAccessId,
               label: typeof srvJson.label === 'string' ? srvJson.label : '',
               unlockedAt: Date.now(),
               authType: 'access_key',
-              normalizedUserKey: normalizeCloudUserKey(ownerAccessId),
+              normalizedUserKey: normalizeCloudUserKey(verifiedAccessId),
             };
             setSession(nextSession);
             persistSession(nextSession);
             return { ok: true, session: nextSession };
+          }
+
+          if (srvRes.status === 403 && typeof srvJson?.error === 'string') {
+            return {
+              ok: false,
+              error: srvJson.error,
+            };
+          }
+
+          if (srvRes.status === 503 && srvJson?.quotaRestricted && typeof srvJson.error === 'string') {
+            serverQuotaRestrictedMsg = srvJson.error;
           }
         } catch {
           // Continue to Supabase client key verification below
         }
       }
 
-      // 1. Primary unified verification directly against Supabase `overlay_access_keys`
+      // 1. Fallback verification directly against Supabase `overlay_access_keys`
       //    (`.ilike('access_id', inputId.trim())` with wildcard protection, `is_active === true`, and trimmed password match)
       if (!hasWildcardChars) {
         try {
@@ -579,6 +603,19 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               return { ok: true, session: nextSession };
             }
           } else if (error && !trimmedId.includes('@')) {
+            const errLower = String(error.message || '').toLowerCase();
+            if (
+              serverQuotaRestrictedMsg ||
+              errLower.includes('exceed_egress_quota') ||
+              errLower.includes('restricted')
+            ) {
+              return {
+                ok: false,
+                error:
+                  serverQuotaRestrictedMsg ||
+                  'Supabase database is temporarily restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore previous login IDs.',
+              };
+            }
             return {
               ok: false,
               error: 'Could not verify Login ID right now. Please try again.',
@@ -588,7 +625,9 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           if (!trimmedId.includes('@')) {
             return {
               ok: false,
-              error: 'Network error while verifying credentials. Please try again.',
+              error:
+                serverQuotaRestrictedMsg ||
+                'Network error while verifying credentials. Please try again.',
             };
           }
         }
@@ -605,6 +644,13 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
 
           if (error || !data?.user) {
             const msg = error?.message?.toLowerCase() || '';
+            if (msg.includes('exceed_egress_quota') || msg.includes('restricted')) {
+              return {
+                ok: false,
+                error:
+                  'Supabase project is temporarily restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore email login.',
+              };
+            }
             if (msg.includes('ban') || msg.includes('deactivat') || msg.includes('disabled')) {
               return {
                 ok: false,
