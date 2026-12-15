@@ -8,6 +8,7 @@ export default [
       'src/**/*',
       'server/**/*',
       'api/**/*',
+      'functions/**/*',
       '*.ts',
       '*.tsx',
       '*.js',

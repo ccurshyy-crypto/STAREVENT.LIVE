@@ -854,6 +854,14 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // ==================== COLLECTION: USER THEME UNLOCKS (RAZORPAY UPI QR WEBHOOK) ====================
+    match /userThemeUnlocks/{userId} {
+      // Exact-key read enables real-time onSnapshot auto-unlock without PII; all writes strictly via signed webhook/Admin SDK
+      allow get: if isValidRoomId(userId);
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
     // ==================== COLLECTION: CONNECTION HEALTH CHECK ====================
     match /test/{docId} {
       allow get: if isValidId(docId) && docId == 'connection';

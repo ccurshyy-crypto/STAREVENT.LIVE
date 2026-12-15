@@ -1,0 +1,13 @@
+# Cloudflare Pages configuration for starevent.live
+# Deploy via Cloudflare Pages (Build command: npm run build, Build output directory: dist)
+# Set secrets in Cloudflare Pages -> Settings -> Environment variables:
+#   RAZORPAY_KEY_ID
+#   RAZORPAY_KEY_SECRET
+#   RAZORPAY_WEBHOOK_SECRET
+#   FIREBASE_SERVICE_ACCOUNT_JSON (optional, for instant Firestore real-time push)
+# Optional KV namespace binding in Cloudflare Pages -> Settings -> Functions -> KV namespace bindings:
+#   Variable name: THEME_UNLOCKS_KV
+
+name = "starevent-live"
+compatibility_date = "2025-05-01"
+pages_build_output_dir = "dist"

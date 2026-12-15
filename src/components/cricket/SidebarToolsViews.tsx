@@ -12,10 +12,12 @@ import {
   History,
   Lock,
   Palette,
+  QrCode,
   RotateCcw,
   Save,
   Settings,
   ShieldCheck,
+  Sparkles,
   Table2,
   Upload,
   X,
@@ -45,6 +47,7 @@ import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
+import { ThemeUpiQrModal } from './ThemeUpiQrModal';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -57,6 +60,18 @@ import {
   type PaidThemeId,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
+import {
+  formatThemeRemainingTime,
+  isThemeUnlockActive,
+  THEME_DURATION_OPTIONS,
+  type ThemeUnlockDays,
+  type ThemeUnlockRecord,
+  useThemeQrUnlocks,
+} from '../../lib/themeQrUnlock';
+import {
+  getSessionCloudUserKey,
+  useOverlayAccess,
+} from '../../context/OverlayAccessContext';
 
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 
@@ -88,11 +103,37 @@ export function SidebarToolsViews({
   onFlushCloudSave,
   onToast,
 }: SidebarToolsViewsProps) {
-  // ===== PAID THEME UNLOCK PAYMENT MODAL (WORLDCUP ₹149 & LIGHTNING PREMIER ₹79) =====
+  // ===== DYNAMIC UPI QR SCOREBOARD THEME UNLOCK (₹1 / 24 HOURS) =====
+  const { session } = useOverlayAccess();
+  const themeUnlockUserId = useMemo(
+    () =>
+      getSessionCloudUserKey(session) ||
+      session?.accessId ||
+      state.user.userEmail ||
+      state.user.userName ||
+      'STAREVENT_USER',
+    [session, state.user.userEmail, state.user.userName]
+  );
+  const {
+    userId: normalizedQrUserId,
+    nowMs: themeNowMs,
+    getThemeEntry,
+    refreshUnlocks: refreshThemeQrUnlocks,
+  } = useThemeQrUnlocks(themeUnlockUserId);
+
+  const [selectedDaysByTheme, setSelectedDaysByTheme] = useState<
+    Partial<Record<OverlayThemeId, ThemeUnlockDays>>
+  >({});
+  const [upiQrModalTarget, setUpiQrModalTarget] = useState<{
+    themeId: OverlayThemeId;
+    themeName: string;
+    days: ThemeUnlockDays;
+  } | null>(null);
+
+  // Legacy modal state retained for compatibility
   const [worldCupPayModalOpen, setWorldCupPayModalOpen] = useState(false);
-  const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
-  const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
-    useWorldCupServerUnlock();
+  const [payModalThemeId] = useState<PaidThemeId>('worldcup');
+  const { refresh: refreshWorldCupStatus } = useWorldCupServerUnlock();
 
   const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
   const activeOnlyTournaments = activeTour ? [activeTour] : [];
@@ -928,23 +969,14 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 4. THEME SETUP (BROADCAST SCOREBOARD THEMES) =================
+  // ================= 4. THEME SETUP (BLACK, RED & GOLD · ₹1/24H DYNAMIC UPI QR) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
-    const effectiveThemeId: OverlayThemeId = isThemeUnlockedInStatus(
-      state.user.userTheme,
-      worldCupStatus
-    )
-      ? state.user.userTheme
-      : 'tata-ipl-2022';
-    const activePalette = getThemePalette(effectiveThemeId, customColors);
+    const currentThemeEntry = getThemeEntry(state.user.userTheme);
+    const currentThemeUnlocked = isThemeUnlockActive(currentThemeEntry, themeNowMs);
+    const activePalette = getThemePalette(state.user.userTheme, customColors);
 
-    const handleSelectTheme = (themeId: OverlayThemeId, themeName: string) => {
-      if (isPaidThemeId(themeId) && !isThemeUnlockedInStatus(themeId, worldCupStatus)) {
-        setPayModalThemeId(themeId);
-        setWorldCupPayModalOpen(true);
-        return;
-      }
+    const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       updateState((prev) => ({
         ...prev,
         user: {
@@ -963,10 +995,22 @@ export function SidebarToolsViews({
               : prev.overlay.bottomScoreMode,
         },
       }));
-      onToast(`Theme active: ${themeName} (live on OBS / vMix overlay).`);
+      onToast(`Theme applied live: ${themeName} (synced to OBS / vMix overlay).`);
     };
 
-    const handleThemeUnlocked = ({
+    const handleQrThemeUnlocked = (
+      unlockedThemeId: OverlayThemeId,
+      entry: ThemeUnlockRecord
+    ) => {
+      const matched = BROADCAST_THEMES.find((t) => t.id === unlockedThemeId);
+      const label = matched?.name || unlockedThemeId;
+      applyThemeNow(unlockedThemeId, label);
+      onToast(
+        `${label} unlocked for ${entry.days} ${entry.days === 1 ? 'Day' : 'Days'} and applied live!`
+      );
+    };
+
+    const handleLegacyThemeUnlocked = ({
       themeId: unlockedId,
       orderId,
       cfPaymentId,
@@ -988,15 +1032,8 @@ export function SidebarToolsViews({
             enabled: false,
           },
         },
-        overlay: {
-          ...prev.overlay,
-          bottomScoreMode:
-            prev.overlay.bottomScoreMode === 'EMPTY'
-              ? 'Score'
-              : prev.overlay.bottomScoreMode,
-        },
       }));
-      onToast(`${unlockedProduct.productName} payment verified and activated live!`);
+      onToast(`${unlockedProduct.productName} activated live!`);
     };
 
     const previewZeroBalls = [
@@ -1013,95 +1050,143 @@ export function SidebarToolsViews({
       { id: 'lp-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
     ];
 
+    const unlockedCount = BROADCAST_THEMES.filter((t) =>
+      isThemeUnlockActive(getThemeEntry(t.id), themeNowMs)
+    ).length;
+
     return (
-      <div className="space-y-5">
-        <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-lg bg-[#FFF3E0] text-[#FF8C00] flex items-center justify-center">
-              <Palette className="w-5 h-5" aria-hidden="true" />
+      <div className="rounded-2xl bg-[#09090D] border border-[#D4AF37]/25 p-4 sm:p-6 space-y-6 text-white shadow-[0_20px_60px_rgba(0,0,0,0.45)]">
+        {/* Signature Star Event Live Black, Red & Gold Header */}
+        <div className="relative rounded-xl bg-[#121218] border border-white/10 overflow-hidden">
+          <div
+            className="h-1 w-full"
+            style={{
+              background:
+                'linear-gradient(90deg, #DC2626 0%, #D32F2F 48%, #F59E0B 82%, #D4AF37 100%)',
+            }}
+          />
+          <div className="p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-[#1A1214] border border-[#DC2626]/45 text-[#F59E0B] flex items-center justify-center shrink-0">
+                <Palette className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#F59E0B]">
+                  Star Event Live · Broadcast Themes
+                </p>
+                <h2 className="font-display font-extrabold text-lg sm:text-xl text-white mt-0.5">
+                  Scoreboard Theme Store
+                </h2>
+                <p className="text-xs text-zinc-400 mt-1">
+                  Unlock any broadcast scoreboard theme at{' '}
+                  <span className="text-[#F59E0B] font-bold">₹1 per 24 Hours</span> via single-use
+                  Dynamic UPI QR. Auto-unlocks instantly and locks automatically on expiry.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="font-display font-bold text-base text-slate-900">
-                Broadcast Theme Setup
-              </h2>
-              <p className="text-xs text-slate-500">
-                Choose a live broadcast scoreboard theme. Updates OBS &amp; vMix overlay instantly.
-              </p>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              <div className="px-3.5 py-2 rounded-lg bg-[#0B0B10] border border-[#D4AF37]/30">
+                <span className="block text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+                  Active On Overlay
+                </span>
+                <span className="font-display font-bold text-[#F59E0B]">
+                  {activePalette.name}
+                  {!currentThemeUnlocked ? ' (Lock Pending Renewal)' : ''}
+                </span>
+              </div>
+              <div className="px-3.5 py-2 rounded-lg bg-[#0B0B10] border border-white/10">
+                <span className="block text-[10px] uppercase tracking-wider text-zinc-400 font-semibold">
+                  Unlocked Passes
+                </span>
+                <span className="font-display font-bold text-white tabular-nums">
+                  {unlockedCount} / {BROADCAST_THEMES.length}
+                </span>
+              </div>
             </div>
           </div>
-          <span className="px-3 py-1.5 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 text-xs font-bold text-[#FF8C00]">
-            Active: {activePalette.name}
-          </span>
         </div>
 
-        {/* Official Broadcast Scoreboard Themes */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display font-bold text-sm text-slate-900 uppercase tracking-wide">
-              Official Scoreboard Themes ({BROADCAST_THEMES.length})
-            </h3>
-            <span className="text-[11px] font-semibold text-slate-500">
-              Instant Live OBS &amp; vMix Sync
-            </span>
-          </div>
-
+        {/* Scoreboard Theme Cards Grid */}
+        <div className="space-y-5">
           {BROADCAST_THEMES.map((theme) => {
             const isWorldCup = theme.id === 'worldcup';
             const isLightningPro = theme.id === 'lightning-pro';
             const isStarNavyOrange = theme.id === 'star-navy-orange';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
             const isRoyalHexPro = theme.id === 'royal-hex-pro';
-            const isSelected = effectiveThemeId === theme.id;
+
+            const unlockEntry = getThemeEntry(theme.id);
+            const isUnlockedNow = isThemeUnlockActive(unlockEntry, themeNowMs);
+            const isAppliedLive = isUnlockedNow && state.user.userTheme === theme.id;
+            const selectedDays: ThemeUnlockDays = selectedDaysByTheme[theme.id] ?? 1;
+            const remainingLabel =
+              isUnlockedNow && unlockEntry
+                ? formatThemeRemainingTime(unlockEntry.expiresAt, themeNowMs)
+                : '';
 
             return (
               <div
                 key={theme.id}
-                className={`rounded-xl bg-white border-2 shadow-xs overflow-hidden flex flex-col transition-all ${
-                  isSelected
-                    ? 'border-[#FF8C00] ring-2 ring-[#FF8C00]/25'
-                    : 'border-slate-200 hover:border-slate-300'
+                className={`rounded-xl bg-[#121218] border overflow-hidden flex flex-col transition-all ${
+                  isAppliedLive
+                    ? 'border-[#F59E0B] shadow-[0_0_28px_rgba(245,158,11,0.16)]'
+                    : isUnlockedNow
+                      ? 'border-[#D4AF37]/50 hover:border-[#F59E0B]/80'
+                      : 'border-white/10 hover:border-[#DC2626]/55'
                 }`}
               >
-                {/* Theme Preview Stage */}
+                {/* Top Metadata Strip */}
+                <div className="px-4 py-3 bg-[#0E0E14] border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isUnlockedNow ? 'bg-[#F59E0B]' : 'bg-[#DC2626]'
+                      }`}
+                    />
+                    <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
+                      {theme.name}
+                    </h3>
+                    <span className="text-[11px] font-mono text-zinc-500 hidden sm:inline">
+                      {theme.id}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 text-xs">
+                    <span className="font-semibold text-[#D4AF37] tabular-nums">
+                      ₹1 / 24h
+                    </span>
+                    {isUnlockedNow ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400 tabular-nums">
+                        <Clock className="w-3.5 h-3.5 text-[#F59E0B]" aria-hidden="true" />
+                        {remainingLabel}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 font-bold text-[#DC2626] uppercase tracking-wider text-[11px]">
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        Locked
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Live Broadcast Scoreboard Preview Stage */}
                 <div
-                  className="p-3.5 sm:p-4 space-y-2.5"
+                  className="p-3.5 sm:p-4"
                   style={{
                     background: isWorldCup
-                      ? 'linear-gradient(135deg, #F1F5F9 0%, #E2E8F0 55%, #CBD5E1 100%)'
+                      ? 'linear-gradient(135deg, #1E2430 0%, #2B3344 55%, #1A202C 100%)'
                       : isLightningPro
-                        ? 'linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 55%, #E2E8F0 100%)'
+                        ? 'linear-gradient(135deg, #161B29 0%, #1E293B 55%, #0F172A 100%)'
                         : isStarNavyOrange
-                          ? 'linear-gradient(135deg, #E2E8F0 0%, #F1F5F9 55%, #CBD5E1 100%)'
+                          ? 'linear-gradient(135deg, #181E2E 0%, #242E44 55%, #121722 100%)'
                           : isCarbonRedPro
-                            ? 'linear-gradient(135deg, #F8FAFC 0%, #E4E4E7 55%, #D4D4D8 100%)'
+                            ? 'linear-gradient(135deg, #18181D 0%, #27272E 55%, #121216 100%)'
                             : isRoyalHexPro
                               ? 'linear-gradient(135deg, #090E1A 0%, #111827 55%, #0B1220 100%)'
                               : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
                   }}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={`font-display font-black text-xs sm:text-sm tracking-wide inline-flex items-center gap-1.5 ${
-                        isWorldCup || isLightningPro || isStarNavyOrange || isCarbonRedPro
-                          ? 'text-slate-900'
-                          : 'text-white'
-                      }`}
-                    >
-                      <span>★ {theme.name}</span>
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
-                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-                        Free · Unlocked
-                      </span>
-                      {isSelected && (
-                        <span className="px-2 py-0.5 rounded bg-[#FF8C00] text-white text-[10px] font-bold uppercase tracking-wider">
-                          Active Live
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
                   {isWorldCup ? (
                     <WorldCupScoreboardBar
                       batTeamCode="IND"
@@ -1276,32 +1361,135 @@ export function SidebarToolsViews({
                   )}
                 </div>
 
-                {/* Card Footer */}
-                <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-xs text-slate-600 truncate">{theme.subtitle}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectTheme(theme.id, theme.name)}
-                    className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 ${
-                      isSelected ? 'bg-emerald-600 text-white' : 'wo-btn-primary'
-                    }`}
-                  >
-                    {isSelected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                    <span>{isSelected ? 'SELECTED THEME' : 'SELECT THEME'}</span>
-                  </button>
+                {/* Black, Red & Gold Unlock / Apply Action Bar */}
+                <div className="p-4 bg-[#121218] border-t border-white/10">
+                  {isUnlockedNow ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-[#F59E0B] tabular-nums flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>{remainingLabel}</span>
+                        </p>
+                        <p className="text-xs text-zinc-400 truncate">{theme.subtitle}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => applyThemeNow(theme.id, theme.name)}
+                          className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
+                            isAppliedLive
+                              ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/50'
+                              : 'bg-gradient-to-r from-[#D4AF37] to-[#F59E0B] hover:from-[#F59E0B] hover:to-[#FBBF24] text-[#09090D] shadow-[0_6px_20px_rgba(245,158,11,0.28)]'
+                          }`}
+                        >
+                          {isAppliedLive ? (
+                            <>
+                              <Check className="w-4 h-4" aria-hidden="true" />
+                              <span>Applied Live</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-4 h-4" aria-hidden="true" />
+                              <span>Apply Theme Now</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                      <div className="space-y-2 min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                            Select Unlock Duration
+                          </span>
+                          <span className="text-[11px] text-zinc-500 truncate hidden sm:inline">
+                            {theme.subtitle}
+                          </span>
+                        </div>
+                        <div
+                          className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+                          role="radiogroup"
+                          aria-label={`Unlock duration for ${theme.name}`}
+                        >
+                          {THEME_DURATION_OPTIONS.map((option) => {
+                            const activeChoice = selectedDays === option.days;
+                            return (
+                              <button
+                                key={option.days}
+                                type="button"
+                                role="radio"
+                                aria-checked={activeChoice}
+                                onClick={() =>
+                                  setSelectedDaysByTheme((prev) => ({
+                                    ...prev,
+                                    [theme.id]: option.days,
+                                  }))
+                                }
+                                className={`px-3 py-2.5 rounded-lg text-left text-xs font-bold transition-all border tabular-nums ${
+                                  activeChoice
+                                    ? 'bg-[#1D1114] border-[#DC2626] text-white ring-1 ring-[#F59E0B]/60'
+                                    : 'bg-[#0B0B10] border-white/10 text-zinc-300 hover:border-[#D4AF37]/45 hover:text-white'
+                                }`}
+                              >
+                                <span
+                                  className={
+                                    activeChoice ? 'text-[#F59E0B] font-extrabold' : 'text-zinc-200'
+                                  }
+                                >
+                                  {option.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex items-end shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setUpiQrModalTarget({
+                              themeId: theme.id,
+                              themeName: theme.name,
+                              days: selectedDays,
+                            })
+                          }
+                          className="w-full lg:w-auto px-5 py-3 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#D32F2F] to-[#DC2626] hover:from-[#DC2626] hover:to-[#EF4444] border border-[#D4AF37]/55 text-white text-xs font-extrabold uppercase tracking-wider shadow-[0_8px_24px_rgba(220,38,38,0.32)] transition-all inline-flex items-center justify-center gap-2"
+                        >
+                          <QrCode className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
+                          <span>Generate UPI QR to Unlock</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
 
+        {/* Dynamic Razorpay UPI QR Modal */}
+        {upiQrModalTarget && (
+          <ThemeUpiQrModal
+            open={Boolean(upiQrModalTarget)}
+            userId={normalizedQrUserId}
+            themeId={upiQrModalTarget.themeId}
+            themeName={upiQrModalTarget.themeName}
+            days={upiQrModalTarget.days}
+            currentUnlockEntry={getThemeEntry(upiQrModalTarget.themeId)}
+            refreshUnlocks={refreshThemeQrUnlocks}
+            onClose={() => setUpiQrModalTarget(null)}
+            onUnlocked={handleQrThemeUnlocked}
+          />
+        )}
+
         <WorldCupUnlockModal
           open={worldCupPayModalOpen}
           themeId={payModalThemeId}
           onClose={() => setWorldCupPayModalOpen(false)}
-          onUnlockSuccess={handleThemeUnlocked}
+          onUnlockSuccess={handleLegacyThemeUnlocked}
         />
       </div>
     );

@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
+import type { OverlayThemeId } from '../types/cricketSuite';
+
+export type ThemeUnlockDays = 1 | 3 | 7;
+
+export interface ThemeDurationOption {
+  days: ThemeUnlockDays;
+  shortTitle: string;
+  label: string;
+  amountInr: number;
+}
+
+export const THEME_PRICE_PER_DAY_INR = 1;
+
+export const THEME_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
+  {
+    days: 1,
+    shortTitle: '1 Day (24 Hours)',
+    label: '1 Day (24 Hours) - ₹1',
+    amountInr: 1,
+  },
+  {
+    days: 3,
+    shortTitle: '3 Days (72 Hours)',
+    label: '3 Days (72 Hours) - ₹3',
+    amountInr: 3,
+  },
+  {
+    days: 7,
+    shortTitle: '7 Days',
+    label: '7 Days - ₹7',
+    amountInr: 7,
+  },
+] as const;
+
+export interface ThemeUnlockRecord {
+  themeId: OverlayThemeId;
+  unlockedAt: number;
+  expiresAt: number;
+  days: number;
+  amountInr: number;
+  qrCodeId?: string;
+  paymentId?: string;
+  source?: string;
+}
+
+export type UserUnlockedThemesMap = Partial<Record<OverlayThemeId, ThemeUnlockRecord>>;
+
+export interface CreateThemeQrResponse {
+  ok: boolean;
+  configRequired?: boolean;
+  error?: string;
+  qrCodeId?: string;
+  imageUrl?: string;
+  shortUrl?: string | null;
+  amountInr?: number;
+  amountPaise?: number;
+  closeBy?: number;
+  expiresAtMs?: number;
+  userId?: string;
+  themeId?: OverlayThemeId;
+  themeName?: string;
+  days?: ThemeUnlockDays;
+}
+
+const VALID_THEME_IDS: ReadonlySet<string> = new Set([
+  'tata-ipl-2022',
+  'worldcup',
+  'lightning-pro',
+  'star-navy-orange',
+  'carbon-red-pro',
+  'royal-hex-pro',
+]);
+
+export function normalizeThemeUnlockUserId(raw: string | null | undefined): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+export function isThemeUnlockActive(
+  record: ThemeUnlockRecord | null | undefined,
+  nowMs: number = Date.now()
+): boolean {
+  return Boolean(
+    record &&
+      typeof record.expiresAt === 'number' &&
+      Number.isFinite(record.expiresAt) &&
+      nowMs < record.expiresAt
+  );
+}
+
+export function formatThemeRemainingTime(
+  expiresAt: number,
+  nowMs: number = Date.now()
+): string {
+  const remainingMs = expiresAt - nowMs;
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return 'Expired';
+  }
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (days > 0) {
+    return `Active: ${days}d ${hours}h ${minutes}m remaining`;
+  }
+  if (hours > 0) {
+    return `Active: ${hours}h ${minutes}m remaining`;
+  }
+  if (minutes > 0) {
+    return `Active: ${minutes}m ${seconds}s remaining`;
+  }
+  return `Active: ${seconds}s remaining`;
+}
+
+function sanitizeUnlockMap(raw: unknown): UserUnlockedThemesMap {
+  if (!raw || typeof raw !== 'object') return {};
+  const result: UserUnlockedThemesMap = {};
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!VALID_THEME_IDS.has(key) || !value || typeof value !== 'object') continue;
+    const rec = value as Record<string, unknown>;
+    const unlockedAt = Number(rec.unlockedAt ?? 0);
+    const expiresAt = Number(rec.expiresAt ?? 0);
+    const days = Number(rec.days ?? 1);
+    const amountInr = Number(rec.amountInr ?? days * THEME_PRICE_PER_DAY_INR);
+    if (!Number.isFinite(expiresAt) || expiresAt <= 0) continue;
+    result[key as OverlayThemeId] = {
+      themeId: key as OverlayThemeId,
+      unlockedAt: Number.isFinite(unlockedAt) ? unlockedAt : 0,
+      expiresAt,
+      days: Number.isFinite(days) && days > 0 ? days : 1,
+      amountInr: Number.isFinite(amountInr) && amountInr > 0 ? amountInr : 1,
+      qrCodeId: typeof rec.qrCodeId === 'string' ? rec.qrCodeId : undefined,
+      paymentId: typeof rec.paymentId === 'string' ? rec.paymentId : undefined,
+      source: typeof rec.source === 'string' ? rec.source : undefined,
+    };
+  }
+  return result;
+}
+
+function mergeUnlockMaps(
+  prev: UserUnlockedThemesMap,
+  incoming: UserUnlockedThemesMap
+): UserUnlockedThemesMap {
+  const merged: UserUnlockedThemesMap = { ...prev };
+  let changed = false;
+  for (const [key, entry] of Object.entries(incoming)) {
+    if (!entry) continue;
+    const themeKey = key as OverlayThemeId;
+    const existing = merged[themeKey];
+    if (
+      !existing ||
+      entry.expiresAt > existing.expiresAt ||
+      entry.unlockedAt > existing.unlockedAt
+    ) {
+      merged[themeKey] = entry;
+      changed = true;
+    }
+  }
+  return changed ? merged : prev;
+}
+
+export async function createThemeUpiQr(params: {
+  userId: string;
+  themeId: OverlayThemeId;
+  days: ThemeUnlockDays;
+}): Promise<CreateThemeQrResponse> {
+  const res = await fetch('/api/create-theme-qr', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify({
+      userId: normalizeThemeUnlockUserId(params.userId),
+      themeId: params.themeId,
+      days: params.days,
+    }),
+  });
+
+  const json = (await res.json().catch(() => null)) as CreateThemeQrResponse | null;
+  if (!json) {
+    return {
+      ok: false,
+      error: `Unexpected server response (${res.status}).`,
+    };
+  }
+  return json;
+}
+
+export async function fetchUserThemeUnlocks(
+  rawUserId: string,
+  qrCodeId?: string
+): Promise<{
+  ok: boolean;
+  serverNow: number;
+  unlockedThemes: UserUnlockedThemesMap;
+}> {
+  const userId = normalizeThemeUnlockUserId(rawUserId);
+  if (!userId) {
+    return { ok: false, serverNow: Date.now(), unlockedThemes: {} };
+  }
+  const params = new URLSearchParams({ userId });
+  if (qrCodeId && qrCodeId.trim()) {
+    params.set('qrCodeId', qrCodeId.trim());
+  }
+  const res = await fetch(`/api/theme-unlocks?${params.toString()}`, {
+    cache: 'no-store',
+    credentials: 'include',
+  });
+  const json = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    serverNow?: number;
+    unlockedThemes?: unknown;
+  } | null;
+
+  if (!res.ok || !json?.ok) {
+    return { ok: false, serverNow: Date.now(), unlockedThemes: {} };
+  }
+  return {
+    ok: true,
+    serverNow:
+      typeof json.serverNow === 'number' && Number.isFinite(json.serverNow)
+        ? json.serverNow
+        : Date.now(),
+    unlockedThemes: sanitizeUnlockMap(json.unlockedThemes),
+  };
+}
+
+export function useThemeQrUnlocks(rawUserId: string) {
+  const userId = useMemo(() => normalizeThemeUnlockUserId(rawUserId), [rawUserId]);
+  const [unlockedThemes, setUnlockedThemes] = useState<UserUnlockedThemesMap>({});
+  const [loading, setLoading] = useState(true);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  // Reset map when switching accounts
+  useEffect(() => {
+    setUnlockedThemes({});
+    setLoading(Boolean(userId));
+  }, [userId]);
+
+  // Live clock ticker: auto-locks themes immediately when Date.now() >= expiresAt
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const mergeIncoming = useCallback((incoming: UserUnlockedThemesMap) => {
+    if (!mountedRef.current) return;
+    setUnlockedThemes((prev) => mergeUnlockMaps(prev, incoming));
+  }, []);
+
+  const refreshUnlocks = useCallback(
+    async (qrCodeId?: string): Promise<UserUnlockedThemesMap> => {
+      if (!userId) return {};
+      try {
+        const result = await fetchUserThemeUnlocks(userId, qrCodeId);
+        if (result.ok) {
+          mergeIncoming(result.unlockedThemes);
+          return result.unlockedThemes;
+        }
+      } catch {
+        // Non-fatal network error
+      } finally {
+        if (mountedRef.current) setLoading(false);
+      }
+      return {};
+    },
+    [userId, mergeIncoming]
+  );
+
+  // 1. Initial API fetch + periodic sync
+  useEffect(() => {
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
+    void refreshUnlocks();
+  }, [userId, refreshUnlocks]);
+
+  // 2. Real-time Firestore onSnapshot listener (/userThemeUnlocks/{userId})
+  useEffect(() => {
+    if (!userId) return;
+    let unsub: (() => void) | undefined;
+    try {
+      const ref = doc(db, 'userThemeUnlocks', userId);
+      unsub = onSnapshot(
+        ref,
+        (snap) => {
+          if (!mountedRef.current) return;
+          if (snap.exists()) {
+            const data = snap.data() as { unlockedThemes?: unknown } | undefined;
+            if (data?.unlockedThemes) {
+              mergeIncoming(sanitizeUnlockMap(data.unlockedThemes));
+            }
+          }
+          setLoading(false);
+        },
+        () => {
+          // Non-fatal if offline or Firestore doc not yet created
+        }
+      );
+    } catch {
+      // Non-fatal
+    }
+    return () => {
+      if (unsub) unsub();
+    };
+  }, [userId, mergeIncoming]);
+
+  // 3. Real-time Server-Sent Events listener (/api/theme-unlocks/stream on Express runtime)
+  useEffect(() => {
+    if (!userId || typeof window === 'undefined' || typeof EventSource === 'undefined') {
+      return;
+    }
+    let closed = false;
+    let source: EventSource | null = null;
+    try {
+      source = new EventSource(
+        `/api/theme-unlocks/stream?userId=${encodeURIComponent(userId)}`
+      );
+      source.addEventListener('unlocks', (evt) => {
+        if (closed) return;
+        try {
+          const parsed = JSON.parse((evt as MessageEvent).data) as {
+            unlockedThemes?: unknown;
+          };
+          if (parsed?.unlockedThemes) {
+            mergeIncoming(sanitizeUnlockMap(parsed.unlockedThemes));
+          }
+        } catch {
+          // Ignore malformed event
+        }
+      });
+      source.onerror = () => {
+        // On Cloudflare Pages (where /stream is not mounted), close quietly without retry noise
+        source?.close();
+        closed = true;
+      };
+    } catch {
+      // Ignore EventSource construction errors
+    }
+
+    return () => {
+      closed = true;
+      source?.close();
+    };
+  }, [userId, mergeIncoming]);
+
+  const isThemeActive = useCallback(
+    (themeId: OverlayThemeId): boolean =>
+      isThemeUnlockActive(unlockedThemes[themeId], nowMs),
+    [unlockedThemes, nowMs]
+  );
+
+  const getThemeEntry = useCallback(
+    (themeId: OverlayThemeId): ThemeUnlockRecord | null => unlockedThemes[themeId] || null,
+    [unlockedThemes]
+  );
+
+  return {
+    userId,
+    unlockedThemes,
+    nowMs,
+    loading,
+    isThemeActive,
+    getThemeEntry,
+    refreshUnlocks,
+  };
+}
