@@ -61,6 +61,7 @@ function resolveCarbonRedEvent(
   bowlerName: string,
   customCaption?: string
 ): {
+  kind: 'SIX' | 'FOUR' | 'WICKET' | 'OTHER';
   badge: string;
   label: string;
   caption: string;
@@ -75,36 +76,40 @@ function resolveCarbonRedEvent(
 
   if (normalized === 'WICKET' || normalized === 'W' || normalized === 'OUT') {
     return {
+      kind: 'WICKET',
       badge: `${bowlTeamCode} STRIKES`,
-      label: 'WICKET OUT',
+      label: 'WICKET',
       caption: cleanCaption || `${bowlerName} TAKES A WICKET`,
-      bg: 'linear-gradient(90deg, #050505 0%, #991b1b 24%, #dc2626 50%, #991b1b 76%, #050505 100%)',
+      bg: 'linear-gradient(180deg, #DC2626 0%, #991B1B 48%, #7F1D1D 56%, #B91C1C 100%)',
       badgeBg: '#ffffff',
       badgeText: '#991b1b',
     };
   }
   if (normalized === 'SIX' || normalized === '6') {
     return {
+      kind: 'SIX',
       badge: `${batTeamCode} · 6 RUNS`,
       label: 'SIX',
       caption: cleanCaption || `${strikerName} · MAXIMUM SIX`,
-      bg: 'linear-gradient(90deg, #050505 0%, #c2410c 22%, #f97316 50%, #c2410c 78%, #050505 100%)',
-      badgeBg: '#fef08a',
-      badgeText: '#09090b',
+      bg: 'linear-gradient(180deg, #E3BF8F 0%, #C7965D 36%, #A5723D 58%, #BB8952 82%, #D7AB78 100%)',
+      badgeBg: '#09090b',
+      badgeText: '#fef08a',
     };
   }
   if (normalized === 'FOUR' || normalized === '4') {
     return {
+      kind: 'FOUR',
       badge: `${batTeamCode} · 4 RUNS`,
       label: 'FOUR',
       caption: cleanCaption || `${strikerName} · BOUNDARY FOUR`,
-      bg: 'linear-gradient(90deg, #050505 0%, #1d4ed8 24%, #2563eb 50%, #1d4ed8 76%, #050505 100%)',
-      badgeBg: '#fef08a',
-      badgeText: '#09090b',
+      bg: 'linear-gradient(180deg, #E3BF8F 0%, #C7965D 36%, #A5723D 58%, #BB8952 82%, #D7AB78 100%)',
+      badgeBg: '#09090b',
+      badgeText: '#fef08a',
     };
   }
   if (normalized === 'NOBALL' || normalized === 'NB') {
     return {
+      kind: 'OTHER',
       badge: 'FREE HIT NEXT',
       label: 'NO BALL',
       caption: cleanCaption || `${bowlerName} OVERSTEPPED`,
@@ -115,6 +120,7 @@ function resolveCarbonRedEvent(
   }
   if (normalized === 'FREEHIT') {
     return {
+      kind: 'OTHER',
       badge: batTeamCode,
       label: 'FREE HIT',
       caption: cleanCaption || `${strikerName} ON STRIKE`,
@@ -125,6 +131,7 @@ function resolveCarbonRedEvent(
   }
   if (normalized === 'WIDE' || normalized === 'WD' || normalized === 'WIDEBALL') {
     return {
+      kind: 'OTHER',
       badge: 'EXTRA RUN',
       label: 'WIDE BALL',
       caption: cleanCaption || `${bowlerName} · RE-BOWL`,
@@ -134,6 +141,7 @@ function resolveCarbonRedEvent(
     };
   }
   return {
+    kind: 'OTHER',
     badge: batTeamCode,
     label: String(type || 'LIVE').replace(/!+/g, '').toUpperCase(),
     caption: cleanCaption || `${batTeamCode} LIVE`,
@@ -141,6 +149,82 @@ function resolveCarbonRedEvent(
     badgeBg: '#ef4444',
     badgeText: '#ffffff',
   };
+}
+
+const BOUNDARY_MARQUEE_REPEATS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
+
+function BroadcastBoundaryMarqueeRibbon({
+  word,
+  bg,
+}: {
+  word: 'SIX' | 'FOUR' | 'WICKET';
+  bg: string;
+}) {
+  const isWicket = word === 'WICKET';
+  const renderStrip = (suffix: string) => (
+    <div
+      className="flex items-center shrink-0"
+      style={{
+        gap: word === 'SIX' ? 58 : isWicket ? 52 : 48,
+        paddingRight: word === 'SIX' ? 58 : isWicket ? 52 : 48,
+      }}
+    >
+      {BOUNDARY_MARQUEE_REPEATS.map((idx) => (
+        <span
+          key={`${suffix}-${idx}`}
+          className="font-black uppercase shrink-0 leading-none select-none"
+          style={{
+            fontFamily: "'Oswald', 'Plus Jakarta Sans', system-ui, sans-serif",
+            fontSize: isWicket ? 50 : 54,
+            letterSpacing: word === 'SIX' ? '0.07em' : '0.05em',
+            color: isWicket ? '#FFFFFF' : '#0B0C11',
+            textShadow: isWicket
+              ? '0 3px 10px rgba(0, 0, 0, 0.6)'
+              : '0 1px 0 rgba(255, 240, 214, 0.45), 0 3px 6px rgba(0, 0, 0, 0.22)',
+            transform: isWicket ? 'scaleX(1.1)' : 'scaleX(1.16)',
+            display: 'inline-block',
+          }}
+        >
+          {word}
+        </span>
+      ))}
+    </div>
+  );
+
+  return (
+    <div
+      className="relative w-full h-full flex items-center overflow-hidden"
+      style={{
+        background: bg,
+        boxShadow:
+          'inset 0 2px 0 rgba(255, 245, 224, 0.6), inset 0 -2px 0 rgba(22, 12, 4, 0.72), 0 6px 20px rgba(0, 0, 0, 0.55)',
+      }}
+    >
+      {/* Subtle metallic highlight bands across top & center */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[36%]"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(255, 250, 238, 0.36) 0%, rgba(255, 250, 238, 0) 100%)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[26%] cr-anim-sheen"
+        style={{
+          background:
+            'linear-gradient(90deg, transparent 0%, rgba(255, 248, 230, 0.52) 50%, transparent 100%)',
+        }}
+      />
+
+      {/* Seamless horizontal repeating marquee track */}
+      <div className="relative z-10 flex items-center w-max cr-anim-marquee">
+        {renderStrip('a')}
+        {renderStrip('b')}
+      </div>
+    </div>
+  );
 }
 
 function getBallBoxStyle(ball: ProScoreboardBallDot | null): {
@@ -394,10 +478,30 @@ export function CarbonRedScoreboardBar({
 
   const activeSlideIndex = infoIdx % Math.max(1, infoSlides.length);
 
-  // Only render balls that have actually been bowled (no static empty white boxes)
+  // Only render balls that have actually been bowled (no static empty white boxes);
+  // allow up to 10 deliveries so extras (WD/NB) in an over never drop earlier boxes.
   const recentBalls = useMemo(() => {
-    return balls.length > 6 ? balls.slice(-6) : balls;
+    return balls.length > 10 ? balls.slice(-10) : balls;
   }, [balls]);
+
+  // Track newly added ball IDs so each delivery visibly pops/slides in right when a run is entered
+  // (never animates existing balls on initial mount or page refresh).
+  const knownBallIdsRef = useRef<Set<string>>(new Set(recentBalls.map((b) => b.id)));
+  const [newlyAddedBallIds, setNewlyAddedBallIds] = useState<string[]>([]);
+
+  useLayoutEffect(() => {
+    const currentIds = recentBalls.map((b) => b.id);
+    const added = currentIds.filter((id) => !knownBallIdsRef.current.has(id));
+    knownBallIdsRef.current = new Set(currentIds);
+
+    if (added.length === 0) return;
+
+    setNewlyAddedBallIds((prev) => Array.from(new Set([...prev, ...added])));
+    const timer = window.setTimeout(() => {
+      setNewlyAddedBallIds((prev) => prev.filter((id) => !added.includes(id)));
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [recentBalls]);
 
   const strikerName = (strikerIndex === 2 ? batter2Name : batter1Name) || 'BATTER';
   const eventPreset = activeEvent
@@ -432,7 +536,7 @@ export function CarbonRedScoreboardBar({
 
   const barContent = (
     <div
-      className="w-full relative overflow-hidden select-none"
+      className={`w-full relative overflow-hidden select-none ${compact ? '' : 'cr-anim-bar-enter'}`}
       style={{
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
@@ -454,53 +558,12 @@ export function CarbonRedScoreboardBar({
         }}
       />
 
-      {/* ================= FULL-BAR EVENT BANNER / PATI BANNER / LIVE SCORE SLOTS ================= */}
-      {eventPreset ? (
-        <div
-          key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
-          className="absolute inset-0 z-20 flex items-center justify-between gap-4 px-8 overflow-hidden"
-          style={{
-            background: eventPreset.bg,
-            borderTop: '1px solid rgba(255,255,255,0.28)',
-            borderBottom: '3px solid #ef4444',
-          }}
-        >
-          <TeamCircleEmblem
-            code={batTeamCode}
-            name={batTeamName}
-            logo={batTeamLogo}
-            showTeamLogo={showTeamLogo}
-          />
-          <div className="relative z-10 flex-1 h-full min-w-0 overflow-hidden">
-            <ScoreboardEventLineStrip
-              eventId={activeEvent?.id}
-              label={eventPreset.label}
-              badge={eventPreset.badge}
-              caption={eventPreset.caption}
-              textColor={
-                eventPreset.label === 'SIX' || eventPreset.label === 'FOUR'
-                  ? '#fef08a'
-                  : '#ffffff'
-              }
-              accentColor="#fef08a"
-              badgeBg={eventPreset.badgeBg}
-              badgeText={eventPreset.badgeText}
-              fontSize={40}
-              compact={compact}
-            />
-          </div>
-          <TeamCircleEmblem
-            code={bowlTeamCode}
-            name={bowlTeamName}
-            logo={bowlTeamLogo}
-            showTeamLogo={showTeamLogo}
-          />
-        </div>
-      ) : activeBanner ? (
+      {/* ================= LIVE SCORE SLOTS OR PATI BANNER (ALWAYS MOUNTED UNDER EVENT CURTAIN) ================= */}
+      {activeBanner ? (
         /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
         <div
           key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
-          className="absolute inset-0 z-20 flex items-center justify-between px-8"
+          className="absolute inset-0 z-20 flex items-center justify-between px-8 cr-anim-panel-enter"
           style={{
             background:
               'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
@@ -577,7 +640,7 @@ export function CarbonRedScoreboardBar({
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
             }}
           >
-            {/* Left Stack: Team Name ("SARA XI") + "STAR EVENT LIVE" slightly downward at ~45% opacity, matching font size */}
+            {/* Left Stack: Team Name + Brand Title */}
             <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
                 className="font-black uppercase tracking-tight text-white truncate leading-none"
@@ -593,9 +656,10 @@ export function CarbonRedScoreboardBar({
               </span>
             </div>
 
-            {/* Right Score + Overs in Parentheses: slightly smaller & shifted slightly left so it never crowds the divider */}
+            {/* Right Score + Overs in Parentheses with TV Broadcast Vertical Roll */}
             <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums mr-1.5">
               <RollingScoreText
+                animated
                 value={`${runs}-${wickets}`}
                 className="font-black text-white leading-none"
                 style={{
@@ -605,6 +669,7 @@ export function CarbonRedScoreboardBar({
                 }}
               />
               <RollingScoreText
+                animated
                 value={formattedOversParens}
                 className="font-extrabold text-zinc-200 leading-none"
                 style={{ fontSize: 13.5 }}
@@ -642,11 +707,13 @@ export function CarbonRedScoreboardBar({
             </div>
             <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
               <RollingScoreText
+                animated
                 value={batter1Runs === '' ? 0 : batter1Runs}
                 className="font-black text-white"
                 style={{ fontSize: 15 }}
               />
               <RollingScoreText
+                animated
                 value={`(${batter1Balls === '' ? 0 : batter1Balls})`}
                 className="font-bold text-zinc-300"
                 style={{ fontSize: 11.5 }}
@@ -683,11 +750,13 @@ export function CarbonRedScoreboardBar({
             </div>
             <div className="flex items-baseline gap-1 shrink-0 tabular-nums">
               <RollingScoreText
+                animated
                 value={batter2Runs === '' ? 0 : batter2Runs}
                 className="font-black text-white"
                 style={{ fontSize: 15 }}
               />
               <RollingScoreText
+                animated
                 value={`(${batter2Balls === '' ? 0 : batter2Balls})`}
                 className="font-bold text-zinc-300"
                 style={{ fontSize: 11.5 }}
@@ -706,9 +775,10 @@ export function CarbonRedScoreboardBar({
                 <div
                   key={slide.key}
                   aria-hidden={!isActive}
-                  className="absolute inset-0 px-1.5 flex flex-col items-center justify-center text-center"
+                  className="absolute inset-0 px-1.5 flex flex-col items-center justify-center text-center cr-anim-slide-fade"
                   style={{
                     opacity: isActive ? 1 : 0,
+                    transform: isActive ? 'translate3d(0, 0, 0)' : 'translate3d(0, 6px, 0)',
                     pointerEvents: 'none',
                   }}
                 >
@@ -718,18 +788,29 @@ export function CarbonRedScoreboardBar({
                   >
                     {slide.label}
                   </span>
-                  <span
-                    className={`font-black uppercase leading-tight mt-0.5 max-w-full ${
-                      slide.isNumeric ? 'tabular-nums' : 'line-clamp-3 break-words'
-                    }`}
-                    style={{
-                      fontSize: slide.isNumeric ? 22 : 10.5,
-                      color: '#09090b',
-                      letterSpacing: slide.isNumeric ? '-0.4px' : '-0.01em',
-                    }}
-                  >
-                    {slide.value}
-                  </span>
+                  {slide.isNumeric ? (
+                    <RollingScoreText
+                      animated
+                      value={slide.value}
+                      className="font-black uppercase leading-tight mt-0.5 max-w-full tabular-nums"
+                      style={{
+                        fontSize: 22,
+                        color: '#09090b',
+                        letterSpacing: '-0.4px',
+                      }}
+                    />
+                  ) : (
+                    <span
+                      className="font-black uppercase leading-tight mt-0.5 max-w-full line-clamp-3 break-words"
+                      style={{
+                        fontSize: 10.5,
+                        color: '#09090b',
+                        letterSpacing: '-0.01em',
+                      }}
+                    >
+                      {slide.value}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -778,17 +859,18 @@ export function CarbonRedScoreboardBar({
             />
           </div>
 
-          {/* 6. FAR-RIGHT BOWLER & BIGGER COLOR-CODED BALL BOXES OR DARKENED BOTTOM NEED ("MORE / BALLS") */}
+          {/* 6. FAR-RIGHT BOWLER & DYNAMIC BALL BOXES OR DARKENED BOTTOM NEED ("MORE / BALLS") */}
           {bottomNeed ? (
             <div
-              className="absolute flex items-center justify-around px-2.5 rounded-sm"
+              key="cr-bottom-need-panel"
+              className="absolute flex items-center justify-around px-2.5 rounded-sm cr-anim-panel-enter"
               style={{
-                left: '78.75%',
-                width: '16.1%',
-                top: '5%',
-                height: '86%',
+                left: '78.6%',
+                width: '16.5%',
+                top: '3%',
+                height: '93%',
                 background:
-                  'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
+                  'linear-gradient(180deg, rgba(2, 2, 4, 0.97) 0%, rgba(0, 0, 0, 0.99) 100%)',
                 border: '1px solid rgba(255, 255, 255, 0.14)',
               }}
             >
@@ -800,6 +882,7 @@ export function CarbonRedScoreboardBar({
                   {bottomNeed.middleTop}
                 </span>
                 <RollingScoreText
+                  animated
                   value={bottomNeed.runsValue}
                   className="font-black text-white tabular-nums mt-0.5"
                   style={{ fontSize: 23 }}
@@ -814,6 +897,7 @@ export function CarbonRedScoreboardBar({
                   {bottomNeed.rightLabel}
                 </span>
                 <RollingScoreText
+                  animated
                   value={bottomNeed.ballsValue}
                   className="font-black text-white tabular-nums mt-0.5"
                   style={{ fontSize: 23 }}
@@ -822,12 +906,13 @@ export function CarbonRedScoreboardBar({
             </div>
           ) : (
             <div
-              className="absolute flex flex-col justify-between px-2 py-[4px] rounded-sm"
+              key="cr-bowler-over-panel"
+              className="absolute flex flex-col justify-between px-2 py-[5px] rounded-sm cr-anim-panel-enter"
               style={{
-                left: '78.75%',
-                width: '16.1%',
-                top: '4%',
-                height: '90%',
+                left: '78.6%',
+                width: '16.5%',
+                top: '3%',
+                height: '93%',
                 background:
                   'linear-gradient(180deg, #060608 0%, #000000 100%)',
               }}
@@ -844,8 +929,9 @@ export function CarbonRedScoreboardBar({
                   className="font-black text-zinc-100 tabular-nums shrink-0 leading-none inline-flex items-baseline gap-1"
                   style={{ fontSize: 12.5 }}
                 >
-                  <RollingScoreText value={bowlerFigs} />
+                  <RollingScoreText animated value={bowlerFigs} />
                   <RollingScoreText
+                    animated
                     value={formattedBowlerOversParens}
                     className="text-zinc-300 font-bold"
                     style={{ fontSize: 11.5 }}
@@ -853,22 +939,41 @@ export function CarbonRedScoreboardBar({
                 </span>
               </div>
 
-              {/* Ball-by-Ball Boxes: Instant 0ms render */}
-              <div className="grid grid-cols-6 gap-[4px] pt-[2px] h-[32px] items-center">
+              {/* Dynamic Ball-by-Ball Boxes: Added & animated only as runs/deliveries are entered */}
+              <div
+                className="grid pt-[2px] h-[32px] items-center"
+                style={{
+                  gridTemplateColumns: `repeat(${Math.max(6, recentBalls.length)}, minmax(0, 1fr))`,
+                  gap: recentBalls.length > 7 ? 2.5 : 4,
+                }}
+              >
                 {recentBalls.map((ball) => {
                   const boxStyle = getBallBoxStyle(ball);
                   const label = ball.label;
+                  const isNewlyAdded = newlyAddedBallIds.includes(ball.id);
+                  const compactCols = recentBalls.length > 7;
                   return (
                     <div
                       key={ball.id}
-                      className="w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs"
+                      className={`w-full flex items-center justify-center rounded-[3px] font-black tabular-nums leading-none shadow-xs ${
+                        isNewlyAdded ? 'cr-anim-ball-enter' : ''
+                      }`}
                       style={{
                         height: 30,
                         background: boxStyle.bg,
                         color: boxStyle.color,
                         border: `1.5px solid ${boxStyle.border}`,
-                        fontSize:
-                          label.length > 2 ? 9.5 : label.length > 1 ? 11.5 : 14.5,
+                        fontSize: compactCols
+                          ? label.length > 2
+                            ? 8
+                            : label.length > 1
+                              ? 9.5
+                              : 12.5
+                          : label.length > 2
+                            ? 9.5
+                            : label.length > 1
+                              ? 11.5
+                              : 14.5,
                       }}
                     >
                       {label}
@@ -876,6 +981,61 @@ export function CarbonRedScoreboardBar({
                   );
                 })}
               </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= FULL-BAR ANIMATED EVENT CURTAIN (OVERLAID ABOVE LIVE SCORE) ================= */}
+      {eventPreset && (
+        <div
+          key={`cr-event-${activeEvent?.id ?? eventPreset.label}`}
+          className={`absolute inset-0 z-30 overflow-hidden ${
+            compact ? 'cr-anim-curtain-instant' : 'cr-anim-curtain'
+          }`}
+        >
+          {eventPreset.kind === 'SIX' ||
+          eventPreset.kind === 'FOUR' ||
+          eventPreset.kind === 'WICKET' ? (
+            <BroadcastBoundaryMarqueeRibbon
+              word={eventPreset.kind}
+              bg={eventPreset.bg}
+            />
+          ) : (
+            <div
+              className="w-full h-full flex items-center justify-between gap-4 px-8 overflow-hidden"
+              style={{
+                background: eventPreset.bg,
+                borderTop: '1px solid rgba(255,255,255,0.28)',
+                borderBottom: '3px solid #ef4444',
+              }}
+            >
+              <TeamCircleEmblem
+                code={batTeamCode}
+                name={batTeamName}
+                logo={batTeamLogo}
+                showTeamLogo={showTeamLogo}
+              />
+              <div className="relative z-10 flex-1 h-full min-w-0 overflow-hidden">
+                <ScoreboardEventLineStrip
+                  eventId={activeEvent?.id}
+                  label={eventPreset.label}
+                  badge={eventPreset.badge}
+                  caption={eventPreset.caption}
+                  textColor="#ffffff"
+                  accentColor="#fef08a"
+                  badgeBg={eventPreset.badgeBg}
+                  badgeText={eventPreset.badgeText}
+                  fontSize={40}
+                  compact={compact}
+                />
+              </div>
+              <TeamCircleEmblem
+                code={bowlTeamCode}
+                name={bowlTeamName}
+                logo={bowlTeamLogo}
+                showTeamLogo={showTeamLogo}
+              />
             </div>
           )}
         </div>

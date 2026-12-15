@@ -367,7 +367,7 @@ export function AuthLoginSignupForm({
               autoComplete="name"
               value={signupName}
               onChange={(e) => setSignupName(e.target.value)}
-              placeholder="e.g. Rahul Sharma"
+              placeholder="Bharat Nirguda"
               maxLength={80}
               className={inputBase}
             />

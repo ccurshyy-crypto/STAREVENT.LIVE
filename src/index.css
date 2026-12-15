@@ -191,6 +191,359 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   transition-delay: 0s !important;
 }
 
+/* ================= BLACK & WHITE (CARBON RED) BROADCAST SCOREBOARD ANIMATIONS ================= */
+/* Explicitly enabled inside .overlay-instant-render for SIX/FOUR gold marquee curtain, run roll-up, and dynamic ball box add-in */
+@keyframes crScoreRollOutUp {
+  0% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -112%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes crScoreRollInUp {
+  0% {
+    transform: translate3d(0, 112%, 0);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -4%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes crBallBoxAddIn {
+  0% {
+    transform: translate3d(14px, 0, 0) scale(0.45);
+    opacity: 0;
+  }
+  68% {
+    transform: translate3d(0, 0, 0) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crBoundaryCurtainSweep {
+  0% {
+    transform: translate3d(0, -104%, 0);
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  12% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+  86% {
+    transform: translate3d(0, 0%, 0);
+    opacity: 1;
+  }
+  98% {
+    transform: translate3d(0, -104%, 0);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, -104%, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes crBoundaryMarqueeTrack {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes crBoundarySheenSweep {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.72;
+  }
+  52% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.cr-anim-roll-out,
+.overlay-instant-render .cr-anim-roll-out {
+  animation-name: crScoreRollOutUp !important;
+  animation-duration: 360ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: forwards !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-roll-in,
+.overlay-instant-render .cr-anim-roll-in {
+  animation-name: crScoreRollInUp !important;
+  animation-duration: 380ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-ball-enter,
+.overlay-instant-render .cr-anim-ball-enter {
+  animation-name: crBallBoxAddIn !important;
+  animation-duration: 360ms !important;
+  animation-timing-function: cubic-bezier(0.18, 0.9, 0.32, 1.15) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-curtain,
+.overlay-instant-render .cr-anim-curtain {
+  animation-name: crBoundaryCurtainSweep !important;
+  animation-duration: 3200ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 260ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-curtain-instant,
+.overlay-instant-render .cr-anim-curtain-instant {
+  animation-name: crBoundaryCurtainSweep !important;
+  animation-duration: 3350ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-marquee,
+.overlay-instant-render .cr-anim-marquee {
+  animation-name: crBoundaryMarqueeTrack !important;
+  animation-duration: 3.1s !important;
+  animation-timing-function: linear !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
+}
+
+.cr-anim-sheen,
+.overlay-instant-render .cr-anim-sheen {
+  animation-name: crBoundarySheenSweep !important;
+  animation-duration: 1.85s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-delay: 340ms !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-slide-fade,
+.overlay-instant-render .cr-anim-slide-fade {
+  transition-property: opacity, transform !important;
+  transition-duration: 320ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition-delay: 0s !important;
+}
+
+@keyframes crBarReveal {
+  0% {
+    transform: translate3d(0, 26px, 0) scaleX(0.94);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crPanelSlideIn {
+  0% {
+    transform: translate3d(0, 14px, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes crLastWicketReveal {
+  0% {
+    transform: translate3d(0, 32px, 0) scale(0.92);
+    opacity: 0;
+  }
+  65% {
+    transform: translate3d(0, -2px, 0) scale(1.01);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crLastWicketWipe {
+  0% {
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0.96;
+  }
+  45% {
+    transform: translate3d(0%, 0, 0);
+    opacity: 0.92;
+  }
+  100% {
+    transform: translate3d(115%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes crFullScreenShell {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes crFullScreenSunburstPop {
+  0% {
+    transform: scale(0.18) rotate(-26deg);
+    opacity: 0;
+  }
+  18% {
+    transform: scale(1.06) rotate(4deg);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1.16) rotate(32deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.42) rotate(48deg);
+    opacity: 0;
+  }
+}
+
+@keyframes crFullScreenWordImpact {
+  0% {
+    transform: scale(0.32);
+    opacity: 0;
+  }
+  16% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  26% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  82% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.cr-anim-bar-enter,
+.overlay-instant-render .cr-anim-bar-enter {
+  animation-name: crBarReveal !important;
+  animation-duration: 420ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-panel-enter,
+.overlay-instant-render .cr-anim-panel-enter {
+  animation-name: crPanelSlideIn !important;
+  animation-duration: 340ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-lw-card,
+.overlay-instant-render .cr-anim-lw-card {
+  animation-name: crLastWicketReveal !important;
+  animation-duration: 480ms !important;
+  animation-timing-function: cubic-bezier(0.18, 0.9, 0.28, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-lw-wipe,
+.overlay-instant-render .cr-anim-lw-wipe {
+  animation-name: crLastWicketWipe !important;
+  animation-duration: 720ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 60ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-fs-shell,
+.overlay-instant-render .cr-anim-fs-shell {
+  animation-name: crFullScreenShell !important;
+  animation-duration: 2700ms !important;
+  animation-timing-function: ease-out !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: opacity;
+}
+
+.cr-anim-fs-burst,
+.overlay-instant-render .cr-anim-fs-burst {
+  animation-name: crFullScreenSunburstPop !important;
+  animation-duration: 2700ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-fs-word,
+.overlay-instant-render .cr-anim-fs-word {
+  animation-name: crFullScreenWordImpact !important;
+  animation-duration: 2700ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-delay: 40ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
 @keyframes broadcastGradientShift {
   0% {
     background-position: 0% 50%;

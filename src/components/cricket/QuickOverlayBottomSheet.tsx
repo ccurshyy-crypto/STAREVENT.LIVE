@@ -418,6 +418,45 @@ export function QuickOverlayBottomSheet({
               {/* ================= TAB 1: BOTTOM SCORE ================= */}
               {activeTab === 'BOTTOM_SCORE' && (
                 <>
+                  {/* Full Screen Event Overlay ON/OFF Toggle */}
+                  <div className="rounded-lg border border-orange-200 px-3 py-2 bg-white flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-900 leading-tight">
+                        Full Screen Animation (4 / 6 / Wicket)
+                      </p>
+                      <p className="text-[11px] text-slate-500 leading-tight mt-0.5">
+                        {overlay.fullScreenEventOverlay
+                          ? 'ON — Full screen burst dikhega'
+                          : 'OFF — Bottom scoreboard bar par dikhega'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = !Boolean(overlay.fullScreenEventOverlay);
+                        updateState((prev) => ({
+                          ...prev,
+                          overlay: {
+                            ...prev.overlay,
+                            fullScreenEventOverlay: next,
+                          },
+                        }));
+                        onToast(
+                          next
+                            ? 'Full Screen Overlay ON'
+                            : 'Full Screen Overlay OFF (Bottom Scoreboard mode)'
+                        );
+                      }}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0 border ${
+                        overlay.fullScreenEventOverlay
+                          ? 'bg-slate-900 text-amber-300 border-slate-900 shadow-xs'
+                          : 'bg-orange-50 text-[#C25900] border-[#FF8C00]/55 hover:bg-orange-100'
+                      }`}
+                    >
+                      {overlay.fullScreenEventOverlay ? 'FULL SCREEN ON' : 'FULL SCREEN OFF'}
+                    </button>
+                  </div>
+
                   {/* Main Bottom Score Mode Buttons Box */}
                   <div className="rounded-lg border border-orange-200 p-2.5 sm:p-3 bg-[#FFFBF5]">
                     <div className="flex flex-wrap gap-1.5 sm:gap-2">

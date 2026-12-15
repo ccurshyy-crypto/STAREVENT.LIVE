@@ -40,6 +40,7 @@ import {
   CarbonRedVersusWithLogoOverlay,
 } from './CarbonRedThemeOverlays';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
+import { CarbonRedFullScreenEventOverlay } from './CarbonRedFullScreenEventOverlay';
 import { LightningFullScreenBoundaryOverlay } from './LightningFullScreenBoundaryOverlay';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
@@ -1950,7 +1951,21 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useCarbonRedProPatti) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const isOverCompletedWaitingBowler = Boolean(
+        mode !== 'Last 15 Balls' &&
+          thisOverBalls.length === 0 &&
+          activeInn.legalBalls > 0 &&
+          activeInn.legalBalls % 6 === 0 &&
+          (activeInn.pendingBowlerChange || activeInn.completed)
+      );
+      const carbonSourceBalls =
+        mode === 'Last 15 Balls'
+          ? last15Balls
+          : isOverCompletedWaitingBowler
+            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
+            : thisOverBalls;
+
+      const ballList = carbonSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -2027,7 +2042,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
+            activeEvent={overlay.fullScreenEventOverlay ? null : liveActiveEvent}
           />
         </div>
       );
@@ -2514,6 +2529,239 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? lastBowlerPlayer?.photoUrl
         : undefined;
 
+    // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler
+    if (useCarbonRedProPatti) {
+      const emblemLogo = isWicketMode ? batTeam?.logoUrl : bowlTeam?.logoUrl;
+      const emblemCode = isWicketMode
+        ? (batTeam?.shortName || batTeam?.name || 'BAT').slice(0, 3).toUpperCase()
+        : (bowlTeam?.shortName || bowlTeam?.name || 'BWL').slice(0, 3).toUpperCase();
+      const rawFullName = (
+        isWicketMode
+          ? lastW?.playerName || ''
+          : lastBowlerStats?.playerName || 'BOWLER'
+      )
+        .trim()
+        .toUpperCase();
+      const nameParts = rawFullName.split(/\s+/).filter(Boolean);
+      const topNameLine =
+        nameParts.length >= 2
+          ? nameParts.slice(0, -1).join(' ')
+          : isWicketMode
+            ? (batTeam?.name || 'LAST WICKET').toUpperCase()
+            : (bowlTeam?.name || 'LAST BOWLER').toUpperCase();
+      const mainNameLine =
+        nameParts.length >= 2
+          ? nameParts[nameParts.length - 1]
+          : rawFullName || (isWicketMode ? 'NO WICKET YET' : 'BOWLER');
+
+      const dismissalLine = isWicketMode
+        ? lastW
+          ? (
+              lastWicketBatterStats?.dismissalText &&
+              lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
+                ? lastWicketBatterStats.dismissalText
+                : `${lastW.wicketType} · ${lastW.scoreAtFall}/${lastW.wicketNumber} (${lastW.oversAtFall} OV)`
+            ).toUpperCase()
+          : 'NO WICKETS FALLEN YET'
+        : `O ${lastBowlerStats?.overs ?? '0.0'} · M ${lastBowlerStats?.maidens ?? 0} · R ${lastBowlerStats?.runs ?? 0} · W ${lastBowlerStats?.wickets ?? 0}`;
+
+      const batterRunsVal = lastWicketBatterStats?.runs ?? 0;
+      const batterBallsVal = lastWicketBatterStats?.balls ?? 0;
+      const batterSrVal =
+        batterBallsVal > 0
+          ? Math.round((batterRunsVal / batterBallsVal) * 100)
+          : Math.round(Number(lastWicketBatterStats?.sr || 0));
+
+      return (
+        <div
+          className="absolute z-25 pointer-events-none select-none"
+          style={{
+            left: '50%',
+            bottom: '2.8%',
+            transform: 'translateX(-50%)',
+            width: 'min(650px, 84%)',
+          }}
+        >
+          <div
+            key={`cr-lw-patti-${mode}-${isWicketMode ? lastW?.wicketNumber ?? 'none' : lastBowlerStats?.playerId ?? 'none'}`}
+            className="relative flex items-stretch overflow-hidden cr-anim-lw-card"
+            style={{
+              height: 112,
+              background:
+                'linear-gradient(180deg, #181A22 0%, #0A0B10 56%, #050508 100%)',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              boxShadow: '0 18px 42px rgba(0, 0, 0, 0.78)',
+              fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
+            }}
+          >
+            {/* Broadcast Entrance Wipe Sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
+              }}
+            />
+
+            {/* Bottom-Left Broadcast Orange/Crimson Accent Bar */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-0 left-[14px] h-[6px] w-[96px] z-20"
+              style={{
+                background: 'linear-gradient(90deg, #F97316 0%, #EA580C 100%)',
+              }}
+            />
+
+            {/* Right Edge Vertical Accent Line */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 bottom-0 right-0 w-[3.5px] z-20"
+              style={{
+                background: 'linear-gradient(180deg, #F97316 0%, #DC2626 100%)',
+              }}
+            />
+
+            {/* Left Zone: Circular Team Crest / Player Photo */}
+            <div className="w-[116px] shrink-0 flex items-center justify-center pl-2">
+              {activePhotoUrl ? (
+                <img
+                  src={activePhotoUrl}
+                  alt={rawFullName || 'Player'}
+                  referrerPolicy="no-referrer"
+                  className="w-[74px] h-[74px] rounded-full object-cover border-2 border-white/80 shadow-lg bg-black"
+                />
+              ) : overlay.showTeamLogo && emblemLogo ? (
+                <img
+                  src={emblemLogo}
+                  alt={emblemCode}
+                  referrerPolicy="no-referrer"
+                  className="w-[76px] h-[76px] rounded-full object-contain p-1 bg-white/5 border border-white/25"
+                  style={{ filter: 'drop-shadow(0 3px 8px rgba(0,0,0,0.85))' }}
+                />
+              ) : (
+                <div
+                  className="w-[72px] h-[72px] rounded-full flex items-center justify-center font-black text-white uppercase tracking-wider"
+                  style={{
+                    fontSize: 20,
+                    background:
+                      'radial-gradient(circle at 30% 25%, #27272A 0%, #09090B 85%)',
+                    border: '2px solid rgba(255, 255, 255, 0.72)',
+                    boxShadow: '0 4px 14px rgba(0, 0, 0, 0.85)',
+                  }}
+                >
+                  {emblemCode}
+                </div>
+              )}
+            </div>
+
+            {/* Middle Zone: First Name + Huge Bold Surname + Dismissal Text */}
+            <div className="flex-1 min-w-0 flex flex-col justify-center pr-4 py-2">
+              <span
+                className="font-medium uppercase tracking-[0.06em] text-zinc-200 truncate leading-tight"
+                style={{ fontSize: 16.5 }}
+              >
+                {topNameLine}
+              </span>
+              <span
+                className="font-black uppercase tracking-[0.02em] text-white truncate leading-none mt-0.5"
+                style={{
+                  fontSize: mainNameLine.length > 12 ? 24 : 30,
+                  textShadow: '0 2px 8px rgba(0, 0, 0, 0.7)',
+                }}
+              >
+                {mainNameLine}
+              </span>
+              <span
+                className="font-bold uppercase tracking-[0.04em] text-zinc-100 truncate leading-tight mt-1.5"
+                style={{ fontSize: 14.5 }}
+              >
+                {dismissalLine}
+              </span>
+            </div>
+
+            {/* Right Stats Zone: Vertical Divider + Giant Runs/Balls + Horizontal Divider + SR */}
+            {(isWicketMode ? Boolean(lastW) : Boolean(lastBowlerStats)) && (
+              <div
+                className="w-[156px] shrink-0 flex flex-col justify-center my-2.5 pr-4 pl-3"
+                style={{ borderLeft: '1.5px solid rgba(255, 255, 255, 0.32)' }}
+              >
+                {isWicketMode ? (
+                  <>
+                    <div className="flex flex-col items-center justify-center pb-1.5">
+                      <span
+                        className="font-black tabular-nums leading-none"
+                        style={{ fontSize: 34, color: '#FDE68A' }}
+                      >
+                        {batterRunsVal}
+                      </span>
+                      <span
+                        className="font-bold uppercase tracking-wider text-zinc-200 tabular-nums leading-none mt-1"
+                        style={{ fontSize: 13 }}
+                      >
+                        {batterBallsVal} {batterBallsVal === 1 ? 'BALL' : 'BALLS'}
+                      </span>
+                    </div>
+                    <div
+                      className="pt-1.5 flex items-center justify-center gap-1.5 tabular-nums leading-none"
+                      style={{ borderTop: '1.5px solid rgba(255, 255, 255, 0.28)' }}
+                    >
+                      <span
+                        className="font-semibold uppercase text-zinc-300"
+                        style={{ fontSize: 13.5 }}
+                      >
+                        SR
+                      </span>
+                      <span
+                        className="font-black text-white"
+                        style={{ fontSize: 15.5 }}
+                      >
+                        {batterSrVal}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-col items-center justify-center pb-1.5">
+                      <span
+                        className="font-black tabular-nums leading-none"
+                        style={{ fontSize: 30, color: '#FDE68A' }}
+                      >
+                        {lastBowlerStats?.wickets ?? 0}-{lastBowlerStats?.runs ?? 0}
+                      </span>
+                      <span
+                        className="font-bold uppercase tracking-wider text-zinc-200 tabular-nums leading-none mt-1"
+                        style={{ fontSize: 12.5 }}
+                      >
+                        {lastBowlerStats?.overs ?? '0.0'} OVERS
+                      </span>
+                    </div>
+                    <div
+                      className="pt-1.5 flex items-center justify-center gap-1.5 tabular-nums leading-none"
+                      style={{ borderTop: '1.5px solid rgba(255, 255, 255, 0.28)' }}
+                    >
+                      <span
+                        className="font-semibold uppercase text-zinc-300"
+                        style={{ fontSize: 13 }}
+                      >
+                        ECO
+                      </span>
+                      <span
+                        className="font-black text-white"
+                        style={{ fontSize: 15 }}
+                      >
+                        {lastBowlerStats?.economy ?? '0.00'}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         className="absolute z-25 pointer-events-none select-none"
@@ -2628,6 +2876,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
+
+      {/* Full-Screen Broadcast Sunburst Overlay for Black & White Theme (ONLY when Full Screen toggle is ON) */}
+      {useCarbonRedProPatti &&
+        Boolean(overlay.fullScreenEventOverlay) &&
+        showTransition &&
+        activeTransition && (
+          <CarbonRedFullScreenEventOverlay
+            eventId={activeTransition.id}
+            type={activeTransition.type}
+          />
+        )}
 
       {/* Full-Screen 4/6 Boundary Overlay (STRICTLY gated to Lightning Premier Theme only) */}
       {!suppressFullScreenBoundaryOverlay && (

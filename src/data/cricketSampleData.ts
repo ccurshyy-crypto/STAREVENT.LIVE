@@ -1941,6 +1941,7 @@ export function createInitialCricketSuiteState(
       showTeamLogo: true,
       showChannelLogo: true,
       autoTransition: true,
+      fullScreenEventOverlay: false,
       bottomScoreMode: 'Score',
       mainCard: { kind: 'NONE' },
       activeTransition: null,

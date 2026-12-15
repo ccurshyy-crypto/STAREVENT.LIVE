@@ -431,6 +431,7 @@ export interface OverlayControlState {
   showTeamLogo: boolean;
   showChannelLogo: boolean;
   autoTransition: boolean;
+  fullScreenEventOverlay?: boolean;
   bottomScoreMode: BottomScoreMode;
   mainCard: MainOverlayCard;
   activeTransition: {

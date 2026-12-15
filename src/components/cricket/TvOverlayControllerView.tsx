@@ -536,6 +536,27 @@ export function TvOverlayControllerView({
                 <span>{item.label}</span>
               </label>
             ))}
+
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(overlay.fullScreenEventOverlay)}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  updateState((prev) => ({
+                    ...prev,
+                    overlay: { ...prev.overlay, fullScreenEventOverlay: enabled },
+                  }));
+                  onToast(
+                    enabled
+                      ? 'Full Screen Overlay ON (4 / 6 / Wicket will show full-screen)'
+                      : 'Full Screen Overlay OFF (4 / 6 / Wicket will show on bottom scoreboard)'
+                  );
+                }}
+                className="w-4 h-4 rounded accent-[#FF8C00]"
+              />
+              <span>Full Screen Overlay</span>
+            </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -797,25 +818,49 @@ export function TvOverlayControllerView({
       {/* 5. TRANSITION OVERLAY + 6. GRAPHS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="lg:col-span-2 rounded-xl wo-card overflow-hidden">
-          <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase flex items-center justify-between">
+          <div className="px-4 py-2.5 wo-header text-white font-display font-bold text-xs tracking-wider uppercase flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-white" aria-hidden="true" />
               TRANSITION OVERLAY
             </span>
-            <label className="inline-flex items-center gap-1.5 text-[11px] text-white cursor-pointer">
-              <input
-                type="checkbox"
-                checked={overlay.autoTransition}
-                onChange={(e) =>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !Boolean(overlay.fullScreenEventOverlay);
                   updateState((prev) => ({
                     ...prev,
-                    overlay: { ...prev.overlay, autoTransition: e.target.checked },
-                  }))
-                }
-                className="accent-white"
-              />
-              <span>Auto</span>
-            </label>
+                    overlay: { ...prev.overlay, fullScreenEventOverlay: next },
+                  }));
+                  onToast(
+                    next
+                      ? 'Full Screen Overlay ON'
+                      : 'Full Screen Overlay OFF (Bottom Scoreboard mode)'
+                  );
+                }}
+                className={`px-2.5 py-1 rounded text-[10px] font-extrabold tracking-wider uppercase whitespace-nowrap ${
+                  overlay.fullScreenEventOverlay
+                    ? 'bg-slate-950 text-amber-300 border border-amber-300/60'
+                    : 'bg-white/20 text-white border border-white/40 hover:bg-white/30'
+                }`}
+              >
+                Full Screen: {overlay.fullScreenEventOverlay ? 'ON' : 'OFF'}
+              </button>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-white cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={overlay.autoTransition}
+                  onChange={(e) =>
+                    updateState((prev) => ({
+                      ...prev,
+                      overlay: { ...prev.overlay, autoTransition: e.target.checked },
+                    }))
+                  }
+                  className="accent-white"
+                />
+                <span>Auto</span>
+              </label>
+            </div>
           </div>
           <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
             {TRANSITION_OVERLAYS.map((t) => {
