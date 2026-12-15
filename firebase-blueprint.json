@@ -826,6 +826,70 @@
         }
       },
       "required": ["roomId", "ownerUid", "revision", "deviceId", "boardState", "createdAt", "updatedAt"]
+    },
+    "AccessAccount": {
+      "title": "AccessAccount",
+      "description": "Admin-managed client Login ID account stored in Firebase Firestore with PBKDF2-SHA256 salted password hash (zero plaintext password, zero PII).",
+      "type": "object",
+      "properties": {
+        "accessId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$",
+          "description": "Canonical uppercase Access ID matching the document ID."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Display label for the client or event."
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether this Access ID is currently active for login."
+        },
+        "passwordSalt": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]+$",
+          "description": "Per-account random hex salt used for PBKDF2-SHA256."
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 128,
+          "pattern": "^[a-f0-9]+$",
+          "description": "PBKDF2-SHA256 (100000 iterations) hex digest of the account password."
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Verified Firebase Auth UID of the admin who created this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set strictly on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every mutation."
+        }
+      },
+      "required": [
+        "accessId",
+        "label",
+        "isActive",
+        "passwordSalt",
+        "passwordHash",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -864,6 +928,10 @@
     "/tournamentUnlockCodes/{codeId}": {
       "schema": { "$ref": "#/entities/TournamentUnlockCode" },
       "description": "Admin-generated TRN-... tournament unlock codes with server-enforced redemption, expiry, and immutable audit history."
+    },
+    "/accessAccounts/{accessId}": {
+      "schema": { "$ref": "#/entities/AccessAccount" },
+      "description": "Admin-managed client Login ID accounts with PBKDF2-SHA256 salted password hashes verified on the server (exact-key get only; list/write strictly admin-only)."
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },

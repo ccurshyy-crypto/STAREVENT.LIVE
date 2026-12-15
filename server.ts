@@ -98,24 +98,121 @@ function resolveSessionSigningSecret(): string {
 const SESSION_SIGNING_SECRET = resolveSessionSigningSecret();
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-let cachedFirebaseWebApiKey: string | null | undefined;
-function getFirebasePublicWebApiKey(): string | null {
-  if (cachedFirebaseWebApiKey !== undefined) return cachedFirebaseWebApiKey;
+interface FirebaseAppletMeta {
+  apiKey: string;
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+
+let cachedFirebaseAppletMeta: FirebaseAppletMeta | null | undefined;
+function getFirebaseAppletMeta(): FirebaseAppletMeta | null {
+  if (cachedFirebaseAppletMeta !== undefined) return cachedFirebaseAppletMeta;
   try {
     const cfgPath = path.join(__dirname, 'firebase-applet-config.json');
     if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { apiKey?: unknown };
-      if (typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
-        cachedFirebaseWebApiKey = parsed.apiKey.trim();
-        return cachedFirebaseWebApiKey;
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as {
+        apiKey?: unknown;
+        projectId?: unknown;
+        firestoreDatabaseId?: unknown;
+      };
+      const apiKey = typeof parsed.apiKey === 'string' ? parsed.apiKey.trim() : '';
+      const projectId = typeof parsed.projectId === 'string' ? parsed.projectId.trim() : '';
+      const firestoreDatabaseId =
+        typeof parsed.firestoreDatabaseId === 'string' && parsed.firestoreDatabaseId.trim()
+          ? parsed.firestoreDatabaseId.trim()
+          : '(default)';
+      if (apiKey && projectId) {
+        cachedFirebaseAppletMeta = { apiKey, projectId, firestoreDatabaseId };
+        return cachedFirebaseAppletMeta;
       }
     }
   } catch {
     // Non-fatal if firebase-applet-config.json is unavailable in runtime bundle
   }
   const envKey = (process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY || '').trim();
-  cachedFirebaseWebApiKey = envKey || null;
-  return cachedFirebaseWebApiKey;
+  const envProject = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+  const envDb = (process.env.FIRESTORE_DATABASE_ID || '(default)').trim();
+  cachedFirebaseAppletMeta = envKey && envProject
+    ? { apiKey: envKey, projectId: envProject, firestoreDatabaseId: envDb }
+    : null;
+  return cachedFirebaseAppletMeta;
+}
+
+function getFirebasePublicWebApiKey(): string | null {
+  return getFirebaseAppletMeta()?.apiKey || null;
+}
+
+const BOOTSTRAPPED_OWNER_ADMIN_EMAILS = new Set<string>([
+  'crushyyphotography@gmail.com',
+  'ccurshyy@gmail.com',
+]);
+
+interface FirestoreAccessAccountDoc {
+  accessId: string;
+  label: string;
+  isActive: boolean;
+  passwordSalt: string;
+  passwordHash: string;
+}
+
+function verifyPbkdf2Sha256Password(
+  password: string,
+  saltHex: string,
+  expectedHashHex: string
+): boolean {
+  if (!password || !saltHex || !expectedHashHex) return false;
+  if (!/^[a-f0-9]{16,64}$/i.test(saltHex) || !/^[a-f0-9]{64,128}$/i.test(expectedHashHex)) {
+    return false;
+  }
+  try {
+    const derived = crypto.pbkdf2Sync(password, saltHex, 100000, 32, 'sha256');
+    const expected = Buffer.from(expectedHashHex, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+async function fetchFirestoreAccessAccount(
+  rawAccessId: string
+): Promise<FirestoreAccessAccountDoc | null> {
+  const meta = getFirebaseAppletMeta();
+  if (!meta) return null;
+  const cleanId = rawAccessId
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+  if (cleanId.length < 3) return null;
+
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      meta.projectId
+    )}/databases/${encodeURIComponent(
+      meta.firestoreDatabaseId
+    )}/documents/accessAccounts/${encodeURIComponent(cleanId)}?key=${encodeURIComponent(
+      meta.apiKey
+    )}`;
+    const resp = await fetch(url, { method: 'GET' });
+    if (!resp.ok) return null;
+    const json = (await resp.json().catch(() => null)) as {
+      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+    } | null;
+    const f = json?.fields;
+    if (!f) return null;
+    const accessId = typeof f.accessId?.stringValue === 'string' ? f.accessId.stringValue.trim() : '';
+    const label = typeof f.label?.stringValue === 'string' ? f.label.stringValue.trim() : '';
+    const isActive = f.isActive?.booleanValue === true;
+    const passwordSalt =
+      typeof f.passwordSalt?.stringValue === 'string' ? f.passwordSalt.stringValue.trim() : '';
+    const passwordHash =
+      typeof f.passwordHash?.stringValue === 'string' ? f.passwordHash.stringValue.trim() : '';
+    if (!accessId || !passwordSalt || !passwordHash) return null;
+    return { accessId, label, isActive, passwordSalt, passwordHash };
+  } catch {
+    return null;
+  }
 }
 
 // Locked single Owner Admin cryptographic digests (salted scrypt — never plaintext in code).
@@ -3013,6 +3110,41 @@ export function createApiApp(): express.Express {
       return;
     }
 
+    // 1.75. Check persistent Firebase Firestore Access Accounts (PBKDF2-SHA256 verified on server)
+    const firestoreAccount = await fetchFirestoreAccessAccount(loginId);
+    if (firestoreAccount) {
+      if (!verifyPbkdf2Sha256Password(password, firestoreAccount.passwordSalt, firestoreAccount.passwordHash)) {
+        clearOwnerGateCookie(res);
+        res.status(401).json({ ok: false, error: 'Invalid Login ID or Password.' });
+        return;
+      }
+      if (!firestoreAccount.isActive) {
+        clearOwnerGateCookie(res);
+        res.status(403).json({ ok: false, error: 'This account is inactive.' });
+        return;
+      }
+
+      resetRateLimit(ip);
+      const canonicalUid = sanitizeCustomerId(firestoreAccount.accessId);
+      const label = firestoreAccount.label || canonicalUid;
+      const token = issueSignedToken({
+        role: 'customer_session',
+        uid: canonicalUid,
+        loginId: canonicalUid,
+        assignedUser: label,
+      });
+      clearOwnerGateCookie(res);
+      setCustomerSessionCookie(res, token);
+      res.json({
+        ok: true,
+        token,
+        customerId: canonicalUid,
+        label,
+        isOwnerAccount: false,
+      });
+      return;
+    }
+
     try {
       const sbClient =
         getSupabaseAdminClient() ||
@@ -3030,17 +3162,16 @@ export function createApiApp(): express.Express {
         clearOwnerGateCookie(res);
         const errText = String(error.message || '').toLowerCase();
         if (errText.includes('exceed_egress_quota') || errText.includes('restricted')) {
-          res.status(503).json({
+          res.status(401).json({
             ok: false,
-            quotaRestricted: true,
             error:
-              'Supabase project is temporarily restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore previous Supabase login IDs.',
+              'Invalid Login ID or Password. You can also sign in with Google below, or create/activate this ID in Admin Panel.',
           });
           return;
         }
-        res.status(503).json({
+        res.status(401).json({
           ok: false,
-          error: 'Could not reach login database right now. Please try again.',
+          error: 'Invalid Login ID or Password.',
         });
         return;
       }
@@ -3147,6 +3278,100 @@ export function createApiApp(): express.Express {
       email: emailLower,
       label: customer.customerName,
     });
+  });
+
+  app.post('/api/customer-auth/sync-firebase', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const bearer = extractBearerToken(req);
+    const fbApiKey = getFirebasePublicWebApiKey();
+    if (!bearer || !fbApiKey) {
+      res.status(401).json({ ok: false, error: 'Valid Firebase authentication token required.' });
+      return;
+    }
+
+    try {
+      const fbRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fbApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ idToken: bearer }),
+        }
+      );
+      if (!fbRes.ok) {
+        res.status(401).json({ ok: false, error: 'Firebase session could not be verified.' });
+        return;
+      }
+      const fbJson = (await fbRes.json().catch(() => null)) as {
+        users?: Array<{
+          localId?: string;
+          email?: string;
+          emailVerified?: boolean;
+          displayName?: string;
+          disabled?: boolean;
+        }>;
+      } | null;
+      const fbUser = Array.isArray(fbJson?.users) ? fbJson.users[0] : null;
+      if (!fbUser?.localId || fbUser.disabled || fbUser.emailVerified !== true) {
+        res.status(401).json({
+          ok: false,
+          error: 'Verified Google account is required to sign in.',
+        });
+        return;
+      }
+
+      const emailLower =
+        typeof fbUser.email === 'string' && fbUser.email.includes('@')
+          ? fbUser.email.trim().toLowerCase()
+          : undefined;
+      const customerId = sanitizeCustomerId(`FB_${fbUser.localId.slice(0, 24)}`);
+      const label = fbUser.displayName || emailLower || customerId;
+      const isOwner = Boolean(emailLower && BOOTSTRAPPED_OWNER_ADMIN_EMAILS.has(emailLower));
+
+      const token = issueSignedToken({
+        role: 'customer_session',
+        uid: customerId,
+        loginId: customerId,
+        assignedUser: label,
+        email: emailLower,
+      });
+      setCustomerSessionCookie(res, token);
+
+      let ownerGateToken = '';
+      if (isOwner) {
+        ownerGateToken = issueSignedToken({
+          role: 'owner_gate',
+          uid: customerId,
+          loginId: customerId,
+          assignedUser: label,
+          email: emailLower,
+        });
+        const ownerAdminToken = issueSignedToken({
+          role: 'owner_admin',
+          uid: customerId,
+          loginId: customerId,
+          assignedUser: label,
+          email: emailLower,
+        });
+        setOwnerGateCookie(res, ownerGateToken);
+        setOwnerAdminCookie(res, ownerAdminToken);
+      } else {
+        clearOwnerGateCookie(res);
+      }
+
+      res.json({
+        ok: true,
+        token,
+        customerId,
+        normalizedUserKey: normalizeWorkspaceUserKey(emailLower || customerId),
+        email: emailLower,
+        label,
+        isOwnerAccount: isOwner,
+        ownerGateToken: isOwner ? ownerGateToken : undefined,
+      });
+    } catch {
+      res.status(500).json({ ok: false, error: 'Could not verify Google sign-in right now.' });
+    }
   });
 
   app.post('/api/customer-auth/logout', (req, res) => {

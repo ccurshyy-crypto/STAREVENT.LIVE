@@ -2,24 +2,37 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Copy,
-  Eye,
-  EyeOff,
   KeyRound,
   Lock,
+  LogIn,
   MessageCircle,
   Plus,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
-import { OverlayAccessKeyRow } from '../context/OverlayAccessContext';
+import type { User } from 'firebase/auth';
+import { auth, signInWithGooglePopup, subscribeFirebaseAuth } from '../firebase';
 import {
-  getSupabaseClient,
-  SUPABASE_ACCESS_KEYS_TABLE,
-} from '../lib/supabaseClient';
+  createFirebaseAccessAccount,
+  deleteFirebaseAccessAccount,
+  listFirebaseAccessAccounts,
+  normalizeAccessAccountId,
+  resetFirebaseAccessAccountPassword,
+  toggleFirebaseAccessAccount,
+  type FirebaseAccessAccount,
+} from '../lib/firebaseAccessAccounts';
 
 interface AdminAccessKeysPanelProps {
   onLockAdmin: () => void;
+}
+
+interface NewlyCreatedCredential {
+  accessId: string;
+  password: string;
+  label: string;
 }
 
 function secureRandomInt(maxExclusive: number): number {
@@ -71,12 +84,14 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps) {
-  const [keys, setKeys] = useState<OverlayAccessKeyRow[]>([]);
+  const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+
+  const [accounts, setAccounts] = useState<FirebaseAccessAccount[]>([]);
   const [loadingKeys, setLoadingKeys] = useState(false);
   const [saving, setSaving] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -84,47 +99,60 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
   const [labelInput, setLabelInput] = useState('');
   const [accessIdInput, setAccessIdInput] = useState(() => generateRandomAccessId());
   const [passwordInput, setPasswordInput] = useState(() => generateRandomPassword());
-  const [justCreated, setJustCreated] = useState<OverlayAccessKeyRow | null>(null);
+  const [justCreated, setJustCreated] = useState<NewlyCreatedCredential | null>(null);
+
+  // Reset password modal state
+  const [resetTarget, setResetTarget] = useState<FirebaseAccessAccount | null>(null);
+  const [resetPasswordInput, setResetPasswordInput] = useState('');
+  const [resetting, setResetting] = useState(false);
+
+  useEffect(() => {
+    return subscribeFirebaseAuth((user) => {
+      setFbUser(user);
+    });
+  }, []);
 
   const fetchKeys = useCallback(async () => {
+    if (!auth.currentUser) {
+      setAccounts([]);
+      return;
+    }
     setLoadingKeys(true);
     setErrorMsg(null);
     try {
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase
-        .from(SUPABASE_ACCESS_KEYS_TABLE)
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (error) {
-        // Retry without ordering if created_at column does not exist
-        const retry = await supabase.from(SUPABASE_ACCESS_KEYS_TABLE).select('*');
-        if (retry.error) {
-          const msg = String(retry.error.message || '');
-          const lower = msg.toLowerCase();
-          if (lower.includes('exceed_egress_quota') || lower.includes('restricted')) {
-            setErrorMsg(
-              'Supabase project is restricted (egress quota exceeded). Upgrade or remove spend cap in Supabase to restore old Access IDs, or create active server accounts in the "Overlay Accounts" tab.'
-            );
-          } else {
-            setErrorMsg(msg || 'Could not load overlay_access_keys.');
-          }
-        } else {
-          setKeys((retry.data as OverlayAccessKeyRow[]) || []);
-        }
+      const list = await listFirebaseAccessAccounts();
+      setAccounts(list);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not load Firebase Access IDs.';
+      if (msg.toLowerCase().includes('permission')) {
+        setErrorMsg(
+          'Sign in with your Owner Google account (ccurshyy@gmail.com) to manage Firebase Access IDs.'
+        );
       } else {
-        setKeys((data as OverlayAccessKeyRow[]) || []);
+        setErrorMsg('Could not load Access IDs from Firebase. Please retry.');
       }
-    } catch {
-      setErrorMsg('Network error loading keys from Supabase.');
     } finally {
       setLoadingKeys(false);
     }
   }, []);
 
   useEffect(() => {
-    void fetchKeys();
-  }, [fetchKeys]);
+    if (fbUser) {
+      void fetchKeys();
+    }
+  }, [fbUser, fetchKeys]);
+
+  const handleConnectGoogleAdmin = async () => {
+    setErrorMsg(null);
+    setConnectingGoogle(true);
+    try {
+      await signInWithGooglePopup();
+    } catch {
+      setErrorMsg('Google sign-in was cancelled or blocked. Please allow popups and try again.');
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
 
   const handleRandomize = () => {
     setAccessIdInput(generateRandomAccessId());
@@ -135,13 +163,14 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
     e.preventDefault();
     setErrorMsg(null);
 
-    const cleanId = accessIdInput
-      .trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9_-]/g, '')
-      .slice(0, 32);
-    const cleanPass = passwordInput.trim().slice(0, 48);
-    const cleanLabel = labelInput.trim().slice(0, 64);
+    if (!auth.currentUser) {
+      setErrorMsg('Connect your Owner Google account above first to save Access IDs in Firebase.');
+      return;
+    }
+
+    const cleanId = normalizeAccessAccountId(accessIdInput);
+    const cleanPass = passwordInput.trim().slice(0, 64);
+    const cleanLabel = labelInput.trim().slice(0, 80);
 
     if (cleanId.length < 3) {
       setErrorMsg('Access ID must be at least 3 characters (letters, numbers, - or _).');
@@ -154,64 +183,75 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
 
     setSaving(true);
     try {
-      const supabase = getSupabaseClient();
-      const payload = {
-        access_id: cleanId,
+      const created = await createFirebaseAccessAccount({
+        accessId: cleanId,
         password: cleanPass,
         label: cleanLabel || 'Client Access',
-        is_active: true,
-      };
-
-      const { data, error } = await supabase
-        .from(SUPABASE_ACCESS_KEYS_TABLE)
-        .insert(payload)
-        .select('*')
-        .maybeSingle();
-
-      if (error) {
-        if (error.code === '23505') {
-          setErrorMsg(`Access ID "${cleanId}" already exists. Click Random or pick another ID.`);
-        } else {
-          setErrorMsg(error.message || 'Failed to save Access ID in Supabase.');
-        }
-        return;
-      }
-
-      const createdRow: OverlayAccessKeyRow = (data as OverlayAccessKeyRow) || payload;
-      setJustCreated(createdRow);
+      });
+      setJustCreated({
+        accessId: created.accessId,
+        password: cleanPass,
+        label: created.label,
+      });
       setLabelInput('');
       setAccessIdInput(generateRandomAccessId());
       setPasswordInput(generateRandomPassword());
       await fetchKeys();
-    } catch {
-      setErrorMsg('Network error while saving Access ID.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to save Access ID in Firebase.';
+      setErrorMsg(
+        msg.includes('already exists')
+          ? msg
+          : 'Could not save Access ID. Ensure you are signed in with your Owner Google account.'
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  const handleToggleActive = async (row: OverlayAccessKeyRow) => {
-    setBusyId(row.access_id);
+  const handleToggleActive = async (row: FirebaseAccessAccount) => {
+    setBusyId(row.accessId);
     setErrorMsg(null);
     try {
-      const supabase = getSupabaseClient();
-      const nextActive = !row.is_active;
-      const { error } = await supabase
-        .from(SUPABASE_ACCESS_KEYS_TABLE)
-        .update({ is_active: nextActive })
-        .eq('access_id', row.access_id);
-
-      if (error) {
-        setErrorMsg(error.message || 'Failed to update status.');
-      } else {
-        setKeys((prev) =>
-          prev.map((item) =>
-            item.access_id === row.access_id ? { ...item, is_active: nextActive } : item
-          )
-        );
-      }
+      const nextActive = !row.isActive;
+      await toggleFirebaseAccessAccount(row.accessId, nextActive);
+      setAccounts((prev) =>
+        prev.map((item) =>
+          item.accessId === row.accessId ? { ...item, isActive: nextActive } : item
+        )
+      );
+    } catch {
+      setErrorMsg('Failed to update account status.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleResetPasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!resetTarget) return;
+    const cleanPass = resetPasswordInput.trim().slice(0, 64);
+    if (cleanPass.length < 4) {
+      setErrorMsg('New password must be at least 4 characters.');
+      return;
+    }
+
+    setResetting(true);
+    setErrorMsg(null);
+    try {
+      await resetFirebaseAccessAccountPassword(resetTarget.accessId, cleanPass);
+      setJustCreated({
+        accessId: resetTarget.accessId,
+        password: cleanPass,
+        label: resetTarget.label,
+      });
+      setResetTarget(null);
+      setResetPasswordInput('');
+      await fetchKeys();
+    } catch {
+      setErrorMsg('Failed to reset password.');
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -219,46 +259,47 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
     setBusyId(accessId);
     setErrorMsg(null);
     try {
-      const supabase = getSupabaseClient();
-      const { error } = await supabase
-        .from(SUPABASE_ACCESS_KEYS_TABLE)
-        .delete()
-        .eq('access_id', accessId);
-
-      if (error) {
-        setErrorMsg(error.message || 'Failed to delete Access ID.');
-      } else {
-        setKeys((prev) => prev.filter((item) => item.access_id !== accessId));
-        setConfirmDeleteId(null);
-        if (justCreated?.access_id === accessId) {
-          setJustCreated(null);
-        }
+      await deleteFirebaseAccessAccount(accessId);
+      setAccounts((prev) => prev.filter((item) => item.accessId !== accessId));
+      setConfirmDeleteId(null);
+      if (justCreated?.accessId === accessId) {
+        setJustCreated(null);
       }
+    } catch {
+      setErrorMsg('Failed to delete Access ID.');
     } finally {
       setBusyId(null);
     }
   };
 
-  const formatShareBundle = (row: OverlayAccessKeyRow) => {
+  const formatShareBundle = (cred: NewlyCreatedCredential) => {
     const origin =
       typeof window !== 'undefined' ? window.location.origin : 'https://starevent.live';
     return [
       'STAR EVENT LIVE — Overlay Access',
-      row.label ? `Client: ${row.label}` : null,
-      `Access ID: ${row.access_id}`,
-      `Password: ${row.password}`,
-      `Scoreboard Control: ${origin}/control?id=${encodeURIComponent(row.access_id)}`,
-      `vMix / OBS Overlay URL (1920x1080): ${origin}/overlay?id=${encodeURIComponent(row.access_id)}`,
+      cred.label ? `Client: ${cred.label}` : null,
+      `Access ID: ${cred.accessId}`,
+      `Password: ${cred.password}`,
+      `Scoreboard Control: ${origin}/control?id=${encodeURIComponent(cred.accessId)}`,
+      `vMix / OBS Overlay URL (1920x1080): ${origin}/overlay?id=${encodeURIComponent(cred.accessId)}`,
     ]
       .filter(Boolean)
       .join('\n');
   };
 
-  const handleCopyBundle = async (row: OverlayAccessKeyRow, key: string) => {
-    const ok = await copyText(formatShareBundle(row));
+  const handleCopyBundle = async (cred: NewlyCreatedCredential, key: string) => {
+    const ok = await copyText(formatShareBundle(cred));
     if (ok) {
       setCopiedId(key);
       window.setTimeout(() => setCopiedId((prev) => (prev === key ? null : prev)), 2000);
+    }
+  };
+
+  const handleCopyIdOnly = async (accessId: string) => {
+    const ok = await copyText(accessId);
+    if (ok) {
+      setCopiedId(accessId);
+      window.setTimeout(() => setCopiedId((prev) => (prev === accessId ? null : prev)), 1500);
     }
   };
 
@@ -273,7 +314,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
               Access ID Generator
             </h3>
             <p className="text-[11px] font-mono text-zinc-400">
-              Supabase · overlay_access_keys
+              Firebase Firestore · Permanent Hashed Credentials
             </p>
           </div>
         </div>
@@ -281,8 +322,8 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
           <button
             type="button"
             onClick={() => void fetchKeys()}
-            disabled={loadingKeys}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/12 text-xs font-semibold text-zinc-200 whitespace-nowrap"
+            disabled={loadingKeys || !fbUser}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 disabled:opacity-50 border border-white/12 text-xs font-semibold text-zinc-200 whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loadingKeys ? 'animate-spin' : ''}`} />
             Refresh
@@ -297,6 +338,29 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
           </button>
         </div>
       </div>
+
+      {/* Owner Firebase Auth Connection Banner */}
+      {!fbUser && (
+        <div className="rounded-xl bg-amber-950/50 border border-[#FFE600]/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="text-xs font-bold text-[#FFE600] uppercase tracking-wider">
+              Connect Owner Google Account
+            </p>
+            <p className="text-xs text-zinc-300">
+              Sign in with Google once to create, activate, and manage permanent Login IDs in Firebase.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleConnectGoogleAdmin()}
+            disabled={connectingGoogle}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-gold-pro text-[#070B28] font-display font-black text-xs uppercase tracking-wide whitespace-nowrap shrink-0"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>{connectingGoogle ? 'Connecting...' : 'Sign in with Google'}</span>
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div
@@ -314,7 +378,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-[#FFE600]">
-            Create New Client Access ID
+            Create or Re-Activate Client Access ID
           </span>
           <button
             type="button"
@@ -336,7 +400,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
               value={labelInput}
               onChange={(e) => setLabelInput(e.target.value)}
               placeholder="e.g. Bharat Nirguda"
-              maxLength={64}
+              maxLength={80}
               className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs text-white placeholder:text-zinc-500"
             />
           </div>
@@ -349,7 +413,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
               type="text"
               value={accessIdInput}
               onChange={(e) => setAccessIdInput(e.target.value.toUpperCase())}
-              placeholder="STAR-101"
+              placeholder="STAR-1001"
               maxLength={32}
               className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono font-bold text-[#FFE600] uppercase"
             />
@@ -364,7 +428,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
               value={passwordInput}
               onChange={(e) => setPasswordInput(e.target.value)}
               placeholder="Password"
-              maxLength={48}
+              maxLength={64}
               className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono font-bold text-white"
             />
           </div>
@@ -372,23 +436,23 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
 
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || !fbUser}
           className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl btn-primary-pro disabled:opacity-60 text-white font-display font-black text-xs sm:text-sm uppercase tracking-wide"
         >
           <Plus className="w-4 h-4 text-[#FFE600]" />
-          <span>{saving ? 'Saving...' : 'Generate & Save User ID & Password'}</span>
+          <span>{saving ? 'Saving to Firebase...' : 'Generate & Save User ID & Password'}</span>
         </button>
       </form>
 
-      {/* Newly Created Copy-Ready Banner */}
+      {/* Newly Created / Reset Copy-Ready Banner (shown once in memory) */}
       {justCreated && (
         <div className="rounded-xl bg-emerald-950/55 border border-emerald-400/45 p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 text-xs">
             <p className="font-bold text-emerald-300">
-              New User ID &amp; Password Created &amp; Active
+              User ID &amp; Password Saved &amp; Active (Copy Now)
             </p>
             <p className="font-mono text-white">
-              ID: <strong className="text-[#FFE600]">{justCreated.access_id}</strong> · Pass:{' '}
+              ID: <strong className="text-[#FFE600]">{justCreated.accessId}</strong> · Pass:{' '}
               <strong>{justCreated.password}</strong>
             </p>
           </div>
@@ -423,34 +487,34 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
         </div>
       )}
 
-      {/* Existing Access Keys List */}
+      {/* Existing Access Accounts List */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
           <h4 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-            Saved Access Keys ({keys.length})
+            Saved Firebase Access IDs ({accounts.length})
           </h4>
         </div>
 
-        {loadingKeys && keys.length === 0 ? (
+        {loadingKeys && accounts.length === 0 ? (
           <p className="text-xs text-zinc-400 py-6 text-center">
-            Loading access keys from Supabase...
+            Loading Access IDs from Firebase...
           </p>
-        ) : keys.length === 0 ? (
+        ) : accounts.length === 0 ? (
           <div className="rounded-xl bg-[#09090D] border border-white/10 p-5 text-center text-xs text-zinc-400">
-            No Access IDs created yet. Click <strong>Generate &amp; Save Access Key</strong> above to create your first client login.
+            No Firebase Access IDs yet. Enter any previous or new ID &amp; Password above and click{' '}
+            <strong>Generate &amp; Save</strong> to activate it immediately.
           </div>
         ) : (
           <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
-            {keys.map((row) => {
-              const isRevealed = Boolean(revealedPasswords[row.access_id]);
-              const isBusy = busyId === row.access_id;
-              const isConfirmingDelete = confirmDeleteId === row.access_id;
+            {accounts.map((row) => {
+              const isBusy = busyId === row.accessId;
+              const isConfirmingDelete = confirmDeleteId === row.accessId;
 
               return (
                 <div
-                  key={row.access_id}
+                  key={row.accessId}
                   className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    row.is_active
+                    row.isActive
                       ? 'bg-[#0D0D13] border-white/12'
                       : 'bg-[#0A0A0E] border-red-500/25 opacity-75'
                   }`}
@@ -459,43 +523,23 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
                     <div className="flex flex-wrap items-center gap-2">
                       <KeyRound className="w-3.5 h-3.5 text-[#FFE600] shrink-0" />
                       <span className="font-mono text-sm font-black text-[#FFE600]">
-                        {row.access_id}
+                        {row.accessId}
                       </span>
                       <span
                         className={`text-[10px] font-mono font-bold uppercase px-1.5 py-0.5 rounded ${
-                          row.is_active
+                          row.isActive
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/35'
                             : 'bg-red-500/20 text-red-300 border border-red-500/35'
                         }`}
                       >
-                        {row.is_active ? 'Active' : 'Inactive'}
+                        {row.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
                       {row.label && <span className="text-zinc-200 font-medium">{row.label}</span>}
-                      <span className="inline-flex items-center gap-1 font-mono">
-                        <span>Pass:</span>
-                        <strong className="text-white">
-                          {isRevealed ? row.password : '••••••••'}
-                        </strong>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedPasswords((prev) => ({
-                              ...prev,
-                              [row.access_id]: !prev[row.access_id],
-                            }))
-                          }
-                          aria-label={isRevealed ? 'Hide password' : 'Show password'}
-                          className="p-0.5 text-zinc-400 hover:text-white"
-                        >
-                          {isRevealed ? (
-                            <EyeOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <Eye className="w-3.5 h-3.5" />
-                          )}
-                        </button>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        Password securely hashed
                       </span>
                     </div>
                   </div>
@@ -503,51 +547,54 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
-                      onClick={() => void handleCopyBundle(row, row.access_id)}
+                      onClick={() => void handleCopyIdOnly(row.accessId)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold text-white whitespace-nowrap"
                     >
-                      {copiedId === row.access_id ? (
+                      {copiedId === row.accessId ? (
                         <>
                           <Check className="w-3 h-3 text-emerald-400" />
-                          Copied
+                          Copied ID
                         </>
                       ) : (
                         <>
                           <Copy className="w-3 h-3 text-[#FFE600]" />
-                          Copy
+                          Copy ID
                         </>
                       )}
                     </button>
 
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(formatShareBundle(row))}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/85 hover:bg-emerald-500 text-[11px] font-bold text-white whitespace-nowrap"
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => {
+                        setResetTarget(row);
+                        setResetPasswordInput(generateRandomPassword());
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FF8C00]/20 hover:bg-[#FF8C00]/30 border border-[#FF8C00]/40 text-[11px] font-bold text-orange-200 whitespace-nowrap"
                     >
-                      <MessageCircle className="w-3 h-3" />
-                      WhatsApp
-                    </a>
+                      <RotateCcw className="w-3 h-3" />
+                      Reset Pass
+                    </button>
 
                     <button
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleToggleActive(row)}
                       className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap ${
-                        row.is_active
+                        row.isActive
                           ? 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-200'
                           : 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-200'
                       }`}
                     >
-                      {row.is_active ? 'Disable' : 'Activate'}
+                      {row.isActive ? 'Disable' : 'Activate'}
                     </button>
 
                     {!isConfirmingDelete ? (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => setConfirmDeleteId(row.access_id)}
-                        aria-label={`Delete ${row.access_id}`}
+                        onClick={() => setConfirmDeleteId(row.accessId)}
+                        aria-label={`Delete ${row.accessId}`}
                         className="inline-flex items-center justify-center p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 border border-red-500/35 text-red-200"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -557,7 +604,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => void handleDeleteKey(row.access_id)}
+                          onClick={() => void handleDeleteKey(row.accessId)}
                           className="px-2 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#EF4444] text-[11px] font-black text-white whitespace-nowrap"
                         >
                           Delete
@@ -578,6 +625,58 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
           </div>
         )}
       </div>
+
+      {/* Reset Password Modal */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75">
+          <form
+            onSubmit={handleResetPasswordSubmit}
+            className="w-full max-w-md rounded-2xl bg-[#111116] border border-[#FFE600]/40 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <h4 className="font-display font-bold text-sm text-white">
+                Reset Password · {resetTarget.accessId}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="p-1 text-zinc-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              <label className="block text-xs text-zinc-400">
+                New Password (min 4 characters)
+              </label>
+              <input
+                type="text"
+                required
+                value={resetPasswordInput}
+                onChange={(e) => setResetPasswordInput(e.target.value)}
+                maxLength={64}
+                className="w-full px-3 py-2.5 rounded-lg bg-[#09090D] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono text-white"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="px-4 py-2 rounded-lg bg-white/10 text-xs font-bold text-zinc-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resetting}
+                className="px-4 py-2 rounded-lg bg-[#FFE600] text-[#09090D] text-xs font-black disabled:opacity-60"
+              >
+                {resetting ? 'Updating...' : 'Save & Activate'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

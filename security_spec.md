@@ -37,17 +37,22 @@
 ### E. Live Kabaddi Scoreboard (`/liveKabaddi/{roomId}`)
 22. **Owner-Scoped Writes & Public Exact-Key OBS Reads**: Exact-key `get` is permitted for OBS/vMix overlays (zero PII, `allow list: if false`); `create`, `update`, and `delete` require `isVerifiedUser()` and immutable `ownerUid == request.auth.uid`.
 
+### F. Client Access Accounts (`/accessAccounts/{accessId}`)
+23. **Admin-Only Management & Hashed Credentials**: Only verified admins (`isAdmin()`) can create, update, delete, or list `/accessAccounts/{accessId}` documents. No plaintext password or PII is ever permitted; `passwordSalt` (`16..64` hex chars) and `passwordHash` (`64..128` hex chars, PBKDF2-SHA256) are strictly validated alongside `createdAt == request.time` and `updatedAt == request.time`.
+24. **Exact-Key Server Verification Only**: Exact-key `get` is permitted for valid uppercase `accessId` (`^[A-Z0-9_\-]+$`, `3..32` chars) so the backend login route can verify PBKDF2-SHA256 hashes server-side; `allow list` is strictly limited to `isBootstrappedOwnerAdmin()` to block collection scraping.
+
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **Cross-Tenant Score, Workspace & Auction Hijack**: User B attempts to `update` `/liveScoreboards/ROOM_A`, `/cricketWorkspaces/ROOM_A`, `/cricketWorkspaces/ROOM_A/matches/M1`, or `/liveAuctions/auction_ROOM_A` owned by User A.
 2. **Owner UID Spoofing on Create**: User A attempts to `create` `/cricketWorkspaces/ROOM_X`, `/liveScoreboards/ROOM_X`, or `/liveKabaddi/kabaddi_X` with `ownerUid: "USER_B"`.
 3. **Immutable Owner Transfer on Update**: User A attempts to change `ownerUid` on `/cricketWorkspaces/ROOM_A` or `/liveScoreboards/ROOM_A` to `"USER_B"`.
-4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/cricketWorkspaces/ROOM_A`, `/cricketWorkspaces/ROOM_A/matches/M1`, `/liveScoreboards/ROOM_A`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
-5. **Unauthenticated Write / Private Workspace Read**: Unauthenticated client attempts to `get`, `create`, or `update` `/cricketWorkspaces/ROOM_A` or its `matches` subcollection.
-6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards`, `/liveAuctions`, `/liveKabaddi`, `/cricketWorkspaces/ROOM_A/matches` without `where('ownerUid', '==', uid)`, or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
-7. **Unverified Admin Email Spoof**: Authenticated user with `email: "crushyyphotography@gmail.com"` and `email_verified: false` attempts to create or list `/tournamentUnlockCodes`.
-8. **Customer Code Generation Escalation**: Non-admin customer attempts to `create` `/tournamentUnlockCodes/TRN-30D-HACK-9999`.
+4. **Shadow / Ghost Field Injection**: User A writes `{ isVerified: true, password: "leak" }` alongside valid fields into `/cricketWorkspaces/ROOM_A`, `/cricketWorkspaces/ROOM_A/matches/M1`, `/liveScoreboards/ROOM_A`, `/accessAccounts/STAR-1001`, or `/tournamentUnlockCodes/TRN-3D-AAAA-BBBB`.
+5. **Unauthenticated Write / Private Workspace Read**: Unauthenticated client attempts to `get`, `create`, or `update` `/cricketWorkspaces/ROOM_A`, its `matches` subcollection, or `/accessAccounts/STAR-1001`.
+6. **Collection Scraping (`list`)**: Regular customer attempts unbounded `list` on `/liveScoreboards`, `/liveAuctions`, `/liveKabaddi`, `/accessAccounts`, `/cricketWorkspaces/ROOM_A/matches` without `where('ownerUid', '==', uid)`, or `/tournamentUnlockCodes` without `where('redeemedByUid', '==', uid)`.
+7. **Unverified Admin Email Spoof**: Authenticated user with `email: "crushyyphotography@gmail.com"` and `email_verified: false` attempts to create or list `/tournamentUnlockCodes` or `/accessAccounts`.
+8. **Customer Code / Account Creation Escalation**: Non-admin customer attempts to `create` `/tournamentUnlockCodes/TRN-30D-HACK-9999` or `/accessAccounts/STAR-9999`.
 9. **Customer Price / Duration / Expiry Tampering**: Customer attempts to `update` `durationDays`, `amount`, or `expiresAt` during redemption.
 10. **Expired Code Redemption**: Customer attempts to redeem an `ACTIVE` code whose `expiresAt <= request.time`.
 11. **Double Redemption / Second Tournament Hijack**: Customer attempts to re-redeem a `REDEEMED` code, spoof `redeemedByUid`, or overwrite an already-set `tournamentId`.
 12. **Orphan Match Injection & Historical Code Deletion**: User attempts to `create` `/cricketWorkspaces/MISSING_ROOM/matches/M1` without a parent workspace owned by them, or attempts `delete` on `/tournamentUnlockCodes/{codeId}`, or attempts `create` on `/admins/{theirUid}`.
+
 

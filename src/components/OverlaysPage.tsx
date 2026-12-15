@@ -17,8 +17,14 @@ interface OverlaysPageProps {
 }
 
 export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPageProps) {
-  const { session, isUnlocked, isReady, unlockWithCredentials, lockAndLogout } =
-    useOverlayAccess();
+  const {
+    session,
+    isUnlocked,
+    isReady,
+    unlockWithCredentials,
+    unlockWithGoogle,
+    lockAndLogout,
+  } = useOverlayAccess();
 
   const [accessIdInput, setAccessIdInput] = useState(() => {
     if (typeof window === 'undefined') return '';
@@ -28,6 +34,7 @@ export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPag
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginBusy, setLoginBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const handleUnlockSubmit = async (e: FormEvent) => {
@@ -44,6 +51,16 @@ export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPag
 
     setAccessIdInput('');
     setPasswordInput('');
+  };
+
+  const handleGoogleLogin = async () => {
+    setLoginError(null);
+    setGoogleBusy(true);
+    const res = await unlockWithGoogle();
+    setGoogleBusy(false);
+    if (!res.ok) {
+      setLoginError(res.error || 'Could not sign in with Google.');
+    }
   };
 
   if (!isReady) {
@@ -166,13 +183,48 @@ export function OverlaysPage({ lang, onBackHome, onOpenOwnerAdmin }: OverlaysPag
 
                 <button
                   type="submit"
-                  disabled={loginBusy}
+                  disabled={loginBusy || googleBusy}
                   className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#FFE600] to-[#FACC15] hover:from-[#FEF08A] hover:to-[#FFE600] disabled:opacity-60 text-[#09090D] font-display font-black text-sm sm:text-base uppercase tracking-wide transition-colors"
                 >
                   <LockOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{loginBusy ? 'Verifying...' : 'Unlock Overlays'}</span>
                 </button>
               </form>
+
+              <div className="relative flex items-center">
+                <div className="flex-grow border-t border-white/15" />
+                <span className="mx-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                  or
+                </span>
+                <div className="flex-grow border-t border-white/15" />
+              </div>
+
+              <button
+                type="button"
+                disabled={loginBusy || googleBusy}
+                onClick={() => void handleGoogleLogin()}
+                className="w-full min-h-[46px] inline-flex items-center justify-center gap-2.5 px-5 py-2.5 rounded-xl bg-white hover:bg-zinc-100 text-slate-900 font-display font-bold text-sm disabled:opacity-60"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                <span>{googleBusy ? 'Signing in...' : 'Continue with Google'}</span>
+              </button>
             </div>
           </div>
         </div>

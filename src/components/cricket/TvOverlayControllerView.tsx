@@ -66,14 +66,15 @@ export function TvOverlayControllerView({
   onToast,
   onRequestLogout,
 }: TvOverlayControllerViewProps) {
-  const { session, isUnlocked, unlockWithCredentials, lockAndLogout } =
+  const { session, isUnlocked, unlockWithCredentials, unlockWithGoogle, lockAndLogout } =
     useOverlayAccess();
 
-  // Unified Login Gate Form State (verifies directly against Supabase `overlay_access_keys`)
+  // Unified Login Gate Form State (Firebase Access Accounts + Google Auth)
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
 
   // Controller UI State
@@ -262,6 +263,21 @@ export function TvOverlayControllerView({
     }
   };
 
+  const handleGoogleOverlayLogin = async () => {
+    setLoginError(null);
+    setGoogleLoading(true);
+    try {
+      const result = await unlockWithGoogle();
+      if (!result.ok) {
+        setLoginError(result.error || 'Could not sign in with Google.');
+        return;
+      }
+      onToast(`Signed in as ${result.session?.accessId || 'Google User'}`);
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
   // ================= PROTECTED LOGIN GATE =================
   if (!isUnlocked || !session) {
     return (
@@ -346,10 +362,19 @@ export function TvOverlayControllerView({
 
             <button
               type="submit"
-              disabled={loginLoading}
+              disabled={loginLoading || googleLoading}
               className="w-full py-3 rounded-lg wo-btn-primary disabled:opacity-60 text-white font-display font-bold text-sm tracking-wider"
             >
               {loginLoading ? 'VERIFYING...' : 'LOGIN'}
+            </button>
+
+            <button
+              type="button"
+              disabled={loginLoading || googleLoading}
+              onClick={() => void handleGoogleOverlayLogin()}
+              className="w-full py-2.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-display font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              <span>{googleLoading ? 'SIGNING IN...' : 'Continue with Google'}</span>
             </button>
 
             <p className="text-[11px] text-center text-slate-500 pt-1">

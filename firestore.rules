@@ -35,6 +35,10 @@ service cloud.firestore {
       return id is string && id.size() >= 6 && id.size() <= 40 && id.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isValidAccessAccountId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 32 && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function isBootstrappedOwnerAdmin() {
       return isVerifiedUser() &&
         request.auth.token.email is string &&
@@ -327,6 +331,25 @@ service cloud.firestore {
         data.revision is int && data.revision >= 1 && data.revision <= 100000000 &&
         data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
         data.boardState is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAccessAccount(data) {
+      return data.keys().hasAll([
+          'accessId', 'label', 'isActive', 'passwordSalt', 'passwordHash',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'accessId', 'label', 'isActive', 'passwordSalt', 'passwordHash',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAccessAccountId(data.accessId) &&
+        data.label is string && data.label.size() <= 80 &&
+        data.isActive is bool &&
+        data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 && data.passwordSalt.matches('^[a-f0-9]+$') &&
+        data.passwordHash is string && data.passwordHash.size() >= 64 && data.passwordHash.size() <= 128 && data.passwordHash.matches('^[a-f0-9]+$') &&
+        isValidId(data.createdByUid) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -792,6 +815,34 @@ service cloud.firestore {
           isValidId(matchId) &&
           (get(/databases/$(database)/documents/liveScoreboards/$(roomId)).data.ownerUid == request.auth.uid || isAdmin());
       }
+    }
+
+    // ==================== COLLECTION: CLIENT ACCESS ACCOUNTS (FIREBASE LOGIN IDS) ====================
+    match /accessAccounts/{accessId} {
+      // Exact-key read for server-side PBKDF2-SHA256 verification (zero plaintext password, zero PII, zero public listing)
+      allow get: if isValidAccessAccountId(accessId);
+      allow list: if isBootstrappedOwnerAdmin();
+
+      allow create: if isAdmin() &&
+        isValidAccessAccountId(accessId) &&
+        isValidAccessAccount(incoming()) &&
+        incoming().accessId == accessId &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidAccessAccountId(accessId) &&
+        isValidAccessAccount(incoming()) &&
+        incoming().accessId == existing().accessId &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'isActive', 'passwordSalt', 'passwordHash', 'updatedAt'
+        ]);
+
+      allow delete: if isAdmin() && isValidAccessAccountId(accessId);
     }
 
     // ==================== COLLECTION: TRUSTED ADMINS REGISTRY ====================
