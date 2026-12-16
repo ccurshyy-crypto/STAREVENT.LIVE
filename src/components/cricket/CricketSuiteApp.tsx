@@ -74,6 +74,9 @@ export function CricketSuiteApp({
     loadError,
     firebaseUser,
     firestoreStatus,
+    rtdbStatus,
+    rtdbError,
+    rtdbLastUpdatedAt,
     lastSyncLatencyMs,
     lastSyncedAt,
     lastSyncSource,
@@ -86,7 +89,8 @@ export function CricketSuiteApp({
   } = useCricketSuiteStore(
     session.accessId,
     session.label || undefined,
-    getSessionCloudUserKey(session)
+    getSessionCloudUserKey(session),
+    session.email ? [session.email] : undefined
   );
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
@@ -619,7 +623,7 @@ export function CricketSuiteApp({
           initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240]/95 backdrop-blur-md border border-[#3B82F6]/40 shadow-2xl p-7 text-center space-y-4"
+          className="w-full max-w-md rounded-2xl bg-[#071240] border border-[#3B82F6]/40 shadow-2xl p-7 text-center space-y-4"
         >
           <div className="w-12 h-12 mx-auto rounded-xl bg-[#0B1C59] border border-[#3B82F6]/40 flex items-center justify-center">
             <Loader2 className="w-6 h-6 text-[#60A5FA] animate-spin" aria-hidden="true" />
@@ -647,7 +651,7 @@ export function CricketSuiteApp({
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240]/95 backdrop-blur-md border border-rose-400/45 shadow-2xl p-7 text-center space-y-5"
+          className="w-full max-w-md rounded-2xl bg-[#071240] border border-rose-400/45 shadow-2xl p-7 text-center space-y-5"
         >
           <div className="w-12 h-12 mx-auto rounded-xl bg-rose-500/15 border border-rose-400/40 flex items-center justify-center">
             <WifiOff className="w-6 h-6 text-rose-400" aria-hidden="true" />
@@ -695,7 +699,7 @@ export function CricketSuiteApp({
     <FirebaseErrorBoundary>
     <div className="cricket-suite-animated min-h-screen bg-transparent text-white overflow-x-clip">
       {/* Deep Midnight Navy & Electric Royal Blue Dashboard Header */}
-      <header className="sticky top-0 z-40 bg-[#050E36]/96 backdrop-blur-md text-white shadow-md border-b border-[#3B82F6]/35 px-2.5 sm:px-5 py-2.5 sm:py-3">
+      <header className="sticky top-0 z-40 bg-[#050E36] text-white shadow-md border-b border-[#3B82F6]/35 px-2.5 sm:px-5 py-2.5 sm:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
@@ -722,6 +726,68 @@ export function CricketSuiteApp({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Firebase RTDB & Real-time Sync Status Pill */}
+            <button
+              type="button"
+              onClick={() => {
+                syncNow();
+                showToast('Synced live match data to Firebase RTDB.');
+              }}
+              title={
+                rtdbError
+                  ? rtdbError
+                  : rtdbLastUpdatedAt || lastSyncedAt
+                    ? `Firebase RTDB: ${rtdbStatus} · Last updated ${new Date(
+                        rtdbLastUpdatedAt || lastSyncedAt || Date.now()
+                      ).toLocaleTimeString()} · Click to sync`
+                    : 'Firebase RTDB connection status · Click to sync'
+              }
+              className={`inline-flex items-center justify-center gap-1.5 min-w-[146px] sm:min-w-[172px] px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums transition-colors cursor-pointer ${
+                rtdbStatus === 'connected'
+                  ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/25'
+                  : rtdbStatus === 'syncing' || rtdbStatus === 'reconnecting'
+                    ? 'bg-amber-500/15 text-amber-200 border-amber-400/45 hover:bg-amber-500/25'
+                    : 'bg-red-600/80 text-white border-red-300/60 hover:bg-red-600'
+              }`}
+              role="status"
+              aria-live="polite"
+            >
+              <span
+                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                  rtdbStatus === 'connected'
+                    ? 'bg-emerald-400'
+                    : rtdbStatus === 'syncing' || rtdbStatus === 'reconnecting'
+                      ? 'bg-amber-400'
+                      : 'bg-red-200'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {rtdbStatus === 'connected'
+                  ? 'RTDB Connected'
+                  : rtdbStatus === 'syncing'
+                    ? 'RTDB Syncing'
+                    : rtdbStatus === 'reconnecting'
+                      ? 'Reconnecting'
+                      : rtdbStatus === 'permission-error'
+                        ? 'Permission Error'
+                        : rtdbStatus === 'network-error'
+                          ? 'Network Error'
+                          : 'Offline'}
+              </span>
+              {(rtdbLastUpdatedAt || lastSyncedAt) && (
+                <span className="hidden sm:inline font-mono text-[10px] opacity-85">
+                  ·{' '}
+                  {new Date(rtdbLastUpdatedAt || lastSyncedAt || 0).toLocaleTimeString([], {
+                    hour12: false,
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </span>
+              )}
+            </button>
+
             {onOpenOwnerAdmin && (
               <button
                 type="button"
@@ -744,6 +810,18 @@ export function CricketSuiteApp({
             </button>
           </div>
         </div>
+        {(rtdbStatus === 'permission-error' || rtdbStatus === 'network-error') && rtdbError && (
+          <div className="mt-2 px-3 py-1.5 rounded-lg bg-red-950/90 border border-red-400/50 text-red-100 text-[11px] font-semibold flex items-center justify-between gap-2">
+            <span className="truncate">{rtdbError}</span>
+            <button
+              type="button"
+              onClick={() => syncNow()}
+              className="shrink-0 px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase"
+            >
+              Retry
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Main Content Layout: Deep Midnight Navy Sidebar + Unified Navy Stage */}
@@ -854,6 +932,9 @@ export function CricketSuiteApp({
                     onRequestLogout={handleRequestLogout}
                     onToast={showToast}
                     firestoreStatus={firestoreStatus}
+                    rtdbStatus={rtdbStatus}
+                    rtdbError={rtdbError}
+                    rtdbLastUpdatedAt={rtdbLastUpdatedAt}
                     lastSyncLatencyMs={lastSyncLatencyMs}
                     lastSyncedAt={lastSyncedAt}
                     lastSyncSource={lastSyncSource}
@@ -917,7 +998,7 @@ export function CricketSuiteApp({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+              className="fixed inset-0 bg-black/70"
               onClick={() => setDrawerOpen(false)}
             />
             <motion.div
@@ -940,7 +1021,7 @@ export function CricketSuiteApp({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
             role="dialog"
             aria-modal="true"
             aria-labelledby="logout-confirm-title"

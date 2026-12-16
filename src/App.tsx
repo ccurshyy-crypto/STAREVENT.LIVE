@@ -401,15 +401,24 @@ export default function App() {
     );
   }
 
+  const isPublicHomeOrangeWhite = currentPage === 'home' && !isDashboardFullscreen;
+
   return (
-    <div className="site-animated-ui relative min-h-screen bg-[#030A2B] text-white flex flex-col overflow-x-clip">
-      <HomeAnimatedBackground />
+    <div
+      className={`relative min-h-screen flex flex-col overflow-x-clip ${
+        isPublicHomeOrangeWhite
+          ? 'home-orange-white bg-white text-slate-900'
+          : 'site-animated-ui bg-[#030A2B] text-white'
+      }`}
+    >
+      <HomeAnimatedBackground variant={isPublicHomeOrangeWhite ? 'orange-white' : 'navy'} />
 
       {!isDashboardFullscreen && (
         <Navbar
           lang={lang}
           onChangeLang={setLang}
           currentPage={currentPage}
+          theme={isPublicHomeOrangeWhite ? 'orange-white' : 'navy'}
           onNavigateHome={navigateHome}
           onNavigateServices={navigateToServices}
           onNavigateOverlays={navigateToOverlays}
@@ -466,6 +475,11 @@ export default function App() {
             />
           ) : (
             <>
+              <HeroSection
+                lang={lang}
+                onOpenOverlays={navigateToOverlays}
+              />
+
               <StingerOverlaysOfferSection
                 lang={lang}
                 onOpenOverlays={navigateToOverlays}
@@ -487,11 +501,6 @@ export default function App() {
                 lang={lang}
                 heading="BOOKING UR ORDER"
                 onSelectDateForBooking={handleSelectDateForBooking}
-              />
-
-              <HeroSection
-                lang={lang}
-                onOpenOverlays={navigateToOverlays}
               />
 
               <PartnerAdSection
@@ -528,6 +537,7 @@ export default function App() {
       {!isDashboardFullscreen && (
         <Footer
           lang={lang}
+          theme={isPublicHomeOrangeWhite ? 'orange-white' : 'navy'}
           onNavigateHome={navigateHome}
           onNavigateServices={navigateToServices}
           onNavigateOverlays={navigateToOverlays}

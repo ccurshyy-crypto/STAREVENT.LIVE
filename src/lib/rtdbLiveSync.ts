@@ -1,0 +1,960 @@
+import {
+  get,
+  onValue,
+  ref,
+  serverTimestamp,
+  set,
+} from 'firebase/database';
+import { rtdb, RTDB_DATABASE_URL } from '../firebase';
+import {
+  calcRunRate,
+  createInitialCricketSuiteState,
+  formatOvers,
+  getActiveTournament,
+} from '../data/cricketSampleData';
+import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
+import type {
+  LiveTournamentSummary,
+} from './firestoreLiveSync';
+import type {
+  CricketMatch,
+  CricketSuiteState,
+  OverlayControlState,
+  OverlayThemeId,
+  Team,
+  Tournament,
+} from '../types/cricketSuite';
+
+export type LiveSyncConnectionStatus =
+  | 'connected'
+  | 'syncing'
+  | 'reconnecting'
+  | 'offline'
+  | 'permission-error'
+  | 'network-error'
+  | 'auth-required';
+
+export interface RtdbConnectionSnapshot {
+  status: LiveSyncConnectionStatus;
+  infoConnected: boolean;
+  isWriting: boolean;
+  errorKind: 'permission' | 'network' | null;
+  errorMessage: string | null;
+  lastUpdatedAt: number | null;
+  lastLatencyMs: number | null;
+  databaseUrl: string;
+}
+
+export interface RtdbLiveMatchPayload {
+  version: 1;
+  roomId: string;
+  matchId: string;
+  activeMatchId: string;
+  activeTournamentId: string;
+  matchStatus: 'upcoming' | 'live' | 'completed' | 'archived';
+  runs: number;
+  wickets: number;
+  oversText: string;
+  legalBalls: number;
+  extrasTotal: number;
+  target: number;
+  crr: string;
+  rrr: string;
+  strikerId: string;
+  strikerName: string;
+  nonStrikerId: string;
+  nonStrikerName: string;
+  bowlerId: string;
+  bowlerName: string;
+  battingTeamCode: string;
+  bowlingTeamCode: string;
+  themeId: OverlayThemeId;
+  revision: number;
+  seq: number;
+  lastActionId: string;
+  deviceId: string;
+  forceReset?: boolean;
+  updatedAtMs: number;
+  updatedAt: number | object;
+  matchState: CricketMatch;
+  teams: Team[];
+  overlayState: OverlayControlState;
+  tournamentSummary: LiveTournamentSummary;
+}
+
+const INVALID_RTDB_KEY_CHARS_RE = /[^a-zA-Z0-9_-]/g;
+
+export function sanitizeRtdbRoomId(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(INVALID_RTDB_KEY_CHARS_RE, '_')
+    .slice(0, 64);
+  return cleaned || 'DEFAULT_ROOM';
+}
+
+export function sanitizeRtdbMatchId(raw: string): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(INVALID_RTDB_KEY_CHARS_RE, '_')
+    .slice(0, 128);
+  return cleaned || 'default_match';
+}
+
+export function getRtdbMatchPath(roomId: string, matchId: string): string {
+  return `liveMatches/${sanitizeRtdbRoomId(roomId)}/${sanitizeRtdbMatchId(matchId)}`;
+}
+
+export function getRtdbRoomActivePath(roomId: string): string {
+  return `liveRooms/${sanitizeRtdbRoomId(roomId)}/active`;
+}
+
+function clampString(val: unknown, maxLen: number): string {
+  return String(val ?? '').slice(0, maxLen);
+}
+
+function clampInt(val: unknown, min: number, max: number): number {
+  const n = Math.floor(Number(val));
+  if (!Number.isFinite(n)) return min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function sanitizeRtdbObjectKey(key: string): string {
+  return String(key || 'k').replace(/[.#$\[\]/]/g, '_');
+}
+
+function sanitizeForRtdb<T>(value: T): T {
+  if (value === null || value === undefined) {
+    return null as unknown as T;
+  }
+  if (typeof value === 'number') {
+    return (Number.isFinite(value) ? value : 0) as unknown as T;
+  }
+  if (typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeForRtdb(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [rawKey, rawVal] of Object.entries(value as Record<string, unknown>)) {
+    if (rawVal === undefined) continue;
+    const safeKey = sanitizeRtdbObjectKey(rawKey);
+    out[safeKey] = sanitizeForRtdb(rawVal);
+  }
+  return out as T;
+}
+
+function resolveThemeId(raw: unknown): OverlayThemeId {
+  if (
+    raw === 'worldcup' ||
+    raw === 'lightning-pro' ||
+    raw === 'star-navy-orange' ||
+    raw === 'carbon-red-pro' ||
+    raw === 'royal-hex-pro' ||
+    raw === 'tata-ipl-2022'
+  ) {
+    return raw;
+  }
+  return 'tata-ipl-2022';
+}
+
+function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | 'archived' {
+  if (raw === 'upcoming' || raw === 'not_started') return 'upcoming';
+  if (raw === 'completed') return 'completed';
+  if (raw === 'archived') return 'archived';
+  return 'live';
+}
+
+function findPlayerName(teams: Team[], playerId: string | null | undefined): string {
+  if (!playerId) return '';
+  for (const team of teams) {
+    const found = team.players.find((p) => p.id === playerId);
+    if (found) return found.name;
+  }
+  return '';
+}
+
+export function classifyRtdbError(error: unknown): {
+  kind: 'permission' | 'network';
+  message: string;
+} {
+  const rawMessage =
+    error instanceof Error ? error.message : typeof error === 'string' ? error : String(error ?? '');
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  const combined = `${code} ${rawMessage}`.toLowerCase();
+
+  if (
+    combined.includes('permission_denied') ||
+    combined.includes('permission denied') ||
+    combined.includes('unauthorized') ||
+    combined.includes('missing or insufficient permissions')
+  ) {
+    return {
+      kind: 'permission',
+      message: `Firebase RTDB Permission Denied on ${RTDB_DATABASE_URL}. Check Realtime Database security rules for liveMatches and liveRooms.`,
+    };
+  }
+
+  return {
+    kind: 'network',
+    message:
+      rawMessage.trim() ||
+      `Network error reaching Firebase RTDB (${RTDB_DATABASE_URL}). Reconnecting automatically...`,
+  };
+}
+
+// ============================================================================
+// Single shared `.info/connected` + error status manager (no duplicate listeners)
+// ============================================================================
+
+let sharedInfoConnected = false;
+let sharedIsWriting = false;
+let sharedErrorKind: 'permission' | 'network' | null = null;
+let sharedErrorMessage: string | null = null;
+let sharedLastUpdatedAt: number | null = null;
+let sharedLastLatencyMs: number | null = null;
+let infoConnectedUnsub: (() => void) | null = null;
+let onlineHandlersAttached = false;
+const connectionSubscribers = new Set<(snap: RtdbConnectionSnapshot) => void>();
+
+function computeSnapshot(): RtdbConnectionSnapshot {
+  const isBrowserOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+  let status: LiveSyncConnectionStatus;
+
+  if (isBrowserOffline) {
+    status = 'offline';
+  } else if (sharedErrorKind === 'permission') {
+    status = 'permission-error';
+  } else if (sharedErrorKind === 'network' && !sharedInfoConnected) {
+    status = 'network-error';
+  } else if (sharedIsWriting && sharedInfoConnected) {
+    status = 'syncing';
+  } else if (sharedInfoConnected) {
+    status = 'connected';
+  } else {
+    status = 'reconnecting';
+  }
+
+  return {
+    status,
+    infoConnected: sharedInfoConnected,
+    isWriting: sharedIsWriting,
+    errorKind: sharedErrorKind,
+    errorMessage: sharedErrorMessage,
+    lastUpdatedAt: sharedLastUpdatedAt,
+    lastLatencyMs: sharedLastLatencyMs,
+    databaseUrl: RTDB_DATABASE_URL,
+  };
+}
+
+function notifyConnectionSubscribers(): void {
+  const snap = computeSnapshot();
+  connectionSubscribers.forEach((cb) => {
+    try {
+      cb(snap);
+    } catch {
+      // ignore subscriber callback error
+    }
+  });
+}
+
+function handleBrowserOnline(): void {
+  if (sharedErrorKind === 'network') {
+    sharedErrorKind = null;
+    sharedErrorMessage = null;
+  }
+  notifyConnectionSubscribers();
+}
+
+function handleBrowserOffline(): void {
+  notifyConnectionSubscribers();
+}
+
+function ensureConnectionListeners(): void {
+  if (!infoConnectedUnsub) {
+    try {
+      const connectedRef = ref(rtdb, '.info/connected');
+      infoConnectedUnsub = onValue(
+        connectedRef,
+        (snapshot) => {
+          sharedInfoConnected = Boolean(snapshot.val());
+          if (sharedInfoConnected && sharedErrorKind === 'network') {
+            sharedErrorKind = null;
+            sharedErrorMessage = null;
+          }
+          notifyConnectionSubscribers();
+        },
+        (err) => {
+          const classified = classifyRtdbError(err);
+          sharedInfoConnected = false;
+          sharedErrorKind = classified.kind;
+          sharedErrorMessage = classified.message;
+          notifyConnectionSubscribers();
+        }
+      );
+    } catch (err) {
+      const classified = classifyRtdbError(err);
+      sharedErrorKind = classified.kind;
+      sharedErrorMessage = classified.message;
+    }
+  }
+
+  if (typeof window !== 'undefined' && !onlineHandlersAttached) {
+    onlineHandlersAttached = true;
+    window.addEventListener('online', handleBrowserOnline);
+    window.addEventListener('offline', handleBrowserOffline);
+  }
+}
+
+function teardownConnectionListenersIfIdle(): void {
+  if (connectionSubscribers.size > 0) return;
+  if (infoConnectedUnsub) {
+    try {
+      infoConnectedUnsub();
+    } catch {
+      // ignore
+    }
+    infoConnectedUnsub = null;
+  }
+  if (typeof window !== 'undefined' && onlineHandlersAttached) {
+    onlineHandlersAttached = false;
+    window.removeEventListener('online', handleBrowserOnline);
+    window.removeEventListener('offline', handleBrowserOffline);
+  }
+}
+
+export function getRtdbConnectionSnapshot(): RtdbConnectionSnapshot {
+  return computeSnapshot();
+}
+
+export function subscribeRtdbConnectionStatus(
+  callback: (snap: RtdbConnectionSnapshot) => void
+): () => void {
+  connectionSubscribers.add(callback);
+  ensureConnectionListeners();
+  try {
+    callback(computeSnapshot());
+  } catch {
+    // ignore
+  }
+  return () => {
+    connectionSubscribers.delete(callback);
+    teardownConnectionListenersIfIdle();
+  };
+}
+
+function recordRtdbSuccess(updatedAtMs: number, latencyMs?: number): void {
+  sharedErrorKind = null;
+  sharedErrorMessage = null;
+  sharedIsWriting = false;
+  sharedInfoConnected = true;
+  if (updatedAtMs > 0) {
+    sharedLastUpdatedAt = Math.max(sharedLastUpdatedAt ?? 0, updatedAtMs);
+  }
+  if (typeof latencyMs === 'number' && Number.isFinite(latencyMs) && latencyMs >= 0) {
+    sharedLastLatencyMs = Math.round(latencyMs);
+  }
+  notifyConnectionSubscribers();
+}
+
+function recordRtdbFailure(err: unknown): { kind: 'permission' | 'network'; message: string } {
+  const classified = classifyRtdbError(err);
+  sharedIsWriting = false;
+  sharedErrorKind = classified.kind;
+  sharedErrorMessage = classified.message;
+  notifyConnectionSubscribers();
+  return classified;
+}
+
+// ============================================================================
+// Payload builder & direct RTDB writes
+// ============================================================================
+
+export function buildRtdbLiveMatchPayload(params: {
+  state: CricketSuiteState;
+  roomId: string;
+  actionId: string;
+  deviceId: string;
+  seq: number;
+  forceReset?: boolean;
+}): RtdbLiveMatchPayload | null {
+  const { state, roomId, actionId, deviceId, seq, forceReset } = params;
+  const cleanRoomId = sanitizeRtdbRoomId(roomId);
+  if (!cleanRoomId) return null;
+
+  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const eligibleMatches = activeTour
+    ? state.matches.filter((m) => m.tournamentId === activeTour.id)
+    : state.matches;
+  const activeMatch =
+    eligibleMatches.find((m) => m.id === state.activeMatchId) ?? eligibleMatches[0];
+  if (!activeMatch?.id) return null;
+
+  const cleanMatchId = sanitizeRtdbMatchId(activeMatch.id);
+  const inn = activeMatch.innings[activeMatch.currentInningsIndex] ?? activeMatch.innings[0];
+  const playingTeams = state.teams
+    .filter((t) => t.id === activeMatch.team1Id || t.id === activeMatch.team2Id)
+    .slice(0, 4);
+
+  const batTeam = playingTeams.find((t) => t.id === inn.battingTeamId) ?? playingTeams[0];
+  const bowlTeam = playingTeams.find((t) => t.id === inn.bowlingTeamId) ?? playingTeams[1];
+
+  const extrasTotal =
+    (inn.extras?.wd ?? 0) +
+    (inn.extras?.nb ?? 0) +
+    (inn.extras?.bye ?? 0) +
+    (inn.extras?.lb ?? 0) +
+    (inn.extras?.penalty ?? 0);
+
+  const crrVal = calcRunRate(inn.runs, inn.legalBalls);
+  const oversLimit = inn.maxOvers || activeMatch.oversPerInnings || 20;
+  const maxBalls = Math.max(1, oversLimit * 6);
+  const ballsRemaining = Math.max(0, maxBalls - inn.legalBalls);
+  const targetVal = activeMatch.currentInningsIndex === 1 ? Math.max(0, inn.target ?? 0) : 0;
+  const runsNeeded = targetVal > 0 ? Math.max(0, targetVal - inn.runs) : 0;
+  const rrrVal =
+    targetVal > 0 && ballsRemaining > 0
+      ? ((runsNeeded / ballsRemaining) * 6).toFixed(2)
+      : '';
+
+  const tournament = state.tournaments.find((t) => t.id === activeMatch.tournamentId);
+  const tournamentSummary: LiveTournamentSummary = {
+    id: clampString(tournament?.id || activeMatch.tournamentId || 'default', 128),
+    name: clampString(tournament?.name || 'Live Tournament', 120),
+    format: clampString(tournament?.matchFormat || 'T20', 24),
+    oversPerInnings: clampInt(
+      tournament?.oversPerInnings ?? activeMatch.oversPerInnings ?? 20,
+      1,
+      100
+    ),
+    startDate: clampString(tournament?.startDate || '', 32),
+    endDate: clampString(tournament?.endDate || '', 32),
+    status: clampString(tournament?.status || 'active', 24),
+    isActive: tournament ? Boolean(tournament.isActive) : true,
+    venue: clampString(tournament?.location || activeMatch.venue || '', 120),
+  };
+
+  // Strip oversized inline data URIs so RTDB updates stay ~4-14KB and sync in milliseconds
+  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const leanTeams: Team[] = playingTeams.map((team) => ({
+    ...team,
+    logoUrl:
+      typeof team.logoUrl === 'string' &&
+      team.logoUrl.startsWith('data:image/') &&
+      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+        ? ''
+        : team.logoUrl || '',
+    players: Array.isArray(team.players)
+      ? team.players.map((p) => ({
+          ...p,
+          photoUrl:
+            typeof p.photoUrl === 'string' &&
+            p.photoUrl.startsWith('data:image/') &&
+            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+              ? ''
+              : p.photoUrl || '',
+        }))
+      : [],
+  }));
+
+  const trimmedBallsLimit = 180;
+  const compactMatch: CricketMatch = {
+    ...activeMatch,
+    undoStack: [],
+    innings: activeMatch.innings.map((inningsItem, idx) => ({
+      ...inningsItem,
+      balls:
+        idx === activeMatch.currentInningsIndex && inningsItem.balls.length > trimmedBallsLimit
+          ? inningsItem.balls.slice(-trimmedBallsLimit)
+          : inningsItem.balls.slice(-120),
+    })) as CricketMatch['innings'],
+  };
+
+  const nowMs = Math.max(Date.now(), toSafeTimestampMs(state.updatedAt, 0));
+  const revision = Math.max(1, Number(state.revision) || 1);
+
+  return {
+    version: 1,
+    roomId: cleanRoomId,
+    matchId: cleanMatchId,
+    activeMatchId: cleanMatchId,
+    activeTournamentId: tournamentSummary.id,
+    matchStatus: resolveMatchStatus(activeMatch.status),
+    runs: Math.max(0, Math.floor(inn.runs || 0)),
+    wickets: Math.max(0, Math.floor(inn.wickets || 0)),
+    oversText: formatOvers(inn.legalBalls),
+    legalBalls: Math.max(0, Math.floor(inn.legalBalls || 0)),
+    extrasTotal: Math.max(0, Math.floor(extrasTotal)),
+    target: Math.max(0, Math.floor(targetVal)),
+    crr: crrVal,
+    rrr: rrrVal,
+    strikerId: inn.strikerId || '',
+    strikerName: findPlayerName(playingTeams, inn.strikerId),
+    nonStrikerId: inn.nonStrikerId || '',
+    nonStrikerName: findPlayerName(playingTeams, inn.nonStrikerId),
+    bowlerId: inn.bowlerId || '',
+    bowlerName: findPlayerName(playingTeams, inn.bowlerId),
+    battingTeamCode: clampString(batTeam?.shortName || batTeam?.name || 'BAT', 12),
+    bowlingTeamCode: clampString(bowlTeam?.shortName || bowlTeam?.name || 'BWL', 12),
+    themeId: resolveThemeId(state.user?.userTheme),
+    revision,
+    seq: Math.max(1, Math.floor(seq || revision)),
+    lastActionId: actionId,
+    deviceId,
+    ...(forceReset ? { forceReset: true } : {}),
+    updatedAtMs: nowMs,
+    updatedAt: serverTimestamp(),
+    matchState: compactMatch,
+    teams: leanTeams,
+    overlayState: {
+      ...state.overlay,
+      themeUpdatedAt: Math.max(
+        0,
+        Number(state.user?.userThemeUpdatedAt) ||
+          Number(state.overlay?.themeUpdatedAt) ||
+          0
+      ),
+    },
+    tournamentSummary,
+  };
+}
+
+export interface RtdbPushResult {
+  ok: boolean;
+  offline?: boolean;
+  permissionDenied?: boolean;
+  errorKind?: 'permission' | 'network';
+  error?: string;
+  latencyMs?: number;
+  updatedAtMs?: number;
+}
+
+/**
+ * Writes every score, wicket, over, batsman, bowler, and match-status update directly
+ * to the active Match ID path (`liveMatches/{ROOM}/{MATCH_ID}`) AND updates the
+ * active room pointer (`liveRooms/{ROOM}/active`) so any scoreboard listener on either
+ * path receives the change in real time.
+ */
+export async function pushRtdbMatchState(params: {
+  state: CricketSuiteState;
+  roomId: string;
+  actionId: string;
+  deviceId: string;
+  seq: number;
+  forceReset?: boolean;
+}): Promise<RtdbPushResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    notifyConnectionSubscribers();
+    return {
+      ok: false,
+      offline: true,
+      errorKind: 'network',
+      error: 'Browser is offline — queued for Firebase RTDB reconnect.',
+    };
+  }
+
+  const built = buildRtdbLiveMatchPayload(params);
+  if (!built) {
+    return {
+      ok: true,
+      updatedAtMs: Date.now(),
+    };
+  }
+
+  const cleanRoomId = sanitizeRtdbRoomId(params.roomId);
+  const cleanMatchId = sanitizeRtdbMatchId(built.matchId);
+  const sanitizedPayload = sanitizeForRtdb(built);
+  // Restore RTDB serverTimestamp placeholder after deep sanitization
+  sanitizedPayload.updatedAt = serverTimestamp();
+
+  const matchPath = `liveMatches/${cleanRoomId}/${cleanMatchId}`;
+  const roomActivePath = `liveRooms/${cleanRoomId}/active`;
+
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  sharedIsWriting = true;
+  notifyConnectionSubscribers();
+
+  try {
+    await Promise.all([
+      set(ref(rtdb, matchPath), sanitizedPayload),
+      set(ref(rtdb, roomActivePath), sanitizedPayload),
+    ]);
+    const elapsed = Math.max(
+      1,
+      Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+    );
+    recordRtdbSuccess(built.updatedAtMs, elapsed);
+    return {
+      ok: true,
+      latencyMs: elapsed,
+      updatedAtMs: built.updatedAtMs,
+    };
+  } catch (err) {
+    const classified = recordRtdbFailure(err);
+    return {
+      ok: false,
+      permissionDenied: classified.kind === 'permission',
+      errorKind: classified.kind,
+      error: classified.message,
+    };
+  }
+}
+
+// ============================================================================
+// One-shot cold-start fetch & state hydration helper
+// ============================================================================
+
+function normalizeRtdbPayload(raw: unknown): RtdbLiveMatchPayload | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const unwrapped = unwrapFirestoreValues(raw as Record<string, unknown>) as Partial<RtdbLiveMatchPayload>;
+  if (!unwrapped || !unwrapped.matchState || typeof unwrapped.matchState !== 'object') {
+    return null;
+  }
+  const updatedAtMs = Math.max(
+    toSafeTimestampMs(unwrapped.updatedAtMs, 0),
+    toSafeTimestampMs(unwrapped.updatedAt, 0)
+  );
+  return {
+    ...(unwrapped as RtdbLiveMatchPayload),
+    updatedAtMs: updatedAtMs || Date.now(),
+  };
+}
+
+export async function fetchRtdbLiveOnce(
+  roomId: string,
+  matchId?: string
+): Promise<RtdbLiveMatchPayload | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return null;
+  const cleanRoomId = sanitizeRtdbRoomId(roomId);
+  if (!cleanRoomId) return null;
+  const targetPath = matchId
+    ? getRtdbMatchPath(cleanRoomId, matchId)
+    : getRtdbRoomActivePath(cleanRoomId);
+
+  try {
+    const snap = await get(ref(rtdb, targetPath));
+    if (!snap.exists()) return null;
+    const normalized = normalizeRtdbPayload(snap.val());
+    if (normalized) {
+      recordRtdbSuccess(normalized.updatedAtMs);
+    }
+    return normalized;
+  } catch (err) {
+    recordRtdbFailure(err);
+    return null;
+  }
+}
+
+/**
+ * Hydrates a local `CricketSuiteState` using an incoming Firebase RTDB payload,
+ * preserving locally cached HD logos/photos, undo stacks, and non-active tournaments.
+ */
+export function applyRtdbPayloadToSuiteState(
+  prevState: CricketSuiteState | null,
+  rawPayload: RtdbLiveMatchPayload,
+  canonicalRoomId: string,
+  options?: { allowRevisionAdopt?: boolean }
+): CricketSuiteState {
+  const cleanRoom = sanitizeRtdbRoomId(canonicalRoomId || rawPayload.roomId);
+  const base = prevState ?? createInitialCricketSuiteState(cleanRoom);
+  const unwrapped = unwrapFirestoreValues(rawPayload);
+
+  const liveMatch = unwrapped.matchState;
+  const updatedAtMs =
+    Math.max(
+      toSafeTimestampMs(unwrapped.updatedAtMs, 0),
+      toSafeTimestampMs(unwrapped.updatedAt, 0)
+    ) || Date.now();
+  const prevRev = typeof base.revision === 'number' ? base.revision : 0;
+  const incomingRev = Math.max(
+    Number(unwrapped.revision) || 0,
+    Number(unwrapped.seq) || 0,
+    1
+  );
+  const adoptedRevision = options?.allowRevisionAdopt
+    ? incomingRev
+    : Math.max(prevRev, incomingRev);
+
+  const nextTeamsMap = new Map<string, Team>();
+  for (const t of base.teams) {
+    if (t?.id) nextTeamsMap.set(t.id, t);
+  }
+  for (const incomingTeam of unwrapped.teams || []) {
+    if (!incomingTeam?.id) continue;
+    const prevTeam = nextTeamsMap.get(incomingTeam.id);
+    if (!prevTeam) {
+      nextTeamsMap.set(incomingTeam.id, incomingTeam);
+      continue;
+    }
+    const prevPlayerPhotoMap = new Map(
+      (prevTeam.players || []).map((p) => [p.id, p.photoUrl])
+    );
+    const mergedPlayers = Array.isArray(incomingTeam.players)
+      ? incomingTeam.players.map((p) => ({
+          ...p,
+          photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+        }))
+      : prevTeam.players;
+    nextTeamsMap.set(incomingTeam.id, {
+      ...incomingTeam,
+      logoUrl: incomingTeam.logoUrl || prevTeam.logoUrl,
+      players: mergedPlayers,
+    });
+  }
+
+  const nextMatchesMap = new Map<string, CricketMatch>();
+  for (const m of base.matches) {
+    if (m?.id) nextMatchesMap.set(m.id, m);
+  }
+  if (liveMatch?.id) {
+    const prevMatch = nextMatchesMap.get(liveMatch.id);
+    nextMatchesMap.set(liveMatch.id, {
+      ...liveMatch,
+      undoStack:
+        Array.isArray(prevMatch?.undoStack) && (!liveMatch.undoStack || liveMatch.undoStack.length === 0)
+          ? prevMatch.undoStack
+          : liveMatch.undoStack || [],
+    });
+  }
+
+  const nextTournaments: Tournament[] = [...base.tournaments];
+  if (unwrapped.tournamentSummary?.id) {
+    const sum = unwrapped.tournamentSummary;
+    const existingIdx = nextTournaments.findIndex((t) => t.id === sum.id);
+    if (existingIdx >= 0) {
+      const existing = nextTournaments[existingIdx];
+      nextTournaments[existingIdx] = {
+        ...existing,
+        name: sum.name || existing.name,
+        oversPerInnings: sum.oversPerInnings || existing.oversPerInnings,
+        location: sum.venue || existing.location,
+        status: existing.status,
+        isActive: existing.status === 'expired' ? false : existing.isActive,
+      };
+    } else {
+      const incomingTourStatus =
+        sum.status === 'expired' || sum.status === 'completed' || sum.status === 'upcoming'
+          ? sum.status
+          : 'active';
+      const activeIsSameOrEmpty = !base.activeTournamentId || incomingTourStatus === 'active';
+      const hydratedList = nextTournaments.map((t) =>
+        activeIsSameOrEmpty && incomingTourStatus === 'active'
+          ? { ...t, isActive: false }
+          : t
+      );
+      hydratedList.unshift({
+        id: sum.id,
+        name: sum.name,
+        shortName: sum.name.slice(0, 12).toUpperCase(),
+        logoUrl: '',
+        location: sum.venue || '',
+        tournamentType: 'League',
+        ballType: liveMatch?.ballType || 'Tennis',
+        matchFormat: (sum.format as Tournament['matchFormat']) || 'T20',
+        oversPerInnings: sum.oversPerInnings || 20,
+        startDate: sum.startDate || '',
+        endDate: sum.endDate || '',
+        status: incomingTourStatus,
+        isActive: incomingTourStatus === 'active',
+        createdAt: new Date(updatedAtMs).toISOString(),
+      });
+      nextTournaments.splice(0, nextTournaments.length, ...hydratedList);
+    }
+  }
+
+  const resolvedActiveMatchId =
+    unwrapped.activeMatchId || liveMatch?.id || base.activeMatchId;
+
+  const baseThemeTs = Math.max(
+    0,
+    Number(base.user?.userThemeUpdatedAt) || 0,
+    Number(base.overlay?.themeUpdatedAt) || 0
+  );
+  const incomingThemeTs = Math.max(
+    0,
+    Number(unwrapped.overlayState?.themeUpdatedAt) || 0
+  );
+  const shouldAdoptIncomingTheme =
+    !prevState ||
+    incomingThemeTs > baseThemeTs ||
+    (baseThemeTs === 0 && incomingThemeTs === 0);
+
+  const resolvedTheme = shouldAdoptIncomingTheme
+    ? resolveThemeId(unwrapped.themeId)
+    : base.user.userTheme;
+  const resolvedThemeTs = shouldAdoptIncomingTheme
+    ? Math.max(baseThemeTs, incomingThemeTs)
+    : baseThemeTs;
+
+  const incomingTourId = unwrapped.tournamentSummary?.id || liveMatch?.tournamentId || '';
+  const incomingIsExpiredInBase = Boolean(
+    incomingTourId &&
+      nextTournaments.some((t) => t.id === incomingTourId && t.status === 'expired')
+  );
+  const baseActiveIsValid = Boolean(
+    base.activeTournamentId &&
+      nextTournaments.some((t) => t.id === base.activeTournamentId && t.status !== 'expired')
+  );
+  const resolvedActiveTournamentId =
+    incomingTourId && (!incomingIsExpiredInBase || !baseActiveIsValid)
+      ? incomingTourId
+      : base.activeTournamentId;
+
+  return {
+    ...base,
+    version: 2,
+    uid: cleanRoom,
+    revision: adoptedRevision,
+    updatedAt: Math.max(base.updatedAt || 0, updatedAtMs),
+    lastModifiedByDevice: unwrapped.deviceId,
+    activeMatchId: resolvedActiveMatchId,
+    activeTournamentId: resolvedActiveTournamentId,
+    tournaments: nextTournaments,
+    teams: Array.from(nextTeamsMap.values()),
+    matches: Array.from(nextMatchesMap.values()),
+    user: {
+      ...base.user,
+      userTheme: resolvedTheme,
+      userThemeUpdatedAt: resolvedThemeTs || undefined,
+    },
+    overlay: {
+      ...base.overlay,
+      ...(unwrapped.overlayState || {}),
+      themeUpdatedAt: resolvedThemeTs || undefined,
+    },
+  };
+}
+
+// ============================================================================
+// Real-time `onValue` subscription with clean Match ID listener teardown
+// ============================================================================
+
+export interface RtdbSubscriptionEvent {
+  payload: RtdbLiveMatchPayload;
+  sourcePath: string;
+}
+
+/**
+ * Subscribes to Firebase Realtime Database using modular `onValue` listeners:
+ * - Always attaches `.info/connected` via shared singleton manager.
+ * - If `matchId` is explicitly specified (`?match=<id>`), subscribes strictly to
+ *   `liveMatches/{ROOM_ID}/{MATCH_ID}`.
+ * - Otherwise, subscribes to `liveRooms/{ROOM_ID}/active` AND dynamically follows
+ *   the active Match ID path (`liveMatches/{ROOM_ID}/{activeMatchId}`), immediately
+ *   detaching the previous match listener whenever the active Match ID switches.
+ */
+export function subscribeRtdbMatchAndRoom(params: {
+  roomId: string;
+  matchId?: string;
+  trackedMatchId?: string;
+  onData: (event: RtdbSubscriptionEvent) => void;
+  onConnectionChange?: (snap: RtdbConnectionSnapshot) => void;
+}): () => void {
+  const cleanRoomId = sanitizeRtdbRoomId(params.roomId);
+  const fixedMatchId = params.matchId ? sanitizeRtdbMatchId(params.matchId) : undefined;
+  let currentMatchKey = fixedMatchId || (params.trackedMatchId ? sanitizeRtdbMatchId(params.trackedMatchId) : '');
+  let unsubMatch: (() => void) | null = null;
+  let unsubRoom: (() => void) | null = null;
+  let disposed = false;
+
+  const unsubConn = subscribeRtdbConnectionStatus((snap) => {
+    if (!disposed) {
+      params.onConnectionChange?.(snap);
+    }
+  });
+
+  const detachMatchListener = () => {
+    if (unsubMatch) {
+      try {
+        unsubMatch();
+      } catch {
+        // ignore
+      }
+      unsubMatch = null;
+    }
+  };
+
+  const attachMatchListener = (targetMatchId: string) => {
+    const cleanTarget = sanitizeRtdbMatchId(targetMatchId);
+    if (!cleanTarget || disposed) return;
+    detachMatchListener();
+    currentMatchKey = cleanTarget;
+
+    const matchPath = getRtdbMatchPath(cleanRoomId, cleanTarget);
+    unsubMatch = onValue(
+      ref(rtdb, matchPath),
+      (snapshot) => {
+        if (disposed || !snapshot.exists()) return;
+        const normalized = normalizeRtdbPayload(snapshot.val());
+        if (!normalized) return;
+        recordRtdbSuccess(normalized.updatedAtMs);
+        params.onData({
+          payload: normalized,
+          sourcePath: matchPath,
+        });
+      },
+      (err) => {
+        if (!disposed) {
+          recordRtdbFailure(err);
+        }
+      }
+    );
+  };
+
+  if (fixedMatchId) {
+    attachMatchListener(fixedMatchId);
+  } else {
+    if (currentMatchKey) {
+      attachMatchListener(currentMatchKey);
+    }
+
+    const roomPath = getRtdbRoomActivePath(cleanRoomId);
+    unsubRoom = onValue(
+      ref(rtdb, roomPath),
+      (snapshot) => {
+        if (disposed || !snapshot.exists()) return;
+        const normalized = normalizeRtdbPayload(snapshot.val());
+        if (!normalized) return;
+        recordRtdbSuccess(normalized.updatedAtMs);
+
+        const nextDiscoveredMatchId = normalized.activeMatchId || normalized.matchId;
+        if (nextDiscoveredMatchId) {
+          const cleanNextMatch = sanitizeRtdbMatchId(nextDiscoveredMatchId);
+          if (cleanNextMatch && cleanNextMatch !== currentMatchKey) {
+            attachMatchListener(cleanNextMatch);
+          }
+        }
+
+        params.onData({
+          payload: normalized,
+          sourcePath: roomPath,
+        });
+      },
+      (err) => {
+        if (!disposed) {
+          recordRtdbFailure(err);
+        }
+      }
+    );
+  }
+
+  return () => {
+    disposed = true;
+    detachMatchListener();
+    if (unsubRoom) {
+      try {
+        unsubRoom();
+      } catch {
+        // ignore
+      }
+      unsubRoom = null;
+    }
+    unsubConn();
+  };
+}

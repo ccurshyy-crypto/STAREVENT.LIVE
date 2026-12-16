@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -419,7 +419,7 @@ function SideFlipSlot({
   );
 }
 
-export function StarNavyOrangeScoreboardBar({
+function StarNavyOrangeScoreboardBarInner({
   batTeamName,
   batTeamCode,
   batTeamLogo,
@@ -1342,3 +1342,5 @@ export function StarNavyOrangeScoreboardBar({
     </div>
   );
 }
+
+export const StarNavyOrangeScoreboardBar = memo(StarNavyOrangeScoreboardBarInner);

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
+import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 import { SyncDebugHud } from '../SyncDebugHud';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
 import { LightningFullScreenBoundaryOverlay } from './LightningFullScreenBoundaryOverlay';
@@ -50,9 +51,17 @@ export function StandaloneOverlayPage({
     uid: canonicalRoomId,
     state,
     connectionStatus,
+    rtdbStatus,
+    rtdbError,
     lastUpdatedAt,
     lastSyncSource,
   } = useCricketOverlayListener(uid, resolvedMatchId);
+
+  const {
+    loading: qrUnlocksLoading,
+    isThemeActive: isQrThemeActive,
+  } = useThemeQrUnlocks(canonicalRoomId || uid);
+  const carbonRedUnlocked = !qrUnlocksLoading && isQrThemeActive('carbon-red-pro');
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -144,6 +153,7 @@ export function StandaloneOverlayPage({
           state={state}
           matchId={resolvedMatchId}
           bgMode={bgMode}
+          carbonRedUnlocked={carbonRedUnlocked}
           suppressFullScreenBoundaryOverlay
         />
       </div>
@@ -151,11 +161,14 @@ export function StandaloneOverlayPage({
       <LightningFullScreenBoundaryOverlay
         state={state}
         matchId={resolvedMatchId}
+        carbonRedUnlocked={carbonRedUnlocked}
       />
       <SyncDebugHud
         roomId={canonicalRoomId}
         matchId={resolvedMatchId || state?.activeMatchId}
         status={connectionStatus}
+        rtdbStatus={rtdbStatus}
+        rtdbError={rtdbError}
         lastUpdatedAt={lastUpdatedAt}
         revision={state?.revision}
         source={lastSyncSource}

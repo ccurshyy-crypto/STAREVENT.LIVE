@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -323,7 +323,7 @@ function TeamCircleEmblem({
   );
 }
 
-export function CarbonRedScoreboardBar({
+function CarbonRedScoreboardBarInner({
   batTeamName,
   batTeamCode,
   batTeamLogo,
@@ -1115,3 +1115,5 @@ export function CarbonRedScoreboardBar({
     </div>
   );
 }
+
+export const CarbonRedScoreboardBar = memo(CarbonRedScoreboardBarInner);

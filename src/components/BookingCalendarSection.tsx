@@ -302,18 +302,18 @@ export function BookingCalendarSection({
     <section
       id="booking-calendar"
       aria-labelledby="booking-date-heading"
-      className="relative pt-6 pb-9 sm:pt-10 sm:pb-14 border-b border-[#FFE600]/20"
+      className="relative pt-8 pb-11 sm:pt-12 sm:pb-16 border-b border-orange-200/80 bg-[#FFFBF7]"
     >
       <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
         {/* Prominent Heading */}
         <div className="text-center space-y-2">
           <h2
             id="booking-date-heading"
-            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none text-[#FFE600] drop-shadow-[0_4px_20px_rgba(0,0,0,0.65)]"
+            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none text-[#EA580C]"
           >
             {heading}
           </h2>
-          <p className="text-xs sm:text-base font-medium text-white/90 max-w-2xl mx-auto">
+          <p className="text-xs sm:text-base font-medium text-slate-600 max-w-2xl mx-auto">
             {lang === 'mr'
               ? `${STUDIO_CONTACT.brand} — उपलब्ध तारखा (एक किंवा अनेक) निवडा आणि थेट WhatsApp वर बुकिंग पाठवा.`
               : lang === 'hi'
@@ -324,13 +324,13 @@ export function BookingCalendarSection({
           </p>
         </div>
 
-        {/* Dark Black, Red & Gold Broadcast Calendar Card */}
-        <div className="bg-[#0B0B10]/95 border border-[#FFE600]/40 rounded-2xl p-3.5 sm:p-6 shadow-[0_22px_56px_rgba(0,0,0,0.65)] space-y-4">
+        {/* Crisp White & Orange Calendar Card */}
+        <div className="bg-white border border-orange-200 rounded-2xl p-3.5 sm:p-6 shadow-[0_16px_42px_-14px_rgba(234,88,12,0.16)] space-y-4">
           {/* Month Navigation Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-white/12">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-orange-100">
             <div className="flex items-center gap-2.5 min-w-0">
-              <CalendarDays className="w-5 h-5 sm:w-6 sm:h-6 text-[#FFE600] shrink-0" aria-hidden="true" />
-              <h3 className="font-display text-xl sm:text-2xl font-extrabold text-white tracking-tight tabular-nums">
+              <CalendarDays className="w-5 h-5 sm:w-6 sm:h-6 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <h3 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight tabular-nums">
                 {monthLabel} {viewYear}
               </h3>
             </div>
@@ -340,7 +340,7 @@ export function BookingCalendarSection({
                 <button
                   type="button"
                   onClick={handleJumpTodayMonth}
-                  className="min-h-[40px] px-3 py-1.5 text-xs font-extrabold text-black bg-[#FFE600] hover:bg-[#FFF04D] rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="min-h-[40px] px-3 py-1.5 text-xs font-extrabold text-white bg-[#EA580C] hover:bg-[#C2410C] rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
                 >
                   {lang === 'mr'
                     ? 'आजचा महिना'
@@ -355,7 +355,7 @@ export function BookingCalendarSection({
                 type="button"
                 onClick={handlePrevMonth}
                 aria-label="Previous month"
-                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-white/18 bg-white/[0.05] text-white hover:text-[#FFE600] hover:border-[#FFE600]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-orange-200 bg-[#FFF7ED] text-slate-700 hover:text-[#EA580C] hover:border-[#FF8C00] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -363,7 +363,7 @@ export function BookingCalendarSection({
                 type="button"
                 onClick={handleNextMonth}
                 aria-label="Next month"
-                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-white/18 bg-white/[0.05] text-white hover:text-[#FFE600] hover:border-[#FFE600]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
+                className="w-10 h-10 inline-flex items-center justify-center rounded-lg border border-orange-200 bg-[#FFF7ED] text-slate-700 hover:text-[#EA580C] hover:border-[#FF8C00] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -371,19 +371,19 @@ export function BookingCalendarSection({
           </div>
 
           {/* Clean Legend Row */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-white/85">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-              <span className="inline-flex items-center gap-2 font-semibold text-white">
+              <span className="inline-flex items-center gap-2 font-semibold text-slate-800">
                 <span
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded bg-[#DC2626] border border-[#F87171] shrink-0"
+                  className="w-3.5 h-3.5 rounded bg-[#DC2626] border border-[#EF4444] shrink-0"
                 />
                 <span>{bookedLabel}</span>
               </span>
-              <span className="inline-flex items-center gap-2 font-semibold text-[#86EFAC]">
+              <span className="inline-flex items-center gap-2 font-semibold text-emerald-700">
                 <span
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded bg-emerald-600 border-2 border-[#FFE600] shrink-0"
+                  className="w-3.5 h-3.5 rounded bg-emerald-600 border border-emerald-700 shrink-0"
                 />
                 <span>
                   {lang === 'mr'
@@ -395,17 +395,17 @@ export function BookingCalendarSection({
                         : 'Selected'}
                 </span>
               </span>
-              <span className="inline-flex items-center gap-2 text-white/80">
+              <span className="inline-flex items-center gap-2 text-slate-600">
                 <span
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded bg-[#16161F] border border-white/20 shrink-0"
+                  className="w-3.5 h-3.5 rounded bg-white border border-slate-300 shrink-0"
                 />
                 <span>{openLabel}</span>
               </span>
-              <span className="inline-flex items-center gap-2 text-[#FFE600] font-medium">
+              <span className="inline-flex items-center gap-2 text-[#EA580C] font-semibold">
                 <span
                   aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded bg-transparent border-2 border-[#FFE600] shrink-0"
+                  className="w-3.5 h-3.5 rounded bg-[#FFF7ED] border-2 border-[#EA580C] shrink-0"
                 />
                 <span>
                   {lang === 'mr'
@@ -421,7 +421,7 @@ export function BookingCalendarSection({
 
             <a
               href={STUDIO_CONTACT.phoneHref}
-              className="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-bold text-[#FFE600] hover:text-white transition-colors tabular-nums whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 font-mono text-xs sm:text-sm font-bold text-[#EA580C] hover:text-slate-900 transition-colors tabular-nums whitespace-nowrap"
             >
               <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{STUDIO_CONTACT.phoneDisplay}</span>
@@ -434,7 +434,7 @@ export function BookingCalendarSection({
               <div
                 key={dayName}
                 className={`text-center text-[11px] sm:text-xs font-bold py-1 ${
-                  idx === 0 ? 'text-[#FFE600]' : 'text-white/75'
+                  idx === 0 ? 'text-[#EA580C]' : 'text-slate-500'
                 }`}
               >
                 {dayName}
@@ -450,7 +450,7 @@ export function BookingCalendarSection({
                   <div
                     key={cell.key}
                     aria-hidden="true"
-                    className="min-h-[54px] sm:min-h-[72px] rounded-xl bg-white/[0.02] border border-white/[0.04]"
+                    className="min-h-[54px] sm:min-h-[72px] rounded-xl bg-slate-50/80 border border-slate-100"
                   />
                 );
               }
@@ -473,20 +473,20 @@ export function BookingCalendarSection({
                   aria-label={`${day} ${monthLabel} ${viewYear} - ${
                     isBooked ? 'Booked' : isSelected ? 'Selected' : 'Available'
                   }`}
-                  className={`relative min-h-[54px] sm:min-h-[72px] rounded-xl border px-1 py-1.5 sm:p-2 flex flex-col items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600] ${
+                  className={`relative min-h-[54px] sm:min-h-[72px] rounded-xl border px-1 py-1.5 sm:p-2 flex flex-col items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] ${
                     isBooked
-                      ? 'bg-gradient-to-b from-[#DC2626] to-[#991B1B] border-[#FCA5A5]/60 text-white opacity-95 cursor-not-allowed'
+                      ? 'bg-gradient-to-b from-[#EF4444] to-[#DC2626] border-[#DC2626] text-white opacity-95 cursor-not-allowed'
                       : isSelected
-                        ? 'bg-gradient-to-b from-emerald-600 to-emerald-800 border-2 border-[#FFE600] text-white shadow-[0_0_20px_rgba(255,230,0,0.38)]'
+                        ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 border-2 border-emerald-700 text-white shadow-md'
                         : isToday
-                          ? 'bg-[#1A1610] border-2 border-[#FFE600] text-white hover:bg-[#262012] shadow-[0_0_16px_rgba(255,230,0,0.22)]'
-                          : 'bg-[#14141C] border-white/12 text-white hover:border-[#FFE600]/75 hover:bg-[#1E1A22]'
+                          ? 'bg-[#FFF3E0] border-2 border-[#EA580C] text-slate-900 hover:bg-[#FFEDD5]'
+                          : 'bg-white border-slate-200 text-slate-900 hover:border-[#FF8C00] hover:bg-[#FFF7ED]'
                   }`}
                 >
                   {isSelected && (
                     <span
                       aria-hidden="true"
-                      className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-4 h-4 rounded-full bg-[#FFE600] text-black flex items-center justify-center"
+                      className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-4 h-4 rounded-full bg-white text-emerald-700 flex items-center justify-center"
                     >
                       <Check className="w-2.5 h-2.5 stroke-[3]" />
                     </span>
@@ -499,19 +499,19 @@ export function BookingCalendarSection({
                         : isSelected
                           ? 'text-white'
                           : isToday
-                            ? 'text-[#FFE600]'
-                            : 'text-white'
+                            ? 'text-[#EA580C]'
+                            : 'text-slate-900'
                     }`}
                   >
                     {day}
                   </span>
 
                   {isBooked ? (
-                    <span className="mt-1 text-[9px] sm:text-[10px] font-black tracking-wide text-[#FEF08A] leading-none">
+                    <span className="mt-1 text-[9px] sm:text-[10px] font-black tracking-wide text-white/95 leading-none">
                       {bookedLabel}
                     </span>
                   ) : isSelected ? (
-                    <span className="mt-1 text-[9px] sm:text-[10px] font-black text-[#FFE600] leading-none">
+                    <span className="mt-1 text-[9px] sm:text-[10px] font-black text-emerald-50 leading-none">
                       {lang === 'mr'
                         ? 'निवडले'
                         : lang === 'hi'
@@ -521,7 +521,7 @@ export function BookingCalendarSection({
                             : 'Selected'}
                     </span>
                   ) : isToday ? (
-                    <span className="mt-1 text-[9px] sm:text-[10px] font-extrabold text-[#FFE600] leading-none">
+                    <span className="mt-1 text-[9px] sm:text-[10px] font-extrabold text-[#EA580C] leading-none">
                       {lang === 'mr'
                         ? 'आज'
                         : lang === 'hi'
@@ -531,7 +531,7 @@ export function BookingCalendarSection({
                             : 'Today'}
                     </span>
                   ) : (
-                    <span className="mt-1 hidden sm:block text-[10px] font-medium text-white/55 leading-none">
+                    <span className="mt-1 hidden sm:block text-[10px] font-medium text-slate-400 leading-none">
                       {openLabel}
                     </span>
                   )}
@@ -542,31 +542,31 @@ export function BookingCalendarSection({
 
           {/* Multi-Date Selection Summary & Prominent "Book Selected Dates" CTA */}
           {selectedDates.length > 0 && (
-            <div className="pt-4 border-t border-[#FFE600]/30 space-y-3.5">
+            <div className="pt-4 border-t border-orange-200 space-y-3.5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex items-center gap-3">
-                    <p className="font-display text-sm sm:text-base font-extrabold text-[#FFE600] tabular-nums">
+                    <p className="font-display text-sm sm:text-base font-extrabold text-[#EA580C] tabular-nums">
                       {selectedDates.length}{' '}
                       {selectedDates.length === 1 ? 'Date Selected' : 'Dates Selected'}
                     </p>
                     <button
                       type="button"
                       onClick={() => setSelectedDates([])}
-                      className="text-xs font-semibold text-white/70 hover:text-white underline underline-offset-2 transition-colors whitespace-nowrap"
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-900 underline underline-offset-2 transition-colors whitespace-nowrap"
                     >
                       Clear all
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-white">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs sm:text-sm text-slate-800">
                     {selectedDates.map((iso, idx) => (
                       <span
                         key={iso}
                         className="inline-flex items-center gap-1 font-mono font-semibold tabular-nums"
                       >
                         {idx > 0 && (
-                          <span aria-hidden="true" className="text-white/40 mr-1.5">
+                          <span aria-hidden="true" className="text-orange-400 mr-1.5">
                             ·
                           </span>
                         )}
@@ -575,7 +575,7 @@ export function BookingCalendarSection({
                           type="button"
                           onClick={() => removeSelectedDate(iso)}
                           aria-label={`Remove ${formatReadableDate(iso)}`}
-                          className="ml-0.5 text-white/60 hover:text-[#FF6B6B] transition-colors"
+                          className="ml-0.5 text-slate-400 hover:text-red-600 transition-colors"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -587,7 +587,7 @@ export function BookingCalendarSection({
                 <button
                   type="button"
                   onClick={handleOpenBookingModal}
-                  className="btn-gold-pro min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm sm:text-base font-black text-black rounded-xl whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="btn-primary-pro min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm sm:text-base font-black text-white rounded-xl whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
                 >
                   <span>
                     Book Selected {selectedDates.length === 1 ? 'Date' : 'Dates'} (
@@ -608,22 +608,22 @@ export function BookingCalendarSection({
           aria-modal="true"
           aria-labelledby="calendar-booking-modal-title"
           onClick={() => setModalOpen(false)}
-          className="fixed inset-0 z-50 bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg my-auto bg-[#0D0B12] border border-[#FFE600]/45 rounded-2xl p-4 sm:p-6 shadow-[0_24px_70px_rgba(0,0,0,0.85)] space-y-5"
+            className="relative w-full max-w-lg my-auto bg-white border border-orange-200 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-5"
           >
             {/* Modal Header */}
-            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-white/12">
+            <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-orange-100">
               <div className="space-y-1 min-w-0">
                 <h3
                   id="calendar-booking-modal-title"
-                  className="font-display text-xl sm:text-2xl font-black text-white leading-tight"
+                  className="font-display text-xl sm:text-2xl font-black text-slate-900 leading-tight"
                 >
                   Book Selected Dates
                 </h3>
-                <p className="text-xs sm:text-sm font-mono text-[#FFE600] tabular-nums leading-relaxed">
+                <p className="text-xs sm:text-sm font-mono font-bold text-[#EA580C] tabular-nums leading-relaxed">
                   {selectedDates.map((d) => formatReadableDate(d)).join(' · ')}
                 </p>
               </div>
@@ -631,7 +631,7 @@ export function BookingCalendarSection({
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Close booking form"
-                className="w-10 h-10 rounded-xl bg-white/8 hover:bg-[#DC2626] text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
+                className="w-10 h-10 rounded-xl bg-orange-50 hover:bg-[#EA580C] text-[#EA580C] hover:text-white border border-orange-200 flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -640,12 +640,12 @@ export function BookingCalendarSection({
             {submittedWhatsappUrl ? (
               <div className="space-y-5 py-2">
                 <div className="space-y-2">
-                  <p className="font-display text-lg font-extrabold text-[#FFE600]">
+                  <p className="font-display text-lg font-extrabold text-[#EA580C]">
                     Booking Details Ready for WhatsApp
                   </p>
-                  <p className="text-sm text-white/85 leading-relaxed">
+                  <p className="text-sm text-slate-600 leading-relaxed">
                     Your selected dates and event details have been formatted for{' '}
-                    <span className="font-bold text-white">{STUDIO_CONTACT.brand}</span>. If
+                    <span className="font-bold text-slate-900">{STUDIO_CONTACT.brand}</span>. If
                     WhatsApp did not open automatically, click the button below.
                   </p>
                 </div>
@@ -657,13 +657,13 @@ export function BookingCalendarSection({
                     rel="noopener noreferrer"
                     className="btn-primary-pro flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-black text-white rounded-xl whitespace-nowrap"
                   >
-                    <MessageCircle className="w-4 h-4 text-[#FFE600] shrink-0" aria-hidden="true" />
+                    <MessageCircle className="w-4 h-4 text-white shrink-0" aria-hidden="true" />
                     <span>Open WhatsApp Now</span>
                   </a>
                   <button
                     type="button"
                     onClick={() => setSubmittedWhatsappUrl(null)}
-                    className="btn-glass-pro min-h-[48px] px-4 py-3 text-sm font-semibold text-white rounded-xl whitespace-nowrap"
+                    className="btn-glass-pro min-h-[48px] px-4 py-3 text-sm font-semibold rounded-xl whitespace-nowrap"
                   >
                     Edit Details
                   </button>
@@ -675,7 +675,7 @@ export function BookingCalendarSection({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="cal-client-name"
-                      className="block text-xs font-semibold text-white/90"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Client Full Name *
                     </label>
@@ -685,17 +685,17 @@ export function BookingCalendarSection({
                       value={clientName}
                       onChange={(e) => setClientName(e.target.value)}
                       placeholder="e.g. Bharat Nirguda"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#16141F] border border-white/18 rounded-xl text-white placeholder:text-white/40 focus:outline-none focus:border-[#FFE600]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C]"
                     />
                     {formErrors.clientName && (
-                      <p className="text-xs text-[#FCA5A5]">{formErrors.clientName}</p>
+                      <p className="text-xs text-red-600">{formErrors.clientName}</p>
                     )}
                   </div>
 
                   <div className="space-y-1.5">
                     <label
                       htmlFor="cal-client-mobile"
-                      className="block text-xs font-semibold text-white/90"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Mobile Number *
                     </label>
@@ -705,10 +705,10 @@ export function BookingCalendarSection({
                       value={clientMobile}
                       onChange={(e) => setClientMobile(e.target.value)}
                       placeholder="9890XXXXXX"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#16141F] border border-white/18 rounded-xl text-white placeholder:text-white/40 focus:outline-none focus:border-[#FFE600]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C]"
                     />
                     {formErrors.clientMobile && (
-                      <p className="text-xs text-[#FCA5A5]">{formErrors.clientMobile}</p>
+                      <p className="text-xs text-red-600">{formErrors.clientMobile}</p>
                     )}
                   </div>
                 </div>
@@ -717,7 +717,7 @@ export function BookingCalendarSection({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="cal-event-type"
-                      className="block text-xs font-semibold text-white/90"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Event Type *
                     </label>
@@ -725,10 +725,10 @@ export function BookingCalendarSection({
                       id="cal-event-type"
                       value={eventType}
                       onChange={(e) => setEventType(e.target.value as BookingEventType)}
-                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#16141F] border border-white/18 rounded-xl text-white focus:outline-none focus:border-[#FFE600]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:border-[#EA580C]"
                     >
                       {EVENT_TYPE_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt} className="bg-[#16141F] text-white">
+                        <option key={opt} value={opt} className="bg-white text-slate-900">
                           {opt}
                         </option>
                       ))}
@@ -738,7 +738,7 @@ export function BookingCalendarSection({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="cal-event-location"
-                      className="block text-xs font-semibold text-white/90"
+                      className="block text-xs font-semibold text-slate-700"
                     >
                       Event Location / Village *
                     </label>
@@ -748,10 +748,10 @@ export function BookingCalendarSection({
                       value={eventLocation}
                       onChange={(e) => setEventLocation(e.target.value)}
                       placeholder="e.g. Neral / Karjat / Badlapur"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-[#16141F] border border-white/18 rounded-xl text-white placeholder:text-white/40 focus:outline-none focus:border-[#FFE600]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C]"
                     />
                     {formErrors.eventLocation && (
-                      <p className="text-xs text-[#FCA5A5]">{formErrors.eventLocation}</p>
+                      <p className="text-xs text-red-600">{formErrors.eventLocation}</p>
                     )}
                   </div>
                 </div>
@@ -759,7 +759,7 @@ export function BookingCalendarSection({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="cal-package-notes"
-                    className="block text-xs font-semibold text-white/90"
+                    className="block text-xs font-semibold text-slate-700"
                   >
                     Setup / Package Preference (Optional)
                   </label>
@@ -769,15 +769,15 @@ export function BookingCalendarSection({
                     value={packageNotes}
                     onChange={(e) => setPackageNotes(e.target.value)}
                     placeholder="e.g. 2 cameras, live scoreboard, LED wall feed, timings..."
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#16141F] border border-white/18 rounded-xl text-white placeholder:text-white/40 focus:outline-none focus:border-[#FFE600] resize-none"
+                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C] resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="btn-primary-pro w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm sm:text-base font-black text-white rounded-xl whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
+                  className="btn-primary-pro w-full min-h-[50px] inline-flex items-center justify-center gap-2 px-5 py-3 text-sm sm:text-base font-black text-white rounded-xl whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
                 >
-                  <MessageCircle className="w-5 h-5 text-[#FFE600] shrink-0" aria-hidden="true" />
+                  <MessageCircle className="w-5 h-5 text-white shrink-0" aria-hidden="true" />
                   <span>Confirm &amp; Send on WhatsApp</span>
                 </button>
               </form>

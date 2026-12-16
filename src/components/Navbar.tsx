@@ -220,7 +220,7 @@ export function Navbar({
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="lg:hidden bg-[#040C30]/98 backdrop-blur-md border-t border-[#3B82F6]/30 px-4 py-4 space-y-1.5 shadow-2xl"
+          className="lg:hidden bg-[#040C30] border-t border-[#3B82F6]/30 px-4 py-4 space-y-1.5 shadow-2xl"
         >
           {navItems.map((item) => {
             const isActive =

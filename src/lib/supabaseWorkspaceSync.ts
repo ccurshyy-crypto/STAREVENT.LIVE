@@ -441,26 +441,19 @@ export async function fetchCloudWorkspaceFromSupabase(
         }>)
       : [];
 
-    // 1. Prefer the exact canonical lowercase workspace row (`ws:<normalized_lowercase_uid>`)
-    const canonicalRow = rows.find((r) => String(r.match_id) === canonicalRowId);
-    if (canonicalRow) {
-      const parsed = extractWorkspaceFromRowData(canonicalRow.data, canonicalRow.updated_at);
-      if (parsed) {
-        return {
-          ok: true,
-          exists: true,
-          userKey: normalized,
-          revision: parsed.revision,
-          updatedAt: parsed.updatedAt,
-          deviceId: parsed.deviceId,
-          state: parsed.state,
-          fromLegacyKey: false,
-        };
-      }
-    }
+    const hasWorkspaceContent = (ws: Partial<CricketSuiteState>): boolean =>
+      Boolean(
+        (Array.isArray(ws.tournaments) && ws.tournaments.length > 0) ||
+          (Array.isArray(ws.teams) && ws.teams.length > 0) ||
+          (Array.isArray(ws.matches) && ws.matches.length > 0) ||
+          (Array.isArray(ws.groups) && ws.groups.length > 0)
+      );
 
-    // 2. Fallback to any legacy workspace row so pre-existing user tournaments migrate automatically
-    let bestLegacy: {
+    // Compare ALL candidate rows (canonical `ws:<key>` + fallback/legacy keys) and pick
+    // the highest-revision populated row so an empty/older shell row NEVER shadows real data.
+    let bestCandidate: {
+      isCanonical: boolean;
+      hasData: boolean;
       state: Partial<CricketSuiteState>;
       revision: number;
       updatedAt: number;
@@ -468,28 +461,43 @@ export async function fetchCloudWorkspaceFromSupabase(
     } | null = null;
 
     for (const row of rows) {
-      if (String(row.match_id) === canonicalRowId) continue;
       const parsed = extractWorkspaceFromRowData(row.data, row.updated_at);
       if (!parsed) continue;
+      const isCanonical = String(row.match_id) === canonicalRowId;
+      const hasData = hasWorkspaceContent(parsed.state);
+
+      if (!bestCandidate) {
+        bestCandidate = { ...parsed, isCanonical, hasData };
+        continue;
+      }
+
+      if (hasData !== bestCandidate.hasData) {
+        if (hasData) {
+          bestCandidate = { ...parsed, isCanonical, hasData };
+        }
+        continue;
+      }
+
       if (
-        !bestLegacy ||
-        parsed.revision > bestLegacy.revision ||
-        (parsed.revision === bestLegacy.revision && parsed.updatedAt > bestLegacy.updatedAt)
+        parsed.revision > bestCandidate.revision ||
+        (parsed.revision === bestCandidate.revision &&
+          (parsed.updatedAt > bestCandidate.updatedAt ||
+            (parsed.updatedAt === bestCandidate.updatedAt && isCanonical && !bestCandidate.isCanonical)))
       ) {
-        bestLegacy = parsed;
+        bestCandidate = { ...parsed, isCanonical, hasData };
       }
     }
 
-    if (bestLegacy) {
+    if (bestCandidate) {
       return {
         ok: true,
         exists: true,
         userKey: normalized,
-        revision: bestLegacy.revision,
-        updatedAt: bestLegacy.updatedAt,
-        deviceId: bestLegacy.deviceId,
-        state: bestLegacy.state,
-        fromLegacyKey: true,
+        revision: bestCandidate.revision,
+        updatedAt: bestCandidate.updatedAt,
+        deviceId: bestCandidate.deviceId,
+        state: bestCandidate.state,
+        fromLegacyKey: !bestCandidate.isCanonical,
       };
     }
 

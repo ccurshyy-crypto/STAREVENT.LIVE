@@ -44,9 +44,16 @@ export interface UnlockedOverlaySession {
 }
 
 export function getSessionCloudUserKey(
-  session: Pick<UnlockedOverlaySession, 'accessId' | 'email' | 'normalizedUserKey'> | null | undefined
+  session: Pick<UnlockedOverlaySession, 'accessId' | 'email' | 'normalizedUserKey' | 'authType'> | null | undefined
 ): string {
   if (!session) return '';
+  const cleanAccessId = typeof session.accessId === 'string' ? session.accessId.trim() : '';
+  const isAccessKeyId =
+    session.authType === 'access_key' ||
+    (Boolean(cleanAccessId) && !cleanAccessId.includes('@') && !cleanAccessId.startsWith('FB_'));
+  if (isAccessKeyId && cleanAccessId) {
+    return normalizeCloudUserKey(cleanAccessId);
+  }
   if (session.normalizedUserKey && session.normalizedUserKey.trim()) {
     return normalizeCloudUserKey(session.normalizedUserKey);
   }
@@ -54,7 +61,7 @@ export function getSessionCloudUserKey(
     typeof session.email === 'string' && session.email.includes('@')
       ? session.email.trim().toLowerCase()
       : '';
-  return normalizeCloudUserKey(emailLower || session.accessId);
+  return normalizeCloudUserKey(emailLower || cleanAccessId);
 }
 
 const STORAGE_KEY = 'starevent_overlay_access_v1';
@@ -73,6 +80,16 @@ function loadStoredSession(): UnlockedOverlaySession | null {
         ? parsed.email.trim().toLowerCase()
         : undefined;
     const accessId = parsed.accessId.trim();
+    const resolvedAuthType: UnlockedOverlaySession['authType'] =
+      parsed.authType === 'supabase_auth' ||
+      parsed.authType === 'firebase_auth' ||
+      parsed.authType === 'access_key'
+        ? parsed.authType
+        : 'access_key';
+    const canonicalKey =
+      resolvedAuthType === 'access_key' && !accessId.includes('@')
+        ? normalizeCloudUserKey(accessId)
+        : normalizeCloudUserKey(parsed.normalizedUserKey || email || accessId);
     return {
       accessId,
       label: typeof parsed.label === 'string' ? parsed.label : '',
@@ -80,17 +97,10 @@ function loadStoredSession(): UnlockedOverlaySession | null {
         typeof parsed.unlockedAt === 'number' && Number.isFinite(parsed.unlockedAt)
           ? parsed.unlockedAt
           : Date.now(),
-      authType:
-        parsed.authType === 'supabase_auth' ||
-        parsed.authType === 'firebase_auth' ||
-        parsed.authType === 'access_key'
-          ? parsed.authType
-          : 'access_key',
+      authType: resolvedAuthType,
       userId: typeof parsed.userId === 'string' ? parsed.userId : undefined,
       email,
-      normalizedUserKey: normalizeCloudUserKey(
-        parsed.normalizedUserKey || email || accessId
-      ),
+      normalizedUserKey: canonicalKey,
     };
   } catch {
     return null;
@@ -402,9 +412,11 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 typeof serverSession?.label === 'string' && serverSession.label.trim()
                   ? serverSession.label.trim()
                   : current.label,
-              normalizedUserKey: normalizeCloudUserKey(
-                serverSession?.normalizedUserKey || current.email || current.accessId
-              ),
+              normalizedUserKey: !current.accessId.includes('@')
+                ? normalizeCloudUserKey(current.accessId)
+                : normalizeCloudUserKey(
+                    serverSession?.normalizedUserKey || current.email || current.accessId
+                  ),
             };
             setSession(refreshedSession);
             persistSession(refreshedSession);
@@ -725,7 +737,9 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
               unlockedAt: Date.now(),
               authType: 'access_key',
               email: verifiedEmail,
-              normalizedUserKey: normalizeCloudUserKey(verifiedEmail || verifiedAccessId),
+              normalizedUserKey: !verifiedAccessId.includes('@')
+                ? normalizeCloudUserKey(verifiedAccessId)
+                : normalizeCloudUserKey(verifiedEmail || verifiedAccessId),
             };
             setSession(nextSession);
             persistSession(nextSession);

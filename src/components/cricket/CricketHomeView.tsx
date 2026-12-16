@@ -45,7 +45,6 @@ export function CricketHomeView({
 }: CricketHomeViewProps) {
   const { status: worldCupStatus } = useWorldCupServerUnlock();
   const { quota } = useTournamentQuota();
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const activeTournament = getActiveTournament(
     state.tournaments,
@@ -57,35 +56,6 @@ export function CricketHomeView({
   const activeTourMatchesCount = activeTournament
     ? state.matches.filter((m) => m.tournamentId === activeTournament.id).length
     : 0;
-
-  const effectiveExpiresAt = useMemo(() => {
-    const passExpMs = state.user.tournamentPassExpiresAt
-      ? Date.parse(state.user.tournamentPassExpiresAt)
-      : NaN;
-    const tourExpMs = getTournamentExpiresAtMs(activeTournament);
-    if (Number.isFinite(passExpMs) && tourExpMs !== null) {
-      return new Date(Math.max(passExpMs, tourExpMs)).toISOString();
-    }
-    if (Number.isFinite(passExpMs)) return state.user.tournamentPassExpiresAt!;
-    if (tourExpMs !== null) return new Date(tourExpMs).toISOString();
-    return null;
-  }, [state.user.tournamentPassExpiresAt, activeTournament]);
-
-  const validityCountdown = useMemo(
-    () => formatCountdownFromExpiresAt(effectiveExpiresAt, nowMs),
-    [effectiveExpiresAt, nowMs]
-  );
-
-  useEffect(() => {
-    const tickMs =
-      validityCountdown.hasExpiry &&
-      !validityCountdown.isExpired &&
-      validityCountdown.remainingMs <= 60 * 60 * 1000
-        ? 1000
-        : 15_000;
-    const timer = window.setInterval(() => setNowMs(Date.now()), tickMs);
-    return () => window.clearInterval(timer);
-  }, [validityCountdown.hasExpiry, validityCountdown.isExpired, validityCountdown.remainingMs]);
 
   const effectiveThemeId = isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
     ? state.user.userTheme

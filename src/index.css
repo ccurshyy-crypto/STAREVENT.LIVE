@@ -1364,18 +1364,17 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 @keyframes suiteTopBoxGlow {
   0%,
   100% {
-    box-shadow:
-      0 10px 30px rgba(0, 0, 0, 0.45),
-      0 0 18px rgba(250, 204, 21, 0.28);
+    opacity: 0.94;
   }
   50% {
-    box-shadow:
-      0 14px 36px rgba(0, 0, 0, 0.55),
-      0 0 28px rgba(250, 204, 21, 0.52);
+    opacity: 1;
   }
 }
 
 .suite-top-box-glow {
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(250, 204, 21, 0.34);
   animation: suiteTopBoxGlow 3.2s ease-in-out infinite;
 }
 
@@ -1386,23 +1385,16 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .site-animated-ui button:not(:disabled),
 .cricket-suite-animated button:not(:disabled) {
   transition:
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 200ms ease,
-    background-color 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    filter 180ms ease;
-}
-
-.site-animated-ui button:not(:disabled):not([role="option"]):hover,
-.cricket-suite-animated button:not(:disabled):not([role="option"]):hover {
-  filter: brightness(1.04);
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    opacity 150ms ease;
 }
 
 .site-animated-ui button:not(:disabled):not([role="option"]):active,
 .cricket-suite-animated button:not(:disabled):not([role="option"]):active {
   transform: translateY(0.5px);
-  filter: brightness(0.97);
 }
 
 .site-animated-ui [role="listbox"] button,
@@ -4280,6 +4272,31 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .site-animated-ui .from-\[\#EF1A1A\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-from: #1460e0 !important;
   --tw-gradient-to: #1a75ff !important;
+}
+
+@media (max-width: 768px) {
+  .star-bg-pattern,
+  .star-bg-orb-a,
+  .star-bg-orb-b,
+  .star-bg-orb-c,
+  .star-bg-crest-ring,
+  .star-bg-ember {
+    animation-duration: 0s !important;
+    animation: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-bg-pattern,
+  .star-bg-orb-a,
+  .star-bg-orb-b,
+  .star-bg-orb-c,
+  .star-bg-crest-ring,
+  .star-bg-ember,
+  .suite-top-box-sheen,
+  .suite-top-box-glow {
+    animation: none !important;
+  }
 }
 
 

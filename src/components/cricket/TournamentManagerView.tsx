@@ -70,6 +70,7 @@ import {
   TournamentPaymentModal,
   type VerifiedTournamentPaymentResult,
 } from './TournamentPaymentModal';
+import { TournamentRowCountdownBadge } from './TournamentCountdownBadge';
 
 const HOSTING_PRICE_PER_DAY_INR = 1;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -153,23 +154,7 @@ export function TournamentManagerView({
   const [renewTargetTournament, setRenewTargetTournament] = useState<Tournament | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const logoInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Live countdown ticker for tournament validity badges
-  useEffect(() => {
-    const hasSubHourCountdown = state.tournaments.some((t) => {
-      const expMs = getTournamentExpiresAtMs(t);
-      if (expMs === null) return false;
-      const rem = expMs - Date.now();
-      return rem > 0 && rem <= 3600 * 1000;
-    });
-    const timer = window.setInterval(
-      () => setNowMs(Date.now()),
-      hasSubHourCountdown ? 1000 : 15_000
-    );
-    return () => window.clearInterval(timer);
-  }, [state.tournaments]);
 
   // Tournament Form
   const [tName, setTName] = useState('');
@@ -210,7 +195,7 @@ export function TournamentManagerView({
       : activeTour?.id || '';
 
   const effectiveTour = activeTour;
-  const isEffectiveTourExpired = isTournamentExpired(effectiveTour, new Date(nowMs));
+  const isEffectiveTourExpired = isTournamentExpired(effectiveTour);
 
   const [savingTournament, setSavingTournament] = useState(false);
 
@@ -239,7 +224,7 @@ export function TournamentManagerView({
   };
 
   const openEditTournament = (t: Tournament) => {
-    if (isTournamentExpired(t, new Date(nowMs))) {
+    if (isTournamentExpired(t)) {
       onToast('This tournament has expired. Click "Renew Tournament (₹1/Day)" to extend validity and unlock editing.');
       return;
     }
@@ -508,7 +493,6 @@ export function TournamentManagerView({
       setPendingCreateDraft(null);
       setSelectedTourId(newId);
       setModalOpen(false);
-      setNowMs(Date.now());
 
       if (onFlushCloudSave) {
         const cloudRes = await onFlushCloudSave();
@@ -592,7 +576,6 @@ export function TournamentManagerView({
       }));
 
       setRenewTargetTournament(null);
-      setNowMs(Date.now());
 
       if (onFlushCloudSave) {
         await onFlushCloudSave();
@@ -637,7 +620,8 @@ export function TournamentManagerView({
   const handleSetActiveTournament = (id: string) => {
     const target = state.tournaments.find((t) => t.id === id);
     if (!target) return;
-    if (isTournamentExpired(target, new Date(nowMs))) {
+    const nowDate = new Date();
+    if (isTournamentExpired(target, nowDate)) {
       onToast('This tournament has expired. Create a new tournament to continue.');
       return;
     }
@@ -647,7 +631,14 @@ export function TournamentManagerView({
       tournaments: prev.tournaments.map((t) => ({
         ...t,
         isActive: t.id === target.id,
-        status: t.id === target.id ? 'active' : 'expired',
+        status:
+          t.id === target.id
+            ? 'active'
+            : isTournamentExpired(t, nowDate)
+              ? 'expired'
+              : t.status === 'expired'
+                ? 'active'
+                : t.status || 'active',
       })),
     }));
     setSelectedTourId(target.id);
@@ -752,9 +743,8 @@ export function TournamentManagerView({
             {/* Mobile Tournament Cards */}
             <div className="md:hidden space-y-3">
               {filtered.map((t) => {
-                const nowDate = new Date(nowMs);
+                const nowDate = new Date();
                 const expired = isTournamentExpired(t, nowDate);
-                const countdown = formatTournamentCountdown(t, nowMs);
                 const upcoming = !expired && isTournamentUpcoming(t, nowDate);
                 const isActive = !expired && t.id === state.activeTournamentId;
                 const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
@@ -822,28 +812,7 @@ export function TournamentManagerView({
                         </p>
 
                         {/* Live Countdown Badge */}
-                        {countdown.hasExpiry && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
-                                countdown.isExpired
-                                  ? 'bg-red-100 text-red-700 border-red-300'
-                                  : countdown.urgency === 'critical'
-                                    ? 'bg-orange-100 text-orange-800 border-orange-300'
-                                    : countdown.urgency === 'warning'
-                                      ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              }`}
-                            >
-                              {countdown.isExpired ? (
-                                <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              ) : (
-                                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                              )}
-                              <span>{countdown.label}</span>
-                            </span>
-                          </div>
-                        )}
+                        <TournamentRowCountdownBadge tournament={t} wrapInFlex />
 
                         {safePin && (
                           <p className="text-[10px] font-mono text-emerald-700 mt-1">
@@ -894,7 +863,7 @@ export function TournamentManagerView({
                       </button>
 
                       <div className="flex items-center gap-1.5">
-                        {!expired && countdown.hasExpiry && (
+                        {!expired && getTournamentExpiresAtMs(t) !== null && (
                           <button
                             type="button"
                             onClick={() => openRenewTournament(t)}
@@ -963,9 +932,8 @@ export function TournamentManagerView({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filtered.map((t) => {
-                      const nowDate = new Date(nowMs);
+                      const nowDate = new Date();
                       const expired = isTournamentExpired(t, nowDate);
-                      const countdown = formatTournamentCountdown(t, nowMs);
                       const upcoming = !expired && isTournamentUpcoming(t, nowDate);
                       const isActive = !expired && t.id === state.activeTournamentId;
                       const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
@@ -1024,26 +992,7 @@ export function TournamentManagerView({
                           <td className="px-4 py-3 text-xs text-slate-700">{safeLocation}</td>
                           <td className="px-4 py-3 text-xs text-slate-700 max-w-[230px] space-y-1">
                             <p className="leading-snug font-medium">{datesLabel}</p>
-                            {countdown.hasExpiry && (
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold border ${
-                                  countdown.isExpired
-                                    ? 'bg-red-100 text-red-700 border-red-300'
-                                    : countdown.urgency === 'critical'
-                                      ? 'bg-orange-100 text-orange-800 border-orange-300'
-                                      : countdown.urgency === 'warning'
-                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                }`}
-                              >
-                                {countdown.isExpired ? (
-                                  <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                                ) : (
-                                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                                )}
-                                <span>{countdown.label}</span>
-                              </span>
-                            )}
+                            <TournamentRowCountdownBadge tournament={t} />
                           </td>
                           <td className="px-4 py-3 text-center">
                             <button
@@ -1096,7 +1045,7 @@ export function TournamentManagerView({
                                 </button>
                               ) : (
                                 <>
-                                  {countdown.hasExpiry && (
+                                  {getTournamentExpiresAtMs(t) !== null && (
                                     <button
                                       type="button"
                                       onClick={() => openRenewTournament(t)}
