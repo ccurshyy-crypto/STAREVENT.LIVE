@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -221,7 +221,7 @@ function renderTeamFlagOrCrest(
   );
 }
 
-export function WorldCupScoreboardBar({
+function WorldCupScoreboardBarInner({
   batTeamCode,
   batTeamLogo,
   batTeamColor,
@@ -927,3 +927,5 @@ export function WorldCupScoreboardBar({
     </div>
   );
 }
+
+export const WorldCupScoreboardBar = memo(WorldCupScoreboardBarInner);

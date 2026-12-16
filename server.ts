@@ -7,6 +7,20 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  checkRazorpayQrCreditedEdge,
+  DAY_MS as THEME_QR_DAY_MS,
+  encodeBasicAuthHeader as encodeThemeRzpBasicAuth,
+  getUserThemeUnlocksEdge,
+  isValidScoreboardThemeId,
+  normalizeThemeUserId,
+  parseAllowedUnlockDays,
+  saveUserThemeUnlockEdge,
+  THEME_PRICE_PER_DAY_INR,
+  VALID_SCOREBOARD_THEMES,
+  type CloudflareThemeEnv,
+  type ThemeUnlocksMap,
+} from './functions/_lib/themeUnlocksEdge.ts';
+import {
   adminApproveUpiQrPayment,
   adminRejectUpiQrPayment,
   buildOwnerUpiPaymentIntent,
@@ -219,15 +233,15 @@ async function fetchFirestoreAccessAccount(
 // Server-side process.env overrides (OWNER_ADMIN_CLIENT, OWNER_ADMIN_ACCESS_ID, OWNER_ADMIN_PASSWORD/ADMIN_PASSCODE)
 // take precedence if configured in Settings -> Secrets.
 const LOCKED_OWNER_TUPLE_HASH = {
-  salt: '4b158288288ed7f28fb8e1daff2f0f15',
+  salt: '2688b9f723649ff5688341f15adb79b0',
   hashHex:
-    '99691d7a1e755677591ffa79b99d8a9fe5859ba54ac0b3303b3f778d4bf715afb63b386d66378c420eb31ba116445dd7d4bc25ad61cfb9848f676c51fe9fb397',
+    '49edcf1b63f466b5bf2ac2047829d00223a37bd353f3868243b54e72daf62c0d94ebf97489eb4f531033d98ce886bb46badad5ecd1ccd702f57d43e328033783',
 } as const;
 
 const LOCKED_OWNER_PAIR_HASH = {
-  salt: '8323492ff633da03ddf6ba733b7282da',
+  salt: 'deace431bfbc5eea2411a7ef72c9aa0b',
   hashHex:
-    '4a54d8ee4f34afb906c3090e822ace0acaa68031073d4b5d43fef2ce9fb9248907baa64c06f01a82b215fafd67fa1d9c8d2dbed4ba4e19faa189b31efe9577c9',
+    'c92314dc0b2ac05c8be8b930cb5fc00e6939aaea23504d13970b345dee3a4df2a76ed854ab2f96482fd401431ef85f3cebf2480ae3d76dbff52e3157ac5da783',
 } as const;
 
 const PUBLIC_HOME_REDIRECT_URL = 'https://starevent.live/';
@@ -246,7 +260,46 @@ interface OverlayAccountRecord {
   updatedAt: string;
 }
 
+const OVERLAY_ACCOUNTS_STORE_PATH = path.join('/tmp', 'starevent-overlay-accounts.json');
 const overlayAccounts = new Map<string, OverlayAccountRecord>();
+let overlayAccountsDiskLoaded = false;
+
+function ensureOverlayAccountsLoaded(): void {
+  if (overlayAccountsDiskLoaded) return;
+  overlayAccountsDiskLoaded = true;
+  try {
+    if (!fs.existsSync(OVERLAY_ACCOUNTS_STORE_PATH)) return;
+    const raw = fs.readFileSync(OVERLAY_ACCOUNTS_STORE_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return;
+    for (const item of parsed) {
+      if (
+        item &&
+        typeof item === 'object' &&
+        typeof (item as OverlayAccountRecord).loginId === 'string' &&
+        typeof (item as OverlayAccountRecord).salt === 'string' &&
+        typeof (item as OverlayAccountRecord).hashHex === 'string'
+      ) {
+        const rec = item as OverlayAccountRecord;
+        overlayAccounts.set(rec.loginId.toUpperCase(), rec);
+      }
+    }
+  } catch {
+    // Non-fatal if /tmp store is unavailable
+  }
+}
+
+function persistOverlayAccountsToDisk(): void {
+  try {
+    const list = Array.from(overlayAccounts.values());
+    fs.writeFileSync(OVERLAY_ACCOUNTS_STORE_PATH, JSON.stringify(list), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // Non-fatal on read-only filesystems
+  }
+}
 
 // Self-service registered user accounts (Mobile Number or Gmail ID)
 // Stored ONLY with non-PII SHA-256 lookupKey and per-user salted scrypt password hash (NEVER plaintext).
@@ -604,6 +657,7 @@ function verifySignedToken(
       return { valid: false };
     }
     if (expectedRole === 'overlay_controller' && parsed.loginId) {
+      ensureOverlayAccountsLoaded();
       const acct = overlayAccounts.get(parsed.loginId);
       if (acct && !acct.isActive) return { valid: false };
     }
@@ -1148,10 +1202,375 @@ export function createApiApp(): express.Express {
     }
   );
 
+  // =========================================================================
+  // 0.25 RAZORPAY DYNAMIC UPI QR WEBHOOK (RAW BODY REQUIRED BEFORE express.json)
+  //      Mirrors Cloudflare Pages Function at /functions/api/razorpay-qr-webhook.ts
+  // =========================================================================
+  const themeUnlockSseSubscribers = new Map<string, Set<express.Response>>();
+
+  function getNodeThemeEnv(): CloudflareThemeEnv {
+    return {
+      RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID?.trim(),
+      RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET?.trim(),
+      RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET?.trim(),
+      FIREBASE_SERVICE_ACCOUNT_JSON: process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim(),
+      FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL?.trim(),
+      FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
+      FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID?.trim(),
+      FIREBASE_DATABASE_ID: process.env.FIREBASE_DATABASE_ID?.trim(),
+    };
+  }
+
+  function broadcastThemeUnlockUpdate(userId: string, unlockedThemes: ThemeUnlocksMap) {
+    const subs = themeUnlockSseSubscribers.get(userId);
+    if (!subs || subs.size === 0) return;
+    const payload = JSON.stringify({
+      type: 'theme_unlocks',
+      userId,
+      serverNow: Date.now(),
+      unlockedThemes,
+    });
+    for (const subRes of subs) {
+      try {
+        subRes.write(`event: unlocks\ndata: ${payload}\n\n`);
+      } catch {
+        subs.delete(subRes);
+      }
+    }
+  }
+
+  function verifyRazorpayWebhookSignatureNode(
+    rawBodyBuffer: Buffer,
+    signatureHeader: string | undefined,
+    webhookSecret: string
+  ): boolean {
+    const sig = String(signatureHeader || '').trim().toLowerCase();
+    const secret = String(webhookSecret || '').trim();
+    if (!sig || !secret || !/^[0-9a-f]{64}$/.test(sig)) {
+      return false;
+    }
+    const expectedHex = crypto
+      .createHmac('sha256', secret)
+      .update(rawBodyBuffer)
+      .digest('hex');
+    const a = Buffer.from(expectedHex, 'utf8');
+    const b = Buffer.from(sig, 'utf8');
+    if (a.length !== b.length) return false;
+    return crypto.timingSafeEqual(a, b);
+  }
+
+  app.post(
+    '/api/razorpay-qr-webhook',
+    express.raw({ type: '*/*', limit: '1mb' }),
+    async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const nodeEnv = getNodeThemeEnv();
+      const webhookSecret = nodeEnv.RAZORPAY_WEBHOOK_SECRET;
+      if (!webhookSecret) {
+        res.status(503).json({
+          ok: false,
+          error: 'RAZORPAY_WEBHOOK_SECRET is not configured on the server.',
+        });
+        return;
+      }
+
+      if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+        res.status(400).json({ ok: false, error: 'Empty webhook request body.' });
+        return;
+      }
+
+      const signature = req.header('x-razorpay-signature');
+      if (!verifyRazorpayWebhookSignatureNode(req.body, signature, webhookSecret)) {
+        res.status(401).json({ ok: false, error: 'Invalid Razorpay webhook signature.' });
+        return;
+      }
+
+      let parsed: {
+        event?: string;
+        payload?: {
+          qr_code?: {
+            entity?: {
+              id?: string;
+              payment_amount?: number;
+              payments_amount_received?: number;
+              notes?: Record<string, unknown>;
+            };
+          };
+          payment?: {
+            entity?: {
+              id?: string;
+              amount?: number;
+              status?: string;
+            };
+          };
+        };
+      };
+
+      try {
+        parsed = JSON.parse(req.body.toString('utf8'));
+      } catch {
+        res.status(400).json({ ok: false, error: 'Malformed webhook JSON payload.' });
+        return;
+      }
+
+      if (parsed.event !== 'qr_code.credited') {
+        res.status(200).json({ ok: true, ignored: true, event: parsed.event || 'unknown' });
+        return;
+      }
+
+      const qrEntity = parsed.payload?.qr_code?.entity;
+      const paymentEntity = parsed.payload?.payment?.entity;
+      const notes = qrEntity?.notes;
+
+      const userId = normalizeThemeUserId(notes?.userId);
+      const themeId = notes?.themeId;
+      const daysNum = Number(notes?.days);
+
+      if (
+        !userId ||
+        !isValidScoreboardThemeId(themeId) ||
+        !Number.isFinite(daysNum) ||
+        daysNum < 1 ||
+        daysNum > 30
+      ) {
+        res.status(400).json({
+          ok: false,
+          error: 'Missing or invalid notes (userId, themeId, days) on qr_code.credited event.',
+        });
+        return;
+      }
+
+      const expectedPaise = Math.round(daysNum * 100);
+      const receivedPaise = Number(
+        paymentEntity?.amount ?? qrEntity?.payments_amount_received ?? qrEntity?.payment_amount ?? 0
+      );
+      if (receivedPaise < expectedPaise) {
+        res.status(400).json({
+          ok: false,
+          error: 'Received payment amount is less than the required theme unlock amount.',
+        });
+        return;
+      }
+
+      const unlockedAt = Date.now();
+      const expiresAt = unlockedAt + daysNum * THEME_QR_DAY_MS;
+      const updatedMap = await saveUserThemeUnlockEdge(nodeEnv, {
+        userId,
+        themeId,
+        days: daysNum,
+        unlockedAt,
+        expiresAt,
+        qrCodeId: typeof qrEntity?.id === 'string' ? qrEntity.id : undefined,
+        paymentId: typeof paymentEntity?.id === 'string' ? paymentEntity.id : undefined,
+        source: 'razorpay_qr_webhook',
+      });
+
+      broadcastThemeUnlockUpdate(userId, updatedMap);
+
+      res.status(200).json({
+        ok: true,
+        unlocked: true,
+        userId,
+        themeId,
+        days: daysNum,
+        unlockedAt,
+        expiresAt,
+      });
+    }
+  );
+
   app.use(express.json({ limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'star-event-live' });
+  });
+
+  // =========================================================================
+  // 0.35 DYNAMIC UPI QR CODE THEME UNLOCK ROUTES (₹1 / 24 HOURS)
+  //      Mirrors Cloudflare Pages Functions: /api/create-theme-qr & /api/theme-unlocks
+  // =========================================================================
+  app.post('/api/create-theme-qr', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const nodeEnv = getNodeThemeEnv();
+    const keyId = nodeEnv.RAZORPAY_KEY_ID;
+    const keySecret = nodeEnv.RAZORPAY_KEY_SECRET;
+
+    if (!keyId || !keySecret) {
+      res.status(503).json({
+        ok: false,
+        configRequired: true,
+        error:
+          'Razorpay API credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the server.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const userId = normalizeThemeUserId(body.userId);
+    const themeId = body.themeId;
+    const days = parseAllowedUnlockDays(body.days);
+
+    if (!userId) {
+      res.status(400).json({ ok: false, error: 'Valid userId is required.' });
+      return;
+    }
+    if (!isValidScoreboardThemeId(themeId)) {
+      res.status(400).json({ ok: false, error: 'Invalid scoreboard themeId.' });
+      return;
+    }
+    if (!days) {
+      res
+        .status(400)
+        .json({ ok: false, error: 'Duration must be 1, 3, or 7 days (₹1 per 24 hours).' });
+      return;
+    }
+
+    const amountInr = days * THEME_PRICE_PER_DAY_INR;
+    const paymentAmountPaise = days * 100;
+    const closeBy = Math.floor(Date.now() / 1000) + 600;
+    const themeName = VALID_SCOREBOARD_THEMES[themeId];
+
+    try {
+      const razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+        method: 'POST',
+        headers: {
+          Authorization: encodeThemeRzpBasicAuth(keyId, keySecret),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          type: 'upi_qr',
+          name: 'Star Event Live',
+          usage: 'single_use',
+          fixed_amount: true,
+          payment_amount: paymentAmountPaise,
+          description: `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
+          close_by: closeBy,
+          notes: {
+            userId,
+            themeId,
+            days: String(days),
+          },
+        }),
+      });
+
+      const rzpData = (await razorpayRes.json().catch(() => null)) as {
+        id?: string;
+        image_url?: string;
+        short_url?: string;
+        close_by?: number;
+        error?: { description?: string };
+      } | null;
+
+      if (!razorpayRes.ok || !rzpData?.id || !rzpData?.image_url) {
+        res
+          .status(razorpayRes.status >= 400 && razorpayRes.status < 500 ? razorpayRes.status : 502)
+          .json({
+            ok: false,
+            error:
+              rzpData?.error?.description ||
+              'Unable to generate Razorpay UPI QR code. Verify QR Codes API is enabled on your Razorpay account.',
+          });
+        return;
+      }
+
+      const effectiveCloseBy = Number(rzpData.close_by || closeBy);
+      res.status(200).json({
+        ok: true,
+        qrCodeId: rzpData.id,
+        imageUrl: rzpData.image_url,
+        shortUrl: rzpData.short_url || null,
+        amountInr,
+        amountPaise: paymentAmountPaise,
+        closeBy: effectiveCloseBy,
+        expiresAtMs: effectiveCloseBy * 1000,
+        userId,
+        themeId,
+        themeName,
+        days,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? `Razorpay QR request failed: ${err.message}`
+            : 'Razorpay QR request failed.',
+      });
+    }
+  });
+
+  app.get('/api/theme-unlocks', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const userId = normalizeThemeUserId(req.query.userId);
+    const qrCodeId = typeof req.query.qrCodeId === 'string' ? req.query.qrCodeId.trim() : '';
+
+    if (!userId) {
+      res.status(400).json({ ok: false, error: 'Valid userId query parameter is required.' });
+      return;
+    }
+
+    const nodeEnv = getNodeThemeEnv();
+    if (qrCodeId) {
+      const qrCheck = await checkRazorpayQrCreditedEdge(nodeEnv, qrCodeId);
+      if (qrCheck.credited && qrCheck.userId) {
+        const latestMap = await getUserThemeUnlocksEdge(nodeEnv, qrCheck.userId);
+        broadcastThemeUnlockUpdate(qrCheck.userId, latestMap);
+      }
+    }
+
+    const unlockedThemes = await getUserThemeUnlocksEdge(nodeEnv, userId);
+    res.status(200).json({
+      ok: true,
+      userId,
+      serverNow: Date.now(),
+      unlockedThemes,
+    });
+  });
+
+  app.get('/api/theme-unlocks/stream', async (req, res) => {
+    const userId = normalizeThemeUserId(req.query.userId);
+    if (!userId) {
+      res.status(400).json({ ok: false, error: 'Valid userId query parameter is required.' });
+      return;
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    let subs = themeUnlockSseSubscribers.get(userId);
+    if (!subs) {
+      subs = new Set<express.Response>();
+      themeUnlockSseSubscribers.set(userId, subs);
+    }
+    subs.add(res);
+
+    const unlockedThemes = await getUserThemeUnlocksEdge(getNodeThemeEnv(), userId);
+    res.write(
+      `event: unlocks\ndata: ${JSON.stringify({
+        type: 'theme_unlocks',
+        userId,
+        serverNow: Date.now(),
+        unlockedThemes,
+      })}\n\n`
+    );
+
+    const keepAlive = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(keepAlive);
+      }
+    }, 20_000);
+
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      subs?.delete(res);
+      if (subs && subs.size === 0) {
+        themeUnlockSseSubscribers.delete(userId);
+      }
+    });
   });
 
   // =========================================================================
@@ -2522,7 +2941,6 @@ export function createApiApp(): express.Express {
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
 
     if (
-      !client ||
       !accessId ||
       !password ||
       client.length > 64 ||
@@ -2531,29 +2949,34 @@ export function createApiApp(): express.Express {
     ) {
       res.status(400).json({
         ok: false,
-        error: 'Client, Access ID, and Password are all required.',
+        error: 'Admin ID and Password are required.',
       });
       return;
     }
 
-    if (!verifyOwnerAdminTriple(client, accessId, password)) {
+    const validPair = verifyOwnerAdminPair(accessId, password);
+    const validTriple = client ? verifyOwnerAdminTriple(client, accessId, password) : false;
+
+    if (!validPair && !validTriple) {
       res.status(401).json({
         ok: false,
-        error: 'Access denied. Invalid Owner Admin credentials.',
+        error: 'Access denied. Invalid Owner Admin ID or Password.',
       });
       return;
     }
 
     resetRateLimit(ip);
+    const overrides = getConfiguredOwnerOverrides();
+    const resolvedClient = (client || overrides.client || 'STAREVENTLIVE').toUpperCase();
     const gateToken = issueSignedToken({
       role: 'owner_gate',
       loginId: accessId.toUpperCase(),
-      assignedUser: client.toUpperCase(),
+      assignedUser: resolvedClient,
     });
     const token = issueSignedToken({
       role: 'owner_admin',
       loginId: accessId.toUpperCase(),
-      assignedUser: client.toUpperCase(),
+      assignedUser: resolvedClient,
     });
     setOwnerGateCookie(res, gateToken);
     setOwnerAdminCookie(res, token);
@@ -2629,6 +3052,7 @@ export function createApiApp(): express.Express {
   });
 
   app.get('/api/admin/overlay-accounts', requireOwnerAdmin, (_req, res) => {
+    ensureOverlayAccountsLoaded();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -2637,6 +3061,7 @@ export function createApiApp(): express.Express {
   });
 
   app.post('/api/admin/overlay-accounts', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.body?.loginId);
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
     const assignedUser =
@@ -2648,19 +3073,19 @@ export function createApiApp(): express.Express {
     if (loginId.length < 3) {
       res.status(400).json({
         ok: false,
-        error: 'Overlay Login ID must be at least 3 characters (letters, numbers, - or _).',
+        error: 'Login ID must be at least 3 characters (letters, numbers, - or _).',
       });
       return;
     }
-    if (password.length < 6 || password.length > 128) {
+    if (password.length < 4 || password.length > 128) {
       res.status(400).json({
         ok: false,
-        error: 'Overlay password must be between 6 and 128 characters.',
+        error: 'Password must be between 4 and 128 characters.',
       });
       return;
     }
     if (overlayAccounts.has(loginId)) {
-      res.status(409).json({ ok: false, error: `Overlay Login ID "${loginId}" already exists.` });
+      res.status(409).json({ ok: false, error: `Login ID "${loginId}" already exists.` });
       return;
     }
 
@@ -2677,16 +3102,18 @@ export function createApiApp(): express.Express {
       updatedAt: nowIso,
     };
     overlayAccounts.set(loginId, record);
+    persistOverlayAccountsToDisk();
 
     res.setHeader('Cache-Control', 'no-store');
     res.status(201).json({ ok: true, account: serializeOverlayAccount(record) });
   });
 
   app.patch('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.params.loginId);
     const existing = overlayAccounts.get(loginId);
     if (!existing) {
-      res.status(404).json({ ok: false, error: 'Overlay account not found.' });
+      res.status(404).json({ ok: false, error: 'Account not found.' });
       return;
     }
 
@@ -2701,10 +3128,10 @@ export function createApiApp(): express.Express {
     }
     if (typeof req.body?.newPassword === 'string' && req.body.newPassword.trim().length > 0) {
       const nextPass = req.body.newPassword.trim();
-      if (nextPass.length < 6 || nextPass.length > 128) {
+      if (nextPass.length < 4 || nextPass.length > 128) {
         res.status(400).json({
           ok: false,
-          error: 'New password must be between 6 and 128 characters.',
+          error: 'New password must be between 4 and 128 characters.',
         });
         return;
       }
@@ -2714,17 +3141,20 @@ export function createApiApp(): express.Express {
     }
     existing.updatedAt = new Date().toISOString();
     overlayAccounts.set(loginId, existing);
+    persistOverlayAccountsToDisk();
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, account: serializeOverlayAccount(existing) });
   });
 
   app.delete('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
+    ensureOverlayAccountsLoaded();
     const loginId = sanitizeLoginId(req.params.loginId);
     if (!overlayAccounts.delete(loginId)) {
-      res.status(404).json({ ok: false, error: 'Overlay account not found.' });
+      res.status(404).json({ ok: false, error: 'Account not found.' });
       return;
     }
+    persistOverlayAccountsToDisk();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true });
   });
@@ -3100,6 +3530,7 @@ export function createApiApp(): express.Express {
   // 3. SEPARATE SCOREBOARD OVERLAY CONTROL AUTH (PRIVATE CONTROLLER GATE)
   // =========================================================================
   app.get('/api/overlay-auth/status', (_req, res) => {
+    ensureOverlayAccountsLoaded();
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       hasOverlayAccounts: overlayAccounts.size > 0,
@@ -3123,6 +3554,7 @@ export function createApiApp(): express.Express {
     }
 
     // 1. Check dedicated hashed overlay accounts first
+    ensureOverlayAccountsLoaded();
     const account = overlayAccounts.get(loginId);
     if (account) {
       if (!account.isActive) {
@@ -3349,9 +3781,16 @@ export function createApiApp(): express.Express {
         loginId: canonicalUid,
         assignedUser: ownerLabel,
       });
+      const ownerAdminToken = issueSignedToken({
+        role: 'owner_admin',
+        uid: canonicalUid,
+        loginId: canonicalUid,
+        assignedUser: ownerLabel,
+      });
 
       setCustomerSessionCookie(res, customerToken);
       setOwnerGateCookie(res, ownerGateToken);
+      setOwnerAdminCookie(res, ownerAdminToken);
       res.json({
         ok: true,
         token: customerToken,
@@ -3364,6 +3803,7 @@ export function createApiApp(): express.Express {
     }
 
     // 1.5. Check server-side scrypt-hashed Overlay Accounts (works even when Supabase is unavailable)
+    ensureOverlayAccountsLoaded();
     const normalizedOverlayId = sanitizeLoginId(loginId);
     const serverOverlayAccount = normalizedOverlayId
       ? overlayAccounts.get(normalizedOverlayId)

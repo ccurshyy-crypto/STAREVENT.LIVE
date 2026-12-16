@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   LogOut,
   Monitor,
   Sparkles,
@@ -8,7 +7,10 @@ import {
   Trash2,
   Tv,
 } from 'lucide-react';
-import { useOverlayAccess } from '../../context/OverlayAccessContext';
+import {
+  getSessionCloudUserKey,
+  useOverlayAccess,
+} from '../../context/OverlayAccessContext';
 import { AuthLoginSignupForm } from '../AuthLoginSignupForm';
 import {
   BATSMAN_STATS_MODES,
@@ -25,18 +27,15 @@ import {
 } from '../../types/cricketSuite';
 import {
   BROADCAST_THEMES,
-  formatSingleDateHuman,
   getActiveTournament,
-  getTournamentExpiryDate,
-  isMatchLockedByNewerMatch,
-  isMatchTournamentExpired,
-  isTournamentExpired,
-  MATCH_LOCKED_MESSAGE,
-  TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
 import { ObsVmixLinkPanel } from './ObsVmixLinkPanel';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
+import {
+  pushRealtimeScoreboardUpdate,
+  sanitizeLiveRoomId,
+} from '../../lib/realtimeLiveSync';
 import {
   getPaidThemeConfig,
   isPaidThemeId,
@@ -44,6 +43,7 @@ import {
   type PaidThemeId,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
+import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 
 interface TvOverlayControllerViewProps {
   state: CricketSuiteState;
@@ -71,6 +71,9 @@ export function TvOverlayControllerView({
   const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
     useWorldCupServerUnlock();
+  const qrRoomId = session ? getSessionCloudUserKey(session) || session.accessId : state.uid;
+  const { loading: qrLoading, isThemeActive: isQrThemeActive } = useThemeQrUnlocks(qrRoomId);
+  const carbonRedUnlocked = !qrLoading && isQrThemeActive('carbon-red-pro');
   const [showPreviewMonitor, setShowPreviewMonitor] = useState(true);
   const [previewGreenBg, setPreviewGreenBg] = useState(false);
   const [previewScale, setPreviewScale] = useState(0.5);
@@ -159,6 +162,25 @@ export function TvOverlayControllerView({
     return () => window.removeEventListener('resize', updateScale);
   }, [showPreviewMonitor]);
 
+  // Seed active overlay state to cloud live-sync hub when controller mounts
+  // so newly opened vMix/OBS browser sources immediately display the active theme.
+  const seededRoomRef = useRef<string>('');
+  useEffect(() => {
+    if (!isUnlocked || !session) return;
+    const roomKey = sanitizeLiveRoomId(
+      getSessionCloudUserKey(session) || session.accessId
+    );
+    if (!roomKey || seededRoomRef.current === roomKey) return;
+    seededRoomRef.current = roomKey;
+    void pushRealtimeScoreboardUpdate({
+      roomId: roomKey,
+      state,
+      actionId: `ctrl_seed_${Date.now().toString(36)}`,
+      deviceId: `ctrl_${roomKey}`,
+      seq: Math.max(1, state.revision || 1),
+    });
+  }, [isUnlocked, session, state]);
+
   const currentActiveTour = useMemo(
     () => getActiveTournament(state.tournaments, state.activeTournamentId),
     [state.tournaments, state.activeTournamentId]
@@ -245,7 +267,7 @@ export function TvOverlayControllerView({
             }
           />
 
-          <p className="text-[11px] text-center text-blue-200/70 pt-1">
+          <p className="text-[11px] text-center text-white pt-1">
             Public OBS &amp; vMix browser source links continue running live without requiring login.
           </p>
         </div>
@@ -255,16 +277,8 @@ export function TvOverlayControllerView({
 
   // ================= AUTHENTICATED OVERLAY CONTROL PANEL =================
   const { overlay } = state;
-  const activeMatchTour = state.tournaments.find(
-    (t) => t.id === activeMatch?.tournamentId
-  );
-  const activeMatchTourExpired = isTournamentExpired(activeMatchTour);
 
   const setMainCard = (card: MainOverlayCard, toastLabel?: string) => {
-    if (card.kind !== 'NONE' && activeMatchTourExpired) {
-      onToast(TOURNAMENT_EXPIRED_MESSAGE);
-      return;
-    }
     setActiveTransitionType(null);
     if (card.kind === 'NONE') {
       cancelAutoHide();
@@ -329,10 +343,6 @@ export function TvOverlayControllerView({
   const handleSelectBottomMode = (
     mode: (typeof BOTTOM_SCORE_MODES)[number]
   ) => {
-    if (mode !== 'EMPTY' && activeMatchTourExpired) {
-      onToast(TOURNAMENT_EXPIRED_MESSAGE);
-      return;
-    }
     setActiveTransitionType(null);
 
     if (mode === 'EMPTY') {
@@ -374,10 +384,6 @@ export function TvOverlayControllerView({
   };
 
   const triggerTransition = (type: TransitionOverlayType) => {
-    if (activeMatchTourExpired) {
-      onToast(TOURNAMENT_EXPIRED_MESSAGE);
-      return;
-    }
     setActiveTransitionType(type);
     updateState((prev) => ({
       ...prev,
@@ -419,47 +425,26 @@ export function TvOverlayControllerView({
     }`;
 
   const homeSelectClass =
-    'px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00]';
+    'px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-black focus:outline-hidden focus:ring-2 focus:ring-[#3B82F6] focus:border-[#3B82F6]';
 
   const homeInputClass =
-    'w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00] focus:border-[#FF8C00]';
+    'w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-xs font-medium text-black placeholder:text-slate-600 focus:outline-hidden focus:ring-2 focus:ring-[#3B82F6] focus:border-[#3B82F6]';
 
   return (
     <div className="space-y-4">
-      {activeMatchTourExpired && activeMatchTour && (
-        <div
-          role="alert"
-          className="rounded-xl bg-red-600 text-white px-4 py-3 flex items-start gap-2.5 text-xs shadow-sm"
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <div>
-            <p className="font-bold text-sm">
-              Tournament Expired — Broadcast Overlay Disabled
-            </p>
-            <p className="text-red-100 mt-0.5">
-              &ldquo;{activeMatchTour.name}&rdquo; expired after{' '}
-              {formatSingleDateHuman(
-                getTournamentExpiryDate(activeMatchTour) || activeMatchTour.endDate
-              )}
-              . Select an active tournament match to broadcast live graphics.
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* Top Bar: VMix Link, Toggles, Match Switcher, Lock */}
-      <div className="rounded-xl wo-card p-4 space-y-3 text-slate-900">
+      <div className="rounded-xl wo-card p-4 space-y-3 text-white">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#FFF3E0] border border-[#FF8C00]/35 text-[#E87500] font-mono text-[10px] font-bold uppercase tracking-wider">
+              <span className="px-2 py-0.5 rounded bg-[#1A75FF]/25 border border-[#60A5FA]/60 text-white font-mono text-[10px] font-bold uppercase tracking-wider">
                 ROOM ID: {session.accessId}
               </span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-100">
                 {session.label ? `${session.label} · ` : ''}Isolated Live OBS / vMix Control Panel
               </span>
             </div>
-            <h2 className="font-display font-black text-base text-slate-900 tracking-wide mt-0.5">
+            <h2 className="font-display font-black text-base text-white tracking-wide mt-0.5">
               Scoreboard Overlay Control
             </h2>
           </div>
@@ -488,7 +473,7 @@ export function TvOverlayControllerView({
               onClick={() => (onRequestLogout ? onRequestLogout() : lockAndLogout())}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg wo-btn-secondary text-xs font-bold"
             >
-              <LogOut className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
+              <LogOut className="w-3.5 h-3.5 text-[#60A5FA]" aria-hidden="true" />
               <span>Logout</span>
             </button>
           </div>
@@ -515,7 +500,7 @@ export function TvOverlayControllerView({
             ).map((item) => (
               <label
                 key={item.key}
-                className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer"
+                className="inline-flex items-center gap-2 text-xs font-bold text-white cursor-pointer"
               >
                 <input
                   type="checkbox"
@@ -526,13 +511,13 @@ export function TvOverlayControllerView({
                       overlay: { ...prev.overlay, [item.key]: e.target.checked },
                     }))
                   }
-                  className="w-4 h-4 rounded accent-[#FF8C00]"
+                  className="w-4 h-4 rounded accent-[#3B82F6]"
                 />
                 <span>{item.label}</span>
               </label>
             ))}
 
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-900 cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs font-bold text-white cursor-pointer">
               <input
                 type="checkbox"
                 checked={Boolean(overlay.fullScreenEventOverlay)}
@@ -548,15 +533,15 @@ export function TvOverlayControllerView({
                       : 'Full Screen Overlay OFF (4 / 6 / Wicket will show on bottom scoreboard)'
                   );
                 }}
-                className="w-4 h-4 rounded accent-[#FF8C00]"
+                className="w-4 h-4 rounded accent-[#3B82F6]"
               />
               <span>Full Screen Overlay</span>
             </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <Timer className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
+            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+              <Timer className="w-3.5 h-3.5 text-[#60A5FA]" aria-hidden="true" />
               <span>Auto Hide:</span>
               <select
                 value={autoHideSeconds}
@@ -566,7 +551,7 @@ export function TvOverlayControllerView({
                   if (next === 0) cancelAutoHide();
                 }}
                 aria-label="Auto hide duration"
-                className="px-2 py-1 rounded-md bg-white border border-slate-300 text-xs font-bold text-[#E87500] focus:outline-hidden focus:ring-2 focus:ring-[#FF8C00]"
+                className="px-2 py-1 rounded-md bg-white border border-slate-300 text-xs font-bold text-black focus:outline-hidden focus:ring-2 focus:ring-[#3B82F6]"
               >
                 <option value={5}>5 sec</option>
                 <option value={8}>8 sec</option>
@@ -577,12 +562,12 @@ export function TvOverlayControllerView({
             </label>
 
             {autoHideRemaining !== null && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FFF3E0] border border-[#FF8C00]/45 text-[#E87500] text-[11px] font-extrabold tabular-nums">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#1A75FF]/25 border border-[#60A5FA]/50 text-white text-[11px] font-extrabold tabular-nums">
                 <span>Auto-off in {autoHideRemaining}s</span>
                 <button
                   type="button"
                   onClick={cancelAutoHide}
-                  className="underline text-slate-900 hover:text-[#FF8C00] ml-1"
+                  className="underline text-amber-300 hover:text-white ml-1"
                 >
                   Hold
                 </button>
@@ -633,8 +618,27 @@ export function TvOverlayControllerView({
                 bgMode={previewGreenBg ? 'green' : 'transparent'}
                 worldCupUnlocked={worldCupStatus.unlocked}
                 unlockedThemes={worldCupStatus.unlockedThemes}
+                carbonRedUnlocked={carbonRedUnlocked}
               />
             </div>
+
+            {overlay.bottomScoreMode === 'EMPTY' &&
+              overlay.mainCard.kind === 'NONE' &&
+              !activeTransitionType && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-slate-950/55 backdrop-blur-[1px]">
+                  <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold uppercase tracking-wider">
+                    Scoreboard Hidden (EMPTY)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectBottomMode('Score')}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg wo-btn-primary text-white text-xs font-extrabold shadow-lg"
+                  >
+                    <Tv className="w-4 h-4" aria-hidden="true" />
+                    <span>Show Live Scoreboard on OBS / vMix</span>
+                  </button>
+                </div>
+              )}
           </div>
         </div>
       )}

@@ -899,12 +899,27 @@ async function fetchWithTimeout(
  * Never uses `keepalive: true` on active scoring pushes because browsers enforce a
  * strict 64 KB global in-flight keepalive quota that fails mid-match once payloads grow.
  */
+let liveSyncApiSupported: boolean | null = null;
+
+export function isLiveSyncSseSupported(): boolean {
+  return liveSyncApiSupported !== false;
+}
+
+function isStaticOrMissingLiveApi(res: Response): boolean {
+  if (res.status === 404 || res.status === 405 || res.status === 501) {
+    return true;
+  }
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  return ct.includes('text/html');
+}
+
 export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>(params: {
   roomId: string;
   snapshot: T;
   forceReset?: boolean;
 }): Promise<LivePushResult> {
   if (typeof window === 'undefined') return { ok: false };
+  if (liveSyncApiSupported === false) return { ok: false, status: 404 };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true };
   }
@@ -934,11 +949,16 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
       5000
     );
 
+    if (isStaticOrMissingLiveApi(res)) {
+      liveSyncApiSupported = false;
+      return { ok: false, status: res.status };
+    }
+
     if (!res.ok) {
       return { ok: false, status: res.status };
     }
 
-    const data = (await res.json().catch(() => ({}))) as {
+    const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       roomId?: string;
       seq?: number;
@@ -947,7 +967,12 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
       deduplicated?: boolean;
       stale?: boolean;
       subscribers?: number;
-    };
+    } | null;
+
+    if (!data) {
+      return { ok: false, status: res.status };
+    }
+    liveSyncApiSupported = true;
 
     return {
       ok: Boolean(data.ok),
@@ -980,6 +1005,7 @@ export async function pushRealtimeScoreDelta(params: {
   delta: MinimalLiveScoreDelta;
 }): Promise<LivePushResult> {
   if (typeof window === 'undefined') return { ok: false };
+  if (liveSyncApiSupported === false) return { ok: false, status: 404 };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true };
   }
@@ -1009,11 +1035,16 @@ export async function pushRealtimeScoreDelta(params: {
       5000
     );
 
+    if (isStaticOrMissingLiveApi(res)) {
+      liveSyncApiSupported = false;
+      return { ok: false, status: res.status };
+    }
+
     if (!res.ok) {
       return { ok: false, status: res.status };
     }
 
-    const data = (await res.json().catch(() => ({}))) as {
+    const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       roomId?: string;
       seq?: number;
@@ -1022,7 +1053,12 @@ export async function pushRealtimeScoreDelta(params: {
       deduplicated?: boolean;
       stale?: boolean;
       subscribers?: number;
-    };
+    } | null;
+
+    if (!data) {
+      return { ok: false, status: res.status };
+    }
+    liveSyncApiSupported = true;
 
     return {
       ok: Boolean(data.ok),
@@ -1052,6 +1088,7 @@ export function beaconPushRealtimeScoreDelta(params: {
   delta: MinimalLiveScoreDelta;
 }): void {
   if (typeof window === 'undefined') return;
+  if (liveSyncApiSupported === false) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
   if (!cleanRoomId) return;
@@ -1082,6 +1119,7 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
   matchId?: string
 ): Promise<T | null> {
   if (typeof window === 'undefined') return null;
+  if (liveSyncApiSupported === false) return null;
   const cleanRoomId = sanitizeLiveRoomId(roomId);
   const qs = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
   try {
@@ -1094,12 +1132,18 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
       },
       3000
     );
+    if (isStaticOrMissingLiveApi(res)) {
+      liveSyncApiSupported = false;
+      return null;
+    }
     if (!res.ok) return null;
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       snapshot?: T | null;
     } | null;
-    return data?.ok && data.snapshot ? data.snapshot : null;
+    if (!data) return null;
+    liveSyncApiSupported = true;
+    return data.ok && data.snapshot ? data.snapshot : null;
   } catch {
     return null;
   }
@@ -1205,6 +1249,9 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
   const connect = () => {
     if (closed) return;
+    if (liveSyncApiSupported === false) {
+      return;
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       params.onStatusChange?.('offline');
       return;
@@ -1222,6 +1269,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('connected', () => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1235,6 +1283,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('ping', (evt) => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1250,6 +1299,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('snapshot', (evt) => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1258,6 +1308,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('update', (evt) => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1266,6 +1317,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('delta', (evt) => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1274,12 +1326,42 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.onopen = () => {
       if (closed) return;
+      liveSyncApiSupported = true;
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
     };
 
     source.onerror = () => {
+      if (liveSyncApiSupported === false) {
+        clearRetry();
+        clearWatchdog();
+        try {
+          es?.close();
+        } catch {
+          // ignore
+        }
+        es = null;
+        return;
+      }
+      if (liveSyncApiSupported === null) {
+        void fetchLatestRealtimeRoomPayload<T>(cleanRoomId, params.matchId).then(() => {
+          if (closed) return;
+          if (liveSyncApiSupported === false) {
+            clearRetry();
+            clearWatchdog();
+            try {
+              es?.close();
+            } catch {
+              // ignore
+            }
+            es = null;
+            return;
+          }
+          scheduleReconnect();
+        });
+        return;
+      }
       scheduleReconnect();
     };
   };

@@ -28,10 +28,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import {
-  generateActionId,
-  type FirestoreConnectionStatus,
-} from '../../lib/firestoreLiveSync';
+import { generateActionId } from '../../lib/firestoreLiveSync';
+import type { LiveSyncConnectionStatus } from '../../lib/rtdbLiveSync';
 import { processLogoImageFile } from '../../lib/imageUpload';
 import {
   applyDeliveryToMatch,
@@ -80,6 +78,7 @@ import {
 } from './MatchSummaryStudioView';
 import { QuickOverlayBottomSheet } from './QuickOverlayBottomSheet';
 import { WorldCupUnlockModal } from './WorldCupUnlockModal';
+import { ScoringTournamentCountdown } from './TournamentCountdownBadge';
 import {
   TournamentPaymentModal,
   type VerifiedTournamentPaymentResult,
@@ -106,10 +105,13 @@ interface ScoringDashboardViewProps {
   onNavigateToMatches?: () => void;
   onRequestLogout?: () => void;
   onToast: (msg: string) => void;
-  firestoreStatus?: FirestoreConnectionStatus;
+  firestoreStatus?: LiveSyncConnectionStatus;
+  rtdbStatus?: LiveSyncConnectionStatus;
+  rtdbError?: string | null;
+  rtdbLastUpdatedAt?: number | null;
   lastSyncLatencyMs?: number | null;
   lastSyncedAt?: number | null;
-  lastSyncSource?: 'supabase' | 'sse' | 'firestore' | 'both' | 'local';
+  lastSyncSource?: 'supabase' | 'sse' | 'firestore' | 'rtdb' | 'both' | 'local';
   canonicalRoomId?: string;
   firebaseUserEmail?: string | null;
   onConnectFirebaseLive?: () => Promise<unknown>;
@@ -151,6 +153,9 @@ export function ScoringDashboardView({
   onRequestLogout,
   onToast,
   firestoreStatus = 'reconnecting',
+  rtdbStatus,
+  rtdbError = null,
+  rtdbLastUpdatedAt = null,
   lastSyncLatencyMs = null,
   lastSyncedAt = null,
   lastSyncSource = 'local',
@@ -542,32 +547,7 @@ export function ScoringDashboardView({
     };
   }, []);
 
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [renewModalOpen, setRenewModalOpen] = useState(false);
-
-  const tournamentCountdown = useMemo(
-    () => formatTournamentCountdown(tournament, nowMs),
-    [tournament, nowMs]
-  );
-
-  useEffect(() => {
-    if (!tournament) return;
-    const tickMs =
-      tournamentCountdown.hasExpiry &&
-      !tournamentCountdown.isExpired &&
-      tournamentCountdown.remainingMs <= 60 * 60 * 1000
-        ? 1000
-        : 15000;
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, tickMs);
-    return () => window.clearInterval(timer);
-  }, [
-    tournament,
-    tournamentCountdown.hasExpiry,
-    tournamentCountdown.isExpired,
-    tournamentCountdown.remainingMs,
-  ]);
 
   if (!match) {
     return (
@@ -764,7 +744,7 @@ export function ScoringDashboardView({
     !activeInn.completed &&
     match.status !== 'completed' &&
     (!activeInn.strikerId || !activeInn.nonStrikerId || !activeInn.bowlerId);
-  const isTournamentExpiredFlag = isTournamentExpired(tournament, new Date(nowMs));
+  const isTournamentExpiredFlag = isTournamentExpired(tournament);
   const isSecondInningEnded = Boolean(
     match.status === 'completed' || match.innings[1]?.completed
   );
@@ -2285,84 +2265,101 @@ export function ScoringDashboardView({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-            {/* Lightweight Live Connection / Sync Status Indicator */}
-            <button
-              type="button"
-              onClick={() => {
-                onSyncNow?.();
-                onToast('Live sync refreshed.');
-              }}
-              title={
-                lastSyncedAt
-                  ? `Real-time sync (${lastSyncSource.toUpperCase()}) · Last synced ${new Date(
-                      lastSyncedAt
-                    ).toLocaleTimeString()} · Click to force sync`
-                  : 'Real-time sync status · Click to force sync'
-              }
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border transition-colors cursor-pointer ${
-                firestoreStatus === 'connected'
-                  ? 'bg-emerald-500/20 text-emerald-50 border-emerald-300/50 hover:bg-emerald-500/30'
-                  : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
-                    ? 'bg-amber-400/25 text-amber-50 border-amber-200/50 hover:bg-amber-400/35'
-                    : 'bg-red-600/80 text-white border-red-200/60 hover:bg-red-600'
-              }`}
-            >
-              <span
-                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
-                  firestoreStatus === 'connected'
-                    ? 'bg-emerald-300 animate-pulse'
-                    : firestoreStatus === 'syncing' || firestoreStatus === 'reconnecting'
-                      ? 'bg-amber-300 animate-pulse'
-                      : 'bg-red-200'
-                }`}
-                aria-hidden="true"
-              />
-              <span>
-                {firestoreStatus === 'connected'
-                  ? 'LIVE SYNC'
-                  : firestoreStatus === 'syncing'
+            {/* Stable-width Live Firebase RTDB Connection & Sync Status Indicator */}
+            {(() => {
+              const displayStatus: LiveSyncConnectionStatus =
+                rtdbStatus === 'permission-error' || rtdbStatus === 'network-error'
+                  ? rtdbStatus
+                  : rtdbStatus ?? firestoreStatus;
+              const displayUpdatedAt = rtdbLastUpdatedAt || lastSyncedAt;
+              const statusLabel =
+                displayStatus === 'connected'
+                  ? 'CONNECTED'
+                  : displayStatus === 'syncing'
                     ? 'SYNCING'
-                    : firestoreStatus === 'reconnecting'
-                      ? 'CONNECTING'
-                      : 'OFFLINE'}
-              </span>
-              {firestoreStatus === 'connected' &&
-                typeof lastSyncLatencyMs === 'number' &&
-                lastSyncLatencyMs > 0 && (
-                  <span className="hidden sm:inline opacity-85 tabular-nums font-mono text-[10px]">
-                    {lastSyncLatencyMs}ms
-                  </span>
-                )}
-            </button>
+                    : displayStatus === 'reconnecting'
+                      ? 'RECONNECTING'
+                      : displayStatus === 'permission-error'
+                        ? 'PERMISSION ERR'
+                        : displayStatus === 'network-error'
+                          ? 'NETWORK ERR'
+                          : 'OFFLINE';
 
-            {tournament && tournamentCountdown.hasExpiry && (
-              <>
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold tabular-nums border ${
-                    tournamentCountdown.isExpired
-                      ? 'bg-red-600 text-white border-red-300/60'
-                      : tournamentCountdown.urgency === 'critical'
-                        ? 'bg-amber-300 text-slate-950 border-amber-200'
-                        : 'bg-black/20 text-white border-white/25'
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSyncNow?.();
+                    onToast('Live sync refreshed.');
+                  }}
+                  title={
+                    rtdbError
+                      ? `${rtdbError} · Click to retry`
+                      : displayUpdatedAt
+                        ? `Firebase RTDB (${lastSyncSource.toUpperCase()}) · Last updated ${new Date(
+                            displayUpdatedAt
+                          ).toLocaleTimeString()} · Click to force sync`
+                        : 'Firebase RTDB connection status · Click to force sync'
+                  }
+                  className={`inline-flex items-center justify-center gap-1.5 min-w-[118px] sm:min-w-[168px] px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border transition-colors cursor-pointer tabular-nums ${
+                    displayStatus === 'connected'
+                      ? 'bg-emerald-500/20 text-emerald-50 border-emerald-300/50 hover:bg-emerald-500/30'
+                      : displayStatus === 'syncing' || displayStatus === 'reconnecting'
+                        ? 'bg-amber-400/25 text-amber-50 border-amber-200/50 hover:bg-amber-400/35'
+                        : 'bg-red-600/90 text-white border-red-200/70 hover:bg-red-600'
                   }`}
                 >
-                  <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span>{tournamentCountdown.label}</span>
-                </span>
-                {(tournamentCountdown.isExpired || tournamentCountdown.urgency === 'critical') && (
-                  <button
-                    type="button"
-                    onClick={() => setRenewModalOpen(true)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#C2410C] hover:bg-orange-50 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                    <span>{tournamentCountdown.isExpired ? 'Renew ₹1/Day' : 'Extend'}</span>
-                  </button>
-                )}
-              </>
-            )}
+                  <span
+                    className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                      displayStatus === 'connected'
+                        ? 'bg-emerald-300'
+                        : displayStatus === 'syncing' || displayStatus === 'reconnecting'
+                          ? 'bg-amber-300'
+                          : 'bg-red-200'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{statusLabel}</span>
+                  {displayUpdatedAt ? (
+                    <span className="hidden sm:inline opacity-90 font-mono text-[10px]">
+                      {new Date(displayUpdatedAt).toLocaleTimeString([], {
+                        hour12: false,
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </span>
+                  ) : (
+                    displayStatus === 'connected' &&
+                    typeof lastSyncLatencyMs === 'number' &&
+                    lastSyncLatencyMs > 0 && (
+                      <span className="hidden sm:inline opacity-85 font-mono text-[10px]">
+                        {lastSyncLatencyMs}ms
+                      </span>
+                    )
+                  )}
+                </button>
+              );
+            })()}
+
+            <ScoringTournamentCountdown
+              tournament={tournament}
+              onOpenRenew={() => setRenewModalOpen(true)}
+            />
           </div>
         </div>
+        {(rtdbStatus === 'permission-error' || rtdbStatus === 'network-error') && rtdbError && (
+          <div className="px-3 py-1.5 bg-red-50 border-t border-red-200 text-red-800 text-[11px] font-semibold flex items-center justify-between gap-2">
+            <span className="truncate">{rtdbError}</span>
+            <button
+              type="button"
+              onClick={() => onSyncNow?.()}
+              className="shrink-0 px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold uppercase"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* 4 Main Tabs: SCORING PANEL | SCORECARD | OVERS | OVERLAY */}
         <div className="grid grid-cols-4 border-t border-slate-200 bg-white">
@@ -4632,7 +4629,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
             aria-label="Wicket"
@@ -4865,7 +4862,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
             aria-labelledby="player-picker-modal-title"
@@ -5160,7 +5157,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px] overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >
@@ -5336,7 +5333,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
           >
@@ -5395,7 +5392,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
           >
@@ -5455,7 +5452,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
           >
@@ -5536,7 +5533,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
           >
@@ -5740,7 +5737,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
             aria-labelledby="over-completed-title"
@@ -5987,7 +5984,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80"
             role="dialog"
             aria-modal="true"
             aria-labelledby="new-batter-title"
@@ -6186,7 +6183,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
             aria-labelledby="innings-switch-title"
@@ -6280,7 +6277,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/65 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80"
             role="dialog"
             aria-modal="true"
             aria-labelledby="inn2-setup-title"
@@ -6555,7 +6552,7 @@ export function ScoringDashboardView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[1.5px]"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
             aria-labelledby="match-complete-title"
@@ -6627,7 +6624,7 @@ export function ScoringDashboardView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px] overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 overflow-y-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-player-modal-title"
@@ -6964,7 +6961,6 @@ export function ScoringDashboardView({
               }),
             }));
 
-            setNowMs(Date.now());
             setRenewModalOpen(false);
             onToast(
               `"${tournament.name}" renewed for +${addedDays} ${addedDays === 1 ? 'Day' : 'Days'} (₹${paidAmount}). Live scoring unlocked!`

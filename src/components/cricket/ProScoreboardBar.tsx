@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { ScoreboardBarStyle } from '../../data/cricketSampleData';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -150,7 +150,7 @@ function renderBallCircle(
   );
 }
 
-export function ProScoreboardBar({
+function ProScoreboardBarInner({
   barStyle,
   leftTeam,
   rightTeam,
@@ -622,3 +622,5 @@ export function ProScoreboardBar({
     </div>
   );
 }
+
+export const ProScoreboardBar = memo(ProScoreboardBarInner);

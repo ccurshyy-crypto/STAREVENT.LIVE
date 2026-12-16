@@ -7,6 +7,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
+import { getDatabase, type Database } from 'firebase/database';
 import {
   doc,
   getDocFromServer,
@@ -14,9 +15,15 @@ import {
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
+export const RTDB_DATABASE_URL = (
+  import.meta.env.VITE_FIREBASE_DATABASE_URL ||
+  'https://newuserdb-default-rtdb.firebaseio.com'
+).trim();
+
 export const firebaseConfig = {
   apiKey: firebaseAppletConfig.apiKey,
   authDomain: firebaseAppletConfig.authDomain,
+  databaseURL: RTDB_DATABASE_URL,
   projectId: firebaseAppletConfig.projectId,
   storageBucket: firebaseAppletConfig.storageBucket,
   messagingSenderId: firebaseAppletConfig.messagingSenderId,
@@ -27,6 +34,7 @@ const app = initializeApp(firebaseConfig);
 export const db = firebaseAppletConfig.firestoreDatabaseId
   ? getFirestore(app, firebaseAppletConfig.firestoreDatabaseId)
   : getFirestore(app);
+export const rtdb: Database = getDatabase(app, RTDB_DATABASE_URL);
 export const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();

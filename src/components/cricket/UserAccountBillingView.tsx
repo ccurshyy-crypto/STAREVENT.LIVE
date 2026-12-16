@@ -101,17 +101,11 @@ export function UserAccountBillingView({
     [effectivePassExpiresAt, nowMs]
   );
 
-  // Live countdown ticker for Dashboard & Online Payment validity display
   useEffect(() => {
-    const tickMs =
-      passCountdown.hasExpiry &&
-      !passCountdown.isExpired &&
-      passCountdown.remainingMs <= 60 * 60 * 1000
-        ? 1000
-        : 15_000;
-    const timer = window.setInterval(() => setNowMs(Date.now()), tickMs);
+    if (!passCountdown.hasExpiry || passCountdown.isExpired) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(timer);
-  }, [passCountdown.hasExpiry, passCountdown.isExpired, passCountdown.remainingMs]);
+  }, [passCountdown.hasExpiry, passCountdown.isExpired]);
 
   const unitPrice = quota.pricePerTicketInr || TOURNAMENT_TICKET_PRICE_INR;
   const safeDays = clampTournamentDays(selectedDays, 1);

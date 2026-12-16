@@ -677,8 +677,8 @@ export interface BroadcastThemeConfig {
   barStyle?: ScoreboardBarStyle;
 }
 
-export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
-  // ================= FEATURED: 2021-2022 TATA IPL ANIMATED PATTI =================
+const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
+  // ================= LEGACY: 2021-2022 TATA IPL ANIMATED PATTI =================
   {
     id: 'tata-ipl-2022',
     name: 'TATA IPL 2022',
@@ -740,10 +740,10 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isWorldCup: true,
     },
   },
-  // ================= LIGHTNING PREMIER ELECTRIC BLUE & MAGENTA PATTI (₹79) =================
+  // ================= LIGHTNING PREMIER ELECTRIC BLUE & MAGENTA PATTI =================
   {
     id: 'lightning-pro',
-    name: 'Lightning Premier',
+    name: 'Lightning Premier Theme',
     subtitle: 'Electric Royal Blue · Hot Magenta Score Pill · Golden Lightning Broadcast Scoreboard',
     primary: '#002882',
     secondary: '#CC0A7B',
@@ -805,7 +805,7 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   // ================= CARBON BLACK & CRIMSON RED PRO BROADCAST PATTI =================
   {
     id: 'carbon-red-pro',
-    name: 'Carbon Red Pro',
+    name: 'Carbon Red Pro Theme',
     subtitle: 'Glossy Carbon Black · Metallic Silver Hub · Crimson Red Halftone Broadcast Scoreboard',
     primary: '#09090B',
     secondary: '#DC2626',
@@ -866,12 +866,19 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   },
 ];
 
+export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro')!,
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
+];
+
 export function getThemePalette(
   themeId: OverlayThemeId | string,
   custom?: { enabled: boolean; primary: string; secondary: string; accent: string }
 ): BroadcastThemeConfig {
   const base =
-    BROADCAST_THEMES.find((t) => t.id === themeId) ?? BROADCAST_THEMES[0];
+    ALL_BROADCAST_THEMES.find((t) => t.id === themeId) ??
+    ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro') ??
+    BROADCAST_THEMES[0];
   if (custom?.enabled) {
     return {
       ...base,
@@ -1911,7 +1918,7 @@ export function createInitialCricketSuiteState(
       userName: userLabel || uid,
       userEmail: 'stareventlive01@gmail.com',
       userMobile: '9890175727',
-      userTheme: 'tata-ipl-2022',
+      userTheme: 'lightning-pro',
       customThemeColors: {
         enabled: false,
         primary: '#303F9F',

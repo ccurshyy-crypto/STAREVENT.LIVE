@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -290,7 +290,7 @@ function resolveHexEventPreset(
   };
 }
 
-export function RoyalHexScoreboardBar({
+function RoyalHexScoreboardBarInner({
   batTeamName,
   batTeamCode,
   batTeamColor,
@@ -1122,3 +1122,5 @@ export function RoyalHexScoreboardBar({
     </div>
   );
 }
+
+export const RoyalHexScoreboardBar = memo(RoyalHexScoreboardBarInner);

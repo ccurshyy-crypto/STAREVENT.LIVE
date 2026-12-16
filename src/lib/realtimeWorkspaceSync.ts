@@ -57,15 +57,35 @@ async function fetchWithTimeout(
   }
 }
 
+let serverWorkspaceEndpointSupported: boolean | null = null;
+
+export function isServerWorkspaceSyncSupported(): boolean {
+  return serverWorkspaceEndpointSupported !== false;
+}
+
+function detectStaticHtmlOrMissingApi(res: Response): boolean {
+  if (res.status === 404 || res.status === 405 || res.status === 501) {
+    return true;
+  }
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Fetches the latest shared cloud workspace (all tournaments, teams, matches, groups)
- * from the server sync store using the canonical uppercase room ID.
+ * from the server sync store using the canonical normalized user key.
  */
 export async function fetchServerWorkspace(
   roomId: string
 ): Promise<ServerWorkspaceFetchResult> {
   if (typeof window === 'undefined') {
     return { ok: false, state: null };
+  }
+  if (serverWorkspaceEndpointSupported === false) {
+    return { ok: false, state: null, error: 'Server workspace endpoint unavailable on static host.' };
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true, state: null, error: 'Device is offline.' };
@@ -81,8 +101,17 @@ export async function fetchServerWorkspace(
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       },
-      8000
+      6000
     );
+
+    if (detectStaticHtmlOrMissingApi(res)) {
+      serverWorkspaceEndpointSupported = false;
+      return {
+        ok: false,
+        state: null,
+        error: 'Server workspace endpoint unavailable on static host.',
+      };
+    }
 
     if (!res.ok) {
       return {
@@ -111,6 +140,7 @@ export async function fetchServerWorkspace(
       };
     }
 
+    serverWorkspaceEndpointSupported = true;
     return {
       ok: true,
       exists: Boolean(data.exists && data.workspace),
@@ -173,6 +203,7 @@ export function beaconPushServerWorkspace(params: {
   explicitDeletion?: boolean;
 }): void {
   if (typeof window === 'undefined') return;
+  if (serverWorkspaceEndpointSupported === false) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
   const cleanRoomId = normalizeCloudUserKey(params.roomId);
@@ -222,6 +253,9 @@ export async function pushServerWorkspace(params: {
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Not running in browser.' };
   }
+  if (serverWorkspaceEndpointSupported === false) {
+    return { ok: false, error: 'Server workspace endpoint unavailable on static host.' };
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true, error: 'Device is offline.' };
   }
@@ -250,8 +284,17 @@ export async function pushServerWorkspace(params: {
         },
         body: bodyStr,
       },
-      9000
+      7000
     );
+
+    if (detectStaticHtmlOrMissingApi(res)) {
+      serverWorkspaceEndpointSupported = false;
+      return {
+        ok: false,
+        status: res.status,
+        error: 'Server workspace endpoint unavailable on static host.',
+      };
+    }
 
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
@@ -277,6 +320,7 @@ export async function pushServerWorkspace(params: {
             : `Cloud save failed (HTTP ${res.status}).`),
       };
     }
+    serverWorkspaceEndpointSupported = true;
 
     return {
       ok: true,
@@ -414,6 +458,9 @@ export function subscribeServerWorkspaceStream(params: {
 
   const connect = () => {
     if (closed) return;
+    if (serverWorkspaceEndpointSupported === false) {
+      return;
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       params.onStatusChange?.('offline');
       return;
@@ -431,6 +478,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('connected', () => {
       if (closed) return;
+      serverWorkspaceEndpointSupported = true;
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -443,6 +491,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('ping', (evt) => {
       if (closed) return;
+      serverWorkspaceEndpointSupported = true;
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -458,6 +507,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('workspace_snapshot', (evt) => {
       if (closed) return;
+      serverWorkspaceEndpointSupported = true;
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -466,6 +516,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('workspace_update', (evt) => {
       if (closed) return;
+      serverWorkspaceEndpointSupported = true;
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -474,12 +525,42 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.onopen = () => {
       if (closed) return;
+      serverWorkspaceEndpointSupported = true;
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
     };
 
     source.onerror = () => {
+      if (serverWorkspaceEndpointSupported === false) {
+        clearRetry();
+        clearWatchdog();
+        try {
+          es?.close();
+        } catch {
+          // ignore
+        }
+        es = null;
+        return;
+      }
+      if (serverWorkspaceEndpointSupported === null) {
+        void fetchServerWorkspace(cleanRoomId).then(() => {
+          if (closed) return;
+          if (serverWorkspaceEndpointSupported === false) {
+            clearRetry();
+            clearWatchdog();
+            try {
+              es?.close();
+            } catch {
+              // ignore
+            }
+            es = null;
+            return;
+          }
+          scheduleReconnect();
+        });
+        return;
+      }
       scheduleReconnect();
     };
   };
