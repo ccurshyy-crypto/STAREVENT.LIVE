@@ -5,11 +5,14 @@ import {
   BarChart3,
   Calculator,
   Check,
+  Clock,
   CreditCard,
   Crosshair,
   Edit3,
   History,
+  Lock,
   Palette,
+  QrCode,
   RotateCcw,
   Save,
   Settings,
@@ -39,6 +42,13 @@ import {
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { ThemeUpiQrModal } from './ThemeUpiQrModal';
+import {
+  formatThemeRemainingTime,
+  THEME_DURATION_OPTIONS,
+  type ThemeUnlockDays,
+  useThemeQrUnlocks,
+} from '../../lib/themeQrUnlock';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -56,6 +66,7 @@ interface SidebarToolsViewsProps {
     | 'setting'
     | 'account';
   state: CricketSuiteState;
+  roomUserId?: string;
   initialAccountTab?: AccountSectionTab;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onResetDemoData: () => void;
@@ -67,6 +78,7 @@ interface SidebarToolsViewsProps {
 export function SidebarToolsViews({
   route,
   state,
+  roomUserId,
   initialAccountTab,
   updateState,
   onResetDemoData,
@@ -102,6 +114,18 @@ export function SidebarToolsViews({
 
   // ===== SETTING / ACCOUNT STATE =====
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  // ===== THEME ₹1 UPI QR UNLOCK STATE =====
+  const [selectedQrDays, setSelectedQrDays] = useState<ThemeUnlockDays>(1);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
+  const {
+    userId: resolvedQrUserId,
+    nowMs: qrNowMs,
+    loading: qrLoading,
+    isThemeActive: isQrThemeActive,
+    getThemeEntry: getQrThemeEntry,
+    refreshUnlocks: refreshQrUnlocks,
+  } = useThemeQrUnlocks(roomUserId || state.uid);
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -908,10 +932,17 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 4. THEME SETUP (ALL THEMES FREE & UNLOCKED) =================
+  // ================= 4. THEME SETUP (CARBON RED PRO ₹1/24H QR · LIGHTNING PREMIER FREE) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
-    const activePalette = getThemePalette(state.user.userTheme, customColors);
+    const isCarbonRedUnlocked = !qrLoading && isQrThemeActive('carbon-red-pro');
+    const carbonRedEntry = getQrThemeEntry('carbon-red-pro');
+    const effectiveActiveThemeId: OverlayThemeId =
+      state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked
+        ? 'lightning-pro'
+        : state.user.userTheme;
+    const activePalette = getThemePalette(effectiveActiveThemeId, customColors);
+    const unlockedCount = isCarbonRedUnlocked ? 2 : 1;
 
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       updateState((prev) => ({
@@ -940,6 +971,9 @@ export function SidebarToolsViews({
       { id: 'lp-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
     ];
 
+    const carbonRedThemeConfig =
+      BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro') ?? BROADCAST_THEMES[0];
+
     return (
       <div className="rounded-2xl bg-[#040B2D] border border-[#3B82F6]/35 p-4 sm:p-6 space-y-6 text-white shadow-[0_20px_60px_rgba(2,6,28,0.65)]">
         {/* Deep Midnight Navy & Electric Royal Blue Header */}
@@ -948,7 +982,7 @@ export function SidebarToolsViews({
             className="h-1 w-full"
             style={{
               background:
-                'linear-gradient(90deg, #1460E0 0%, #1A75FF 50%, #60A5FA 100%)',
+                'linear-gradient(90deg, #DC2626 0%, #F59E0B 45%, #1A75FF 100%)',
             }}
           />
           <div className="p-5 flex flex-wrap items-center justify-between gap-4">
@@ -961,19 +995,23 @@ export function SidebarToolsViews({
                   Star Event Live · Broadcast Themes
                 </p>
                 <h2 className="font-display font-extrabold text-lg sm:text-xl text-white mt-0.5">
-                  Scoreboard Themes (Free)
+                  Scoreboard Themes
                 </h2>
-                <p className="text-xs text-[#93C5FD]/85 mt-1">
-                  Carbon Red Pro Theme and Lightning Premier Theme are{' '}
-                  <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span> for
-                  instant OBS Studio &amp; vMix live streaming.
+                <p className="text-xs text-white/85 mt-1">
+                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
+                  100% Free &amp; Unlocked. Unlock{' '}
+                  <span className="text-[#FBBF24] font-bold">
+                    Carbon Red Pro Theme (Black Edition)
+                  </span>{' '}
+                  for just <span className="font-extrabold text-white">₹1 / 24 Hours</span> via
+                  instant UPI QR.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-4 text-xs">
               <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/35">
-                <span className="block text-[10px] uppercase tracking-wider text-[#93C5FD]/75 font-semibold">
+                <span className="block text-[10px] uppercase tracking-wider text-white/75 font-semibold">
                   Active On Overlay
                 </span>
                 <span className="font-display font-bold text-[#60A5FA]">
@@ -981,52 +1019,99 @@ export function SidebarToolsViews({
                 </span>
               </div>
               <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/30">
-                <span className="block text-[10px] uppercase tracking-wider text-[#93C5FD]/75 font-semibold">
+                <span className="block text-[10px] uppercase tracking-wider text-white/75 font-semibold">
                   Unlocked Themes
                 </span>
                 <span className="font-display font-bold text-emerald-400 tabular-nums">
-                  {BROADCAST_THEMES.length} / {BROADCAST_THEMES.length} Free
+                  {unlockedCount} / {BROADCAST_THEMES.length} Active
                 </span>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Scoreboard Theme Cards Grid (Carbon Red Pro & Lightning Premier — Free & Unlocked) */}
+        {/* Scoreboard Theme Cards Grid */}
         <div className="space-y-5">
           {BROADCAST_THEMES.map((theme) => {
             const isLightningPro = theme.id === 'lightning-pro';
-            const isAppliedLive = state.user.userTheme === theme.id;
+            const isCarbonRedPro = theme.id === 'carbon-red-pro';
+            const isUnlocked = isLightningPro || isCarbonRedUnlocked;
+            const isAppliedLive = effectiveActiveThemeId === theme.id && isUnlocked;
 
             return (
               <div
                 key={theme.id}
-                className={`rounded-xl bg-[#071240] border overflow-hidden flex flex-col transition-all ${
-                  isAppliedLive
-                    ? 'border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
-                    : 'border-[#3B82F6]/50 hover:border-[#60A5FA]'
+                className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
+                  isCarbonRedPro
+                    ? isAppliedLive
+                      ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
+                      : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                    : isAppliedLive
+                      ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
+                      : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
                 }`}
               >
+                {isCarbonRedPro && (
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #DC2626 0%, #F59E0B 50%, #DC2626 100%)',
+                    }}
+                  />
+                )}
+
                 {/* Top Metadata Strip */}
-                <div className="px-4 py-3 bg-[#050E36] border-b border-[#3B82F6]/25 flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
+                    isCarbonRedPro
+                      ? 'bg-[#111116] border-red-900/50'
+                      : 'bg-[#050E36] border-[#3B82F6]/25'
+                  }`}
+                >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400" />
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isUnlocked ? 'bg-emerald-400' : 'bg-[#F59E0B]'
+                      }`}
+                    />
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
                       {theme.name}
                     </h3>
-                    <span className="text-[11px] font-mono text-[#93C5FD]/60 hidden sm:inline">
+                    <span className="text-[11px] font-mono text-white/60 hidden sm:inline">
                       {theme.id}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                      Free
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                      Unlocked
-                    </span>
+                    {isCarbonRedPro ? (
+                      <>
+                        <span className="px-2 py-0.5 rounded bg-red-600/25 border border-[#F59E0B]/60 font-extrabold text-[#FBBF24] uppercase tracking-wider text-[11px]">
+                          ₹1 / 24 Hours
+                        </span>
+                        {isCarbonRedUnlocked && carbonRedEntry ? (
+                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            <span>{formatThemeRemainingTime(carbonRedEntry.expiresAt, qrNowMs)}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 font-bold text-[#FBBF24]">
+                            <Lock className="w-3.5 h-3.5 text-[#FBBF24]" aria-hidden="true" />
+                            <span>Locked · UPI QR Unlock</span>
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
+                          Free
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                          Unlocked
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -1037,7 +1122,7 @@ export function SidebarToolsViews({
                   style={{
                     background: isLightningPro
                       ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                      : 'linear-gradient(135deg, #121420 0%, #1D2130 55%, #0E1019 100%)',
+                      : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
                   {isLightningPro ? (
@@ -1109,46 +1194,147 @@ export function SidebarToolsViews({
                   )}
                 </div>
 
-                {/* Instant Apply Action Bar */}
-                <div className="p-4 bg-[#071240] border-t border-[#3B82F6]/25">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                        <span>Free &amp; Ready for Live Broadcast</span>
-                      </p>
-                      <p className="text-xs text-[#93C5FD]/80 truncate">{theme.subtitle}</p>
+                {/* Action / ₹1 UPI QR Unlock Bar */}
+                {isCarbonRedPro ? (
+                  <div className="p-4 bg-[#111116] border-t border-red-900/50 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        {isCarbonRedUnlocked && carbonRedEntry ? (
+                          <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                            <Clock className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                            <span>
+                              {formatThemeRemainingTime(carbonRedEntry.expiresAt, qrNowMs)} · Auto-locks on expiry
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
+                            <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                            <span>
+                              Black Pro Theme · Unlock at ₹1 per 24 Hours via Instant UPI QR
+                            </span>
+                          </p>
+                        )}
+                        <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
+                      </div>
+
+                      {isCarbonRedUnlocked && (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => applyThemeNow(theme.id, theme.name)}
+                            className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
+                              isAppliedLive
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+                                : 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
+                            }`}
+                          >
+                            {isAppliedLive ? (
+                              <>
+                                <Check className="w-4 h-4" aria-hidden="true" />
+                                <span>Applied Live</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                                <span>Apply Theme Now</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    {/* Duration Selector & Dynamic UPI QR Trigger */}
+                    <div className="pt-3 border-t border-red-900/40 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {THEME_DURATION_OPTIONS.map((opt) => {
+                          const selected = selectedQrDays === opt.days;
+                          return (
+                            <button
+                              key={opt.days}
+                              type="button"
+                              onClick={() => setSelectedQrDays(opt.days)}
+                              className={`px-3 py-2 rounded-lg text-xs font-extrabold transition-all border ${
+                                selected
+                                  ? 'bg-[#DC2626] text-white border-[#F59E0B] shadow-[0_0_16px_rgba(220,38,38,0.35)]'
+                                  : 'bg-[#181820] text-white/85 border-white/15 hover:border-[#F59E0B]/60 hover:text-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() => applyThemeNow(theme.id, theme.name)}
-                        className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
-                          isAppliedLive
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                            : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
-                        }`}
+                        onClick={() => setQrModalOpen(true)}
+                        className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DC2626] via-[#B91C1C] to-[#D97706] hover:from-[#EF4444] hover:to-[#F59E0B] text-white border border-[#F59E0B]/70 text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(220,38,38,0.4)] shrink-0"
                       >
-                        {isAppliedLive ? (
-                          <>
-                            <Check className="w-4 h-4" aria-hidden="true" />
-                            <span>Applied Live</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" aria-hidden="true" />
-                            <span>Apply Theme Now</span>
-                          </>
-                        )}
+                        <QrCode className="w-4 h-4 text-[#FDE68A]" aria-hidden="true" />
+                        <span>
+                          {isCarbonRedUnlocked
+                            ? `Extend Access (₹${selectedQrDays} QR)`
+                            : `Generate UPI QR to Unlock (₹${selectedQrDays})`}
+                        </span>
                       </button>
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="p-4 bg-[#071240] border-t border-[#3B82F6]/25">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>Free &amp; Ready for Live Broadcast</span>
+                        </p>
+                        <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => applyThemeNow(theme.id, theme.name)}
+                          className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
+                            isAppliedLive
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+                              : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
+                          }`}
+                        >
+                          {isAppliedLive ? (
+                            <>
+                              <Check className="w-4 h-4" aria-hidden="true" />
+                              <span>Applied Live</span>
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="w-4 h-4" aria-hidden="true" />
+                              <span>Apply Theme Now</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
+
+        <ThemeUpiQrModal
+          open={qrModalOpen}
+          userId={resolvedQrUserId || roomUserId || state.uid}
+          themeId="carbon-red-pro"
+          themeName={carbonRedThemeConfig.name}
+          days={selectedQrDays}
+          currentUnlockEntry={carbonRedEntry}
+          refreshUnlocks={refreshQrUnlocks}
+          onClose={() => setQrModalOpen(false)}
+          onUnlocked={(_unlockedThemeId, _entry) => {
+            applyThemeNow('carbon-red-pro', carbonRedThemeConfig.name);
+          }}
+        />
       </div>
     );
   }

@@ -38,6 +38,7 @@ import {
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { useCricketSuiteStore } from '../../hooks/useCricketSuiteStore';
+import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 import { SidebarRoute } from '../../types/cricketSuite';
 import { CricketHomeView } from './CricketHomeView';
 import { MatchListView } from './MatchListView';
@@ -88,6 +89,30 @@ export function CricketSuiteApp({
     session.label || undefined,
     getSessionCloudUserKey(session)
   );
+
+  const themeUnlockRoomId = canonicalRoomId || uid;
+  const {
+    loading: qrUnlocksLoading,
+    isThemeActive: isQrThemeActive,
+  } = useThemeQrUnlocks(themeUnlockRoomId);
+
+  const isCarbonRedUnlocked = !qrUnlocksLoading && isQrThemeActive('carbon-red-pro');
+
+  useEffect(() => {
+    if (loadStatus !== 'ready' || qrUnlocksLoading) return;
+    if (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) {
+      updateState((prev) => {
+        if (prev.user.userTheme !== 'carbon-red-pro') return prev;
+        return {
+          ...prev,
+          user: {
+            ...prev.user,
+            userTheme: 'lightning-pro',
+          },
+        };
+      });
+    }
+  }, [loadStatus, qrUnlocksLoading, isCarbonRedUnlocked, state.user.userTheme, updateState]);
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
     () => [
@@ -982,6 +1007,7 @@ export function CricketSuiteApp({
                   <SidebarToolsViews
                     route={activeRoute}
                     state={state}
+                    roomUserId={themeUnlockRoomId}
                     initialAccountTab={accountTab}
                     updateState={updateState}
                     onResetDemoData={() => {

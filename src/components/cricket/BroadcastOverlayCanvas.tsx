@@ -49,6 +49,7 @@ interface BroadcastOverlayCanvasProps {
   bgMode?: 'transparent' | 'green';
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
+  carbonRedUnlocked?: boolean;
   suppressFullScreenBoundaryOverlay?: boolean;
 }
 
@@ -142,6 +143,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   state,
   matchId,
   bgMode = 'transparent',
+  carbonRedUnlocked = true,
   suppressFullScreenBoundaryOverlay = false,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
@@ -243,7 +245,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     : undefined;
 
   const { overlay } = state;
-  const effectiveThemeId = state.user.userTheme;
+  const rawThemeId = state.user.userTheme;
+  const effectiveThemeId =
+    rawThemeId === 'carbon-red-pro' && carbonRedUnlocked === false
+      ? 'lightning-pro'
+      : rawThemeId;
   const theme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
   const useTataIplPatti =
     !state.user.customThemeColors?.enabled &&
@@ -2928,7 +2934,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       {/* Full-Screen 4/6 Boundary Overlay (STRICTLY gated to Lightning Premier Theme only) */}
       {!suppressFullScreenBoundaryOverlay && (
-        <LightningFullScreenBoundaryOverlay state={state} matchId={matchId} contained />
+        <LightningFullScreenBoundaryOverlay
+          state={state}
+          matchId={matchId}
+          carbonRedUnlocked={carbonRedUnlocked}
+          contained
+        />
       )}
     </div>
   );

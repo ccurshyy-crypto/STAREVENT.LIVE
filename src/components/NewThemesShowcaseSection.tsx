@@ -32,10 +32,10 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
     indexLabel: '01',
     name: 'Carbon Red Pro Theme',
     editionLabel: {
-      en: 'New Broadcast Edition · Glossy Carbon Black, Silver & Crimson Red',
-      mr: 'नवीन ब्रॉडकास्ट एडिशन · ग्लॉसी कार्बन ब्लॅक, सिल्व्हर व क्रिमसन रेड',
-      hi: 'नया ब्रॉडकास्ट एडिशन · ग्लॉसी कार्बन ब्लैक, सिल्वर और क्रिमसन रेड',
-      gu: 'નવું બ્રોડકાસ્ટ એડિશન · ગ્લોસી કાર્બન બ્લેક, સિલ્વર અને ક્રિમસન રેડ',
+      en: '₹1 / 24 Hours · Dynamic UPI QR Unlock · Glossy Carbon Black & Crimson Red',
+      mr: '₹१ / २४ तास · डायनॅमिक UPI QR अनलॉक · ग्लॉसी कार्बन ब्लॅक व क्रिमसन रेड',
+      hi: '₹1 / 24 घंटे · डायनामिक UPI QR अनलॉक · ग्लॉसी कार्बन ब्लैक और क्रिमसन रेड',
+      gu: '₹૧ / ૨૪ કલાક · ડાયનેમિક UPI QR અનલોક · ગ્લોસી કાર્બન બ્લેક અને ક્રિમસન રેડ',
     },
     imagePath: '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png',
     imageAlt:
@@ -79,10 +79,10 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
     indexLabel: '02',
     name: 'Lightning Premier Theme',
     editionLabel: {
-      en: 'New Broadcast Edition · Electric Blue, Magenta & Gold',
-      mr: 'नवीन ब्रॉडकास्ट एडिशन · इलेक्ट्रिक ब्लू, मॅजेंटा व गोल्ड',
-      hi: 'नया ब्रॉडकास्ट एडिशन · इलेक्ट्रिक ब्लू, मैजेंटा और गोल्ड',
-      gu: 'નવું બ્રોડકાસ્ટ એડિશન · ઇલેક્ટ્રિક બ્લુ, મેજેન્ટા અને ગોલ્ડ',
+      en: '100% Free Edition · Electric Blue, Magenta & Gold',
+      mr: '१००% मोफत एडिशन · इलेक्ट्रिक ब्लू, मॅजेंटा व गोल्ड',
+      hi: '100% फ्री एडिशन · इलेक्ट्रिक ब्लू, मैजेंटा और गोल्ड',
+      gu: '૧૦૦% ફ્રી એડિશન · ઇલેક્ટ્રિક બ્લુ, મેજેન્ટા અને ગોલ્ડ',
     },
     imagePath: '/assets/aistudio/Petarwadi_vs_Mamdapurwadi_Scoreboard_74b76db5.png',
     imageAlt:
@@ -223,12 +223,12 @@ export function NewThemesShowcaseSection({
 
   const kickerText =
     lang === 'mr'
-      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · मोफत अनलॉक'
+      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · ₹१ ब्लॅक थीम व मोफत लाइटनिंग थीम'
       : lang === 'hi'
-        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · फ्री अनलॉक'
+        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · ₹1 ब्लैक थीम और फ्री लाइटनिंग थीम'
         : lang === 'gu'
-          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · ફ્રી અનલોક'
-          : 'NEW LIVE CRICKET BROADCAST THEMES · OBS & VMIX READY';
+          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · ₹૧ બ્લેક થીમ અને ફ્રી લાઇટનિંગ થીમ'
+          : 'NEW LIVE CRICKET BROADCAST THEMES · CARBON BLACK ₹1/24H · LIGHTNING FREE';
 
   const headingText =
     lang === 'mr'
@@ -330,7 +330,7 @@ export function NewThemesShowcaseSection({
                     </h3>
                   </div>
                   <span className="font-mono text-[11px] font-extrabold text-white/95 whitespace-nowrap shrink-0">
-                    NEW · HD 16:9
+                    {isCarbonStudio ? '₹1 / 24H QR' : 'FREE · HD 16:9'}
                   </span>
                 </div>
 
