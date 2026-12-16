@@ -475,6 +475,11 @@ export default function App() {
             />
           ) : (
             <>
+              <HeroSection
+                lang={lang}
+                onOpenOverlays={navigateToOverlays}
+              />
+
               <StingerOverlaysOfferSection
                 lang={lang}
                 onOpenOverlays={navigateToOverlays}
@@ -496,11 +501,6 @@ export default function App() {
                 lang={lang}
                 heading="BOOKING UR ORDER"
                 onSelectDateForBooking={handleSelectDateForBooking}
-              />
-
-              <HeroSection
-                lang={lang}
-                onOpenOverlays={navigateToOverlays}
               />
 
               <PartnerAdSection
