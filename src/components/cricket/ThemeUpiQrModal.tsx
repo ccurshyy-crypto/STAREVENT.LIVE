@@ -192,25 +192,25 @@ export function ThemeUpiQrModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#02061E]/85 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="theme-upi-qr-title"
     >
-      <div className="relative w-full max-w-md rounded-2xl bg-[#09090D] border border-[#DC2626]/55 shadow-[0_24px_80px_rgba(0,0,0,0.92)] overflow-hidden text-white">
-        {/* Crimson Red & Metallic Gold Top Accent Bar */}
+      <div className="relative w-full max-w-md rounded-2xl bg-[#050E36] border border-[#3B82F6]/40 shadow-[0_24px_80px_rgba(2,6,28,0.88)] overflow-hidden text-white">
+        {/* Electric Royal Blue Top Accent Bar */}
         <div
-          className="h-1.5 w-full"
+          className="h-1 w-full"
           style={{
-            background: 'linear-gradient(90deg, #DC2626 0%, #F59E0B 50%, #DC2626 100%)',
+            background: 'linear-gradient(90deg, #1460E0 0%, #1A75FF 50%, #60A5FA 100%)',
           }}
         />
 
         {/* Header */}
-        <div className="px-5 pt-4 pb-3.5 border-b border-red-900/50 flex items-start justify-between gap-3 bg-[#111116]">
+        <div className="px-5 pt-4 pb-3.5 border-b border-[#3B82F6]/25 flex items-start justify-between gap-3 bg-[#071240]">
           <div className="min-w-0">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FBBF24]">
-              Star Event Live · ₹1 Dynamic UPI QR
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#60A5FA]">
+              Star Event Live · Dynamic UPI QR
             </p>
             <h3
               id="theme-upi-qr-title"
@@ -218,7 +218,7 @@ export function ThemeUpiQrModal({
             >
               Unlock {themeName}
             </h3>
-            <p className="text-xs text-white/80 mt-0.5">
+            <p className="text-xs text-[#93C5FD]/80 mt-0.5">
               {durationTitle} · Instant Auto-Unlock
             </p>
           </div>
@@ -226,7 +226,7 @@ export function ThemeUpiQrModal({
             type="button"
             onClick={onClose}
             aria-label="Close UPI QR modal"
-            className="w-8 h-8 rounded-lg bg-[#1A1A22] hover:bg-[#DC2626] border border-red-500/40 flex items-center justify-center text-white transition-colors shrink-0"
+            className="w-8 h-8 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 flex items-center justify-center text-[#93C5FD] hover:text-white transition-colors shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -235,25 +235,25 @@ export function ThemeUpiQrModal({
         {/* Body */}
         <div className="p-5 space-y-4">
           {/* Amount & Countdown Strip */}
-          <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#111116] border border-red-500/35 p-3.5">
+          <div className="grid grid-cols-2 gap-3 rounded-xl bg-[#071240] border border-[#3B82F6]/30 p-3.5">
             <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-white/75">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-[#93C5FD]/75">
                 Exact Amount
               </span>
-              <span className="mt-0.5 block font-display text-2xl font-black text-[#FBBF24] tabular-nums">
+              <span className="mt-0.5 block font-display text-2xl font-black text-[#60A5FA] tabular-nums">
                 ₹{amountInr}
               </span>
             </div>
             <div className="text-right">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-white/75">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-[#93C5FD]/75">
                 QR Expires In
               </span>
               <span
                 className={`mt-1 inline-flex items-center justify-end gap-1.5 font-mono text-lg font-bold tabular-nums ${
-                  qrExpired || remainingMs <= 60_000 ? 'text-red-400' : 'text-white'
+                  qrExpired || remainingMs <= 60_000 ? 'text-rose-400' : 'text-white'
                 }`}
               >
-                <Clock className="w-4 h-4 text-[#FBBF24]" aria-hidden="true" />
+                <Clock className="w-4 h-4 text-[#60A5FA]" aria-hidden="true" />
                 {activeQr ? formatQrCountdown(remainingMs) : '--:--'}
               </span>
             </div>
@@ -261,41 +261,41 @@ export function ThemeUpiQrModal({
 
           {/* QR Stage */}
           {unlockSuccess ? (
-            <div className="rounded-xl bg-[#0B1C14] border border-emerald-400/50 p-6 text-center space-y-2.5">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-400 flex items-center justify-center mx-auto">
+            <div className="rounded-xl bg-[#071E36] border border-emerald-400/45 p-6 text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-400 flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
               </div>
               <h4 className="font-display text-base font-extrabold text-white">
                 Payment Received · Theme Unlocked!
               </h4>
-              <p className="text-xs text-emerald-200">
+              <p className="text-xs text-emerald-200/85">
                 Activating {themeName} on your scoreboard now...
               </p>
             </div>
           ) : loadingQr ? (
-            <div className="rounded-xl bg-[#111116] border border-red-500/35 p-8 flex flex-col items-center justify-center gap-3">
-              <Loader2 className="w-8 h-8 text-[#EF4444] animate-spin" aria-hidden="true" />
-              <p className="text-xs font-semibold text-white">
+            <div className="rounded-xl bg-[#071240] border border-[#3B82F6]/30 p-8 flex flex-col items-center justify-center gap-3">
+              <Loader2 className="w-8 h-8 text-[#1A75FF] animate-spin" aria-hidden="true" />
+              <p className="text-xs font-semibold text-[#BFDBFE]">
                 Generating single-use ₹{amountInr} UPI QR code...
               </p>
             </div>
           ) : errorMsg ? (
-            <div className="rounded-xl bg-[#180C10] border border-red-500/55 p-4 space-y-3">
+            <div className="rounded-xl bg-[#0A133B] border border-rose-500/45 p-4 space-y-3">
               <div className="flex items-start gap-2.5">
-                <AlertTriangle className="w-5 h-5 text-[#FBBF24] shrink-0 mt-0.5" aria-hidden="true" />
+                <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="min-w-0 space-y-1">
-                  <p className="text-xs font-bold text-white">
+                  <p className="text-xs font-bold text-rose-200">
                     {configRequired
-                      ? 'Razorpay API Keys Required on Server'
+                      ? 'Cloudflare / Razorpay Credentials Required'
                       : 'Unable to Generate UPI QR'}
                   </p>
-                  <p className="text-xs text-white/85 leading-relaxed">{errorMsg}</p>
+                  <p className="text-xs text-[#BFDBFE]/85 leading-relaxed">{errorMsg}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => void generateQr()}
-                className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] border border-amber-400/50 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full py-2.5 px-4 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] border border-[#60A5FA]/45 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Retry QR Generation</span>
@@ -303,18 +303,18 @@ export function ThemeUpiQrModal({
             </div>
           ) : activeQr ? (
             <div className="space-y-3.5">
-              <div className="relative rounded-xl bg-[#111116] border border-red-500/35 p-4 flex flex-col items-center">
+              <div className="relative rounded-xl bg-[#071240] border border-[#3B82F6]/35 p-4 flex flex-col items-center">
                 {qrExpired ? (
                   <div className="py-8 text-center space-y-3">
-                    <QrCode className="w-10 h-10 text-[#FBBF24] mx-auto" aria-hidden="true" />
+                    <QrCode className="w-10 h-10 text-[#60A5FA] mx-auto" aria-hidden="true" />
                     <p className="text-sm font-bold text-white">This UPI QR code has expired</p>
-                    <p className="text-xs text-white/80">
+                    <p className="text-xs text-[#93C5FD]/80">
                       Single-use QR codes remain valid for 10 minutes. Generate a fresh code below.
                     </p>
                     <button
                       type="button"
                       onClick={() => void generateQr()}
-                      className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] border border-amber-400/50 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
+                      className="px-4 py-2.5 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] border border-[#60A5FA]/45 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
                     >
                       <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Generate Fresh ₹{amountInr} QR</span>
@@ -322,14 +322,14 @@ export function ThemeUpiQrModal({
                   </div>
                 ) : (
                   <>
-                    <div className="bg-white keep-light-surface rounded-xl p-3 shadow-[0_0_32px_rgba(220,38,38,0.32)] border-2 border-[#F59E0B]/80">
+                    <div className="bg-white keep-light-surface rounded-xl p-3 shadow-[0_0_32px_rgba(26,117,255,0.28)] border-2 border-[#60A5FA]/65">
                       <img
                         src={activeQr.imageUrl}
                         alt={`Scan to pay ₹${amountInr} via UPI for ${themeName}`}
                         className="w-56 h-56 sm:w-60 sm:h-60 object-contain block"
                       />
                     </div>
-                    <p className="mt-3 text-[11px] font-medium text-white/90 text-center">
+                    <p className="mt-3 text-[11px] font-medium text-[#93C5FD]/85 text-center">
                       Scan with GPay, PhonePe, Paytm, or any UPI app · Fixed amount ₹{amountInr}
                     </p>
                   </>
@@ -337,13 +337,13 @@ export function ThemeUpiQrModal({
               </div>
 
               {!qrExpired && (
-                <div className="rounded-xl bg-[#160E12] border border-[#F59E0B]/45 px-4 py-3 flex items-center justify-center gap-2.5">
+                <div className="rounded-xl bg-[#0A1852] border border-[#1A75FF]/50 px-4 py-3 flex items-center justify-center gap-2.5">
                   <span className="relative flex h-2.5 w-2.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EF4444] opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#FBBF24]" />
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#1A75FF] opacity-75" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#60A5FA]" />
                   </span>
                   <span className="text-xs font-bold text-white tracking-wide">
-                    Waiting for payment... Auto-unlocks instantly
+                    Waiting for payment... Do not close window
                   </span>
                 </div>
               )}
@@ -351,12 +351,12 @@ export function ThemeUpiQrModal({
           ) : null}
 
           {/* Footer Note */}
-          <div className="pt-1 flex items-center justify-between text-[11px] text-white/80">
-            <span className="inline-flex items-center gap-1.5 text-white/90">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#FBBF24]" aria-hidden="true" />
+          <div className="pt-1 flex items-center justify-between text-[11px] text-[#93C5FD]/75">
+            <span className="inline-flex items-center gap-1.5 text-[#BFDBFE]/85">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA]" aria-hidden="true" />
               Auto-unlocks via verified Razorpay webhook
             </span>
-            <span className="font-mono text-[10px] text-[#FBBF24]">No UTR needed</span>
+            <span className="font-mono text-[10px] text-[#60A5FA]/80">No UTR needed</span>
           </div>
         </div>
       </div>

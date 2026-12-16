@@ -24,7 +24,6 @@ import {
   isThemeUnlockedInStatus,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
-import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 import { CricketSuiteState, SidebarRoute } from '../../types/cricketSuite';
 import { toSafeNumber, toSafeText } from '../../lib/safeRender';
 import { ObsVmixLinkPanel } from './ObsVmixLinkPanel';
@@ -45,7 +44,6 @@ export function CricketHomeView({
   onOpenOnlinePayment,
 }: CricketHomeViewProps) {
   const { status: worldCupStatus } = useWorldCupServerUnlock();
-  const { loading: qrLoading, isThemeActive: isQrThemeActive } = useThemeQrUnlocks(state.uid);
   const { quota } = useTournamentQuota();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
@@ -89,13 +87,9 @@ export function CricketHomeView({
     return () => window.clearInterval(timer);
   }, [validityCountdown.hasExpiry, validityCountdown.isExpired, validityCountdown.remainingMs]);
 
-  const isCarbonRedUnlocked = !qrLoading && isQrThemeActive('carbon-red-pro');
-  const effectiveThemeId =
-    state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked
-      ? 'lightning-pro'
-      : isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
-        ? state.user.userTheme
-        : 'lightning-pro';
+  const effectiveThemeId = isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
+    ? state.user.userTheme
+    : 'tata-ipl-2022';
   const activeTheme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
   const displayBalanceDays = Math.max(
     toSafeNumber(quota.balanceTickets, 0),
@@ -109,9 +103,7 @@ export function CricketHomeView({
     { label: 'Selected Overlay Theme', value: toSafeText(activeTheme.name, 'Default') },
     {
       label: 'Plan Status',
-      value: isCarbonRedUnlocked
-        ? 'Lightning Premier Free · Carbon Red Pro Unlocked (₹1/24h)'
-        : 'Lightning Premier Free · Carbon Red Pro ₹1 / 24h UPI QR',
+      value: 'Free · Unlimited Access (All Tournaments & Themes Unlocked)',
       highlight: 'active',
     },
     {

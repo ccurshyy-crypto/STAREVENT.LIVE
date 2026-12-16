@@ -176,36 +176,36 @@ export function BookingSection({
   };
 
   return (
-    <section id="book" className="py-12 sm:py-20 lg:py-24 bg-white">
+    <section id="book" className="py-12 sm:py-20 lg:py-24 bg-[#070B28]/58">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
           {/* Left column: Direct Studio Hotline & Promise */}
           <ScrollReveal direction="left" className="lg:col-span-5 space-y-8">
             <div className="space-y-3.5">
-              <p className="text-xs sm:text-sm font-bold text-[#EA580C] uppercase tracking-wider">
+              <p className="text-xs sm:text-sm font-bold text-[#FFE600]">
                 {UI_COPY.bookingSection.kicker[lang]}
               </p>
               <h2
-                className={`font-display text-2xl sm:text-4xl font-bold text-slate-900 ${
+                className={`font-display text-2xl sm:text-4xl font-bold text-white ${
                   lang === 'mr' ? 'leading-[1.38] tracking-normal' : 'leading-[1.2] tracking-tight'
                 }`}
               >
                 {UI_COPY.bookingSection.heading[lang]}
               </h2>
-              <p className="text-sm sm:text-base text-slate-600 leading-[1.72]">
+              <p className="text-sm sm:text-base text-[#FFF3EC]/90 leading-[1.72]">
                 {UI_COPY.bookingSection.intro[lang]}
               </p>
             </div>
 
-            {/* Direct Phone Callout */}
-            <div className="bg-[#FFF7ED] border border-orange-200 rounded-2xl p-4 sm:p-6 space-y-5 shadow-[0_14px_36px_rgba(234,88,12,0.08)]">
+            {/* Direct Phone Callout matching Banner Red/Yellow Phone Box */}
+            <div className="bg-[#0A1033]/94 border border-[#FFE600]/40 rounded-2xl p-4 sm:p-6 space-y-5 shadow-[0_18px_48px_rgba(0,0,0,0.5)]">
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-slate-600">
+                <p className="text-xs text-white/80">
                   {lang === 'mr' ? 'थेट बुकिंग व चौकशीसाठी संपर्क करा' : 'Direct Booking & Dispatch Hotline'}
                 </p>
                 <a
                   href={STUDIO_CONTACT.phoneHref}
-                  className="inline-block font-mono text-2xl sm:text-4xl font-extrabold text-[#EA580C] hover:text-[#C2410C] transition-colors tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] rounded"
+                  className="inline-block font-mono text-2xl sm:text-4xl font-extrabold text-[#FFE600] hover:text-white transition-colors tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600] rounded"
                 >
                   {STUDIO_CONTACT.phoneDisplay}
                 </a>
@@ -214,7 +214,7 @@ export function BookingSection({
               <div className="flex flex-wrap items-center gap-3">
                 <a
                   href={STUDIO_CONTACT.phoneHref}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-b from-[#FF8C00] to-[#EA580C] hover:brightness-105 rounded-xl shadow-[0_6px_16px_rgba(234,88,12,0.28)] transition-all whitespace-nowrap"
+                  className="btn-primary-pro inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold rounded-xl whitespace-nowrap"
                 >
                   <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{lang === 'mr' ? 'आत्ताच कॉल करा' : 'Call Now'}</span>
@@ -225,24 +225,24 @@ export function BookingSection({
                   )}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 hover:text-[#EA580C] bg-white border border-orange-200 hover:border-[#FF8C00] rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:text-[#FFE600] border border-white/20 hover:border-[#FFE600]/60 rounded-lg transition-colors whitespace-nowrap"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
+                  <MessageCircle className="w-4 h-4 text-[#FFE600] shrink-0" aria-hidden="true" />
                   <span>{lang === 'mr' ? 'WhatsApp संदेश पाठवा' : 'Message on WhatsApp'}</span>
                 </a>
                 <a
                   href={STUDIO_CONTACT.youtubeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 hover:text-[#EA580C] bg-white border border-orange-200 hover:border-[#FF8C00] rounded-xl transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:text-[#FFE600] border border-white/20 hover:border-[#E11D1D]/70 rounded-lg transition-colors whitespace-nowrap"
                 >
-                  <Youtube className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
+                  <Youtube className="w-4 h-4 text-[#FF2E2E] shrink-0" aria-hidden="true" />
                   <span>
                     {lang === 'mr'
                       ? `YouTube चॅनेल (${STUDIO_CONTACT.youtubeHandle})`
                       : `YouTube (${STUDIO_CONTACT.youtubeHandle})`}
                   </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  <ExternalLink className="w-3.5 h-3.5 text-white/60 shrink-0" aria-hidden="true" />
                 </a>
                 {STUDIO_CONTACT.instagramAccounts.map((ig) => (
                   <a
@@ -250,17 +250,17 @@ export function BookingSection({
                     href={ig.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-slate-800 hover:text-[#EA580C] bg-white border border-orange-200 hover:border-[#FF8C00] rounded-xl transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white hover:text-[#FFE600] border border-white/20 hover:border-[#F472B6]/60 rounded-lg transition-colors whitespace-nowrap"
                   >
-                    <Instagram className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
+                    <Instagram className="w-4 h-4 text-[#F472B6] shrink-0" aria-hidden="true" />
                     <span>{ig.handle}</span>
-                    <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    <ExternalLink className="w-3.5 h-3.5 text-white/60 shrink-0" aria-hidden="true" />
                   </a>
                 ))}
               </div>
 
-              <div className="pt-4 border-t border-orange-200/80 space-y-2 text-xs text-slate-600">
-                <p className="font-bold text-[#C2410C]">
+              <div className="pt-4 border-t border-white/15 space-y-2 text-xs text-[#E2E8F8]/85">
+                <p className="font-bold text-[#FFE600]">
                   {STUDIO_CONTACT.promiseMr}
                 </p>
                 <p>{STUDIO_CONTACT.promiseEn}</p>
@@ -268,8 +268,8 @@ export function BookingSection({
             </div>
 
             {/* Service checklist */}
-            <div className="space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed">
-              <p className="font-bold text-[#EA580C]">
+            <div className="space-y-3 text-xs sm:text-sm text-[#FFF3EC]/90 leading-relaxed">
+              <p className="font-bold text-[#FFE600]">
                 {lang === 'mr' ? 'बुकिंगमध्ये समाविष्ट असलेली खात्री:' : 'Included with every booking:'}
               </p>
               <p>— {lang === 'mr' ? 'कार्यक्रमापूर्वी नेटवर्क व ऑडिओ तपासणी' : 'Pre-event internet speed & soundboard check'}</p>
@@ -279,58 +279,58 @@ export function BookingSection({
           </ScrollReveal>
 
           {/* Right column: Validated Booking Inquiry Form / Confirmation */}
-          <ScrollReveal direction="right" delay={100} className="lg:col-span-7 bg-white border border-orange-200 rounded-2xl p-4 sm:p-8 shadow-[0_18px_48px_rgba(15,23,42,0.08)]">
+          <ScrollReveal direction="right" delay={100} className="lg:col-span-7 bg-[#0A1033]/94 border border-[#FFE600]/40 rounded-2xl p-4 sm:p-8 shadow-[0_18px_48px_rgba(0,0,0,0.5)]">
             {submitted ? (
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <p className="font-mono text-xs font-bold text-[#EA580C] tabular-nums">
+                  <p className="font-mono text-xs font-semibold text-[#FACC15] tabular-nums">
                     {lang === 'mr' ? 'बुकिंग संदर्भ क्रमांक:' : 'BOOKING REFERENCE:'} {submitted.refId}
                   </p>
-                  <h3 className="font-display text-2xl font-bold text-slate-900">
+                  <h3 className="font-display text-2xl font-bold text-white">
                     {lang === 'mr'
                       ? 'तुमची बुकिंग विनंती तयार आहे'
                       : 'Your Event Inquiry Is Ready'}
                   </h3>
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-zinc-400">
                     {lang === 'mr'
                       ? 'जलद निश्चितीसाठी खालील WhatsApp बटणावर क्लिक करून ही माहिती थेट 9890175727 वर पाठवा किंवा कॉल करा.'
                       : 'Send this summary directly to 9890175727 on WhatsApp or call us to lock in your broadcast crew.'}
                   </p>
                 </div>
 
-                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-y border-orange-200/80 text-sm">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-5 border-y border-white/10 text-sm">
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'नाव' : 'Name'}</dt>
-                    <dd className="font-semibold text-slate-900 mt-0.5">{submitted.name}</dd>
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'नाव' : 'Name'}</dt>
+                    <dd className="font-medium text-white mt-0.5">{submitted.name}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'मोबाईल' : 'Mobile'}</dt>
-                    <dd className="font-mono font-semibold text-slate-900 mt-0.5 tabular-nums">
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'मोबाईल' : 'Mobile'}</dt>
+                    <dd className="font-mono font-medium text-white mt-0.5 tabular-nums">
                       {submitted.phone}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'कार्यक्रम' : 'Event'}</dt>
-                    <dd className="font-semibold text-slate-900 mt-0.5">{submitted.eventLabel}</dd>
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'कार्यक्रम' : 'Event'}</dt>
+                    <dd className="font-medium text-white mt-0.5">{submitted.eventLabel}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'दिनांक व ठिकाण' : 'Date & Venue'}</dt>
-                    <dd className="font-semibold text-slate-900 mt-0.5 tabular-nums">
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'दिनांक व ठिकाण' : 'Date & Venue'}</dt>
+                    <dd className="font-medium text-white mt-0.5 tabular-nums">
                       {submitted.date} · {submitted.venue}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'पॅकेज' : 'Package'}</dt>
-                    <dd className="font-semibold text-slate-900 mt-0.5">{submitted.packageName}</dd>
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'पॅकेज' : 'Package'}</dt>
+                    <dd className="font-medium text-white mt-0.5">{submitted.packageName}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">{lang === 'mr' ? 'प्लॅटफॉर्म्स' : 'Platforms'}</dt>
-                    <dd className="font-semibold text-slate-900 mt-0.5">{submitted.platforms}</dd>
+                    <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'प्लॅटफॉर्म्स' : 'Platforms'}</dt>
+                    <dd className="font-medium text-white mt-0.5">{submitted.platforms}</dd>
                   </div>
                   {submitted.addons && (
                     <div className="sm:col-span-2">
-                      <dt className="text-xs text-slate-500">{lang === 'mr' ? 'अतिरिक्त पर्याय' : 'Selected Add-ons'}</dt>
-                      <dd className="font-semibold text-[#EA580C] mt-0.5">{submitted.addons}</dd>
+                      <dt className="text-xs text-zinc-400">{lang === 'mr' ? 'अतिरिक्त पर्याय' : 'Selected Add-ons'}</dt>
+                      <dd className="font-medium text-[#FACC15] mt-0.5">{submitted.addons}</dd>
                     </div>
                   )}
                 </dl>
@@ -340,7 +340,7 @@ export function BookingSection({
                     href={submitted.whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-bold text-white bg-gradient-to-b from-[#FF8C00] to-[#EA580C] hover:brightness-105 rounded-xl shadow-[0_6px_16px_rgba(234,88,12,0.28)] transition-all text-center sm:whitespace-nowrap"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors text-center sm:whitespace-nowrap"
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
@@ -351,10 +351,10 @@ export function BookingSection({
                   <button
                     type="button"
                     onClick={handleCopySummary}
-                    className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-800 hover:text-[#EA580C] bg-[#FFF7ED] border border-orange-200 hover:border-[#FF8C00] rounded-xl transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold text-zinc-200 hover:text-white border border-white/15 hover:border-white/30 rounded-lg transition-colors whitespace-nowrap"
                   >
                     {copied ? (
-                      <Check className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
+                      <Check className="w-4 h-4 text-[#FACC15]" aria-hidden="true" />
                     ) : (
                       <Copy className="w-4 h-4" aria-hidden="true" />
                     )}
@@ -372,7 +372,7 @@ export function BookingSection({
                   <button
                     type="button"
                     onClick={() => setSubmitted(null)}
-                    className="px-3 py-3 text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors"
+                    className="px-3 py-3 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
                   >
                     {lang === 'mr' ? 'बदल करा' : 'Edit Inquiry'}
                   </button>
@@ -382,7 +382,7 @@ export function BookingSection({
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="booking-name" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="booking-name" className="block text-xs font-medium text-zinc-300">
                       {lang === 'mr' ? 'पूर्ण नाव *' : 'Full Name *'}
                     </label>
                     <input
@@ -391,13 +391,13 @@ export function BookingSection({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder={lang === 'mr' ? 'उदा. भारत निरगुडा' : 'e.g. Bharat Nirguda'}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060A24] border border-white/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15]"
                     />
-                    {errors.name && <p className="text-xs font-medium text-red-600">{errors.name}</p>}
+                    {errors.name && <p className="text-xs text-[#F87171]">{errors.name}</p>}
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="booking-phone" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="booking-phone" className="block text-xs font-medium text-zinc-300">
                       {lang === 'mr' ? 'मोबाईल / WhatsApp नंबर *' : 'Mobile / WhatsApp Number *'}
                     </label>
                     <input
@@ -406,25 +406,25 @@ export function BookingSection({
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="9890XXXXXX"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100 tabular-nums"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060A24] border border-white/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15] tabular-nums"
                     />
-                    {errors.phone && <p className="text-xs font-medium text-red-600">{errors.phone}</p>}
+                    {errors.phone && <p className="text-xs text-[#F87171]">{errors.phone}</p>}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="booking-event" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="booking-event" className="block text-xs font-medium text-zinc-300">
                       {lang === 'mr' ? 'कार्यक्रमाचा प्रकार *' : 'Event Category *'}
                     </label>
                     <select
                       id="booking-event"
                       value={selectedEvent}
                       onChange={(e) => onChangeEvent(e.target.value as EventCategoryId)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060A24] border border-white/15 rounded-lg text-white focus:outline-none focus:border-[#FACC15]"
                     >
                       {EVENT_SERVICES.map((ev) => (
-                        <option key={ev.id} value={ev.id} className="bg-white text-slate-900">
+                        <option key={ev.id} value={ev.id} className="bg-[#060A24] text-white">
                           {ev.title[lang]}
                         </option>
                       ))}
@@ -433,14 +433,14 @@ export function BookingSection({
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="booking-package" className="block text-xs font-semibold text-slate-700">
+                      <label htmlFor="booking-package" className="block text-xs font-medium text-zinc-300">
                         {lang === 'mr' ? 'प्रॉडक्शन पॅकेज' : 'Production Package'}
                       </label>
                       {onOpenPackages && (
                         <button
                           type="button"
                           onClick={onOpenPackages}
-                          className="text-[11px] font-bold text-[#EA580C] hover:text-[#C2410C] transition-colors whitespace-nowrap"
+                          className="text-[11px] font-semibold text-[#FACC15] hover:text-white transition-colors whitespace-nowrap"
                         >
                           {lang === 'mr' ? 'सर्व पॅकेजेस पहा →' : 'View packages →'}
                         </button>
@@ -450,10 +450,10 @@ export function BookingSection({
                       id="booking-package"
                       value={selectedPackageId}
                       onChange={(e) => onChangePackage(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060A24] border border-white/15 rounded-lg text-white focus:outline-none focus:border-[#FACC15]"
                     >
                       {PRODUCTION_PACKAGES.map((pkg) => (
-                        <option key={pkg.id} value={pkg.id} className="bg-white text-slate-900">
+                        <option key={pkg.id} value={pkg.id} className="bg-[#060A24] text-white">
                           {pkg.name[lang]} ({pkg.priceRange[lang]})
                         </option>
                       ))}
@@ -463,7 +463,7 @@ export function BookingSection({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <label htmlFor="booking-date" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="booking-date" className="block text-xs font-medium text-zinc-300">
                       {lang === 'mr' ? 'कार्यक्रमाची तारीख *' : 'Event Date *'}
                     </label>
                     <input
@@ -474,13 +474,13 @@ export function BookingSection({
                         setEventDate(e.target.value);
                         onChangeDate?.(e.target.value);
                       }}
-                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060A24] border border-white/15 rounded-lg text-white focus:outline-none focus:border-[#FACC15]"
                     />
-                    {errors.date && <p className="text-xs font-medium text-red-600">{errors.date}</p>}
+                    {errors.date && <p className="text-xs text-[#F87171]">{errors.date}</p>}
                   </div>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="booking-venue" className="block text-xs font-semibold text-slate-700">
+                    <label htmlFor="booking-venue" className="block text-xs font-medium text-zinc-300">
                       {lang === 'mr' ? 'शहर / कार्यक्रमाचे ठिकाण *' : 'City / Venue *'}
                     </label>
                     <input
@@ -489,15 +489,15 @@ export function BookingSection({
                       value={venue}
                       onChange={(e) => setVenue(e.target.value)}
                       placeholder={lang === 'mr' ? 'उदा. नेरळ / कर्जत / बदलापूर / पुणे' : 'e.g. Neral / Karjat / Badlapur / Pune'}
-                      className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060A24] border border-white/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15]"
                     />
-                    {errors.venue && <p className="text-xs font-medium text-red-600">{errors.venue}</p>}
+                    {errors.venue && <p className="text-xs text-[#F87171]">{errors.venue}</p>}
                   </div>
                 </div>
 
                 {/* Broadcast Output Selection */}
                 <div className="space-y-2">
-                  <span className="block text-xs font-semibold text-slate-700">
+                  <span className="block text-xs font-medium text-zinc-300">
                     {lang === 'mr' ? 'लाईव्ह प्रक्षेपण पर्याय निवडा *' : 'Broadcast Output *'}
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -521,10 +521,10 @@ export function BookingSection({
                           type="button"
                           onClick={() => togglePlatform(pid)}
                           aria-pressed={active}
-                          className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] ${
+                          className={`px-3.5 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
                             active
-                              ? 'bg-[#EA580C] border-[#EA580C] text-white shadow-sm'
-                              : 'bg-white border-slate-300 text-slate-700 hover:border-[#FF8C00] hover:text-[#EA580C]'
+                              ? 'bg-[#DC2626] border-[#DC2626] text-white'
+                              : 'bg-[#060A24] border-white/15 text-zinc-300 hover:border-white/30'
                           }`}
                         >
                           {label}
@@ -532,12 +532,12 @@ export function BookingSection({
                       );
                     })}
                   </div>
-                  {errors.platforms && <p className="text-xs font-medium text-red-600">{errors.platforms}</p>}
+                  {errors.platforms && <p className="text-xs text-[#F87171]">{errors.platforms}</p>}
                 </div>
 
                 {/* Additional notes */}
                 <div className="space-y-1.5">
-                  <label htmlFor="booking-notes" className="block text-xs font-semibold text-slate-700">
+                  <label htmlFor="booking-notes" className="block text-xs font-medium text-zinc-300">
                     {lang === 'mr'
                       ? 'अतिरिक्त माहिती (वेळ, कॅमेरे किंवा ग्राफिक्सची गरज)'
                       : 'Additional Details (Timings, Camera Count, Graphics Needs)'}
@@ -552,13 +552,13 @@ export function BookingSection({
                         ? 'उदा. सकाळी 9 ते सायंकाळी 6, 2 कॅमेरे आणि LED आउटपुट हवे आहे...'
                         : 'e.g. 9 AM to 6 PM coverage, 2 cameras, custom scoreboard or LED screen feed...'
                     }
-                    className="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#EA580C] focus:ring-2 focus:ring-orange-100 resize-none"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#060A24] border border-white/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#FACC15] resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-5 text-sm font-bold text-white bg-gradient-to-b from-[#FF8C00] to-[#EA580C] hover:brightness-105 rounded-xl shadow-[0_8px_20px_rgba(234,88,12,0.28)] transition-all text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+                  className="btn-primary-pro w-full py-3.5 px-5 text-sm font-bold rounded-xl text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] focus-visible:ring-offset-2 focus-visible:ring-offset-[#121216]"
                 >
                   {lang === 'mr'
                     ? 'बुकिंग विनंती तयार करा'

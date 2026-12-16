@@ -1,66 +1,9 @@
-interface HomeAnimatedBackgroundProps {
-  variant?: 'orange-white' | 'navy';
-}
-
 /**
- * Star Event Live Stage Background.
- * Supports crisp Orange & White broadcast backdrop for the Home Page
- * and Deep Midnight Navy & Electric Royal Blue for internal studio/other routes.
+ * Star Event Live Deep Midnight Navy & Electric Royal Blue Stage Background.
+ * Unified dark-navy broadcast backdrop matching the Login Dashboard theme
+ * (#020826 / #040D36 / #081856 / #1A75FF electric royal blue glows).
  */
-export function HomeAnimatedBackground({
-  variant = 'navy',
-}: HomeAnimatedBackgroundProps) {
-  if (variant === 'orange-white') {
-    return (
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-white [contain:strict]"
-      >
-        {/* 1. Crisp White Canvas with Soft Sunlit Orange Wash */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(ellipse 92% 42% at 50% -4%, rgba(255, 140, 0, 0.14) 0%, rgba(255, 184, 77, 0.08) 38%, rgba(255, 255, 255, 0) 75%), radial-gradient(ellipse 60% 42% at 92% 24%, rgba(234, 88, 12, 0.07) 0%, rgba(255, 255, 255, 0) 68%), radial-gradient(ellipse 64% 48% at 8% 76%, rgba(251, 146, 60, 0.08) 0%, rgba(255, 255, 255, 0) 70%), linear-gradient(180deg, #FFFBF7 0%, #FFFFFF 36%, #FFFDFB 74%, #FFF7ED 100%)',
-          }}
-        />
-
-        {/* 2. Subtle Warm Orange Halftone Dot Texture */}
-        <div
-          className="absolute inset-0 opacity-[0.22]"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at center, rgba(234, 88, 12, 0.18) 1.1px, transparent 1.4px)',
-            backgroundSize: '26px 26px',
-          }}
-        />
-
-        {/* 3. Subtle Geometric Warm Orange Diamond Lattice */}
-        <div className="absolute inset-0 opacity-[0.07]">
-          <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <pattern
-                id="star-orange-diamond-lattice"
-                width="76"
-                height="76"
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d="M38 4 L72 38 L38 72 L4 38 Z"
-                  fill="none"
-                  stroke="rgba(234, 88, 12, 0.55)"
-                  strokeWidth="0.9"
-                />
-                <circle cx="38" cy="38" r="1.4" fill="rgba(255, 140, 0, 0.75)" />
-              </pattern>
-            </defs>
-            <rect width="100%" height="100%" fill="url(#star-orange-diamond-lattice)" />
-          </svg>
-        </div>
-      </div>
-    );
-  }
-
+export function HomeAnimatedBackground() {
   return (
     <div
       aria-hidden="true"

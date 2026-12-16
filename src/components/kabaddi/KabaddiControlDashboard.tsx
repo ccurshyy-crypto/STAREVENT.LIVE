@@ -1737,8 +1737,8 @@ export function KabaddiControlDashboard({
     <div
       className={
         embedded
-          ? 'keep-light-surface rounded-2xl bg-[#FFF8F1] p-1.5 sm:p-4 text-black overflow-x-clip'
-          : 'keep-light-surface min-h-screen bg-[#FFF8F1] py-2 sm:py-6 px-1.5 sm:px-5 lg:px-6 text-black overflow-x-clip'
+          ? 'rounded-2xl bg-[#FFF8F1] p-1.5 sm:p-4 text-slate-900 overflow-x-clip'
+          : 'min-h-screen bg-[#FFF8F1] py-2 sm:py-6 px-1.5 sm:px-5 lg:px-6 text-slate-900 overflow-x-clip'
       }
     >
       {/* Hidden file input for Load Game */}

@@ -111,25 +111,25 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
     <section
       id="featured-advertisement"
       aria-label="Advertise"
-      className="py-10 sm:py-16 lg:py-20 border-b border-orange-200/80 bg-[#FFFBF7]"
+      className="py-10 sm:py-16 lg:py-20 border-b border-white/10"
       onMouseEnter={handleDesktopMouseEnter}
       onMouseLeave={() => setIsPaused(false)}
     >
       <div className="max-w-4xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-8">
         {/* BIG BOLD ADVERTISE HEADING */}
-        <h2 className="font-display text-3xl sm:text-5xl md:text-6xl font-black text-center tracking-[0.08em] uppercase text-[#EA580C]">
+        <h2 className="font-display text-3xl sm:text-5xl md:text-6xl font-black text-center tracking-[0.08em] uppercase text-[#FFE600] drop-shadow-[0_4px_20px_rgba(0,0,0,0.65)]">
           ADVERTISE
         </h2>
 
         {/* SINGLE BIG AUTO-CHANGING BANNER SHOWCASE */}
-        <div className="bg-white border border-orange-200 rounded-2xl p-2.5 sm:p-5 shadow-[0_18px_48px_rgba(15,23,42,0.08)] space-y-4 sm:space-y-5">
+        <div className="bg-[#0A1033]/92 border border-[#FFE600]/40 rounded-2xl p-2.5 sm:p-5 shadow-[0_24px_60px_rgba(0,0,0,0.65)] space-y-4 sm:space-y-5">
           {/* Rotating Single Image Stage */}
-          <div className="relative group rounded-xl overflow-hidden bg-[#FFF7ED] border border-orange-100">
+          <div className="relative group rounded-xl overflow-hidden bg-[#070B28] border border-white/15">
             <button
               type="button"
               onClick={() => setLightboxOpen(true)}
               aria-label="View full advertisement banner"
-              className="relative block w-full aspect-[4/5] sm:aspect-[4/4] md:aspect-[16/13] max-h-[680px] mx-auto bg-[#FFF7ED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="relative block w-full aspect-[4/5] sm:aspect-[4/4] md:aspect-[16/13] max-h-[680px] mx-auto bg-[#070B28] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
               {AD_BANNERS.map((slide, idx) => {
                 const isCurrent = idx === activeIndex;
@@ -154,7 +154,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               })}
 
               {/* Full View icon corner hint */}
-              <span className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-white/95 border border-orange-200 text-[#EA580C] shadow-sm">
+              <span className="pointer-events-none absolute top-3 right-3 z-20 inline-flex items-center justify-center w-9 h-9 rounded-lg bg-black/75 border border-white/20 text-[#FACC15]">
                 <Maximize2 className="w-4 h-4" aria-hidden="true" />
               </span>
             </button>
@@ -164,7 +164,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               type="button"
               onClick={goPrev}
               aria-label="Previous advertisement"
-              className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 hover:bg-[#FFF7ED] border border-orange-200 text-slate-800 hover:text-[#EA580C] shadow-md flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="absolute left-2.5 sm:left-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/75 hover:bg-black border border-white/25 text-white hover:text-[#FACC15] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
               <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -172,13 +172,13 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               type="button"
               onClick={goNext}
               aria-label="Next advertisement"
-              className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/95 hover:bg-[#FFF7ED] border border-orange-200 text-slate-800 hover:text-[#EA580C] shadow-md flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 z-20 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-black/75 hover:bg-black border border-white/25 text-white hover:text-[#FACC15] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]"
             >
               <ChevronRight className="w-5 h-5" aria-hidden="true" />
             </button>
 
             {/* Slide Progress Dots */}
-            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 border border-orange-200 shadow-sm">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/75 border border-white/15">
               {AD_BANNERS.map((s, idx) => (
                 <button
                   key={s.id}
@@ -186,7 +186,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
                   onClick={() => setActiveIndex(idx)}
                   aria-label={`Show advertisement ${idx + 1}`}
                   className={`h-2 rounded-full transition-all duration-300 ${
-                    idx === activeIndex ? 'w-7 bg-[#EA580C]' : 'w-2.5 bg-orange-200 hover:bg-orange-400'
+                    idx === activeIndex ? 'w-7 bg-[#FACC15]' : 'w-2.5 bg-white/40 hover:bg-white/70'
                   }`}
                 />
               ))}
@@ -204,13 +204,13 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
                 <a
                   key={phone.display}
                   href={phone.href}
-                  className={`btn-primary-pro w-full sm:w-auto min-h-[50px] sm:min-h-[54px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl font-mono font-black text-white tracking-wide tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] ${
+                  className={`btn-primary-pro w-full sm:w-auto min-h-[50px] sm:min-h-[54px] inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl font-mono font-black text-white tracking-wide tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15] ${
                     activeSlide.phones.length > 1
                       ? 'px-2.5 sm:px-5 py-2.5 sm:py-3 text-sm min-[400px]:text-base sm:text-xl'
                       : 'px-4 sm:px-6 py-2.5 sm:py-3 text-lg sm:text-2xl'
                   }`}
                 >
-                  <Phone className="w-4 h-4 sm:w-6 sm:h-6 text-white shrink-0" aria-hidden="true" />
+                  <Phone className="w-4 h-4 sm:w-6 sm:h-6 text-[#FACC15] shrink-0" aria-hidden="true" />
                   <span className="truncate">{phone.display}</span>
                 </a>
               ))}
@@ -220,9 +220,9 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               href={activeSlide.instagram.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-glass-pro w-full sm:w-auto min-h-[50px] sm:min-h-[54px] inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-display text-base sm:text-2xl font-black text-slate-900 tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] min-w-0"
+              className="btn-gold-pro w-full sm:w-auto min-h-[50px] sm:min-h-[54px] inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 sm:py-3 rounded-xl font-display text-base sm:text-2xl font-black text-black tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white min-w-0"
             >
-              <Instagram className="w-5 h-5 sm:w-6 sm:h-6 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <Instagram className="w-5 h-5 sm:w-6 sm:h-6 text-[#9D174D] shrink-0" aria-hidden="true" />
               <span className="truncate">{activeSlide.instagram.handle}</span>
             </a>
           </div>
@@ -236,7 +236,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
           aria-modal="true"
           aria-label="Full Advertisement Banner"
           onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -246,7 +246,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               type="button"
               onClick={() => setLightboxOpen(false)}
               aria-label="Close advertisement preview"
-              className="absolute top-2 right-2 sm:-top-3 sm:-right-3 z-20 w-10 h-10 rounded-full bg-[#EA580C] hover:bg-[#C2410C] text-white flex items-center justify-center shadow-xl"
+              className="absolute top-2 right-2 sm:-top-3 sm:-right-3 z-20 w-10 h-10 rounded-full bg-[#DC2626] text-white flex items-center justify-center shadow-xl"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -255,7 +255,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
               src={activeSlide.imagePath}
               alt={activeSlide.imageAlt}
               referrerPolicy="no-referrer"
-              className="max-h-[82vh] w-auto max-w-full rounded-xl border-2 border-orange-300 bg-white object-contain"
+              className="max-h-[82vh] w-auto max-w-full rounded-xl border border-[#FACC15]/40 object-contain"
             />
           </div>
         </div>

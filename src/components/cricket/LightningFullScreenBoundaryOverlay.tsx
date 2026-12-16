@@ -55,16 +55,11 @@ function markSeenBoundaryKey(eventKey: string): void {
 }
 
 export function isLightningPremierTheme(
-  state: CricketSuiteState | null | undefined,
-  carbonRedUnlocked = true
+  state: CricketSuiteState | null | undefined
 ): boolean {
   if (!state) return false;
   if (state.user?.customThemeColors?.enabled) return false;
-  if (state.user?.userTheme === LIGHTNING_PREMIER_THEME_ID) return true;
-  if (state.user?.userTheme === 'carbon-red-pro' && carbonRedUnlocked === false) {
-    return true;
-  }
-  return false;
+  return state.user?.userTheme === LIGHTNING_PREMIER_THEME_ID;
 }
 
 interface ActiveBoundaryPlayback {
@@ -76,7 +71,6 @@ interface ActiveBoundaryPlayback {
 interface LightningFullScreenBoundaryOverlayProps {
   state: CricketSuiteState | null;
   matchId?: string;
-  carbonRedUnlocked?: boolean;
   /**
    * When `false` (default in vMix / OBS `/overlay`), renders `fixed inset-0 w-screen h-screen`
    * (100vw x 100vh / 1920x1080) at the highest z-index above the bottom scorebar.
@@ -89,7 +83,6 @@ export const LightningFullScreenBoundaryOverlay = memo(
   function LightningFullScreenBoundaryOverlay({
     state,
     matchId,
-    carbonRedUnlocked = true,
     contained = false,
   }: LightningFullScreenBoundaryOverlayProps) {
     const [playback, setPlayback] = useState<ActiveBoundaryPlayback | null>(null);
@@ -112,7 +105,7 @@ export const LightningFullScreenBoundaryOverlay = memo(
     const isExpired = Boolean(activeTournament && isTournamentExpired(activeTournament));
 
     // Strict theme gate: active synced theme MUST be "Lightning Premier Theme" (`lightning-pro`)
-    const isLightningActive = !isExpired && isLightningPremierTheme(state, carbonRedUnlocked);
+    const isLightningActive = !isExpired && isLightningPremierTheme(state);
 
     const hasState = Boolean(state);
     const activeTransition = state?.overlay?.activeTransition ?? null;

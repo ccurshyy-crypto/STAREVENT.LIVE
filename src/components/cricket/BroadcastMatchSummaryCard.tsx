@@ -334,7 +334,7 @@ export function BroadcastMatchSummaryCard({
 
   return (
     <div
-      className="match-summary-broadcast-card keep-light-surface w-full rounded-2xl overflow-hidden border-2 border-sky-400/70 shadow-[0_24px_60px_rgba(4,16,58,0.45)] select-none bg-[#F1F5F9] text-black"
+      className="match-summary-broadcast-card w-full rounded-2xl overflow-hidden border-2 border-sky-400/70 shadow-[0_24px_60px_rgba(4,16,58,0.45)] select-none bg-[#F1F5F9]"
     >
       {/* 1. INTERNATIONAL BROADCAST HEADER: BLUE & CYAN GRADIENT */}
       <div

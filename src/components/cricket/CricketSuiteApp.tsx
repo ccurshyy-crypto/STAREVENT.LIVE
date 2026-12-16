@@ -38,7 +38,6 @@ import {
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { useCricketSuiteStore } from '../../hooks/useCricketSuiteStore';
-import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 import { SidebarRoute } from '../../types/cricketSuite';
 import { CricketHomeView } from './CricketHomeView';
 import { MatchListView } from './MatchListView';
@@ -89,30 +88,6 @@ export function CricketSuiteApp({
     session.label || undefined,
     getSessionCloudUserKey(session)
   );
-
-  const themeUnlockRoomId = canonicalRoomId || uid;
-  const {
-    loading: qrUnlocksLoading,
-    isThemeActive: isQrThemeActive,
-  } = useThemeQrUnlocks(themeUnlockRoomId);
-
-  const isCarbonRedUnlocked = !qrUnlocksLoading && isQrThemeActive('carbon-red-pro');
-
-  useEffect(() => {
-    if (loadStatus !== 'ready' || qrUnlocksLoading) return;
-    if (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) {
-      updateState((prev) => {
-        if (prev.user.userTheme !== 'carbon-red-pro') return prev;
-        return {
-          ...prev,
-          user: {
-            ...prev.user,
-            userTheme: 'lightning-pro',
-          },
-        };
-      });
-    }
-  }, [loadStatus, qrUnlocksLoading, isCarbonRedUnlocked, state.user.userTheme, updateState]);
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
     () => [
@@ -380,25 +355,15 @@ export function CricketSuiteApp({
     }
   }, [activeRoute, activeTournament]);
 
-  const isHomeWhiteOrange = activeRoute === 'home';
-
   const navItemClass = (isActive: boolean) =>
     `w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide transition-all ${
       isActive
         ? 'wo-btn-active text-white'
-        : isHomeWhiteOrange
-          ? 'text-black hover:text-[#EA580C] hover:bg-[#FFF3E0]'
-          : 'text-white hover:text-white hover:bg-[#1A75FF]/25'
+        : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/18'
     }`;
 
   const renderSidebarContent = (isMobileDrawer: boolean) => (
-    <div
-      className={`flex flex-col h-full shadow-lg border-r ${
-        isHomeWhiteOrange
-          ? 'bg-white text-black border-orange-200/80'
-          : 'bg-[#050E36] text-white border-[#3B82F6]/20'
-      }`}
-    >
+    <div className="flex flex-col h-full bg-[#050E36] text-white shadow-lg border-r border-[#3B82F6]/20">
       {/* Brand Header */}
       <div className="px-4 py-4 wo-header flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -407,18 +372,10 @@ export function CricketSuiteApp({
               src={state.user.channelLogoUrl}
               alt={state.user.channelTitle}
               referrerPolicy="no-referrer"
-              className={`w-10 h-10 rounded-lg object-cover border-2 shrink-0 ${
-                isHomeWhiteOrange ? 'border-white/80' : 'border-[#60A5FA]/70'
-              }`}
+              className="w-10 h-10 rounded-lg object-cover border-2 border-[#60A5FA]/70 shrink-0"
             />
           ) : (
-            <div
-              className={`w-10 h-10 rounded-lg flex items-center justify-center font-display font-black text-sm shadow-sm shrink-0 ${
-                isHomeWhiteOrange
-                  ? 'bg-white text-[#EA580C] border border-orange-200'
-                  : 'bg-[#1A75FF] text-white border border-[#93C5FD]/50'
-              }`}
-            >
+            <div className="w-10 h-10 rounded-lg bg-[#1A75FF] text-white border border-[#93C5FD]/50 flex items-center justify-center font-display font-black text-sm shadow-sm shrink-0">
               SE
             </div>
           )}
@@ -426,11 +383,7 @@ export function CricketSuiteApp({
             <p className="font-display font-bold text-sm text-white truncate">
               {toSafeText(state.user.channelTitle, 'STAR EVENT LIVE') || 'STAR EVENT LIVE'}
             </p>
-            <p
-              className={`text-[11px] font-mono truncate ${
-                isHomeWhiteOrange ? 'text-orange-50' : 'text-[#93C5FD]'
-              }`}
-            >
+            <p className="text-[11px] font-mono text-[#93C5FD] truncate">
               UID: {toSafeText(uid, '')}
             </p>
           </div>
@@ -450,9 +403,7 @@ export function CricketSuiteApp({
       {/* Navigation Links */}
       <nav
         aria-label="Cricket Tournament Navigation"
-        className={`flex-1 overflow-y-auto px-3 py-3 space-y-1 ${
-          isHomeWhiteOrange ? 'bg-white' : 'bg-[#050E36]'
-        }`}
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-1 bg-[#050E36]"
       >
         <button
           type="button"
@@ -470,11 +421,7 @@ export function CricketSuiteApp({
         >
           <Tv
             className={`w-4 h-4 shrink-0 ${
-              activeRoute === 'kabaddi'
-                ? 'text-white'
-                : isHomeWhiteOrange
-                  ? 'text-[#FF8C00]'
-                  : 'text-[#60A5FA]'
+              activeRoute === 'kabaddi' ? 'text-white' : 'text-[#60A5FA]'
             }`}
             aria-hidden="true"
           />
@@ -488,11 +435,7 @@ export function CricketSuiteApp({
         >
           <Gavel
             className={`w-4 h-4 shrink-0 ${
-              activeRoute === 'tournament-auction'
-                ? 'text-white'
-                : isHomeWhiteOrange
-                  ? 'text-[#FF8C00]'
-                  : 'text-[#60A5FA]'
+              activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#60A5FA]'
             }`}
             aria-hidden="true"
           />
@@ -508,12 +451,8 @@ export function CricketSuiteApp({
               activeRoute === 'tournament' ||
               activeRoute === 'tournament-groups' ||
               activeRoute === 'tournament-teams'
-                ? isHomeWhiteOrange
-                  ? 'bg-[#FFF3E0] text-[#EA580C] border border-[#FF8C00]/45'
-                  : 'bg-[#1A75FF]/20 text-[#93C5FD] border border-[#3B82F6]/45'
-                : isHomeWhiteOrange
-                  ? 'text-slate-700 hover:text-[#EA580C] hover:bg-[#FFF3E0]'
-                  : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/15'
+                ? 'bg-[#1A75FF]/20 text-[#93C5FD] border border-[#3B82F6]/45'
+                : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/15'
             }`}
           >
             <span className="flex items-center gap-3">
@@ -528,11 +467,7 @@ export function CricketSuiteApp({
           </button>
 
           {tournamentMenuOpen && (
-            <div
-              className={`ml-4 pl-3 border-l-2 space-y-1 py-0.5 ${
-                isHomeWhiteOrange ? 'border-orange-200' : 'border-[#3B82F6]/35'
-              }`}
-            >
+            <div className="ml-4 pl-3 border-l-2 border-[#3B82F6]/35 space-y-1 py-0.5">
               <button
                 type="button"
                 onClick={() => navigateTo('tournament')}
@@ -639,11 +574,7 @@ export function CricketSuiteApp({
           <span>SETTING</span>
         </button>
 
-        <div
-          className={`pt-2 mt-2 border-t space-y-1 ${
-            isHomeWhiteOrange ? 'border-slate-200' : 'border-[#3B82F6]/20'
-          }`}
-        >
+        <div className="pt-2 mt-2 border-t border-[#3B82F6]/20 space-y-1">
           <button
             type="button"
             onClick={() => navigateTo('account')}
@@ -660,18 +591,9 @@ export function CricketSuiteApp({
                 setDrawerOpen(false);
                 onOpenOwnerAdmin();
               }}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-extrabold tracking-wide border shadow-sm transition-all ${
-                isHomeWhiteOrange
-                  ? 'bg-[#FFF3E0] hover:bg-[#FFE4C4] text-[#EA580C] border-[#FF8C00]/45'
-                  : 'bg-[#0A1952] hover:bg-[#12297A] text-[#93C5FD] border-[#3B82F6]/50'
-              }`}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-extrabold tracking-wide bg-[#0A1952] hover:bg-[#12297A] text-[#93C5FD] border border-[#3B82F6]/50 shadow-sm transition-all"
             >
-              <ShieldCheck
-                className={`w-4 h-4 shrink-0 ${
-                  isHomeWhiteOrange ? 'text-[#FF8C00]' : 'text-[#60A5FA]'
-                }`}
-                aria-hidden="true"
-              />
+              <ShieldCheck className="w-4 h-4 text-[#60A5FA] shrink-0" aria-hidden="true" />
               <span>ADMIN PANEL</span>
             </button>
           )}
@@ -679,11 +601,7 @@ export function CricketSuiteApp({
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide transition-all ${
-              isHomeWhiteOrange
-                ? 'text-red-600 hover:text-white hover:bg-red-600'
-                : 'text-red-300 hover:text-white hover:bg-red-600/80'
-            }`}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide text-red-300 hover:text-white hover:bg-red-600/80 transition-all"
           >
             <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>LOGOUT</span>
@@ -713,7 +631,7 @@ export function CricketSuiteApp({
             <h2 className="font-display font-bold text-lg text-white">
               Loading Your Tournament Data
             </h2>
-            <p className="text-xs sm:text-sm text-slate-100">
+            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
               Fetching your saved tournaments, teams, players, live scores, and settings from the cloud database...
             </p>
           </div>
@@ -741,7 +659,7 @@ export function CricketSuiteApp({
             <h2 className="font-display font-bold text-lg text-white">
               Could Not Load Saved Data
             </h2>
-            <p className="text-xs sm:text-sm text-slate-100">
+            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
               {loadError
                 ? toSafeErrorMessage(
                     loadError,
@@ -762,7 +680,7 @@ export function CricketSuiteApp({
             <button
               type="button"
               onClick={onBackHome}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-white text-xs sm:text-sm font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs sm:text-sm font-semibold transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Website Home</span>
@@ -775,32 +693,16 @@ export function CricketSuiteApp({
 
   return (
     <FirebaseErrorBoundary>
-    <div
-      className={`${
-        isHomeWhiteOrange
-          ? 'wo-home-light bg-[#F8FAFC] text-slate-900'
-          : 'cricket-suite-animated bg-transparent text-white'
-      } min-h-screen overflow-x-clip`}
-    >
-      {/* Dashboard Header: White & Orange on Home, Deep Midnight Navy on other tabs */}
-      <header
-        className={`sticky top-0 z-40 backdrop-blur-md px-2.5 sm:px-5 py-2.5 sm:py-3 ${
-          isHomeWhiteOrange
-            ? 'bg-white/96 text-slate-900 shadow-xs border-b border-orange-200'
-            : 'bg-[#050E36]/96 text-white shadow-md border-b border-[#3B82F6]/35'
-        }`}
-      >
+    <div className="cricket-suite-animated min-h-screen bg-transparent text-white overflow-x-clip">
+      {/* Deep Midnight Navy & Electric Royal Blue Dashboard Header */}
+      <header className="sticky top-0 z-40 bg-[#050E36]/96 backdrop-blur-md text-white shadow-md border-b border-[#3B82F6]/35 px-2.5 sm:px-5 py-2.5 sm:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu drawer"
-              className={`lg:hidden p-2 rounded-lg border transition-colors shrink-0 ${
-                isHomeWhiteOrange
-                  ? 'bg-[#FFF3E0] hover:bg-[#FFE4C4] text-[#EA580C] border-orange-200'
-                  : 'bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border-[#3B82F6]/35'
-              }`}
+              className="lg:hidden p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -809,20 +711,12 @@ export function CricketSuiteApp({
               type="button"
               onClick={() => setDesktopSidebarOpen((prev) => !prev)}
               aria-label="Toggle sidebar"
-              className={`hidden lg:inline-flex p-2 rounded-lg border transition-colors shrink-0 ${
-                isHomeWhiteOrange
-                  ? 'bg-[#FFF3E0] hover:bg-[#FFE4C4] text-[#EA580C] border-orange-200'
-                  : 'bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border-[#3B82F6]/35'
-              }`}
+              className="hidden lg:inline-flex p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <h1
-              className={`font-display font-bold text-sm sm:text-lg truncate ${
-                isHomeWhiteOrange ? 'text-slate-900' : 'text-white'
-              }`}
-            >
+            <h1 className="font-display font-bold text-sm sm:text-lg text-white truncate">
               {headerTitle}
             </h1>
           </div>
@@ -832,18 +726,9 @@ export function CricketSuiteApp({
               <button
                 type="button"
                 onClick={onOpenOwnerAdmin}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors ${
-                  isHomeWhiteOrange
-                    ? 'bg-[#FFF3E0] hover:bg-[#FFE4C4] text-[#EA580C] border-[#FF8C00]/45'
-                    : 'bg-[#0A1952] hover:bg-[#132B7F] text-[#93C5FD] border-[#3B82F6]/50'
-                }`}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0A1952] hover:bg-[#132B7F] text-[#93C5FD] border border-[#3B82F6]/50 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
               >
-                <ShieldCheck
-                  className={`w-3.5 h-3.5 shrink-0 ${
-                    isHomeWhiteOrange ? 'text-[#FF8C00]' : 'text-[#60A5FA]'
-                  }`}
-                  aria-hidden="true"
-                />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
                 <span>Admin Panel</span>
               </button>
             )}
@@ -861,16 +746,10 @@ export function CricketSuiteApp({
         </div>
       </header>
 
-      {/* Main Content Layout */}
+      {/* Main Content Layout: Deep Midnight Navy Sidebar + Unified Navy Stage */}
       <div className="flex min-h-[calc(100vh-56px)]">
         {desktopSidebarOpen && (
-          <aside
-            className={`hidden lg:block w-64 shrink-0 border-r ${
-              isHomeWhiteOrange
-                ? 'border-orange-200/80 bg-white'
-                : 'border-[#3B82F6]/25 bg-[#050E36]'
-            }`}
-          >
+          <aside className="hidden lg:block w-64 shrink-0 border-r border-[#3B82F6]/25 bg-[#050E36]">
             <div className="sticky top-[60px] h-[calc(100vh-60px)]">
               {renderSidebarContent(false)}
             </div>
@@ -1007,7 +886,6 @@ export function CricketSuiteApp({
                   <SidebarToolsViews
                     route={activeRoute}
                     state={state}
-                    roomUserId={themeUnlockRoomId}
                     initialAccountTab={accountTab}
                     updateState={updateState}
                     onResetDemoData={() => {
@@ -1047,11 +925,7 @@ export function CricketSuiteApp({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className={`relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r ${
-                isHomeWhiteOrange
-                  ? 'border-orange-200 bg-white'
-                  : 'border-[#3B82F6]/30 bg-[#050E36]'
-              }`}
+              className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r border-slate-200 bg-white"
             >
               {renderSidebarContent(true)}
             </motion.div>

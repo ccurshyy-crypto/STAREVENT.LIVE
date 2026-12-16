@@ -1227,93 +1227,6 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   background: rgba(26, 117, 255, 0.28);
 }
 
-/* =========================================================================
-   PUBLIC HOME PAGE — CRISP ORANGE & WHITE BUTTONS, CARDS & HEADERS
-   ========================================================================= */
-.home-orange-white .btn-primary-pro {
-  background: linear-gradient(180deg, #ff9914 0%, #ff7a00 54%, #ea580c 100%);
-  border: 1px solid rgba(255, 237, 213, 0.55);
-  color: #ffffff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 8px 20px -6px rgba(234, 88, 12, 0.52);
-}
-
-.home-orange-white .btn-primary-pro:hover {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 12px 26px -6px rgba(234, 88, 12, 0.65);
-}
-
-.home-orange-white .btn-gold-pro {
-  background: linear-gradient(180deg, #ffa01a 0%, #ff8000 54%, #ea580c 100%);
-  border: 1px solid rgba(255, 237, 213, 0.65);
-  color: #ffffff !important;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 8px 20px -6px rgba(234, 88, 12, 0.5);
-}
-
-.home-orange-white .btn-gold-pro:hover {
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 12px 26px -6px rgba(234, 88, 12, 0.66);
-}
-
-.home-orange-white .btn-glass-pro {
-  background: #ffffff;
-  border: 1.5px solid #fed7aa;
-  color: #c2410c;
-  backdrop-filter: none;
-  box-shadow: 0 2px 8px -2px rgba(234, 88, 12, 0.12);
-}
-
-.home-orange-white .btn-glass-pro:hover {
-  background: #fff7ed;
-  border-color: #ff8c00;
-  color: #9a3412;
-  box-shadow: 0 8px 18px -6px rgba(234, 88, 12, 0.22);
-}
-
-.home-orange-white .overlay-home-card {
-  background: #ffffff;
-  border: 1px solid #fed7aa;
-  color: #0f172a;
-  box-shadow: 0 14px 32px -14px rgba(15, 23, 42, 0.12);
-}
-
-.home-orange-white .overlay-home-header {
-  background: linear-gradient(105deg, #ff9914 0%, #ff7a00 54%, #ea580c 100%);
-  border-bottom: 1px solid rgba(234, 88, 12, 0.35);
-  color: #ffffff;
-}
-
-.home-orange-white .overlay-home-header::after {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.24) 50%,
-    transparent 100%
-  );
-}
-
-.home-orange-white .studio-strip-animated-bg {
-  background: linear-gradient(105deg, #fff7ed 0%, #ffffff 50%, #fff7ed 100%);
-}
-
-.home-orange-white .topbar-beam-sweep {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 140, 0, 0.15) 0%,
-    rgba(255, 140, 0, 0.85) 35%,
-    rgba(234, 88, 12, 0.95) 50%,
-    rgba(255, 140, 0, 0.85) 65%,
-    rgba(255, 140, 0, 0.15) 100%
-  );
-}
-
 /* Ultra-fast GPU-only Star Event Live Geometric Diamond & Bokeh Stage animations */
 @keyframes starPatternDrift {
   0% {
@@ -3102,282 +3015,51 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.38), 0 8px 20px -3px rgba(26, 117, 255, 0.65);
 }
 
-/* =========================================================================
-   DASHBOARD HOME PAGE & EXPLICIT LIGHT SURFACES — CRISP BLACK ON WHITE/ORANGE
-   ========================================================================= */
-.wo-home-light {
-  background: linear-gradient(180deg, #fffbf5 0%, #f8fafc 42%, #ffffff 100%);
-  color: #000000;
-}
-
-.wo-home-light .wo-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  color: #000000;
-  box-shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.12);
-}
-
-.wo-home-light .wo-header {
-  background: linear-gradient(105deg, #ff9e1b 0%, #ff8c00 55%, #ea580c 100%);
-  color: #ffffff;
-  border-bottom: 1px solid rgba(234, 88, 12, 0.35);
-}
-
-.wo-home-light .wo-header::after {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.24) 50%,
-    transparent 100%
-  );
-}
-
-.wo-home-light .wo-btn-primary {
-  background: linear-gradient(180deg, #ffa01a 0%, #ff8c00 55%, #ea580c 100%);
-  border: 1px solid rgba(255, 237, 213, 0.5);
-  color: #ffffff;
-  box-shadow: 0 6px 18px -4px rgba(234, 88, 12, 0.45);
-}
-
-.wo-home-light .wo-btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #ffae33 0%, #ff9514 55%, #f97316 100%);
-  box-shadow: 0 8px 22px -3px rgba(234, 88, 12, 0.58);
-}
-
-.wo-home-light .wo-btn-secondary {
-  background: #ffffff;
-  border: 1px solid #fed7aa;
-  color: #9a3412;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
-}
-
-.wo-home-light .wo-btn-secondary:hover:not(:disabled) {
-  background: #fff7ed;
-  border-color: #ff8c00;
-  color: #7c2d12;
-}
-
-.wo-home-light .wo-btn-soft {
-  background: #fff3e0;
-  border: 1px solid rgba(255, 140, 0, 0.38);
-  color: #c2410c;
-}
-
-.wo-home-light .wo-btn-soft:hover:not(:disabled) {
-  background: #ffe4c4;
-  border-color: #ff8c00;
-  color: #9a3412;
-}
-
-.wo-home-light .wo-btn-active {
-  background: linear-gradient(135deg, #ff9e1b 0%, #ea580c 100%);
-  border: 1.5px solid #ff8c00;
-  color: #ffffff;
-  box-shadow: 0 6px 18px -3px rgba(234, 88, 12, 0.42);
-}
-
-/* Crisp black text across light cards, white home sections, and preserved light panels */
-.wo-home-light .text-slate-900:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.wo-home-light .text-slate-800:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.wo-home-light .text-slate-700:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.wo-home-light .text-slate-600:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.wo-home-light .text-slate-500:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.wo-home-light .text-slate-400:not(.wo-header *):not(.wo-btn-primary *):not(.wo-btn-active *):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-900:not(.text-white):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-800:not(.text-white):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-700:not(.text-white):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-600:not(.text-white):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-500:not(.text-white):not([data-scoreboard-preview] *),
-.keep-light-surface .text-slate-400:not(.text-white):not([data-scoreboard-preview] *) {
-  color: #000000;
-}
-
-.wo-home-light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-scoreboard-preview] *),
-.wo-home-light select:not([data-scoreboard-preview] *),
-.wo-home-light textarea:not([data-scoreboard-preview] *),
-.keep-light-surface input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-scoreboard-preview] *),
-.keep-light-surface select:not([data-scoreboard-preview] *),
-.keep-light-surface textarea:not([data-scoreboard-preview] *) {
-  background-color: #ffffff;
-  color: #000000;
-}
-
-.wo-home-light input::placeholder,
-.wo-home-light textarea::placeholder,
-.keep-light-surface input::placeholder,
-.keep-light-surface textarea::placeholder {
-  color: #334155;
-  opacity: 1;
-}
-
 /* Unified Deep Midnight Navy & Electric Royal Blue Dashboard Surface Layer
-   Applies crisp white text on every dark dashboard surface without altering
-   live OBS/vMix broadcast scoreboards or .keep-light-surface panels */
+   Applies across every dashboard tab without altering live OBS/vMix broadcast scoreboards */
 .cricket-suite-animated {
   background: transparent;
-  color: #ffffff;
+  color: #f8fafc;
 }
 
-.cricket-suite-animated .bg-white:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-white\/95:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-white\/90:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-white\/80:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.cricket-suite-animated .bg-white:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #071240;
-  color: #ffffff;
+  color: #f8fafc;
 }
 
-.cricket-suite-animated .bg-slate-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-50\/50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-50\/60:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-50\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-50\/80:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-100\/75:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-slate-200:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.cricket-suite-animated .bg-slate-50:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .bg-slate-50\/70:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .bg-slate-100:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #0a1852;
+  color: #e2eeff;
+}
+
+.cricket-suite-animated .border-slate-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .border-slate-300:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .divide-slate-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *) > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(59, 130, 246, 0.24);
+}
+
+.cricket-suite-animated .text-slate-900:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .text-slate-800:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   color: #ffffff;
 }
 
-.cricket-suite-animated .bg-\[\#FFFBF5\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFFBF7\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF8F0\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF8F1\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF3E0\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF3E0\]\/55:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF3E0\]\/60:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF3E0\]\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF3E0\]\/75:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-\[\#FFF7ED\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-orange-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-orange-50\/50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-orange-50\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-orange-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  background-color: #0b1b5b;
-  color: #ffffff;
+.cricket-suite-animated .text-slate-700:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .text-slate-600:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #cbd5e1;
 }
 
-.cricket-suite-animated .bg-emerald-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-emerald-50\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-emerald-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  background-color: rgba(6, 78, 59, 0.65);
-  color: #ecfdf5;
+.cricket-suite-animated .text-slate-500:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #93a8cf;
 }
 
-.cricket-suite-animated .bg-amber-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-amber-50\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-amber-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  background-color: rgba(120, 53, 15, 0.65);
-  color: #fef3c7;
-}
-
-.cricket-suite-animated .bg-red-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-red-50\/70:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-red-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  background-color: rgba(127, 29, 29, 0.68);
-  color: #fee2e2;
-}
-
-.cricket-suite-animated .bg-indigo-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-blue-50:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .bg-blue-100:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  background-color: rgba(30, 58, 138, 0.65);
-  color: #eff6ff;
-}
-
-.cricket-suite-animated .hover\:bg-slate-50:hover:not(.keep-light-surface):not([data-scoreboard-preview] *),
-.cricket-suite-animated .hover\:bg-slate-50\/70:hover:not(.keep-light-surface):not([data-scoreboard-preview] *),
-.cricket-suite-animated .hover\:bg-slate-100:hover:not(.keep-light-surface):not([data-scoreboard-preview] *),
-.cricket-suite-animated .hover\:bg-slate-200:hover:not(.keep-light-surface):not([data-scoreboard-preview] *),
-.cricket-suite-animated .hover\:bg-\[\#FFFBF5\]:hover:not(.keep-light-surface):not([data-scoreboard-preview] *) {
-  background-color: #10246e;
-}
-
-.cricket-suite-animated .border-slate-100:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .border-slate-200:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .border-slate-300:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .divide-slate-100:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) > :not([hidden]) ~ :not([hidden]),
-.cricket-suite-animated .divide-slate-200:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) > :not([hidden]) ~ :not([hidden]) {
-  border-color: rgba(59, 130, 246, 0.26);
-}
-
-.cricket-suite-animated .text-black:not(.keep-light-surface):not(.keep-light-surface *):not(.bg-amber-300):not(.bg-amber-400):not(.bg-yellow-300):not(.bg-yellow-400):not(.bg-\[\#FFD700\]):not(.bg-\[\#F59E0B\]):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-950:not(.keep-light-surface):not(.keep-light-surface *):not(.bg-amber-300):not(.bg-amber-400):not(.bg-yellow-300):not(.bg-yellow-400):not(.bg-\[\#FFD700\]):not(.bg-\[\#F59E0B\]):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-900:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-800:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-\[\#0A1C4E\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-\[\#0B132B\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-zinc-900:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  color: #ffffff;
-}
-
-.cricket-suite-animated .text-slate-700:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-600:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-500:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-400:not(.keep-light-surface):not(.keep-light-surface *):not(input):not(select):not(textarea):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-zinc-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-zinc-600:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-zinc-500:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-zinc-400:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  color: #f1f5f9;
-}
-
-.cricket-suite-animated .text-emerald-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-emerald-800:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
-  color: #6ee7b7;
-}
-
-.cricket-suite-animated .text-amber-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-amber-800:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-amber-900:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
-  color: #fde68a;
-}
-
-.cricket-suite-animated .text-red-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-red-800:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-red-900:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
-  color: #fca5a5;
-}
-
-.cricket-suite-animated .text-indigo-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-blue-700:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-blue-800:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-\[\#C2410C\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
-  color: #93c5fd;
-}
-
-/* Light form controls inside dashboard stay crisp black-on-white; explicit dark controls stay white-on-dark */
-.cricket-suite-animated input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950):not(.bg-\[\#071240\]):not(.bg-\[\#0A1852\]):not([data-scoreboard-preview] *),
-.cricket-suite-animated select:not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950):not(.bg-\[\#071240\]):not(.bg-\[\#0A1852\]):not([data-scoreboard-preview] *),
-.cricket-suite-animated textarea:not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950):not(.bg-\[\#071240\]):not(.bg-\[\#0A1852\]):not([data-scoreboard-preview] *) {
-  background-color: #ffffff;
-  color: #000000;
-  border-color: rgba(96, 165, 250, 0.45);
-}
-
-.cricket-suite-animated input:not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950):not(.bg-\[\#071240\]):not(.bg-\[\#0A1852\])::placeholder,
-.cricket-suite-animated textarea:not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950):not(.bg-\[\#071240\]):not(.bg-\[\#0A1852\])::placeholder {
-  color: #475569;
-  opacity: 1;
-}
-
-.cricket-suite-animated select:not(.bg-\[\#0F1522\]):not(.bg-\[\#1A2234\]):not(.bg-\[\#0B1120\]):not(.bg-slate-900):not(.bg-slate-950) option {
-  background-color: #ffffff;
-  color: #000000;
-}
-
-.cricket-suite-animated select.bg-\[\#0F1522\],
-.cricket-suite-animated select.bg-\[\#1A2234\],
-.cricket-suite-animated input.bg-\[\#0F1522\],
-.cricket-suite-animated input.bg-\[\#1A2234\],
-.cricket-suite-animated textarea.bg-\[\#0F1522\],
-.cricket-suite-animated textarea.bg-\[\#1A2234\] {
-  color: #ffffff;
-}
-
-.cricket-suite-animated select.bg-\[\#0F1522\] option,
-.cricket-suite-animated select.bg-\[\#1A2234\] option {
-  background-color: #0f1522;
-  color: #ffffff;
+.cricket-suite-animated input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-scoreboard-preview] *),
+.cricket-suite-animated select:not([data-scoreboard-preview] *),
+.cricket-suite-animated textarea:not([data-scoreboard-preview] *) {
+  background-color: #edf2fa;
+  color: #0b132b;
+  border-color: rgba(96, 165, 250, 0.4);
 }
 
 .cricket-suite-animated input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
@@ -3387,15 +3069,20 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   box-shadow: 0 0 0 2px rgba(26, 117, 255, 0.28);
 }
 
-.cricket-suite-animated .text-\[\#FF8C00\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-\[\#E87500\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .text-\[\#EA580C\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
+.cricket-suite-animated .text-\[\#FF8C00\]:not([data-scoreboard-preview] *),
+.cricket-suite-animated .text-\[\#E87500\]:not([data-scoreboard-preview] *),
+.cricket-suite-animated .text-\[\#EA580C\]:not([data-scoreboard-preview] *) {
   color: #60a5fa;
 }
 
-.cricket-suite-animated .border-\[\#FF8C00\]:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .border-\[\#FF8C00\]\/30:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *),
-.cricket-suite-animated .border-\[\#FF8C00\]\/40:not(.keep-light-surface):not(.keep-light-surface *):not([data-scoreboard-preview] *) {
+.cricket-suite-animated .bg-\[\#FFF3E0\]:not([data-scoreboard-preview] *),
+.cricket-suite-animated .bg-\[\#FFF7ED\]:not([data-scoreboard-preview] *) {
+  background-color: rgba(26, 117, 255, 0.16);
+}
+
+.cricket-suite-animated .border-\[\#FF8C00\]:not([data-scoreboard-preview] *),
+.cricket-suite-animated .border-\[\#FF8C00\]\/30:not([data-scoreboard-preview] *),
+.cricket-suite-animated .border-\[\#FF8C00\]\/40:not([data-scoreboard-preview] *) {
   border-color: rgba(59, 130, 246, 0.45);
 }
 
@@ -4556,70 +4243,44 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   background-color: rgba(6, 17, 61, 0.94) !important;
 }
 
-.site-animated-ui .bg-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .bg-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #1a75ff !important;
 }
 
-.site-animated-ui .hover\:bg-\[\#E87500\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .hover\:bg-\[\#EA580C\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .hover\:bg-\[\#FF8C00\]:hover:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .hover\:bg-\[\#E87500\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .hover\:bg-\[\#EA580C\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .hover\:bg-\[\#FF8C00\]:hover:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   background-color: #2580ff !important;
 }
 
-.site-animated-ui .text-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .text-\[\#EA580C\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .text-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .text-\[\#EA580C\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   color: #60a5fa !important;
 }
 
-.site-animated-ui .border-orange-200:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .border-t-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .border-orange-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .border-t-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   border-color: rgba(59, 130, 246, 0.35) !important;
   border-top-color: #1a75ff !important;
 }
 
-.site-animated-ui .from-\[\#FF8C00\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .from-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-from: #1460e0 !important;
 }
 
-.site-animated-ui .to-\[\#EA580C\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .to-\[\#EA580C\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-to: #1a75ff !important;
 }
 
-.site-animated-ui .via-\[\#FFE600\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .via-\[\#FFE600\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-via: #60a5fa !important;
 }
 
-.site-animated-ui .to-\[\#EF1A1A\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui .from-\[\#EF1A1A\]:not(.wo-home-light *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.site-animated-ui .to-\[\#EF1A1A\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.site-animated-ui .from-\[\#EF1A1A\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
   --tw-gradient-from: #1460e0 !important;
   --tw-gradient-to: #1a75ff !important;
 }
-
-/* Global Site-Wide High Contrast Guard:
-   - White/light panels & inputs => sharp black text (#000000)
-   - Dark admin/landing panels => bright white text (#f8fafc) */
-.site-animated-ui:not(.wo-home-light):not(.cricket-suite-animated) .text-zinc-400:not(.bg-white *):not(.bg-slate-50 *):not(.bg-slate-100 *):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui:not(.wo-home-light):not(.cricket-suite-animated) .text-zinc-500:not(.bg-white *):not(.bg-slate-50 *):not(.bg-slate-100 *):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui:not(.wo-home-light):not(.cricket-suite-animated) .text-slate-400:not(.bg-white *):not(.bg-slate-50 *):not(.bg-slate-100 *):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui:not(.wo-home-light):not(.cricket-suite-animated) .text-slate-500:not(.bg-white *):not(.bg-slate-50 *):not(.bg-slate-100 *):not(.keep-light-surface *):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.site-animated-ui:not(.wo-home-light):not(.cricket-suite-animated) .text-blue-200\/70:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
-  color: #f1f5f9 !important;
-}
-
-.site-animated-ui input.bg-white,
-.site-animated-ui select.bg-white,
-.site-animated-ui textarea.bg-white {
-  color: #000000;
-}
-
-.site-animated-ui .bg-white:not(.cricket-suite-animated *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) .text-slate-900:not(.text-white),
-.site-animated-ui .bg-white:not(.cricket-suite-animated *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) .text-slate-800:not(.text-white),
-.site-animated-ui .bg-white:not(.cricket-suite-animated *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) .text-slate-700:not(.text-white),
-.site-animated-ui .bg-white:not(.cricket-suite-animated *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) .text-slate-600:not(.text-white),
-.site-animated-ui .bg-white:not(.cricket-suite-animated *):not([data-scoreboard-preview] *):not(.overlay-instant-render *) .text-slate-500:not(.text-white) {
-  color: #000000;
-}
-
 
 
 

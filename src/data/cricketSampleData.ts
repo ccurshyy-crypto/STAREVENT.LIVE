@@ -876,9 +876,7 @@ export function getThemePalette(
   custom?: { enabled: boolean; primary: string; secondary: string; accent: string }
 ): BroadcastThemeConfig {
   const base =
-    ALL_BROADCAST_THEMES.find((t) => t.id === themeId) ??
-    ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro') ??
-    BROADCAST_THEMES[0];
+    ALL_BROADCAST_THEMES.find((t) => t.id === themeId) ?? BROADCAST_THEMES[0];
   if (custom?.enabled) {
     return {
       ...base,
@@ -1918,7 +1916,7 @@ export function createInitialCricketSuiteState(
       userName: userLabel || uid,
       userEmail: 'stareventlive01@gmail.com',
       userMobile: '9890175727',
-      userTheme: 'lightning-pro',
+      userTheme: 'carbon-red-pro',
       customThemeColors: {
         enabled: false,
         primary: '#303F9F',
