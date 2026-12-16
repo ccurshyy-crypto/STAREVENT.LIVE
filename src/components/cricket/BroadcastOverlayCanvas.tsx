@@ -50,6 +50,7 @@ interface BroadcastOverlayCanvasProps {
   bgMode?: 'transparent' | 'green';
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
+  carbonRedUnlocked?: boolean;
   suppressFullScreenBoundaryOverlay?: boolean;
 }
 

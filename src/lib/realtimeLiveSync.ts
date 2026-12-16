@@ -787,19 +787,19 @@ export function applyCompactLiveSnapshotToSuiteState(
     base.activeTournamentId &&
       nextTournaments.some((t) => t.id === base.activeTournamentId && t.status !== 'expired')
   );
-  // If base already has a valid active tournament and the incoming live packet belongs
-  // to a DIFFERENT tournament (not a forceReset), keep base's active tournament & match!
-  const isCrossTournamentPacket = Boolean(
+  // Only reject switching tournaments if the incoming tournament is already marked expired
+  // while the current base tournament is still valid. Otherwise allow live tournament/match switches!
+  const shouldKeepBaseTournament = Boolean(
     !snap.forceReset &&
       baseActiveIsValid &&
-      candidateTourId &&
+      candidateIsExpiredInBase &&
       candidateTourId !== base.activeTournamentId
   );
   const resolvedActiveTournamentId =
-    !isCrossTournamentPacket && candidateTourId && (!candidateIsExpiredInBase || !baseActiveIsValid)
+    !shouldKeepBaseTournament && candidateTourId && (!candidateIsExpiredInBase || !baseActiveIsValid)
       ? candidateTourId
       : base.activeTournamentId;
-  const finalActiveMatchId = isCrossTournamentPacket
+  const finalActiveMatchId = shouldKeepBaseTournament
     ? base.activeMatchId
     : resolvedActiveMatchId;
 
@@ -899,10 +899,26 @@ async function fetchWithTimeout(
  * Never uses `keepalive: true` on active scoring pushes because browsers enforce a
  * strict 64 KB global in-flight keepalive quota that fails mid-match once payloads grow.
  */
+const LIVE_SYNC_COOLDOWN_MS = 12_000;
 let liveSyncApiSupported: boolean | null = null;
+let liveSyncCooldownUntil = 0;
+
+function isLiveSyncInCooldown(): boolean {
+  return liveSyncApiSupported === false && Date.now() < liveSyncCooldownUntil;
+}
+
+function markLiveSyncUnavailable(): void {
+  liveSyncApiSupported = false;
+  liveSyncCooldownUntil = Date.now() + LIVE_SYNC_COOLDOWN_MS;
+}
+
+function markLiveSyncAvailable(): void {
+  liveSyncApiSupported = true;
+  liveSyncCooldownUntil = 0;
+}
 
 export function isLiveSyncSseSupported(): boolean {
-  return liveSyncApiSupported !== false;
+  return !isLiveSyncInCooldown();
 }
 
 function isStaticOrMissingLiveApi(res: Response): boolean {
@@ -919,7 +935,7 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
   forceReset?: boolean;
 }): Promise<LivePushResult> {
   if (typeof window === 'undefined') return { ok: false };
-  if (liveSyncApiSupported === false) return { ok: false, status: 404 };
+  if (isLiveSyncInCooldown()) return { ok: false, status: 503 };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true };
   }
@@ -950,7 +966,7 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
     );
 
     if (isStaticOrMissingLiveApi(res)) {
-      liveSyncApiSupported = false;
+      markLiveSyncUnavailable();
       return { ok: false, status: res.status };
     }
 
@@ -972,7 +988,7 @@ export async function pushRealtimeRoomPayload<T extends Record<string, unknown>>
     if (!data) {
       return { ok: false, status: res.status };
     }
-    liveSyncApiSupported = true;
+    markLiveSyncAvailable();
 
     return {
       ok: Boolean(data.ok),
@@ -1005,7 +1021,7 @@ export async function pushRealtimeScoreDelta(params: {
   delta: MinimalLiveScoreDelta;
 }): Promise<LivePushResult> {
   if (typeof window === 'undefined') return { ok: false };
-  if (liveSyncApiSupported === false) return { ok: false, status: 404 };
+  if (isLiveSyncInCooldown()) return { ok: false, status: 503 };
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true };
   }
@@ -1036,7 +1052,7 @@ export async function pushRealtimeScoreDelta(params: {
     );
 
     if (isStaticOrMissingLiveApi(res)) {
-      liveSyncApiSupported = false;
+      markLiveSyncUnavailable();
       return { ok: false, status: res.status };
     }
 
@@ -1058,7 +1074,7 @@ export async function pushRealtimeScoreDelta(params: {
     if (!data) {
       return { ok: false, status: res.status };
     }
-    liveSyncApiSupported = true;
+    markLiveSyncAvailable();
 
     return {
       ok: Boolean(data.ok),
@@ -1088,7 +1104,7 @@ export function beaconPushRealtimeScoreDelta(params: {
   delta: MinimalLiveScoreDelta;
 }): void {
   if (typeof window === 'undefined') return;
-  if (liveSyncApiSupported === false) return;
+  if (isLiveSyncInCooldown()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   const cleanRoomId = sanitizeLiveRoomId(params.roomId);
   if (!cleanRoomId) return;
@@ -1119,7 +1135,7 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
   matchId?: string
 ): Promise<T | null> {
   if (typeof window === 'undefined') return null;
-  if (liveSyncApiSupported === false) return null;
+  if (isLiveSyncInCooldown()) return null;
   const cleanRoomId = sanitizeLiveRoomId(roomId);
   const qs = matchId ? `?match=${encodeURIComponent(matchId)}` : '';
   try {
@@ -1130,10 +1146,10 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       },
-      3000
+      2400
     );
     if (isStaticOrMissingLiveApi(res)) {
-      liveSyncApiSupported = false;
+      markLiveSyncUnavailable();
       return null;
     }
     if (!res.ok) return null;
@@ -1142,7 +1158,7 @@ export async function fetchLatestRealtimeRoomPayload<T = Record<string, unknown>
       snapshot?: T | null;
     } | null;
     if (!data) return null;
-    liveSyncApiSupported = true;
+    markLiveSyncAvailable();
     return data.ok && data.snapshot ? data.snapshot : null;
   } catch {
     return null;
@@ -1249,7 +1265,13 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
   const connect = () => {
     if (closed) return;
-    if (liveSyncApiSupported === false) {
+    if (isLiveSyncInCooldown()) {
+      clearRetry();
+      const waitMs = Math.max(1000, liveSyncCooldownUntil - Date.now());
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, waitMs);
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -1266,10 +1288,16 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     const source = new EventSource(url);
     es = source;
     armWatchdog();
+    let gotInitialPayload = false;
+    const coldPullTimer = window.setTimeout(() => {
+      if (!closed && !gotInitialPayload) {
+        pullLatestSafely();
+      }
+    }, 300);
 
     source.addEventListener('connected', () => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1283,7 +1311,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('ping', (evt) => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1299,7 +1327,9 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('snapshot', (evt) => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      gotInitialPayload = true;
+      window.clearTimeout(coldPullTimer);
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1308,7 +1338,9 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('update', (evt) => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      gotInitialPayload = true;
+      window.clearTimeout(coldPullTimer);
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1317,7 +1349,9 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.addEventListener('delta', (evt) => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      gotInitialPayload = true;
+      window.clearTimeout(coldPullTimer);
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -1326,15 +1360,15 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
     source.onopen = () => {
       if (closed) return;
-      liveSyncApiSupported = true;
+      markLiveSyncAvailable();
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
     };
 
     source.onerror = () => {
-      if (liveSyncApiSupported === false) {
-        clearRetry();
+      window.clearTimeout(coldPullTimer);
+      if (isLiveSyncInCooldown()) {
         clearWatchdog();
         try {
           es?.close();
@@ -1342,32 +1376,25 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
           // ignore
         }
         es = null;
+        clearRetry();
+        const waitMs = Math.max(1500, liveSyncCooldownUntil - Date.now());
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          connect();
+        }, waitMs);
         return;
       }
-      if (liveSyncApiSupported === null) {
-        void fetchLatestRealtimeRoomPayload<T>(cleanRoomId, params.matchId).then(() => {
-          if (closed) return;
-          if (liveSyncApiSupported === false) {
-            clearRetry();
-            clearWatchdog();
-            try {
-              es?.close();
-            } catch {
-              // ignore
-            }
-            es = null;
-            return;
-          }
-          scheduleReconnect();
-        });
-        return;
-      }
-      scheduleReconnect();
+      void fetchLatestRealtimeRoomPayload<T>(cleanRoomId, params.matchId).then((snap) => {
+        if (closed) return;
+        if (snap) params.onSnapshot(snap);
+        scheduleReconnect();
+      });
     };
   };
 
   const onOnline = () => {
     if (closed) return;
+    liveSyncCooldownUntil = 0;
     retryDelayMs = 350;
     params.onStatusChange?.('reconnecting');
     clearRetry();
@@ -1390,6 +1417,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
 
   const onVisibility = () => {
     if (closed || document.visibilityState !== 'visible') return;
+    liveSyncCooldownUntil = 0;
     pullLatestSafely();
     if (!es || es.readyState === EventSource.CLOSED) {
       retryDelayMs = 350;

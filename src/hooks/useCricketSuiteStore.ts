@@ -2472,33 +2472,38 @@ export function useCricketSuiteStore(
     setLoadError(null);
     setSyncStatus('syncing');
 
-    // Wait for Firebase Auth to restore any persisted Google Sign-In session before querying Firestore
-    try {
-      await auth.authStateReady();
-    } catch {
-      // Continue safely
-    }
-
-    const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
-
-    // Fetch directly from Supabase Cloud DB (`ws:<normalized_lowercase_user_key>`),
-    // Server Workspace Hub, Firebase Firestore, Firebase RTDB, AND the latest live scoreboard snapshots in parallel
+    // Start all public/cookie-authenticated cloud fetches IMMEDIATELY at t=0ms instead of
+    // blocking sequentially on Firebase Auth persistence; only wait up to 700ms for Firestore auth.
     const supabaseLookupFallbacks = [
       uid,
       rawSanitizedUid,
       ...(extraCloudFallbackKey ? extraCloudFallbackKey.split('|').filter(Boolean) : []),
     ];
+
+    const firestoreFetchPromise = (async () => {
+      try {
+        await Promise.race([
+          auth.authStateReady(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 700)),
+        ]);
+      } catch {
+        // Continue safely
+      }
+      if (!auth.currentUser?.emailVerified) return null;
+      return loadWorkspaceFromFirestore(uid, userLabelRef.current);
+    })();
+
     const [supabaseResult, serverResult, firestoreResult, realtimeLiveSnap, supabaseLiveSnap, rtdbLiveSnap] =
       await Promise.all([
         fetchCloudWorkspaceFromSupabase(cloudUserKey, supabaseLookupFallbacks),
         fetchServerWorkspace(cloudUserKey),
-        hasVerifiedFirebase
-          ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
-          : Promise.resolve(null),
+        firestoreFetchPromise,
         fetchLatestRealtimeSnapshot(uid).catch(() => null),
         fetchLatestSupabaseScoreboard(uid).catch(() => null),
         fetchRtdbLiveOnce(uid).catch(() => null),
       ]);
+
+    const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
 
     const supabaseState =
       supabaseResult.ok && supabaseResult.state
@@ -2765,9 +2770,30 @@ export function useCricketSuiteStore(
       // Preserve explicit theme lock preference only
       resolvedState = preserveNewerTheme(resolvedState, undefined, uid);
       const latestRemoteLiveTs = Math.max(bestLiveSnapTs, rtdbTs);
+      const remoteLiveFloorSeq = Math.max(
+        lastLiveSeqRef.current,
+        Number(bestLiveSnap?.seq) || 0,
+        Number(rtdbLiveSnap?.seq) || 0,
+        getRevision(resolvedState)
+      );
+      lastLiveSeqRef.current = remoteLiveFloorSeq;
+
+      const remoteActiveMatchId =
+        rtdbLiveSnap?.activeMatchId ||
+        bestLiveSnap?.activeMatchId ||
+        bestLiveSnap?.matchState?.id ||
+        '';
+      const activeMatchMismatch = Boolean(
+        resolvedState.activeMatchId &&
+          remoteActiveMatchId &&
+          resolvedState.activeMatchId.toLowerCase() !== remoteActiveMatchId.toLowerCase() &&
+          getUpdatedAt(resolvedState) >= latestRemoteLiveTs - 500
+      );
+
       shouldSeedLiveOnHydrateRef.current = Boolean(
         (!bestLiveSnap && !rtdbLiveSnap) ||
           needsCanonicalBackfill ||
+          activeMatchMismatch ||
           getUpdatedAt(resolvedState) > latestRemoteLiveTs + 1500
       );
 
@@ -5082,7 +5108,12 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         Boolean(prev.lastModifiedByDevice) &&
         meta.deviceId === prev.lastModifiedByDevice;
       if (incomingSeq > 0 && prevSeq > 0 && incomingSeq < prevSeq) {
-        if (isSameDevice || meta.updatedAt <= prevUpdatedAt + 1_500) {
+        // Only drop on older seq if it came from the SAME device without a newer timestamp,
+        // or if another device's packet is clearly older (>2s stale) and matches the existing view.
+        if (
+          (isSameDevice && meta.updatedAt <= prevUpdatedAt) ||
+          (!isSameDevice && meta.updatedAt > 0 && meta.updatedAt < prevUpdatedAt - 2_000)
+        ) {
           return { accept: false, allowRevisionAdopt: false };
         }
       }
@@ -5091,7 +5122,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return { accept: true, allowRevisionAdopt: false };
       }
 
-      if (isSameDevice && meta.revision < prevRev) {
+      if (isSameDevice && meta.revision < prevRev && meta.updatedAt <= prevUpdatedAt) {
         return { accept: false, allowRevisionAdopt: false };
       }
 
@@ -5132,7 +5163,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       currentStateRef.current = nextState;
       const matchIdChanged =
         Boolean(nextState.activeMatchId) &&
-        nextState.activeMatchId !== lastAppliedMatchIdRef.current;
+        nextState.activeMatchId.toLowerCase() !== lastAppliedMatchIdRef.current.toLowerCase();
       if (matchIdChanged) {
         lastAppliedMatchIdRef.current = nextState.activeMatchId;
         lastAppliedSeqRef.current = Math.max(Number(meta.seq) || 0, getRevision(nextState));
@@ -5153,6 +5184,22 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       setLastUpdatedAt(meta.updatedAt || Date.now());
       setLastSyncSource(meta.source);
     };
+
+    // 0. INSTANT 0ms SAME-BROWSER / OBS CACHE BOOT:
+    // If localStorage in this browser/CEF already holds a valid workspace for this room,
+    // render immediately so the scoreboard never waits blank while cloud channels connect.
+    const localBootState = loadLocalWorkspaceBackup(
+      normalizeCloudUserKey(canonicalRoomId),
+      canonicalRoomId
+    );
+    if (localBootState && hasMeaningfulUserData(localBootState)) {
+      commitOverlayState(localBootState, {
+        source: 'local',
+        seq: getRevision(localBootState),
+        updatedAt: getUpdatedAt(localBootState) || Date.now(),
+        fingerprint: computeOverlayContentFingerprint(localBootState, requestedMatchId),
+      });
+    }
 
     const scheduleBackgroundHydrate = () => {
       if (!mounted || deltaHydrateTimer !== null) return;
@@ -5408,7 +5455,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       }
     });
 
-    // 3. CLOUD REAL-TIME: Firebase Firestore `onSnapshot` on `/liveScoreboards/{ROOM}`
+    // 3. CLOUD REAL-TIME: Firebase Firestore `onSnapshot` on `/liveScoreboards/{ROOM}` + instant cold-start read
     const unsubscribeFirestore = subscribeLiveScoreboardDoc({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
@@ -5421,8 +5468,12 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         applyFirestoreDoc(liveDoc);
       },
     });
+    void fetchLiveScoreboardDocOnce(canonicalRoomId, requestedMatchId).then((liveDoc) => {
+      if (!mounted || !liveDoc) return;
+      applyFirestoreDoc(liveDoc);
+    });
 
-    // 4. AUTOMATIC FALLBACK: Express Real-Time SSE Stream (<50ms push, supports ~1 KB deltas)
+    // 4. AUTOMATIC FALLBACK: Express/Worker Real-Time SSE Stream (<50ms push, supports ~1 KB deltas)
     const unsubscribeSse = subscribeRealtimeScoreboardStream({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
@@ -5445,9 +5496,27 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       },
     });
 
-    void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
-      if (!mounted || !snap) return;
-      applyLiveSnapshot(snap, 'sse');
+    void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then(async (snap) => {
+      if (!mounted) return;
+      if (snap) {
+        applyLiveSnapshot(snap, 'sse');
+        return;
+      }
+      if (!currentStateRef.current) {
+        const wsRes = await fetchServerWorkspace(normalizeCloudUserKey(canonicalRoomId));
+        if (!mounted || currentStateRef.current) return;
+        if (wsRes.ok && wsRes.state) {
+          const norm = normalizeLoadedState(wsRes.state, canonicalRoomId);
+          if (norm) {
+            commitOverlayState(norm, {
+              source: 'sse',
+              seq: getRevision(norm),
+              updatedAt: getUpdatedAt(norm) || Date.now(),
+              fingerprint: computeOverlayContentFingerprint(norm, requestedMatchId),
+            });
+          }
+        }
+      }
     });
 
     // 5. INSTANT SAME-BROWSER CHANNEL (0ms when scorer & preview are in same browser)

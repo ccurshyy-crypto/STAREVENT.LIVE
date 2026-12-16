@@ -10,6 +10,7 @@ interface NavbarProps {
   lang: Language;
   onChangeLang: (lang: Language) => void;
   currentPage: MainPageRoute;
+  theme?: 'orange-white' | 'navy';
   onNavigateHome: (sectionId?: string) => void;
   onNavigateServices: () => void;
   onNavigateOverlays?: () => void;

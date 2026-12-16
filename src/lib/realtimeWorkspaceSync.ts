@@ -57,10 +57,26 @@ async function fetchWithTimeout(
   }
 }
 
+const WORKSPACE_SYNC_COOLDOWN_MS = 15_000;
 let serverWorkspaceEndpointSupported: boolean | null = null;
+let serverWorkspaceCooldownUntil = 0;
+
+function isServerWorkspaceInCooldown(): boolean {
+  return serverWorkspaceEndpointSupported === false && Date.now() < serverWorkspaceCooldownUntil;
+}
+
+function markWorkspaceUnavailable(): void {
+  serverWorkspaceEndpointSupported = false;
+  serverWorkspaceCooldownUntil = Date.now() + WORKSPACE_SYNC_COOLDOWN_MS;
+}
+
+function markWorkspaceAvailable(): void {
+  serverWorkspaceEndpointSupported = true;
+  serverWorkspaceCooldownUntil = 0;
+}
 
 export function isServerWorkspaceSyncSupported(): boolean {
-  return serverWorkspaceEndpointSupported !== false;
+  return !isServerWorkspaceInCooldown();
 }
 
 function detectStaticHtmlOrMissingApi(res: Response): boolean {
@@ -84,8 +100,8 @@ export async function fetchServerWorkspace(
   if (typeof window === 'undefined') {
     return { ok: false, state: null };
   }
-  if (serverWorkspaceEndpointSupported === false) {
-    return { ok: false, state: null, error: 'Server workspace endpoint unavailable on static host.' };
+  if (isServerWorkspaceInCooldown()) {
+    return { ok: false, state: null, error: 'Server workspace endpoint temporarily cooling down.' };
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true, state: null, error: 'Device is offline.' };
@@ -101,15 +117,15 @@ export async function fetchServerWorkspace(
         cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
       },
-      6000
+      3500
     );
 
     if (detectStaticHtmlOrMissingApi(res)) {
-      serverWorkspaceEndpointSupported = false;
+      markWorkspaceUnavailable();
       return {
         ok: false,
         state: null,
-        error: 'Server workspace endpoint unavailable on static host.',
+        error: 'Server workspace endpoint unavailable on host.',
       };
     }
 
@@ -140,7 +156,7 @@ export async function fetchServerWorkspace(
       };
     }
 
-    serverWorkspaceEndpointSupported = true;
+    markWorkspaceAvailable();
     return {
       ok: true,
       exists: Boolean(data.exists && data.workspace),
@@ -203,7 +219,7 @@ export function beaconPushServerWorkspace(params: {
   explicitDeletion?: boolean;
 }): void {
   if (typeof window === 'undefined') return;
-  if (serverWorkspaceEndpointSupported === false) return;
+  if (isServerWorkspaceInCooldown()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
 
   const cleanRoomId = normalizeCloudUserKey(params.roomId);
@@ -253,8 +269,8 @@ export async function pushServerWorkspace(params: {
   if (typeof window === 'undefined') {
     return { ok: false, error: 'Not running in browser.' };
   }
-  if (serverWorkspaceEndpointSupported === false) {
-    return { ok: false, error: 'Server workspace endpoint unavailable on static host.' };
+  if (isServerWorkspaceInCooldown()) {
+    return { ok: false, error: 'Server workspace endpoint temporarily cooling down.' };
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return { ok: false, offline: true, error: 'Device is offline.' };
@@ -288,11 +304,11 @@ export async function pushServerWorkspace(params: {
     );
 
     if (detectStaticHtmlOrMissingApi(res)) {
-      serverWorkspaceEndpointSupported = false;
+      markWorkspaceUnavailable();
       return {
         ok: false,
         status: res.status,
-        error: 'Server workspace endpoint unavailable on static host.',
+        error: 'Server workspace endpoint unavailable on host.',
       };
     }
 
@@ -320,7 +336,7 @@ export async function pushServerWorkspace(params: {
             : `Cloud save failed (HTTP ${res.status}).`),
       };
     }
-    serverWorkspaceEndpointSupported = true;
+    markWorkspaceAvailable();
 
     return {
       ok: true,
@@ -458,7 +474,13 @@ export function subscribeServerWorkspaceStream(params: {
 
   const connect = () => {
     if (closed) return;
-    if (serverWorkspaceEndpointSupported === false) {
+    if (isServerWorkspaceInCooldown()) {
+      clearRetry();
+      const waitMs = Math.max(1500, serverWorkspaceCooldownUntil - Date.now());
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, waitMs);
       return;
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -478,7 +500,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('connected', () => {
       if (closed) return;
-      serverWorkspaceEndpointSupported = true;
+      markWorkspaceAvailable();
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -491,7 +513,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('ping', (evt) => {
       if (closed) return;
-      serverWorkspaceEndpointSupported = true;
+      markWorkspaceAvailable();
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -507,7 +529,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('workspace_snapshot', (evt) => {
       if (closed) return;
-      serverWorkspaceEndpointSupported = true;
+      markWorkspaceAvailable();
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -516,7 +538,7 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.addEventListener('workspace_update', (evt) => {
       if (closed) return;
-      serverWorkspaceEndpointSupported = true;
+      markWorkspaceAvailable();
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
@@ -525,15 +547,14 @@ export function subscribeServerWorkspaceStream(params: {
 
     source.onopen = () => {
       if (closed) return;
-      serverWorkspaceEndpointSupported = true;
+      markWorkspaceAvailable();
       retryDelayMs = 800;
       armWatchdog();
       params.onStatusChange?.('connected');
     };
 
     source.onerror = () => {
-      if (serverWorkspaceEndpointSupported === false) {
-        clearRetry();
+      if (isServerWorkspaceInCooldown()) {
         clearWatchdog();
         try {
           es?.close();
@@ -541,32 +562,33 @@ export function subscribeServerWorkspaceStream(params: {
           // ignore
         }
         es = null;
+        clearRetry();
+        const waitMs = Math.max(2000, serverWorkspaceCooldownUntil - Date.now());
+        retryTimer = window.setTimeout(() => {
+          retryTimer = null;
+          connect();
+        }, waitMs);
         return;
       }
-      if (serverWorkspaceEndpointSupported === null) {
-        void fetchServerWorkspace(cleanRoomId).then(() => {
-          if (closed) return;
-          if (serverWorkspaceEndpointSupported === false) {
-            clearRetry();
-            clearWatchdog();
-            try {
-              es?.close();
-            } catch {
-              // ignore
-            }
-            es = null;
-            return;
-          }
-          scheduleReconnect();
-        });
-        return;
-      }
-      scheduleReconnect();
+      void fetchServerWorkspace(cleanRoomId).then((res) => {
+        if (closed) return;
+        if (res.ok && res.state) {
+          params.onWorkspace({
+            roomId: res.roomId || cleanRoomId,
+            revision: res.revision || res.state.revision || 1,
+            updatedAt: res.updatedAt || res.state.updatedAt || Date.now(),
+            deviceId: res.deviceId || res.state.lastModifiedByDevice || '',
+            workspace: res.state,
+          });
+        }
+        scheduleReconnect();
+      });
     };
   };
 
   const onOnline = () => {
     if (closed) return;
+    serverWorkspaceCooldownUntil = 0;
     retryDelayMs = 800;
     params.onStatusChange?.('reconnecting');
     clearRetry();

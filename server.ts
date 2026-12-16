@@ -1807,7 +1807,7 @@ export function createApiApp(): express.Express {
       const incomingRev = Math.max(1, Math.floor(Number(delta.revision) || incomingSeq));
       const incomingUpdatedAt = Math.max(0, Math.floor(Number(delta.updatedAt) || 0));
 
-      const room = liveSyncRooms.get(roomKey);
+      let room = liveSyncRooms.get(roomKey);
       if (room && room.recentActionIds.includes(actionId)) {
         res.json({
           ok: true,
@@ -1821,18 +1821,16 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      // Strict latest-wins check: delayed slow-internet requests NEVER overwrite newer scores
+      // Latest-wins check: reject older retries from the SAME device, or clearly stale packets (>4s older)
       if (room) {
         const lastDeviceSeq = deviceId ? room.deviceSeqs.get(deviceId) ?? 0 : 0;
         const isOlderFromSameDevice = Boolean(deviceId) && incomingSeq < lastDeviceSeq;
-        const isOlderSeq =
-          incomingSeq < room.seq &&
-          (incomingUpdatedAt === 0 || incomingUpdatedAt <= room.updatedAt + 1_500);
-        const isOlderSameSeq =
-          incomingSeq === room.seq &&
+        const isStrictlyOlderOtherDevice =
           incomingUpdatedAt > 0 &&
-          incomingUpdatedAt <= room.updatedAt;
-        if (isOlderFromSameDevice || isOlderSeq || isOlderSameSeq) {
+          room.updatedAt > incomingUpdatedAt + 4_000 &&
+          incomingRev <= room.revision &&
+          incomingSeq <= room.seq;
+        if (isOlderFromSameDevice || isStrictlyOlderOtherDevice) {
           res.json({
             ok: true,
             deduplicated: true,
@@ -1997,7 +1995,136 @@ export function createApiApp(): express.Express {
         };
       };
 
-      if (room) {
+      if (!room) {
+        const innIdx = Number(delta.inningsIndex) === 1 ? 1 : 0;
+        const batTeamId =
+          typeof delta.battingTeamId === 'string' && delta.battingTeamId
+            ? delta.battingTeamId
+            : 'team_bat';
+        const bowlTeamId =
+          typeof delta.bowlingTeamId === 'string' && delta.bowlingTeamId
+            ? delta.bowlingTeamId
+            : 'team_bowl';
+        const dStriker = delta.striker as Record<string, unknown> | null | undefined;
+        const dNonStriker = delta.nonStriker as Record<string, unknown> | null | undefined;
+        const dBowler = delta.bowler as Record<string, unknown> | null | undefined;
+        const batPlayers: Array<Record<string, unknown>> = [];
+        if (dStriker && typeof dStriker.id === 'string' && dStriker.id) {
+          batPlayers.push({ id: dStriker.id, name: String(dStriker.name || 'Batter 1'), jerseyNo: 1, role: 'All-Rounder', photoUrl: '' });
+        }
+        if (dNonStriker && typeof dNonStriker.id === 'string' && dNonStriker.id && dNonStriker.id !== dStriker?.id) {
+          batPlayers.push({ id: dNonStriker.id, name: String(dNonStriker.name || 'Batter 2'), jerseyNo: 2, role: 'All-Rounder', photoUrl: '' });
+        }
+        const bowlPlayers: Array<Record<string, unknown>> = [];
+        if (dBowler && typeof dBowler.id === 'string' && dBowler.id) {
+          bowlPlayers.push({ id: dBowler.id, name: String(dBowler.name || 'Bowler'), jerseyNo: 3, role: 'Bowler', photoUrl: '' });
+        }
+        const synthInn = {
+          battingTeamId: batTeamId,
+          bowlingTeamId: bowlTeamId,
+          maxOvers: 20,
+          runs: Number(delta.runs) || 0,
+          wickets: Number(delta.wickets) || 0,
+          legalBalls: Number(delta.balls) || 0,
+          extras: delta.extras || { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 },
+          strikerId: dStriker && typeof dStriker.id === 'string' ? dStriker.id : '',
+          nonStrikerId: dNonStriker && typeof dNonStriker.id === 'string' ? dNonStriker.id : '',
+          bowlerId: dBowler && typeof dBowler.id === 'string' ? dBowler.id : '',
+          balls: Array.isArray(delta.recentBalls) ? delta.recentBalls : [],
+          battingStatOffsets: {},
+          bowlingStatOffsets: {},
+          completed: Boolean(delta.completed),
+          ...(innIdx === 1 && Number(delta.target) > 0 ? { target: Number(delta.target) } : {}),
+        };
+        const placeholderInn = {
+          battingTeamId: bowlTeamId,
+          bowlingTeamId: batTeamId,
+          maxOvers: 20,
+          runs: 0,
+          wickets: 0,
+          legalBalls: 0,
+          extras: { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 },
+          strikerId: '',
+          nonStrikerId: '',
+          bowlerId: '',
+          balls: [],
+          battingStatOffsets: {},
+          bowlingStatOffsets: {},
+          completed: innIdx === 1,
+        };
+        const tourId = typeof delta.activeTournamentId === 'string' ? delta.activeTournamentId : '';
+        const synthSnap: Record<string, unknown> = {
+          version: 1,
+          roomId: roomKey,
+          seq: committedSeq,
+          revision: committedRev,
+          actionId,
+          deviceId: deviceId || 'scorer',
+          updatedAt: committedDelta.updatedAt,
+          activeTournamentId: tourId,
+          activeMatchId: matchId,
+          matchStatus: typeof delta.matchStatus === 'string' ? delta.matchStatus : 'live',
+          runs: Number(delta.runs) || 0,
+          wickets: Number(delta.wickets) || 0,
+          oversText: typeof delta.overs === 'string' ? delta.overs : '0.0',
+          crr: typeof delta.crr === 'string' ? delta.crr : '0.00',
+          target: Number(delta.target) || 0,
+          themeId: typeof delta.themeId === 'string' ? delta.themeId : 'lightning-pro',
+          themeUpdatedAt: Number(delta.themeUpdatedAt) || 0,
+          matchState: {
+            id: matchId || `match_${Date.now()}`,
+            tournamentId: tourId,
+            matchNo: 1,
+            title: 'LIVE MATCH',
+            stage: 'League',
+            oversPerInnings: 20,
+            team1Id: batTeamId,
+            team2Id: bowlTeamId,
+            tossWinnerId: batTeamId,
+            tossDecision: 'bat',
+            status: typeof delta.matchStatus === 'string' ? delta.matchStatus : 'live',
+            currentInningsIndex: innIdx,
+            innings: innIdx === 1 ? [placeholderInn, synthInn] : [synthInn],
+            undoStack: [],
+            createdAt: Number(committedDelta.updatedAt) || nowTs,
+            ...(typeof delta.resultText === 'string' ? { resultText: delta.resultText } : {}),
+          },
+          teams: [
+            { id: batTeamId, name: 'Batting Team', shortName: 'BAT', primaryColor: '#1E3A8A', secondaryColor: '#F59E0B', players: batPlayers },
+            { id: bowlTeamId, name: 'Bowling Team', shortName: 'BWL', primaryColor: '#991B1B', secondaryColor: '#FBBF24', players: bowlPlayers },
+          ],
+          overlayState: {
+            showPlayerPhoto: true,
+            showTeamLogo: true,
+            showChannelLogo: true,
+            autoTransition: true,
+            fullScreenEventOverlay: false,
+            bottomScoreMode: typeof delta.overlayMode === 'string' ? delta.overlayMode : 'Score',
+            mainCard: { kind: 'NONE' },
+            activeTransition: delta.activeTransition ?? null,
+          },
+        };
+        const deviceRevisions = new Map<string, number>();
+        const deviceSeqs = new Map<string, number>();
+        if (deviceId) {
+          deviceRevisions.set(deviceId, incomingRev);
+          deviceSeqs.set(deviceId, incomingSeq);
+        }
+        const byMatchId = new Map<string, Record<string, unknown>>();
+        if (matchId) byMatchId.set(matchId, synthSnap);
+        room = {
+          roomId: roomKey,
+          latestSnapshot: synthSnap,
+          byMatchId,
+          seq: committedSeq,
+          revision: committedRev,
+          deviceRevisions,
+          deviceSeqs,
+          recentActionIds: [actionId],
+          updatedAt: Number(committedDelta.updatedAt) || nowTs,
+        };
+        liveSyncRooms.set(roomKey, room);
+      } else {
         room.seq = committedSeq;
         room.revision = committedRev;
         room.updatedAt = Number(committedDelta.updatedAt) || nowTs;
@@ -2092,7 +2219,7 @@ export function createApiApp(): express.Express {
         Boolean(deviceId) && (incomingRev < lastDeviceRev || incomingSeq < lastDeviceSeq);
       const isStrictlyOlderTimestamp =
         incomingLiveUpdatedAt > 0 &&
-        room.updatedAt > incomingLiveUpdatedAt + 2_000 &&
+        room.updatedAt > incomingLiveUpdatedAt + 4_000 &&
         incomingRev <= room.revision &&
         incomingSeq <= room.seq;
       if (isOlderFromSameDevice || isStrictlyOlderTimestamp) {

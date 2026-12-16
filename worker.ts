@@ -17,6 +17,8 @@ interface WorkerEnv extends CloudflareThemeEnv {
   OWNER_ADMIN_ACCESS_ID?: string;
   OWNER_ADMIN_PASSWORD?: string;
   OWNER_ADMIN_CLIENT?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
 }
 
 interface ExecutionContextLike {
@@ -85,6 +87,8 @@ const memoryLiveSyncRooms = new Map<string, WorkerLiveRoomRecord>();
 const memoryWorkspaceRooms = new Map<string, WorkerWorkspaceRecord>();
 const LIVE_SYNC_KV_PREFIX = 'starevent:live_sync:v1:';
 const WORKSPACE_SYNC_KV_PREFIX = 'starevent:workspace_sync:v1:';
+const WORKER_DEFAULT_SUPABASE_URL = 'https://snhvvmabdzrcunssbqfn.supabase.co';
+const WORKER_DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_SyrDtT05ElI0DYMlzQBbnA_tGZFbvkf';
 
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -354,7 +358,7 @@ function normalizeSyncRoomKey(raw: string): string {
   return String(raw || '')
     .trim()
     .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
+    .replace(/[^A-Z0-9_-]/g, '_')
     .slice(0, 64);
 }
 
@@ -450,19 +454,160 @@ async function writeSharedJsonRecord(
   }
 }
 
-async function loadLiveSyncRoom(env: WorkerEnv, roomKey: string): Promise<WorkerLiveRoomRecord | null> {
+function getWorkerSupabaseConfig(env: WorkerEnv): { url: string; key: string } {
+  const url = (env.SUPABASE_URL?.trim() || WORKER_DEFAULT_SUPABASE_URL)
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+  const key = env.SUPABASE_ANON_KEY?.trim() || WORKER_DEFAULT_SUPABASE_ANON_KEY;
+  return { url, key };
+}
+
+async function fetchSupabaseLiveSnapshotForWorker(
+  env: WorkerEnv,
+  roomKey: string,
+  knownUpdatedAtMs = 0
+): Promise<Record<string, unknown> | null> {
+  const { url, key } = getWorkerSupabaseConfig(env);
+  try {
+    // Cheap timestamp check first when polling an already-loaded SSE stream
+    if (knownUpdatedAtMs > 0) {
+      const headRes = await fetch(
+        `${url}/rest/v1/live_scoreboards?match_id=eq.${encodeURIComponent(roomKey)}&select=updated_at&limit=1`,
+        {
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+          },
+          signal: AbortSignal.timeout(1800),
+        }
+      );
+      if (!headRes.ok) return null;
+      const rows = (await headRes.json().catch(() => null)) as Array<{ updated_at?: string }> | null;
+      const rowUpdatedStr = rows?.[0]?.updated_at;
+      const rowUpdatedMs = rowUpdatedStr ? Date.parse(rowUpdatedStr) : 0;
+      if (!rowUpdatedMs || rowUpdatedMs <= knownUpdatedAtMs) {
+        return null;
+      }
+    }
+
+    const res = await fetch(
+      `${url}/rest/v1/live_scoreboards?match_id=eq.${encodeURIComponent(roomKey)}&select=data,updated_at&limit=1`,
+      {
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+        },
+        signal: AbortSignal.timeout(2200),
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json().catch(() => null)) as Array<{
+      data?: Record<string, unknown>;
+      updated_at?: string;
+    }> | null;
+    const row = rows?.[0];
+    if (!row?.data || typeof row.data !== 'object') return null;
+    const rowTs = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
+    const snapTs = Number(row.data.updatedAt) || 0;
+    return {
+      ...row.data,
+      roomId: roomKey,
+      updatedAt: Math.max(snapTs, rowTs) || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function upsertSupabaseLiveSnapshotForWorker(
+  env: WorkerEnv,
+  roomKey: string,
+  snapshot: Record<string, unknown> | null
+): Promise<void> {
+  if (!snapshot || typeof snapshot !== 'object') return;
+  const { url, key } = getWorkerSupabaseConfig(env);
+  const ts = Number(snapshot.updatedAt) || Date.now();
+  try {
+    await fetch(`${url}/rest/v1/live_scoreboards?on_conflict=match_id`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal',
+      },
+      body: JSON.stringify({
+        match_id: roomKey,
+        sport: 'cricket',
+        data: snapshot,
+        updated_at: new Date(ts).toISOString(),
+      }),
+      signal: AbortSignal.timeout(2500),
+    });
+  } catch {
+    // Non-fatal background cross-PoP bridge write
+  }
+}
+
+async function loadLiveSyncRoom(
+  env: WorkerEnv,
+  roomKey: string,
+  options?: { allowSupabaseFallback?: boolean; checkSupabaseNewer?: boolean }
+): Promise<WorkerLiveRoomRecord | null> {
   const mem = memoryLiveSyncRooms.get(roomKey) ?? null;
   const shared = await readSharedJsonRecord<WorkerLiveRoomRecord>(
     env,
     `${LIVE_SYNC_KV_PREFIX}${roomKey}`,
     `live-sync/${roomKey}`
   );
-  if (!shared) return mem;
-  if (!mem || (shared.updatedAt || 0) >= (mem.updatedAt || 0) || (shared.seq || 0) >= (mem.seq || 0)) {
+  let best = mem;
+  if (
+    shared &&
+    (!best || (shared.updatedAt || 0) >= (best.updatedAt || 0) || (shared.seq || 0) >= (best.seq || 0))
+  ) {
     memoryLiveSyncRooms.set(roomKey, shared);
-    return shared;
+    best = shared;
   }
-  return mem;
+
+  if (options?.allowSupabaseFallback && (!best || options.checkSupabaseNewer)) {
+    const sbSnap = await fetchSupabaseLiveSnapshotForWorker(
+      env,
+      roomKey,
+      best ? best.updatedAt || 0 : 0
+    );
+    if (sbSnap) {
+      const sbSeq = Math.max(1, Math.floor(Number(sbSnap.seq) || Number(sbSnap.revision) || 1));
+      const sbRev = Math.max(1, Math.floor(Number(sbSnap.revision) || sbSeq));
+      const sbUpdatedAt = Math.max(0, Math.floor(Number(sbSnap.updatedAt) || Date.now()));
+      if (
+        !best ||
+        sbUpdatedAt > (best.updatedAt || 0) ||
+        sbRev > (best.revision || 0) ||
+        sbSeq > (best.seq || 0)
+      ) {
+        const sbMatchId =
+          typeof sbSnap.activeMatchId === 'string' ? sbSnap.activeMatchId.trim() : '';
+        const hydratedRecord: WorkerLiveRoomRecord = {
+          roomId: roomKey,
+          latestSnapshot: sbSnap,
+          byMatchId: {
+            ...(best?.byMatchId || {}),
+            ...(sbMatchId ? { [sbMatchId]: sbSnap } : {}),
+          },
+          seq: Math.max(best?.seq || 0, sbSeq),
+          revision: Math.max(best?.revision || 0, sbRev),
+          deviceRevisions: best?.deviceRevisions || {},
+          deviceSeqs: best?.deviceSeqs || {},
+          recentActionIds: best?.recentActionIds || [],
+          updatedAt: sbUpdatedAt,
+        };
+        memoryLiveSyncRooms.set(roomKey, hydratedRecord);
+        best = hydratedRecord;
+      }
+    }
+  }
+
+  return best;
 }
 
 async function saveLiveSyncRoom(
@@ -566,6 +711,129 @@ function countWorkspaceEntitiesWorker(ws: Record<string, unknown> | null | undef
   const matches = Array.isArray(ws.matches) ? ws.matches.length : 0;
   const groups = Array.isArray(ws.groups) ? ws.groups.length : 0;
   return tours + teams + matches + groups;
+}
+
+function buildMinimalSnapshotFromDeltaWorker(
+  roomKey: string,
+  delta: Record<string, unknown>,
+  committedSeq: number,
+  committedRev: number,
+  actionId: string,
+  deviceId: string,
+  matchId: string,
+  committedUpdatedAt: number
+): Record<string, unknown> {
+  const innIdx = Number(delta.inningsIndex) === 1 ? 1 : 0;
+  const batTeamId = typeof delta.battingTeamId === 'string' && delta.battingTeamId ? delta.battingTeamId : 'team_bat';
+  const bowlTeamId = typeof delta.bowlingTeamId === 'string' && delta.bowlingTeamId ? delta.bowlingTeamId : 'team_bowl';
+  const strikerObj = delta.striker as Record<string, unknown> | null | undefined;
+  const nonStrikerObj = delta.nonStriker as Record<string, unknown> | null | undefined;
+  const bowlerObj = delta.bowler as Record<string, unknown> | null | undefined;
+  const recentBalls = Array.isArray(delta.recentBalls) ? delta.recentBalls : [];
+  const extrasObj =
+    delta.extras && typeof delta.extras === 'object'
+      ? (delta.extras as Record<string, unknown>)
+      : { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 };
+
+  const batPlayers: Array<Record<string, unknown>> = [];
+  if (strikerObj && typeof strikerObj.id === 'string' && strikerObj.id) {
+    batPlayers.push({ id: strikerObj.id, name: String(strikerObj.name || 'Batter 1'), jerseyNo: 1, role: 'All-Rounder', photoUrl: '' });
+  }
+  if (nonStrikerObj && typeof nonStrikerObj.id === 'string' && nonStrikerObj.id && nonStrikerObj.id !== strikerObj?.id) {
+    batPlayers.push({ id: nonStrikerObj.id, name: String(nonStrikerObj.name || 'Batter 2'), jerseyNo: 2, role: 'All-Rounder', photoUrl: '' });
+  }
+  const bowlPlayers: Array<Record<string, unknown>> = [];
+  if (bowlerObj && typeof bowlerObj.id === 'string' && bowlerObj.id) {
+    bowlPlayers.push({ id: bowlerObj.id, name: String(bowlerObj.name || 'Bowler'), jerseyNo: 3, role: 'Bowler', photoUrl: '' });
+  }
+
+  const innObj = {
+    battingTeamId: batTeamId,
+    bowlingTeamId: bowlTeamId,
+    maxOvers: 20,
+    runs: Number(delta.runs) || 0,
+    wickets: Number(delta.wickets) || 0,
+    legalBalls: Number(delta.balls) || 0,
+    extras: extrasObj,
+    strikerId: strikerObj && typeof strikerObj.id === 'string' ? strikerObj.id : '',
+    nonStrikerId: nonStrikerObj && typeof nonStrikerObj.id === 'string' ? nonStrikerObj.id : '',
+    bowlerId: bowlerObj && typeof bowlerObj.id === 'string' ? bowlerObj.id : '',
+    balls: recentBalls,
+    battingStatOffsets: {},
+    bowlingStatOffsets: {},
+    completed: Boolean(delta.completed),
+    ...(innIdx === 1 && Number(delta.target) > 0 ? { target: Number(delta.target) } : {}),
+  };
+
+  const placeholderInn = {
+    battingTeamId: bowlTeamId,
+    bowlingTeamId: batTeamId,
+    maxOvers: 20,
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    extras: { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 },
+    strikerId: '',
+    nonStrikerId: '',
+    bowlerId: '',
+    balls: [],
+    battingStatOffsets: {},
+    bowlingStatOffsets: {},
+    completed: innIdx === 1,
+  };
+
+  const tourId = typeof delta.activeTournamentId === 'string' ? delta.activeTournamentId : '';
+  return {
+    version: 1,
+    roomId: roomKey,
+    seq: committedSeq,
+    revision: committedRev,
+    actionId,
+    deviceId: deviceId || 'scorer',
+    updatedAt: committedUpdatedAt,
+    activeTournamentId: tourId,
+    activeMatchId: matchId,
+    matchStatus: typeof delta.matchStatus === 'string' ? delta.matchStatus : 'live',
+    runs: Number(delta.runs) || 0,
+    wickets: Number(delta.wickets) || 0,
+    oversText: typeof delta.overs === 'string' ? delta.overs : '0.0',
+    crr: typeof delta.crr === 'string' ? delta.crr : '0.00',
+    target: Number(delta.target) || 0,
+    themeId: typeof delta.themeId === 'string' ? delta.themeId : 'lightning-pro',
+    themeUpdatedAt: Number(delta.themeUpdatedAt) || 0,
+    matchState: {
+      id: matchId || `match_${Date.now()}`,
+      tournamentId: tourId,
+      matchNo: 1,
+      title: 'LIVE MATCH',
+      stage: 'League',
+      oversPerInnings: 20,
+      team1Id: batTeamId,
+      team2Id: bowlTeamId,
+      tossWinnerId: batTeamId,
+      tossDecision: 'bat',
+      status: typeof delta.matchStatus === 'string' ? delta.matchStatus : 'live',
+      currentInningsIndex: innIdx,
+      innings: innIdx === 1 ? [placeholderInn, innObj] : [innObj],
+      undoStack: [],
+      createdAt: committedUpdatedAt,
+      ...(typeof delta.resultText === 'string' ? { resultText: delta.resultText } : {}),
+    },
+    teams: [
+      { id: batTeamId, name: 'Batting Team', shortName: 'BAT', primaryColor: '#1E3A8A', secondaryColor: '#F59E0B', players: batPlayers },
+      { id: bowlTeamId, name: 'Bowling Team', shortName: 'BWL', primaryColor: '#991B1B', secondaryColor: '#FBBF24', players: bowlPlayers },
+    ],
+    overlayState: {
+      showPlayerPhoto: true,
+      showTeamLogo: true,
+      showChannelLogo: true,
+      autoTransition: true,
+      fullScreenEventOverlay: false,
+      bottomScoreMode: typeof delta.overlayMode === 'string' ? delta.overlayMode : 'Score',
+      mainCard: { kind: 'NONE' },
+      activeTransition: delta.activeTransition ?? null,
+    },
+  };
 }
 
 function mergeDeltaIntoCachedSnapWorker(
@@ -1033,7 +1301,10 @@ async function handleApiRequest(
     const matchFilter = url.searchParams.get('match')?.trim().slice(0, 128) || undefined;
 
     if (tail === '/latest' && method === 'GET') {
-      const room = await loadLiveSyncRoom(env, roomKey);
+      const room = await loadLiveSyncRoom(env, roomKey, {
+        allowSupabaseFallback: true,
+        checkSupabaseNewer: true,
+      });
       const snap = room
         ? (matchFilter && room.byMatchId[matchFilter]) || room.latestSnapshot
         : null;
@@ -1060,7 +1331,7 @@ async function handleApiRequest(
           };
 
           try {
-            controller.enqueue(encoder.encode('retry: 1500\n\n'));
+            controller.enqueue(encoder.encode('retry: 900\n\n'));
           } catch {
             return;
           }
@@ -1068,7 +1339,10 @@ async function handleApiRequest(
           pushEvent('connected', { roomId: roomKey, serverTime: Date.now() });
 
           let lastFrameSig = '';
-          const initialRoom = await loadLiveSyncRoom(env, roomKey);
+          const initialRoom = await loadLiveSyncRoom(env, roomKey, {
+            allowSupabaseFallback: true,
+            checkSupabaseNewer: true,
+          });
           const initialSnap = initialRoom
             ? (matchFilter && initialRoom.byMatchId[matchFilter]) || initialRoom.latestSnapshot
             : null;
@@ -1077,14 +1351,19 @@ async function handleApiRequest(
             pushEvent('snapshot', initialSnap);
           }
 
-          // Stream live KV/memory updates for up to 24s before clean EventSource auto-reconnect
+          // Stream live KV/memory + cross-PoP updates for up to 24s before clean EventSource auto-reconnect
           const startedAt = Date.now();
           let lastPingAt = Date.now();
+          let tick = 0;
           while (!abortSignal.aborted && Date.now() - startedAt < 24_000) {
-            await sleepAbortable(1_200, abortSignal);
+            await sleepAbortable(350, abortSignal);
             if (abortSignal.aborted) break;
+            tick += 1;
 
-            const latestRoom = await loadLiveSyncRoom(env, roomKey);
+            const latestRoom = await loadLiveSyncRoom(env, roomKey, {
+              allowSupabaseFallback: true,
+              checkSupabaseNewer: tick % 3 === 0,
+            });
             const latestSnap = latestRoom
               ? (matchFilter && latestRoom.byMatchId[matchFilter]) || latestRoom.latestSnapshot
               : null;
@@ -1147,7 +1426,7 @@ async function handleApiRequest(
         const incomingRev = Math.max(1, Math.floor(Number(delta.revision) || incomingSeq));
         const incomingUpdatedAt = Math.max(0, Math.floor(Number(delta.updatedAt) || 0));
 
-        const room = await loadLiveSyncRoom(env, roomKey);
+        let room = await loadLiveSyncRoom(env, roomKey, { allowSupabaseFallback: true });
         if (room && room.recentActionIds.includes(actionId)) {
           return jsonResponse({
             ok: true,
@@ -1163,12 +1442,12 @@ async function handleApiRequest(
         if (room) {
           const lastDeviceSeq = deviceId ? room.deviceSeqs[deviceId] ?? 0 : 0;
           const isOlderFromSameDevice = Boolean(deviceId) && incomingSeq < lastDeviceSeq;
-          const isOlderSeq =
-            incomingSeq < room.seq &&
-            (incomingUpdatedAt === 0 || incomingUpdatedAt <= room.updatedAt + 1_500);
-          const isOlderSameSeq =
-            incomingSeq === room.seq && incomingUpdatedAt > 0 && incomingUpdatedAt <= room.updatedAt;
-          if (isOlderFromSameDevice || isOlderSeq || isOlderSameSeq) {
+          const isStrictlyOlderOtherDevice =
+            incomingUpdatedAt > 0 &&
+            room.updatedAt > incomingUpdatedAt + 4_000 &&
+            incomingRev <= room.revision &&
+            incomingSeq <= room.seq;
+          if (isOlderFromSameDevice || isStrictlyOlderOtherDevice) {
             return jsonResponse({
               ok: true,
               deduplicated: true,
@@ -1187,7 +1466,29 @@ async function handleApiRequest(
         const committedRev = room ? Math.max(incomingRev, room.revision) : incomingRev;
         const committedUpdatedAt = Math.max(nowTs, incomingUpdatedAt);
 
-        if (room) {
+        if (!room) {
+          const synthesized = buildMinimalSnapshotFromDeltaWorker(
+            roomKey,
+            delta,
+            committedSeq,
+            committedRev,
+            actionId,
+            deviceId,
+            matchId,
+            committedUpdatedAt
+          );
+          room = {
+            roomId: roomKey,
+            latestSnapshot: synthesized,
+            byMatchId: matchId ? { [matchId]: synthesized } : {},
+            seq: committedSeq,
+            revision: committedRev,
+            deviceRevisions: deviceId ? { [deviceId]: incomingRev } : {},
+            deviceSeqs: deviceId ? { [deviceId]: incomingSeq } : {},
+            recentActionIds: [actionId],
+            updatedAt: committedUpdatedAt,
+          };
+        } else {
           room.seq = committedSeq;
           room.revision = committedRev;
           room.updatedAt = committedUpdatedAt;
@@ -1199,30 +1500,44 @@ async function handleApiRequest(
           if (room.recentActionIds.length > 60) {
             room.recentActionIds.splice(0, room.recentActionIds.length - 60);
           }
-          const mergedLatest = mergeDeltaIntoCachedSnapWorker(
-            room.latestSnapshot,
-            { ...delta, updatedAt: committedUpdatedAt },
-            committedSeq,
-            committedRev,
-            actionId,
-            deviceId,
-            matchId
-          );
-          if (mergedLatest) room.latestSnapshot = mergedLatest;
-          if (matchId && room.byMatchId[matchId]) {
-            const mergedMatch = mergeDeltaIntoCachedSnapWorker(
-              room.byMatchId[matchId],
+          const mergedLatest =
+            mergeDeltaIntoCachedSnapWorker(
+              room.latestSnapshot,
               { ...delta, updatedAt: committedUpdatedAt },
               committedSeq,
               committedRev,
               actionId,
               deviceId,
               matchId
+            ) ||
+            buildMinimalSnapshotFromDeltaWorker(
+              roomKey,
+              delta,
+              committedSeq,
+              committedRev,
+              actionId,
+              deviceId,
+              matchId,
+              committedUpdatedAt
             );
-            if (mergedMatch) room.byMatchId[matchId] = mergedMatch;
+          room.latestSnapshot = mergedLatest;
+          if (matchId) {
+            const mergedMatch =
+              mergeDeltaIntoCachedSnapWorker(
+                room.byMatchId[matchId],
+                { ...delta, updatedAt: committedUpdatedAt },
+                committedSeq,
+                committedRev,
+                actionId,
+                deviceId,
+                matchId
+              ) || mergedLatest;
+            room.byMatchId[matchId] = mergedMatch;
           }
-          await saveLiveSyncRoom(env, roomKey, room);
         }
+
+        await saveLiveSyncRoom(env, roomKey, room);
+        ctx.waitUntil(upsertSupabaseLiveSnapshotForWorker(env, roomKey, room.latestSnapshot));
 
         return jsonResponse({
           ok: true,
@@ -1276,7 +1591,7 @@ async function handleApiRequest(
           Boolean(deviceId) && (incomingRev < lastDeviceRev || incomingSeq < lastDeviceSeq);
         const isStrictlyOlderTimestamp =
           incomingLiveUpdatedAt > 0 &&
-          room.updatedAt > incomingLiveUpdatedAt + 2_000 &&
+          room.updatedAt > incomingLiveUpdatedAt + 4_000 &&
           incomingRev <= room.revision &&
           incomingSeq <= room.seq;
         if (isOlderFromSameDevice || isStrictlyOlderTimestamp) {
@@ -1350,6 +1665,7 @@ async function handleApiRequest(
       }
 
       await saveLiveSyncRoom(env, roomKey, room);
+      ctx.waitUntil(upsertSupabaseLiveSnapshotForWorker(env, roomKey, committedSnapshot));
 
       return jsonResponse({
         ok: true,
