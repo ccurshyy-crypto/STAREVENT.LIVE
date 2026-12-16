@@ -1253,7 +1253,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
-      handlePayload((evt as MessageEvent).data);
+      handlePayloadAndMark((evt as MessageEvent).data);
     });
 
     source.addEventListener('update', (evt) => {
@@ -1261,7 +1261,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
-      handlePayload((evt as MessageEvent).data);
+      handlePayloadAndMark((evt as MessageEvent).data);
     });
 
     source.addEventListener('delta', (evt) => {
@@ -1269,7 +1269,7 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
       retryDelayMs = 350;
       armWatchdog();
       params.onStatusChange?.('connected');
-      handlePayload((evt as MessageEvent).data);
+      handlePayloadAndMark((evt as MessageEvent).data);
     });
 
     source.onopen = () => {
@@ -1316,16 +1316,48 @@ export function subscribeRealtimeRoomStream<T extends object>(params: {
     }
   };
 
+  let lastFrameAt = 0;
+  let syncPullTimer: number | null = null;
+
+  const markDataFrame = () => {
+    lastFrameAt = Date.now();
+  };
+
+  const handlePayloadAndMark = (raw: string) => {
+    markDataFrame();
+    handlePayload(raw);
+  };
+
+  const clearSyncPull = () => {
+    if (syncPullTimer !== null) {
+      window.clearInterval(syncPullTimer);
+      syncPullTimer = null;
+    }
+  };
+
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
   document.addEventListener('visibilitychange', onVisibility);
 
+  // Reconcile via /latest every 3.5s if no SSE snapshot/delta arrived recently
+  // (protects vMix CEF and multi-isolate serverless SSE relays)
+  syncPullTimer = window.setInterval(() => {
+    if (closed) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (lastFrameAt === 0 || Date.now() - lastFrameAt >= 3_500) {
+      pullLatestSafely();
+    }
+  }, 3_500);
+
+  // Trigger immediate /latest pull alongside SSE connect so vMix/OBS renders without delay
+  pullLatestSafely();
   connect();
 
   return () => {
     closed = true;
     clearRetry();
     clearWatchdog();
+    clearSyncPull();
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
     document.removeEventListener('visibilitychange', onVisibility);

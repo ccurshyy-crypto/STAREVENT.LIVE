@@ -362,15 +362,15 @@ export function CricketSuiteApp({
       isActive
         ? 'wo-btn-active text-white'
         : isHomeWhiteOrange
-          ? 'text-slate-700 hover:text-[#EA580C] hover:bg-[#FFF3E0]'
-          : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/18'
+          ? 'text-black hover:text-[#EA580C] hover:bg-[#FFF3E0]'
+          : 'text-white hover:text-white hover:bg-[#1A75FF]/25'
     }`;
 
   const renderSidebarContent = (isMobileDrawer: boolean) => (
     <div
       className={`flex flex-col h-full shadow-lg border-r ${
         isHomeWhiteOrange
-          ? 'bg-white text-slate-800 border-orange-200/80'
+          ? 'bg-white text-black border-orange-200/80'
           : 'bg-[#050E36] text-white border-[#3B82F6]/20'
       }`}
     >
@@ -688,7 +688,7 @@ export function CricketSuiteApp({
             <h2 className="font-display font-bold text-lg text-white">
               Loading Your Tournament Data
             </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
+            <p className="text-xs sm:text-sm text-slate-100">
               Fetching your saved tournaments, teams, players, live scores, and settings from the cloud database...
             </p>
           </div>
@@ -716,7 +716,7 @@ export function CricketSuiteApp({
             <h2 className="font-display font-bold text-lg text-white">
               Could Not Load Saved Data
             </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
+            <p className="text-xs sm:text-sm text-slate-100">
               {loadError
                 ? toSafeErrorMessage(
                     loadError,
@@ -737,7 +737,7 @@ export function CricketSuiteApp({
             <button
               type="button"
               onClick={onBackHome}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs sm:text-sm font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-white text-xs sm:text-sm font-semibold transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Website Home</span>
@@ -1021,7 +1021,11 @@ export function CricketSuiteApp({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r border-slate-200 bg-white"
+              className={`relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r ${
+                isHomeWhiteOrange
+                  ? 'border-orange-200 bg-white'
+                  : 'border-[#3B82F6]/30 bg-[#050E36]'
+              }`}
             >
               {renderSidebarContent(true)}
             </motion.div>

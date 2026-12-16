@@ -13,7 +13,6 @@ import {
   getTeamColorHex,
   getTeamTextColorHex,
   getThemePalette,
-  isTournamentExpired,
 } from '../../data/cricketSampleData';
 import {
   BallEvent,
@@ -242,15 +241,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const activeMatchTournament = match
     ? state.tournaments.find((t) => t.id === match.tournamentId)
     : undefined;
-  if (activeMatchTournament && isTournamentExpired(activeMatchTournament)) {
-    return (
-      <div
-        className="w-full h-full select-none overflow-hidden"
-        style={bgStyle}
-        aria-label="Broadcast overlay canvas (tournament expired)"
-      />
-    );
-  }
 
   const { overlay } = state;
   const effectiveThemeId = state.user.userTheme;
@@ -1331,6 +1321,44 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
 
     if (!match || !activeInn) {
+      if (useCarbonRedProPatti) {
+        return (
+          <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+            <CarbonRedScoreboardBar
+              batTeamName="TEAM A"
+              batTeamCode="TMA"
+              bowlTeamName="TEAM B"
+              bowlTeamCode="TMB"
+              showTeamLogo={overlay.showTeamLogo}
+              runs={0}
+              wickets={0}
+              oversText="0.0"
+              maxOvers={state.user.defaultOvers || 6}
+              inningsNumber={1}
+              projectedScore={0}
+              crr="0.00"
+              batter1Name="BATTER 1"
+              batter1Runs={0}
+              batter1Balls={0}
+              batter2Name="BATTER 2"
+              batter2Runs={0}
+              batter2Balls={0}
+              strikerIndex={1}
+              bowlerName="BOWLER"
+              bowlerFigs="0-0"
+              bowlerOvers="0.0"
+              balls={[]}
+              tickerTitle={(tournament?.shortName || tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              tournamentName={(tournament?.name || tournament?.shortName || 'TOURNAMENT').toUpperCase()}
+              tossText="LIVE MATCH READY"
+              brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              patiBanner={customMsgPatiBanner}
+              activeEvent={overlay.fullScreenEventOverlay ? null : liveActiveEvent}
+            />
+          </div>
+        );
+      }
+
       if (useRoyalHexProPatti) {
         return (
           <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">

@@ -70,7 +70,7 @@ export function ObsVmixLinkPanel({
           value={unifiedUrl}
           onFocus={(e) => e.currentTarget.select()}
           aria-label="Unified OBS Studio and vMix Overlay Link"
-          className="flex-1 min-w-0 px-3 py-1.5 rounded-md border bg-white border-slate-300 focus:border-[#FF8C00] focus:outline-none text-xs font-mono text-slate-800"
+          className="flex-1 min-w-0 px-3 py-1.5 rounded-md border bg-white border-slate-300 focus:border-[#FF8C00] focus:outline-none text-xs font-mono text-black"
         />
 
         <button
@@ -93,7 +93,7 @@ export function ObsVmixLinkPanel({
         </button>
       </div>
 
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[11px] font-medium text-slate-800">
         Single universal link for both OBS Studio &amp; vMix · Transparent real-time sync for 1920×1080, 1280×720, and custom sizes.
       </p>
     </div>

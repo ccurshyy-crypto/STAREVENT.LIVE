@@ -3322,7 +3322,10 @@ export function useCricketSuiteStore(
       loadStatus === 'ready' &&
       uid &&
       isHydratedRef.current &&
-      stateRef.current.activeTournamentId
+      (stateRef.current.activeTournamentId ||
+        stateRef.current.matches.length > 0 ||
+        (stateRef.current.revision ?? 0) > 0 ||
+        stateRef.current.overlay.bottomScoreMode !== 'EMPTY')
     ) {
       enqueueLiveCommit(stateRef.current, generateActionId('hydrate'));
     }
@@ -4865,22 +4868,23 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       });
     };
 
-    // 5. Disconnect-only recovery check for vMix CEF:
-    // Real-time push channels (Supabase Broadcast, Firestore onSnapshot, SSE) deliver updates in milliseconds;
-    // only run a recovery pull when ALL realtime subscriptions drop so we avoid wasteful polling while connected.
+    // 5. Self-healing recovery check for vMix CEF & multi-isolate serverless streams:
+    // Pull /latest when realtime connections drop OR when no frame has arrived yet / recently.
     let lastFallbackPullAt = 0;
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const now = Date.now();
       const anyRealtimeConnected =
         supabaseActiveRef.current || firestoreActiveRef.current || sseStreamConnected;
-      if (anyRealtimeConnected) return;
-      const now = Date.now();
-      if (now - lastFallbackPullAt >= 2_500) {
+      const isDataStaleOrMissing =
+        lastDataFrameAt === 0 || now - lastDataFrameAt >= 4_500;
+      if (anyRealtimeConnected && !isDataStaleOrMissing) return;
+      if (now - lastFallbackPullAt >= 3_000) {
         lastFallbackPullAt = now;
         pullLatestFromAll();
       }
-    }, 2_500);
+    }, 3_000);
 
     // 6. Online / Visibility reconnect hooks
     const onOnline = () => {

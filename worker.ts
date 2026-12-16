@@ -59,6 +59,34 @@ interface SignedTokenPayload {
 const memoryOverlayAccounts = new Map<string, WorkerOverlayAccount>();
 let fallbackSigningSecret: string | null = null;
 
+interface WorkerLiveRoomRecord {
+  roomId: string;
+  latestSnapshot: Record<string, unknown> | null;
+  byMatchId: Record<string, Record<string, unknown>>;
+  seq: number;
+  revision: number;
+  deviceRevisions: Record<string, number>;
+  deviceSeqs: Record<string, number>;
+  recentActionIds: string[];
+  updatedAt: number;
+}
+
+interface WorkerWorkspaceRecord {
+  roomId: string;
+  revision: number;
+  updatedAt: number;
+  lastModifiedByDevice: string;
+  recentActionIds: string[];
+  deviceRevisions: Record<string, number>;
+  workspace: Record<string, unknown>;
+}
+
+const memoryLiveSyncRooms = new Map<string, WorkerLiveRoomRecord>();
+const memoryWorkspaceRooms = new Map<string, WorkerWorkspaceRecord>();
+const LIVE_SYNC_KV_PREFIX = 'starevent:live_sync:v1:';
+const WORKSPACE_SYNC_KV_PREFIX = 'starevent:workspace_sync:v1:';
+
+
 function bytesToHex(bytes: Uint8Array): string {
   let hex = '';
   for (let i = 0; i < bytes.length; i += 1) {
@@ -321,6 +349,345 @@ async function isOwnerAdminRequest(request: Request, env: WorkerEnv): Promise<bo
   const verified = await verifySignedToken(env, token, 'owner_admin');
   return verified.valid;
 }
+
+function normalizeSyncRoomKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 64);
+}
+
+function isValidSyncRoomParam(raw: string): boolean {
+  const clean = String(raw || '').trim();
+  return clean.length >= 2 && clean.length <= 64 && !/[*%<>]/.test(clean);
+}
+
+function normalizeWorkspaceUserKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._@-]/g, '')
+    .slice(0, 96);
+}
+
+function isValidWorkspaceKeyParam(raw: string): boolean {
+  const clean = String(raw || '').trim();
+  return clean.length >= 2 && clean.length <= 96 && !/[*%<>]/.test(clean);
+}
+
+function getEdgeCache(): Cache | null {
+  try {
+    const cacheStorage = (globalThis as unknown as { caches?: { default?: Cache } }).caches;
+    return cacheStorage?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readSharedJsonRecord<T>(
+  env: WorkerEnv,
+  kvKey: string,
+  cachePath: string
+): Promise<T | null> {
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      const raw = await env.THEME_UNLOCKS_KV.get(kvKey, 'json');
+      if (raw && typeof raw === 'object') {
+        return raw as T;
+      }
+    } catch {
+      // ignore KV read failure
+    }
+  }
+  const cache = getEdgeCache();
+  if (cache) {
+    try {
+      const cachedRes = await cache.match(new Request(`https://starevent-edge-cache.internal/${encodeURIComponent(cachePath)}`));
+      if (cachedRes) {
+        const parsed = await cachedRes.json().catch(() => null);
+        if (parsed && typeof parsed === 'object') {
+          return parsed as T;
+        }
+      }
+    } catch {
+      // ignore Cache API read failure
+    }
+  }
+  return null;
+}
+
+async function writeSharedJsonRecord(
+  env: WorkerEnv,
+  kvKey: string,
+  cachePath: string,
+  value: unknown,
+  ttlSeconds = 7 * 86400
+): Promise<void> {
+  const serialized = JSON.stringify(value);
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      await env.THEME_UNLOCKS_KV.put(kvKey, serialized, { expirationTtl: ttlSeconds });
+    } catch {
+      // ignore KV write failure
+    }
+  }
+  const cache = getEdgeCache();
+  if (cache) {
+    try {
+      await cache.put(
+        new Request(`https://starevent-edge-cache.internal/${encodeURIComponent(cachePath)}`),
+        new Response(serialized, {
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': `public, max-age=${ttlSeconds}`,
+          },
+        })
+      );
+    } catch {
+      // ignore Cache API write failure
+    }
+  }
+}
+
+async function loadLiveSyncRoom(env: WorkerEnv, roomKey: string): Promise<WorkerLiveRoomRecord | null> {
+  const mem = memoryLiveSyncRooms.get(roomKey) ?? null;
+  const shared = await readSharedJsonRecord<WorkerLiveRoomRecord>(
+    env,
+    `${LIVE_SYNC_KV_PREFIX}${roomKey}`,
+    `live-sync/${roomKey}`
+  );
+  if (!shared) return mem;
+  if (!mem || (shared.updatedAt || 0) >= (mem.updatedAt || 0) || (shared.seq || 0) >= (mem.seq || 0)) {
+    memoryLiveSyncRooms.set(roomKey, shared);
+    return shared;
+  }
+  return mem;
+}
+
+async function saveLiveSyncRoom(
+  env: WorkerEnv,
+  roomKey: string,
+  record: WorkerLiveRoomRecord
+): Promise<void> {
+  memoryLiveSyncRooms.set(roomKey, record);
+  await writeSharedJsonRecord(
+    env,
+    `${LIVE_SYNC_KV_PREFIX}${roomKey}`,
+    `live-sync/${roomKey}`,
+    record,
+    7 * 86400
+  );
+}
+
+async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<WorkerWorkspaceRecord | null> {
+  const mem = memoryWorkspaceRooms.get(roomKey) ?? null;
+  const shared = await readSharedJsonRecord<WorkerWorkspaceRecord>(
+    env,
+    `${WORKSPACE_SYNC_KV_PREFIX}${roomKey}`,
+    `workspace-sync/${roomKey}`
+  );
+  if (!shared) return mem;
+  if (
+    !mem ||
+    (shared.updatedAt || 0) >= (mem.updatedAt || 0) ||
+    (shared.revision || 0) >= (mem.revision || 0)
+  ) {
+    memoryWorkspaceRooms.set(roomKey, shared);
+    return shared;
+  }
+  return mem;
+}
+
+async function saveWorkspaceRoom(
+  env: WorkerEnv,
+  roomKey: string,
+  record: WorkerWorkspaceRecord
+): Promise<void> {
+  memoryWorkspaceRooms.set(roomKey, record);
+  await writeSharedJsonRecord(
+    env,
+    `${WORKSPACE_SYNC_KV_PREFIX}${roomKey}`,
+    `workspace-sync/${roomKey}`,
+    record,
+    30 * 86400
+  );
+}
+
+async function hasValidSyncWriteAccess(
+  request: Request,
+  env: WorkerEnv,
+  roomKey: string
+): Promise<boolean> {
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const bearer = extractBearer(request);
+  const candidates = [
+    bearer,
+    cookies[CUSTOMER_SESSION_COOKIE],
+    cookies[OWNER_GATE_COOKIE],
+    cookies[OWNER_ADMIN_COOKIE],
+  ].filter(Boolean);
+
+  for (const token of candidates) {
+    const cust = await verifySignedToken(env, token, 'customer_session');
+    if (cust.valid && cust.payload) {
+      const tokenRoom = normalizeSyncRoomKey(cust.payload.uid || cust.payload.loginId);
+      if (
+        tokenRoom === roomKey ||
+        `AUCTION_${tokenRoom}` === roomKey ||
+        `KABADDI_${tokenRoom}` === roomKey ||
+        normalizeWorkspaceUserKey(cust.payload.uid || cust.payload.loginId) ===
+          normalizeWorkspaceUserKey(roomKey)
+      ) {
+        return true;
+      }
+    }
+    const ownerGate = await verifySignedToken(env, token, 'owner_gate');
+    if (ownerGate.valid) return true;
+    const ownerAdmin = await verifySignedToken(env, token, 'owner_admin');
+    if (ownerAdmin.valid) return true;
+  }
+
+  // Same-origin XHR fallback (matches Express server.ts behavior for active sessions)
+  const reqHost = new URL(request.url).host.toLowerCase();
+  const origin = request.headers.get('origin') || '';
+  const referer = request.headers.get('referer') || '';
+  const xhrHeader = (request.headers.get('x-requested-with') || '').toLowerCase();
+  const originMatches =
+    (origin && origin.toLowerCase().includes(reqHost)) ||
+    (referer && referer.toLowerCase().includes(reqHost));
+  return Boolean(originMatches || xhrHeader === 'xmlhttprequest');
+}
+
+function countWorkspaceEntitiesWorker(ws: Record<string, unknown> | null | undefined): number {
+  if (!ws || typeof ws !== 'object') return 0;
+  const tours = Array.isArray(ws.tournaments) ? ws.tournaments.length : 0;
+  const teams = Array.isArray(ws.teams) ? ws.teams.length : 0;
+  const matches = Array.isArray(ws.matches) ? ws.matches.length : 0;
+  const groups = Array.isArray(ws.groups) ? ws.groups.length : 0;
+  return tours + teams + matches + groups;
+}
+
+function mergeDeltaIntoCachedSnapWorker(
+  cached: Record<string, unknown> | null | undefined,
+  delta: Record<string, unknown>,
+  committedSeq: number,
+  committedRev: number,
+  actionId: string,
+  deviceId: string,
+  matchId: string
+): Record<string, unknown> | null | undefined {
+  if (!cached || typeof cached !== 'object') return cached;
+  const matchObj = cached.matchState as Record<string, unknown> | null | undefined;
+  if (!matchObj || typeof matchObj !== 'object' || String(matchObj.id || '') !== matchId) {
+    return cached;
+  }
+  const inningsArr = Array.isArray(matchObj.innings) ? [...matchObj.innings] : [];
+  const innIdx = Number(delta.inningsIndex) === 1 ? 1 : 0;
+  const prevInn = inningsArr[innIdx] as Record<string, unknown> | undefined;
+  if (prevInn && typeof prevInn === 'object') {
+    const prevBalls = Array.isArray(prevInn.balls)
+      ? (prevInn.balls as Array<Record<string, unknown>>)
+      : [];
+    const recentBalls = Array.isArray(delta.recentBalls)
+      ? (delta.recentBalls as Array<Record<string, unknown>>)
+      : [];
+    let nextBalls = prevBalls;
+    if (recentBalls.length > 0) {
+      const firstId = recentBalls[0]?.id;
+      const overlapIdx =
+        typeof firstId === 'string'
+          ? prevBalls.findIndex((b) => b?.id === firstId)
+          : -1;
+      if (overlapIdx >= 0) {
+        nextBalls = [...prevBalls.slice(0, overlapIdx), ...recentBalls];
+      } else {
+        const seen = new Set(prevBalls.map((b) => b?.id).filter(Boolean));
+        const fresh = recentBalls.filter((b) => b?.id && !seen.has(b.id));
+        nextBalls = [...prevBalls, ...fresh];
+      }
+    } else if (Number(delta.totalBallEvents) === 0) {
+      nextBalls = [];
+    }
+
+    const strikerObj = delta.striker as Record<string, unknown> | null | undefined;
+    const nonStrikerObj = delta.nonStriker as Record<string, unknown> | null | undefined;
+    const bowlerObj = delta.bowler as Record<string, unknown> | null | undefined;
+    const extrasObj = delta.extras as Record<string, unknown> | undefined;
+    inningsArr[innIdx] = {
+      ...prevInn,
+      runs: typeof delta.runs === 'number' ? delta.runs : prevInn.runs,
+      wickets: typeof delta.wickets === 'number' ? delta.wickets : prevInn.wickets,
+      legalBalls: typeof delta.balls === 'number' ? delta.balls : prevInn.legalBalls,
+      extras: extrasObj ? { ...(prevInn.extras as Record<string, unknown>), ...extrasObj } : prevInn.extras,
+      strikerId: strikerObj && typeof strikerObj.id === 'string' ? strikerObj.id : '',
+      nonStrikerId:
+        nonStrikerObj && typeof nonStrikerObj.id === 'string' ? nonStrikerObj.id : '',
+      bowlerId: bowlerObj && typeof bowlerObj.id === 'string' ? bowlerObj.id : '',
+      balls: nextBalls,
+      completed: typeof delta.completed === 'boolean' ? delta.completed : prevInn.completed,
+      ...(innIdx === 1 && typeof delta.target === 'number' && delta.target > 0
+        ? { target: delta.target }
+        : {}),
+    };
+  }
+
+  const prevOverlay =
+    cached.overlayState && typeof cached.overlayState === 'object'
+      ? (cached.overlayState as Record<string, unknown>)
+      : {};
+
+  return {
+    ...cached,
+    seq: committedSeq,
+    revision: committedRev,
+    actionId,
+    deviceId: deviceId || cached.deviceId,
+    updatedAt: Number(delta.updatedAt) || Date.now(),
+    runs: typeof delta.runs === 'number' ? delta.runs : cached.runs,
+    wickets: typeof delta.wickets === 'number' ? delta.wickets : cached.wickets,
+    oversText: typeof delta.overs === 'string' ? delta.overs : cached.oversText,
+    crr: typeof delta.crr === 'string' ? delta.crr : cached.crr,
+    target: typeof delta.target === 'number' ? delta.target : cached.target,
+    matchState: {
+      ...matchObj,
+      status: typeof delta.matchStatus === 'string' ? delta.matchStatus : matchObj.status,
+      currentInningsIndex: Number(delta.inningsIndex) === 1 ? 1 : 0,
+      innings: inningsArr,
+      ...(typeof delta.resultText === 'string' ? { resultText: delta.resultText } : {}),
+    },
+    overlayState: {
+      ...prevOverlay,
+      ...(typeof delta.overlayMode === 'string'
+        ? { bottomScoreMode: delta.overlayMode }
+        : {}),
+      ...(delta.activeTransition !== undefined
+        ? { activeTransition: delta.activeTransition }
+        : {}),
+    },
+  };
+}
+
+function formatSseFrame(eventName: string, payload: unknown): string {
+  return `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 
 async function handleApiRequest(
   request: Request,
@@ -650,6 +1017,573 @@ async function handleApiRequest(
     headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
     headers.append('Set-Cookie', buildSessionCookie(OWNER_ADMIN_COOKIE, '', 0, isHttps));
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+  }
+
+  // 5. Real-Time Live Scoreboard Sync Hub (`/api/live-sync/:roomId`)
+  if (path.startsWith('/api/live-sync/')) {
+    const subPath = path.slice('/api/live-sync/'.length);
+    const slashIdx = subPath.indexOf('/');
+    const rawRoom = decodeURIComponent(slashIdx >= 0 ? subPath.slice(0, slashIdx) : subPath);
+    const tail = slashIdx >= 0 ? subPath.slice(slashIdx) : '';
+
+    if (!isValidSyncRoomParam(rawRoom)) {
+      return jsonResponse({ ok: false, error: 'Invalid room ID.' }, 400);
+    }
+    const roomKey = normalizeSyncRoomKey(rawRoom);
+    const matchFilter = url.searchParams.get('match')?.trim().slice(0, 128) || undefined;
+
+    if (tail === '/latest' && method === 'GET') {
+      const room = await loadLiveSyncRoom(env, roomKey);
+      const snap = room
+        ? (matchFilter && room.byMatchId[matchFilter]) || room.latestSnapshot
+        : null;
+      return jsonResponse({
+        ok: true,
+        roomId: roomKey,
+        serverTime: Date.now(),
+        snapshot: snap || null,
+      });
+    }
+
+    if (tail === '/stream' && method === 'GET') {
+      const encoder = new TextEncoder();
+      const abortSignal = request.signal;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const pushEvent = (name: string, data: unknown) => {
+            try {
+              controller.enqueue(encoder.encode(formatSseFrame(name, data)));
+              return true;
+            } catch {
+              return false;
+            }
+          };
+
+          try {
+            controller.enqueue(encoder.encode('retry: 1500\n\n'));
+          } catch {
+            return;
+          }
+
+          pushEvent('connected', { roomId: roomKey, serverTime: Date.now() });
+
+          let lastFrameSig = '';
+          const initialRoom = await loadLiveSyncRoom(env, roomKey);
+          const initialSnap = initialRoom
+            ? (matchFilter && initialRoom.byMatchId[matchFilter]) || initialRoom.latestSnapshot
+            : null;
+          if (initialSnap) {
+            lastFrameSig = `${initialRoom?.seq ?? 0}:${initialRoom?.revision ?? 0}:${initialRoom?.updatedAt ?? 0}:${String(initialSnap.actionId || '')}`;
+            pushEvent('snapshot', initialSnap);
+          }
+
+          // Stream live KV/memory updates for up to 24s before clean EventSource auto-reconnect
+          const startedAt = Date.now();
+          let lastPingAt = Date.now();
+          while (!abortSignal.aborted && Date.now() - startedAt < 24_000) {
+            await sleepAbortable(1_200, abortSignal);
+            if (abortSignal.aborted) break;
+
+            const latestRoom = await loadLiveSyncRoom(env, roomKey);
+            const latestSnap = latestRoom
+              ? (matchFilter && latestRoom.byMatchId[matchFilter]) || latestRoom.latestSnapshot
+              : null;
+            if (latestSnap) {
+              const sig = `${latestRoom?.seq ?? 0}:${latestRoom?.revision ?? 0}:${latestRoom?.updatedAt ?? 0}:${String(latestSnap.actionId || '')}`;
+              if (sig !== lastFrameSig) {
+                lastFrameSig = sig;
+                if (!pushEvent('snapshot', latestSnap)) break;
+                lastPingAt = Date.now();
+              }
+            }
+
+            if (Date.now() - lastPingAt >= 6_000) {
+              if (!pushEvent('ping', { roomId: roomKey, ts: Date.now() })) break;
+              lastPingAt = Date.now();
+            }
+          }
+
+          try {
+            controller.close();
+          } catch {
+            // ignore
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        },
+      });
+    }
+
+    if (tail === '' && method === 'POST') {
+      if (!(await hasValidSyncWriteAccess(request, env, roomKey))) {
+        return jsonResponse({ ok: false, error: 'Unauthorized live sync write.' }, 403);
+      }
+
+      const body = await readJsonBody(request);
+      if (!body) {
+        return jsonResponse({ ok: false, error: 'Invalid JSON payload.' }, 400);
+      }
+
+      if (body.kind === 'score_delta' && body.delta && typeof body.delta === 'object') {
+        const delta = body.delta as Record<string, unknown>;
+        const matchId = typeof delta.matchId === 'string' ? delta.matchId.trim().slice(0, 128) : '';
+        const actionId =
+          typeof delta.actionId === 'string' && delta.actionId.trim()
+            ? delta.actionId.trim().slice(0, 80)
+            : `dlt_${Date.now()}`;
+        const deviceId =
+          typeof delta.deviceId === 'string' && delta.deviceId.trim()
+            ? delta.deviceId.trim().slice(0, 80)
+            : '';
+        const incomingSeq = Math.max(1, Math.floor(Number(delta.seq) || Number(delta.revision) || 1));
+        const incomingRev = Math.max(1, Math.floor(Number(delta.revision) || incomingSeq));
+        const incomingUpdatedAt = Math.max(0, Math.floor(Number(delta.updatedAt) || 0));
+
+        const room = await loadLiveSyncRoom(env, roomKey);
+        if (room && room.recentActionIds.includes(actionId)) {
+          return jsonResponse({
+            ok: true,
+            deduplicated: true,
+            roomId: roomKey,
+            seq: room.seq,
+            revision: room.revision,
+            updatedAt: room.updatedAt,
+            subscribers: 0,
+          });
+        }
+
+        if (room) {
+          const lastDeviceSeq = deviceId ? room.deviceSeqs[deviceId] ?? 0 : 0;
+          const isOlderFromSameDevice = Boolean(deviceId) && incomingSeq < lastDeviceSeq;
+          const isOlderSeq =
+            incomingSeq < room.seq &&
+            (incomingUpdatedAt === 0 || incomingUpdatedAt <= room.updatedAt + 1_500);
+          const isOlderSameSeq =
+            incomingSeq === room.seq && incomingUpdatedAt > 0 && incomingUpdatedAt <= room.updatedAt;
+          if (isOlderFromSameDevice || isOlderSeq || isOlderSameSeq) {
+            return jsonResponse({
+              ok: true,
+              deduplicated: true,
+              stale: true,
+              roomId: roomKey,
+              seq: room.seq,
+              revision: room.revision,
+              updatedAt: room.updatedAt,
+              subscribers: 0,
+            });
+          }
+        }
+
+        const nowTs = Date.now();
+        const committedSeq = room ? Math.max(incomingSeq, room.seq + 1) : incomingSeq;
+        const committedRev = room ? Math.max(incomingRev, room.revision) : incomingRev;
+        const committedUpdatedAt = Math.max(nowTs, incomingUpdatedAt);
+
+        if (room) {
+          room.seq = committedSeq;
+          room.revision = committedRev;
+          room.updatedAt = committedUpdatedAt;
+          if (deviceId) {
+            room.deviceSeqs[deviceId] = Math.max(room.deviceSeqs[deviceId] ?? 0, incomingSeq);
+            room.deviceRevisions[deviceId] = Math.max(room.deviceRevisions[deviceId] ?? 0, incomingRev);
+          }
+          room.recentActionIds.push(actionId);
+          if (room.recentActionIds.length > 60) {
+            room.recentActionIds.splice(0, room.recentActionIds.length - 60);
+          }
+          const mergedLatest = mergeDeltaIntoCachedSnapWorker(
+            room.latestSnapshot,
+            { ...delta, updatedAt: committedUpdatedAt },
+            committedSeq,
+            committedRev,
+            actionId,
+            deviceId,
+            matchId
+          );
+          if (mergedLatest) room.latestSnapshot = mergedLatest;
+          if (matchId && room.byMatchId[matchId]) {
+            const mergedMatch = mergeDeltaIntoCachedSnapWorker(
+              room.byMatchId[matchId],
+              { ...delta, updatedAt: committedUpdatedAt },
+              committedSeq,
+              committedRev,
+              actionId,
+              deviceId,
+              matchId
+            );
+            if (mergedMatch) room.byMatchId[matchId] = mergedMatch;
+          }
+          await saveLiveSyncRoom(env, roomKey, room);
+        }
+
+        return jsonResponse({
+          ok: true,
+          deduplicated: false,
+          roomId: roomKey,
+          seq: committedSeq,
+          revision: committedRev,
+          updatedAt: committedUpdatedAt,
+          subscribers: 0,
+          serverTime: Date.now(),
+        });
+      }
+
+      const snapshot = body.snapshot as Record<string, unknown> | undefined;
+      if (!snapshot || typeof snapshot !== 'object') {
+        return jsonResponse({ ok: false, error: 'Snapshot payload required.' }, 400);
+      }
+
+      const actionId =
+        typeof snapshot.actionId === 'string' && snapshot.actionId.trim()
+          ? snapshot.actionId.trim().slice(0, 80)
+          : `act_${Date.now()}`;
+      const deviceId =
+        typeof snapshot.deviceId === 'string' && snapshot.deviceId.trim()
+          ? snapshot.deviceId.trim().slice(0, 80)
+          : '';
+      const incomingRev = Math.max(1, Math.floor(Number(snapshot.revision) || 1));
+      const incomingSeq = Math.max(1, Math.floor(Number(snapshot.seq) || incomingRev));
+      const activeMatchId =
+        typeof snapshot.activeMatchId === 'string' ? snapshot.activeMatchId.trim().slice(0, 128) : '';
+      const forceReset = Boolean(body.forceReset);
+
+      let room = await loadLiveSyncRoom(env, roomKey);
+      if (room && room.recentActionIds.includes(actionId)) {
+        return jsonResponse({
+          ok: true,
+          deduplicated: true,
+          roomId: roomKey,
+          seq: room.seq,
+          revision: room.revision,
+          updatedAt: room.updatedAt,
+          subscribers: 0,
+        });
+      }
+
+      const incomingLiveUpdatedAt = Math.max(0, Math.floor(Number(snapshot.updatedAt) || 0));
+      if (room && !forceReset) {
+        const lastDeviceRev = deviceId ? room.deviceRevisions[deviceId] ?? 0 : 0;
+        const lastDeviceSeq = deviceId ? room.deviceSeqs[deviceId] ?? 0 : 0;
+        const isOlderFromSameDevice =
+          Boolean(deviceId) && (incomingRev < lastDeviceRev || incomingSeq < lastDeviceSeq);
+        const isStrictlyOlderTimestamp =
+          incomingLiveUpdatedAt > 0 &&
+          room.updatedAt > incomingLiveUpdatedAt + 2_000 &&
+          incomingRev <= room.revision &&
+          incomingSeq <= room.seq;
+        if (isOlderFromSameDevice || isStrictlyOlderTimestamp) {
+          return jsonResponse({
+            ok: true,
+            deduplicated: true,
+            stale: true,
+            roomId: roomKey,
+            seq: room.seq,
+            revision: room.revision,
+            updatedAt: room.updatedAt,
+            subscribers: 0,
+          });
+        }
+      }
+
+      const committedRevision = forceReset
+        ? incomingRev
+        : room
+          ? incomingRev > room.revision
+            ? incomingRev
+            : room.revision + 1
+          : incomingRev;
+      const committedSeq = forceReset
+        ? incomingSeq
+        : room
+          ? Math.max(incomingSeq, room.seq + 1)
+          : incomingSeq;
+      const nowTs = Date.now();
+
+      const committedSnapshot: Record<string, unknown> = {
+        ...snapshot,
+        roomId: roomKey,
+        seq: committedSeq,
+        revision: committedRevision,
+        actionId,
+        forceReset,
+        updatedAt: Math.max(nowTs, incomingLiveUpdatedAt),
+      };
+
+      if (!room) {
+        room = {
+          roomId: roomKey,
+          latestSnapshot: committedSnapshot,
+          byMatchId: activeMatchId ? { [activeMatchId]: committedSnapshot } : {},
+          seq: committedSeq,
+          revision: committedRevision,
+          deviceRevisions: deviceId ? { [deviceId]: incomingRev } : {},
+          deviceSeqs: deviceId ? { [deviceId]: incomingSeq } : {},
+          recentActionIds: [actionId],
+          updatedAt: Number(committedSnapshot.updatedAt) || nowTs,
+        };
+      } else {
+        room.latestSnapshot = committedSnapshot;
+        if (activeMatchId) {
+          room.byMatchId[activeMatchId] = committedSnapshot;
+        }
+        room.seq = committedSeq;
+        room.revision = committedRevision;
+        room.updatedAt = Number(committedSnapshot.updatedAt) || nowTs;
+        if (deviceId) {
+          const prevDevRev = forceReset ? 0 : room.deviceRevisions[deviceId] ?? 0;
+          const prevDevSeq = forceReset ? 0 : room.deviceSeqs[deviceId] ?? 0;
+          room.deviceRevisions[deviceId] = Math.max(prevDevRev, incomingRev);
+          room.deviceSeqs[deviceId] = Math.max(prevDevSeq, incomingSeq);
+        }
+        room.recentActionIds.push(actionId);
+        if (room.recentActionIds.length > 60) {
+          room.recentActionIds.splice(0, room.recentActionIds.length - 60);
+        }
+      }
+
+      await saveLiveSyncRoom(env, roomKey, room);
+
+      return jsonResponse({
+        ok: true,
+        deduplicated: false,
+        roomId: roomKey,
+        seq: committedSeq,
+        revision: committedRevision,
+        updatedAt: committedSnapshot.updatedAt,
+        subscribers: 0,
+        serverTime: Date.now(),
+      });
+    }
+  }
+
+  // 6. Workspace Cloud Sync (`/api/workspace-sync/:roomId`)
+  if (path.startsWith('/api/workspace-sync/')) {
+    const subPath = path.slice('/api/workspace-sync/'.length);
+    const slashIdx = subPath.indexOf('/');
+    const rawRoom = decodeURIComponent(slashIdx >= 0 ? subPath.slice(0, slashIdx) : subPath);
+    const tail = slashIdx >= 0 ? subPath.slice(slashIdx) : '';
+
+    if (!isValidWorkspaceKeyParam(rawRoom)) {
+      return jsonResponse({ ok: false, error: 'Invalid room ID.' }, 400);
+    }
+    const roomKey = normalizeWorkspaceUserKey(rawRoom);
+
+    if (tail === '' && method === 'GET') {
+      const current = await loadWorkspaceRoom(env, roomKey);
+      if (!current) {
+        return jsonResponse({
+          ok: true,
+          exists: false,
+          roomId: roomKey,
+          revision: 0,
+          updatedAt: 0,
+          workspace: null,
+          serverTime: Date.now(),
+        });
+      }
+      return jsonResponse({
+        ok: true,
+        exists: true,
+        roomId: current.roomId,
+        revision: current.revision,
+        updatedAt: current.updatedAt,
+        deviceId: current.lastModifiedByDevice,
+        workspace: current.workspace,
+        serverTime: Date.now(),
+      });
+    }
+
+    if (tail === '/stream' && method === 'GET') {
+      const encoder = new TextEncoder();
+      const abortSignal = request.signal;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          const pushEvent = (name: string, data: unknown) => {
+            try {
+              controller.enqueue(encoder.encode(formatSseFrame(name, data)));
+              return true;
+            } catch {
+              return false;
+            }
+          };
+
+          try {
+            controller.enqueue(encoder.encode('retry: 1500\n\n'));
+          } catch {
+            return;
+          }
+
+          pushEvent('connected', { roomId: roomKey, serverTime: Date.now() });
+          let lastSig = '';
+          const initial = await loadWorkspaceRoom(env, roomKey);
+          if (initial) {
+            lastSig = `${initial.revision}:${initial.updatedAt}:${initial.lastModifiedByDevice}`;
+            pushEvent('workspace_snapshot', {
+              roomId: initial.roomId,
+              revision: initial.revision,
+              updatedAt: initial.updatedAt,
+              deviceId: initial.lastModifiedByDevice,
+              workspace: initial.workspace,
+            });
+          }
+
+          const startedAt = Date.now();
+          let lastPingAt = Date.now();
+          while (!abortSignal.aborted && Date.now() - startedAt < 24_000) {
+            await sleepAbortable(2_500, abortSignal);
+            if (abortSignal.aborted) break;
+
+            const current = await loadWorkspaceRoom(env, roomKey);
+            if (current) {
+              const sig = `${current.revision}:${current.updatedAt}:${current.lastModifiedByDevice}`;
+              if (sig !== lastSig) {
+                lastSig = sig;
+                if (
+                  !pushEvent('workspace_snapshot', {
+                    roomId: current.roomId,
+                    revision: current.revision,
+                    updatedAt: current.updatedAt,
+                    deviceId: current.lastModifiedByDevice,
+                    workspace: current.workspace,
+                  })
+                ) {
+                  break;
+                }
+                lastPingAt = Date.now();
+              }
+            }
+
+            if (Date.now() - lastPingAt >= 10_000) {
+              if (!pushEvent('ping', { roomId: roomKey, ts: Date.now() })) break;
+              lastPingAt = Date.now();
+            }
+          }
+
+          try {
+            controller.close();
+          } catch {
+            // ignore
+          }
+        },
+      });
+
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        },
+      });
+    }
+
+    if (tail === '' && method === 'POST') {
+      if (!(await hasValidSyncWriteAccess(request, env, roomKey))) {
+        return jsonResponse({ ok: false, error: 'Unauthorized workspace sync write.' }, 403);
+      }
+
+      const body = await readJsonBody(request);
+      const incoming = body?.workspace as Record<string, unknown> | undefined;
+      if (!incoming || typeof incoming !== 'object') {
+        return jsonResponse({ ok: false, error: 'Workspace payload required.' }, 400);
+      }
+
+      const existing = await loadWorkspaceRoom(env, roomKey);
+      const actionId =
+        typeof body?.actionId === 'string' && body.actionId.trim()
+          ? body.actionId.trim().slice(0, 80)
+          : `ws_${Date.now()}`;
+      const deviceId =
+        typeof body?.deviceId === 'string' && body.deviceId.trim()
+          ? body.deviceId.trim().slice(0, 80)
+          : 'web_client';
+      const allowEmptyOrDelete = Boolean(body?.allowDestructiveReset || body?.explicitDeletion);
+
+      if (existing && existing.recentActionIds.includes(actionId)) {
+        return jsonResponse({
+          ok: true,
+          deduplicated: true,
+          roomId: roomKey,
+          revision: existing.revision,
+          updatedAt: existing.updatedAt,
+          subscribers: 0,
+          serverTime: Date.now(),
+        });
+      }
+
+      if (
+        existing &&
+        !allowEmptyOrDelete &&
+        countWorkspaceEntitiesWorker(existing.workspace) > 0 &&
+        countWorkspaceEntitiesWorker(incoming) === 0
+      ) {
+        return jsonResponse({
+          ok: true,
+          preservedExisting: true,
+          roomId: roomKey,
+          revision: existing.revision,
+          updatedAt: existing.updatedAt,
+          workspace: existing.workspace,
+          subscribers: 0,
+          serverTime: Date.now(),
+        });
+      }
+
+      const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
+      const incomingUpdatedAt = Math.max(0, Math.floor(Number(incoming.updatedAt) || 0));
+      const nowTs = Date.now();
+      const committedRevision = existing
+        ? incomingRev > existing.revision
+          ? incomingRev
+          : existing.revision + 1
+        : incomingRev;
+      const committedUpdatedAt = Math.max(nowTs, incomingUpdatedAt);
+
+      const committedWorkspace: Record<string, unknown> = {
+        ...incoming,
+        uid: roomKey,
+        revision: committedRevision,
+        updatedAt: committedUpdatedAt,
+        lastModifiedByDevice: deviceId,
+      };
+
+      const nextRecord: WorkerWorkspaceRecord = {
+        roomId: roomKey,
+        revision: committedRevision,
+        updatedAt: committedUpdatedAt,
+        lastModifiedByDevice: deviceId,
+        recentActionIds: [
+          ...(existing?.recentActionIds.slice(-40) || []),
+          actionId,
+        ],
+        deviceRevisions: {
+          ...(existing?.deviceRevisions || {}),
+          [deviceId]: Math.max(existing?.deviceRevisions?.[deviceId] ?? 0, incomingRev),
+        },
+        workspace: committedWorkspace,
+      };
+
+      await saveWorkspaceRoom(env, roomKey, nextRecord);
+
+      return jsonResponse({
+        ok: true,
+        deduplicated: false,
+        roomId: roomKey,
+        revision: committedRevision,
+        updatedAt: committedUpdatedAt,
+        subscribers: 0,
+        serverTime: Date.now(),
+      });
+    }
   }
 
   return null;
