@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -196,7 +196,7 @@ function LightningDivider({ uid, flip = false }: { uid: string; flip?: boolean }
   );
 }
 
-function LightningProScoreboardBarInner({
+export function LightningProScoreboardBar({
   batTeamName,
   batTeamCode,
   batTeamLogo,
@@ -1079,5 +1079,3 @@ function LightningProScoreboardBarInner({
     </div>
   );
 }
-
-export const LightningProScoreboardBar = memo(LightningProScoreboardBarInner);

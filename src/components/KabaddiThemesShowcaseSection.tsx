@@ -622,12 +622,12 @@ export function KabaddiThemesShowcaseSection({
     return (
       <article
         key={theme.id}
-        className="group relative rounded-2xl bg-white border border-orange-200 hover:border-[#FF8C00] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 shadow-[0_14px_32px_-12px_rgba(15,23,42,0.12)] [contain:layout_style_paint]"
+        className="group relative rounded-2xl overlay-home-card border border-[#FFE600]/45 hover:border-[#FFE600] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 shadow-[0_20px_48px_rgba(0,0,0,0.58)] [contain:layout_style_paint]"
       >
         {/* Top Header Bar */}
         <div className="overlay-home-header px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
           <div className="min-w-0 flex items-center gap-2.5">
-            <span className="font-mono text-sm font-black text-orange-100 tabular-nums shrink-0">
+            <span className="font-mono text-sm font-black text-[#FFE600] tabular-nums shrink-0">
               {theme.indexLabel}.
             </span>
             <h3 className="font-display text-base sm:text-lg font-black text-white tracking-tight truncate">
@@ -637,35 +637,35 @@ export function KabaddiThemesShowcaseSection({
           <div className="flex items-center gap-2 shrink-0">
             <span className="inline-flex items-center gap-1" aria-hidden="true">
               <span
-                className="w-3 h-3 rounded-sm border border-white/70"
+                className="w-3 h-3 rounded-sm border border-white/50"
                 style={{ backgroundColor: theme.swatchPrimary }}
               />
               <span
-                className="w-3 h-3 rounded-sm border border-white/70"
+                className="w-3 h-3 rounded-sm border border-white/50"
                 style={{ backgroundColor: theme.swatchSecondary }}
               />
             </span>
-            <span className="font-mono text-[11px] font-bold text-white/95 whitespace-nowrap">
+            <span className="font-mono text-[11px] font-bold text-[#FFE600] whitespace-nowrap">
               LIVE 16:9
             </span>
           </div>
         </div>
 
         {/* Exact Live Theme Stage + Content Body */}
-        <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between bg-white">
+        <div className="p-4 sm:p-5 space-y-4 flex-1 flex flex-col justify-between">
           <div className="space-y-3.5">
             {/* Clickable 16:9 Exact Live Kabaddi Scoreboard Preview */}
             <button
               type="button"
               onClick={() => setActiveZoomIndex(globalIndex)}
               aria-label={`View ${theme.name} exact live HD broadcast preview`}
-              className="relative w-full rounded-xl overflow-hidden border border-slate-200 bg-[#070B22] block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="relative w-full rounded-xl overflow-hidden border border-white/15 bg-[#070B22] block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
               <ExactLiveKabaddiBarPreview theme={theme} />
 
               <span
                 aria-hidden="true"
-                className="absolute top-2.5 right-2.5 z-20 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white/90 border border-orange-200 text-[#EA580C] shadow-sm"
+                className="absolute top-2.5 right-2.5 z-20 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-black/75 border border-white/25 text-[#FFE600]"
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </span>
@@ -673,25 +673,25 @@ export function KabaddiThemesShowcaseSection({
 
             {/* Clean Unboxed Metadata & Description */}
             <div className="space-y-1.5">
-              <p className="text-xs font-bold text-[#EA580C]">
+              <p className="text-xs font-semibold text-[#FFE600]/95">
                 {theme.editionLabel[lang]}
               </p>
               <p
                 className={`${
                   featured ? 'text-xs sm:text-sm' : 'text-xs sm:text-[13px]'
-                } text-slate-600 leading-relaxed`}
+                } text-rose-50/90 leading-relaxed`}
               >
                 {theme.tagline[lang]}
               </p>
             </div>
 
             {/* Clean Unboxed Feature Specs */}
-            <ul className="pt-3 border-t border-orange-100 space-y-1.5 text-xs text-slate-700">
+            <ul className="pt-3 border-t border-white/10 space-y-1.5 text-xs text-rose-50/90">
               {theme.highlights[lang].map((point) => (
                 <li key={point} className="flex items-start gap-2">
                   <span
                     aria-hidden="true"
-                    className="text-[#EA580C] font-black leading-4"
+                    className="text-[#FFE600] font-black leading-4"
                   >
                     ·
                   </span>
@@ -702,11 +702,11 @@ export function KabaddiThemesShowcaseSection({
           </div>
 
           {/* Working Action Row */}
-          <div className="pt-3 border-t border-orange-100 flex flex-wrap items-center gap-2">
+          <div className="pt-3 border-t border-[#FFE600]/20 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onOpenKabaddi(theme.id)}
-              className="btn-primary-pro flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="btn-gold-pro flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black text-[#070B28] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
             >
               <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>{useThemeLabel}</span>
@@ -715,10 +715,10 @@ export function KabaddiThemesShowcaseSection({
             <button
               type="button"
               onClick={() => setActiveZoomIndex(globalIndex)}
-              className="btn-glass-pro min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="btn-glass-pro min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
               <Maximize2
-                className="w-3.5 h-3.5 text-[#EA580C] shrink-0"
+                className="w-3.5 h-3.5 text-[#FFE600] shrink-0"
                 aria-hidden="true"
               />
               <span>{previewLabel}</span>
@@ -728,9 +728,9 @@ export function KabaddiThemesShowcaseSection({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="btn-glass-pro min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+              className="btn-primary-pro min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFE600]"
             >
-              <MessageCircle className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>WhatsApp</span>
             </a>
           </div>
@@ -743,28 +743,34 @@ export function KabaddiThemesShowcaseSection({
     <section
       id="kabaddi-themes"
       aria-labelledby="kabaddi-themes-heading"
-      className="relative py-10 sm:py-14 border-b border-orange-200/80 bg-[#FFFBF7]"
+      className="relative py-10 sm:py-14 border-b border-[#FFE600]/30"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Section Banner Header */}
-        <div className="relative overflow-hidden rounded-2xl bg-white border border-orange-200 p-5 sm:p-7 text-center space-y-2.5 shadow-[0_14px_34px_-12px_rgba(234,88,12,0.14)]">
+        <div className="relative overflow-hidden rounded-2xl overlay-home-card p-5 sm:p-7 text-center space-y-2.5 shadow-[0_20px_54px_rgba(0,0,0,0.55)]">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FF9E1B] via-[#EA580C] to-[#FF9E1B]"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FFE600]/80 to-transparent"
           />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
+          >
+            <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-[#FFE600] to-[#EF1A1A] topbar-beam-sweep" />
+          </div>
 
-          <p className="text-xs font-bold tracking-wide text-[#EA580C]">
+          <p className="text-xs font-semibold tracking-wide text-[#FFE600]">
             {kickerText}
           </p>
 
           <h2
             id="kabaddi-themes-heading"
-            className="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[1.15] text-slate-900 [text-wrap:balance]"
+            className="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-[1.15] text-white [text-wrap:balance]"
           >
             {headingText}
           </h2>
 
-          <p className="text-xs sm:text-base text-slate-600 max-w-3xl mx-auto leading-relaxed">
+          <p className="text-xs sm:text-base text-rose-100/90 max-w-3xl mx-auto leading-relaxed">
             {subcopyText}
           </p>
         </div>
@@ -782,11 +788,11 @@ export function KabaddiThemesShowcaseSection({
         </div>
 
         {/* Bottom Kabaddi Broadcast Capabilities Proof Strip */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl bg-white border border-orange-200 px-4 sm:px-6 py-3.5 text-center sm:text-left shadow-xs">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-700">
-            <Tv className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
-            <span className="font-bold text-slate-900">All 5 Exact Live Kabaddi Themes Included</span>
-            <span aria-hidden="true" className="text-orange-400">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 rounded-xl bg-[#070B28]/80 border border-[#FFE600]/25 px-4 sm:px-6 py-3.5 text-center sm:text-left">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-2.5 gap-y-1 text-xs sm:text-sm text-rose-50/90">
+            <Tv className="w-4 h-4 text-[#FFE600] shrink-0" aria-hidden="true" />
+            <span className="font-bold text-white">All 5 Exact Live Kabaddi Themes Included</span>
+            <span aria-hidden="true" className="text-[#FFE600]/60">
               ·
             </span>
             <span>30s Raid Clock · 7-Player Mat Dots · Super Raid &amp; All Out Wipes</span>
@@ -795,7 +801,7 @@ export function KabaddiThemesShowcaseSection({
           <button
             type="button"
             onClick={() => onOpenKabaddi()}
-            className="text-xs sm:text-sm font-extrabold text-[#EA580C] hover:text-[#9A3412] transition-colors whitespace-nowrap underline underline-offset-4"
+            className="text-xs sm:text-sm font-extrabold text-[#FFE600] hover:text-white transition-colors whitespace-nowrap underline underline-offset-4"
           >
             {lang === 'mr'
               ? 'कबड्डी कंट्रोल स्टुडिओ उघडा →'
@@ -815,18 +821,18 @@ export function KabaddiThemesShowcaseSection({
           aria-modal="true"
           aria-label={activeZoom.name}
           onClick={() => setActiveZoomIndex(null)}
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-50 bg-black/92 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-6xl bg-white border border-orange-200 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4"
+            className="relative w-full max-w-6xl bg-[#090C24] border border-[#FFE600]/55 rounded-2xl p-4 sm:p-6 shadow-2xl space-y-4"
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-display text-base sm:text-xl font-black text-slate-900 truncate">
+                <p className="font-display text-base sm:text-xl font-black text-white truncate">
                   {activeZoom.indexLabel}. {activeZoom.name}
                 </p>
-                <p className="text-xs font-semibold text-[#EA580C] truncate">
+                <p className="text-xs text-[#FFE600]/90 truncate">
                   {activeZoom.editionLabel[lang]}
                 </p>
               </div>
@@ -834,13 +840,13 @@ export function KabaddiThemesShowcaseSection({
                 type="button"
                 onClick={() => setActiveZoomIndex(null)}
                 aria-label="Close Kabaddi theme preview"
-                className="w-10 h-10 rounded-xl bg-[#EA580C] hover:bg-[#C2410C] text-white flex items-center justify-center transition-colors shrink-0"
+                className="w-10 h-10 rounded-xl bg-[#E11D1D] hover:bg-[#B91C1C] text-white flex items-center justify-center transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="relative w-full rounded-xl overflow-hidden border border-slate-200 bg-black">
+            <div className="relative w-full rounded-xl overflow-hidden border border-white/15 bg-black">
               <ExactLiveKabaddiBarPreview
                 theme={activeZoom}
                 activeAlert={modalAlert}
@@ -856,7 +862,7 @@ export function KabaddiThemesShowcaseSection({
                   )
                 }
                 aria-label="Previous Kabaddi theme"
-                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-white/90 hover:bg-white border border-orange-200 text-slate-900 hover:text-[#EA580C] flex items-center justify-center transition-colors shadow-md"
+                className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -869,7 +875,7 @@ export function KabaddiThemesShowcaseSection({
                   )
                 }
                 aria-label="Next Kabaddi theme"
-                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-white/90 hover:bg-white border border-orange-200 text-slate-900 hover:text-[#EA580C] flex items-center justify-center transition-colors shadow-md"
+                className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-xl bg-black/75 hover:bg-black border border-white/25 text-white flex items-center justify-center transition-colors"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -878,25 +884,25 @@ export function KabaddiThemesShowcaseSection({
             {/* Interactive In-Bar Animation Preview Triggers */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-700">Test Live In-Bar Wipe:</span>
+                <span className="text-xs font-bold text-slate-300">Test Live In-Bar Wipe:</span>
                 <button
                   type="button"
                   onClick={() => triggerPreviewAlert('SUPER_RAID')}
-                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-black"
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black"
                 >
                   Super Raid
                 </button>
                 <button
                   type="button"
                   onClick={() => triggerPreviewAlert('ALL_OUT')}
-                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-black"
+                  className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-black"
                 >
                   All Out
                 </button>
                 <button
                   type="button"
                   onClick={() => triggerPreviewAlert('DO_OR_DIE')}
-                  className="px-3 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-xs font-black"
+                  className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white text-xs font-black"
                 >
                   Do Or Die
                 </button>
@@ -904,7 +910,7 @@ export function KabaddiThemesShowcaseSection({
                   <button
                     type="button"
                     onClick={() => triggerPreviewAlert('NONE')}
-                    className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold"
+                    className="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold"
                   >
                     Clear
                   </button>
@@ -918,7 +924,7 @@ export function KabaddiThemesShowcaseSection({
                   setActiveZoomIndex(null);
                   onOpenKabaddi(chosenId);
                 }}
-                className="btn-primary-pro min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-black text-white rounded-xl whitespace-nowrap"
+                className="btn-gold-pro min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 text-xs sm:text-sm font-black text-[#070B28] rounded-xl whitespace-nowrap"
               >
                 <Play className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{useThemeLabel}</span>

@@ -131,29 +131,33 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
     <section
       id="software-offers"
       aria-labelledby="software-offers-heading"
-      className="relative py-10 sm:py-14 border-b border-orange-200/80 bg-white"
+      className="relative py-8 sm:py-12 border-b border-[#FFE600]/30"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
-        {/* Highlighted Section Header */}
-        <div className="relative overflow-hidden rounded-2xl bg-[#FFF7ED] border border-orange-200 p-5 sm:p-7 text-center space-y-2.5">
+        {/* Highlighted Animated Section Header */}
+        <div className="relative overflow-hidden rounded-2xl overlay-home-card p-5 sm:p-7 text-center space-y-2.5">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#FF9E1B] via-[#EA580C] to-[#FF9E1B]"
-          />
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
+          >
+            <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-[#FFE600] to-[#EF1A1A] topbar-beam-sweep" />
+          </div>
 
-          <p className="inline-flex items-center justify-center gap-2 text-xs font-mono font-bold uppercase tracking-[0.16em] text-[#EA580C]">
-            <Sparkles className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+          <p className="inline-flex items-center justify-center gap-2 text-xs font-mono font-bold uppercase tracking-[0.2em] text-[#FFE600]">
+            <Sparkles className="w-3.5 h-3.5 text-[#FFE600] shrink-0" aria-hidden="true" />
             <span>LIMITED TIME SPECIAL PRICE DROP · STAR EVENT LIVE</span>
           </p>
 
           <h2
             id="software-offers-heading"
-            className="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-slate-900 [text-wrap:balance]"
+            className="font-display text-2xl sm:text-4xl md:text-5xl font-black tracking-tight text-white [text-wrap:balance]"
           >
-            {sectionHeading}
+            <span className="text-white drop-shadow-[0_3px_14px_rgba(0,0,0,0.7)]">
+              {sectionHeading}
+            </span>
           </h2>
 
-          <p className="text-xs sm:text-base text-slate-600 max-w-2xl mx-auto">
+          <p className="text-xs sm:text-base text-rose-100/90 max-w-2xl mx-auto">
             {sectionSubtitle}
           </p>
         </div>
@@ -168,24 +172,24 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
             return (
               <article
                 key={item.id}
-                className={`group relative rounded-2xl bg-white border overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1 shadow-[0_12px_28px_-12px_rgba(15,23,42,0.12)] ${
+                className={`group relative rounded-2xl overlay-home-card overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-1 ${
                   item.featured
-                    ? 'border-[#EA580C] ring-2 ring-[#FF8C00]/45'
-                    : 'border-orange-200 hover:border-[#FF8C00]'
+                    ? 'ring-2 ring-[#FFE600] shadow-[0_0_32px_rgba(255,230,0,0.28)]'
+                    : 'hover:border-[#FFE600]/75'
                 }`}
               >
                 {/* Top Strip */}
                 <div className="overlay-home-header px-4 py-2.5 flex items-center justify-between gap-2">
-                  <span className="font-display text-xs sm:text-sm font-black tracking-wide text-white uppercase truncate">
+                  <span className="font-display text-xs sm:text-sm font-black tracking-wide text-[#FFE600] uppercase truncate">
                     {item.name}
                   </span>
-                  <span className="font-mono text-[11px] font-black text-orange-100 tabular-nums shrink-0">
+                  <span className="font-mono text-[11px] font-black text-white tabular-nums shrink-0">
                     SAVE {item.savingsPercent}%
                   </span>
                 </div>
 
                 {/* Product Box Artwork */}
-                <div className="relative aspect-square w-full bg-gradient-to-b from-[#FFF7ED] via-white to-[#FFFBF7] p-4 sm:p-5 flex items-center justify-center overflow-hidden border-b border-orange-100">
+                <div className="relative aspect-square w-full bg-gradient-to-b from-[#160515] via-[#0B0618] to-[#070B28] p-4 sm:p-5 flex items-center justify-center overflow-hidden border-b border-[#FFE600]/20">
                   {!failedImages[item.id] ? (
                     <img
                       src={item.imagePath}
@@ -196,12 +200,12 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
                       onError={() =>
                         setFailedImages((prev) => ({ ...prev, [item.id]: true }))
                       }
-                      className="w-full h-full object-contain drop-shadow-[0_10px_20px_rgba(15,23,42,0.18)] transition-transform duration-300 group-hover:scale-105"
+                      className="w-full h-full object-contain drop-shadow-[0_14px_26px_rgba(0,0,0,0.75)] transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="w-full h-full rounded-xl bg-[#FFF3E0] border border-orange-200 flex flex-col items-center justify-center gap-2 p-4 text-center">
-                      <MonitorPlay className="w-10 h-10 text-[#EA580C]" aria-hidden="true" />
-                      <span className="font-display text-base font-black text-slate-900">
+                    <div className="w-full h-full rounded-xl bg-[#2A030E]/70 border border-[#FFE600]/25 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                      <MonitorPlay className="w-10 h-10 text-[#FFE600]" aria-hidden="true" />
+                      <span className="font-display text-base font-black text-white">
                         {item.name}
                       </span>
                     </div>
@@ -209,37 +213,37 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
                 </div>
 
                 {/* Pricing & Highlights */}
-                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4 bg-white">
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="space-y-2.5">
                     <div>
-                      <h3 className="font-display text-lg sm:text-xl font-black text-slate-900 leading-tight">
+                      <h3 className="font-display text-lg sm:text-xl font-black text-white leading-tight">
                         {item.name}
                       </h3>
-                      <p className="text-[11px] sm:text-xs font-medium text-slate-600 mt-0.5">
+                      <p className="text-[11px] sm:text-xs font-medium text-rose-100/80 mt-0.5">
                         {item.tagLine[lang]}
                       </p>
                     </div>
 
                     {/* Slashed Price + Highlighted Offer Price */}
-                    <div className="rounded-xl bg-[#FFF7ED] border border-orange-200 px-3.5 py-2.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                    <div className="rounded-xl bg-[#070B28]/85 border border-[#FFE600]/35 px-3.5 py-2.5 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                       <div className="flex items-baseline gap-2">
-                        <span className="font-mono text-sm sm:text-base font-bold text-slate-400 line-through decoration-2 decoration-[#EA580C] tabular-nums">
+                        <span className="font-mono text-sm sm:text-base font-bold text-rose-300/85 line-through decoration-2 decoration-[#EF1A1A] tabular-nums">
                           ₹{item.originalPrice.toLocaleString('en-IN')}
                         </span>
-                        <span className="font-display text-2xl sm:text-3xl font-black text-[#EA580C] tabular-nums">
+                        <span className="font-display text-2xl sm:text-3xl font-black text-[#FFE600] tabular-nums drop-shadow-[0_2px_10px_rgba(255,230,0,0.35)]">
                           ₹{item.offerPrice.toLocaleString('en-IN')}
                         </span>
                       </div>
-                      <span className="font-display text-xs font-black uppercase tracking-wider text-slate-700">
+                      <span className="font-display text-xs font-black uppercase tracking-wider text-white">
                         Only
                       </span>
                     </div>
 
                     {/* Clean Unboxed Feature List */}
-                    <ul className="space-y-1 text-xs text-slate-700">
+                    <ul className="space-y-1 text-xs text-rose-50/90">
                       {item.highlights.map((point) => (
                         <li key={point} className="flex items-center gap-2">
-                          <span aria-hidden="true" className="text-[#EA580C] font-bold">
+                          <span aria-hidden="true" className="text-[#FFE600] font-bold">
                             ·
                           </span>
                           <span>{point}</span>
@@ -253,7 +257,11 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
                     href={whatsappHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn-primary-pro w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black text-white whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00]"
+                    className={`w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
+                      item.featured
+                        ? 'btn-gold-pro text-[#070B28]'
+                        : 'btn-primary-pro text-white'
+                    }`}
                   >
                     <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>
@@ -268,13 +276,13 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
 
         {/* Bottom Direct Call & Bundle Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 text-center">
-          <p className="text-xs sm:text-sm font-semibold text-slate-700">
+          <p className="text-xs sm:text-sm font-semibold text-rose-100/90">
             Instant Remote Installation &amp; Activation Support Available ·{' '}
-            <span className="text-[#EA580C] font-bold">All 5 Software Deals Active Today</span>
+            <span className="text-[#FFE600] font-bold">All 5 Software Deals Active Today</span>
           </p>
           <a
             href={STUDIO_CONTACT.phoneHref}
-            className="btn-primary-pro min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-black text-white whitespace-nowrap tabular-nums"
+            className="btn-gold-pro min-h-[42px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-xs sm:text-sm font-black text-[#070B28] whitespace-nowrap tabular-nums"
           >
             <Phone className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Call {STUDIO_CONTACT.phoneDisplay}</span>

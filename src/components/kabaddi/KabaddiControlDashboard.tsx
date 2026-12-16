@@ -330,13 +330,11 @@ export function KabaddiControlDashboard({
     }, 2400);
   };
 
-  // Tick only when match clock or raid clock is actively running
+  // Live ticker for timers
   useEffect(() => {
-    if (!state.matchClock.running && !state.raidClock.running) return;
-    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [state.matchClock.running, state.raidClock.running]);
+  }, []);
 
   const liveMatchSec = computeLiveTimerSeconds(state.matchClock, nowMs);
   const liveRaidSec = computeLiveTimerSeconds(state.raidClock, nowMs);
@@ -2933,7 +2931,7 @@ export function KabaddiControlDashboard({
           role="dialog"
           aria-modal="true"
           onClick={() => setShowSettingsModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3282,7 +3280,7 @@ export function KabaddiControlDashboard({
           role="dialog"
           aria-modal="true"
           onClick={() => setShowStatsModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3345,7 +3343,7 @@ export function KabaddiControlDashboard({
           role="dialog"
           aria-modal="true"
           onClick={() => setShowSubModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -3446,7 +3444,7 @@ export function KabaddiControlDashboard({
           role="dialog"
           aria-modal="true"
           onClick={() => setShowHelpModal(false)}
-          className="fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}

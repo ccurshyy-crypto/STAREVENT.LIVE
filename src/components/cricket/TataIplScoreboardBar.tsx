@@ -1,4 +1,4 @@
-import { memo, useId } from 'react';
+import { useId } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -162,7 +162,7 @@ function resolveEventPreset(
   };
 }
 
-function TataIplScoreboardBarInner({
+export function TataIplScoreboardBar({
   batTeamCode,
   batTeamLogo,
   batTeamColor,
@@ -641,5 +641,3 @@ function TataIplScoreboardBarInner({
     </div>
   );
 }
-
-export const TataIplScoreboardBar = memo(TataIplScoreboardBarInner);

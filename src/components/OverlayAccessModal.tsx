@@ -35,7 +35,7 @@ export function OverlayAccessModal({
       <div
         className={`relative w-full max-w-md rounded-2xl overflow-hidden my-auto shadow-2xl border ${
           isUnlocked && session
-            ? 'keep-light-surface bg-white border-slate-200 text-black'
+            ? 'bg-white border-slate-200 text-slate-900'
             : 'bg-gradient-to-b from-[#07113E] to-[#040926] border-white/15 text-white'
         }`}
       >
@@ -58,7 +58,7 @@ export function OverlayAccessModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15 transition-colors"
+            className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/15 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -68,17 +68,17 @@ export function OverlayAccessModal({
           {isUnlocked && session ? (
             <div className="space-y-5 text-center">
               <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center">
-                <LockOpen className="w-7 h-7 text-emerald-700" aria-hidden="true" />
+                <LockOpen className="w-7 h-7 text-emerald-600" aria-hidden="true" />
               </div>
               <div className="space-y-1">
                 <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#1677FF]">
                   Dashboard Unlocked
                 </p>
-                <h2 className="font-display text-2xl font-black text-black">
+                <h2 className="font-display text-2xl font-black text-slate-900">
                   {session.accessId}
                 </h2>
                 {session.label && (
-                  <p className="text-sm font-medium text-slate-900">{session.label}</p>
+                  <p className="text-sm text-slate-500">{session.label}</p>
                 )}
               </div>
 
@@ -107,7 +107,7 @@ export function OverlayAccessModal({
 
               {isOwnerAccount && onOpenOwnerAdmin && (
                 <div className="pt-3 border-t border-slate-200 flex items-center justify-between gap-3 text-left">
-                  <span className="text-[11px] font-semibold text-black">
+                  <span className="text-[11px] font-semibold text-slate-500">
                     Owner Admin Controls
                   </span>
                   <button

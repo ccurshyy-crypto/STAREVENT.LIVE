@@ -12,12 +12,10 @@ import {
   History,
   Lock,
   Palette,
-  QrCode,
   RotateCcw,
   Save,
   Settings,
   ShieldCheck,
-  Sparkles,
   Table2,
   Upload,
   X,
@@ -40,19 +38,25 @@ import {
   PointTableEntry,
 } from '../../types/cricketSuite';
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
+import { TataIplScoreboardBar } from './TataIplScoreboardBar';
+import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
+import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
-import { ThemeUpiQrModal } from './ThemeUpiQrModal';
-import {
-  formatThemeRemainingTime,
-  THEME_DURATION_OPTIONS,
-  type ThemeUnlockDays,
-  useThemeQrUnlocks,
-} from '../../lib/themeQrUnlock';
+import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
+import { WorldCupUnlockModal } from './WorldCupUnlockModal';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
 } from './UserAccountBillingView';
+import {
+  formatUnlockTimestamp,
+  getPaidThemeConfig,
+  isPaidThemeId,
+  isThemeUnlockedInStatus,
+  type PaidThemeId,
+  useWorldCupServerUnlock,
+} from '../../lib/worldCupUnlock';
 
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 
@@ -66,7 +70,6 @@ interface SidebarToolsViewsProps {
     | 'setting'
     | 'account';
   state: CricketSuiteState;
-  roomUserId?: string;
   initialAccountTab?: AccountSectionTab;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onResetDemoData: () => void;
@@ -78,7 +81,6 @@ interface SidebarToolsViewsProps {
 export function SidebarToolsViews({
   route,
   state,
-  roomUserId,
   initialAccountTab,
   updateState,
   onResetDemoData,
@@ -86,6 +88,12 @@ export function SidebarToolsViews({
   onFlushCloudSave,
   onToast,
 }: SidebarToolsViewsProps) {
+  // ===== PAID THEME UNLOCK PAYMENT MODAL (WORLDCUP ₹149 & LIGHTNING PREMIER ₹79) =====
+  const [worldCupPayModalOpen, setWorldCupPayModalOpen] = useState(false);
+  const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
+  const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
+    useWorldCupServerUnlock();
+
   const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
   const activeOnlyTournaments = activeTour ? [activeTour] : [];
   const activeTourId = activeTour?.id || '';
@@ -114,18 +122,6 @@ export function SidebarToolsViews({
 
   // ===== SETTING / ACCOUNT STATE =====
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
-
-  // ===== THEME ₹1 UPI QR UNLOCK STATE =====
-  const [selectedQrDays, setSelectedQrDays] = useState<ThemeUnlockDays>(1);
-  const [qrModalOpen, setQrModalOpen] = useState(false);
-  const {
-    userId: resolvedQrUserId,
-    nowMs: qrNowMs,
-    loading: qrLoading,
-    isThemeActive: isQrThemeActive,
-    getThemeEntry: getQrThemeEntry,
-    refreshUnlocks: refreshQrUnlocks,
-  } = useThemeQrUnlocks(roomUserId || state.uid);
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -932,19 +928,23 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 4. THEME SETUP (CARBON RED PRO ₹1/24H QR · LIGHTNING PREMIER FREE) =================
+  // ================= 4. THEME SETUP (BROADCAST SCOREBOARD THEMES) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
-    const isCarbonRedUnlocked = !qrLoading && isQrThemeActive('carbon-red-pro');
-    const carbonRedEntry = getQrThemeEntry('carbon-red-pro');
-    const effectiveActiveThemeId: OverlayThemeId =
-      state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked
-        ? 'lightning-pro'
-        : state.user.userTheme;
-    const activePalette = getThemePalette(effectiveActiveThemeId, customColors);
-    const unlockedCount = isCarbonRedUnlocked ? 2 : 1;
+    const effectiveThemeId: OverlayThemeId = isThemeUnlockedInStatus(
+      state.user.userTheme,
+      worldCupStatus
+    )
+      ? state.user.userTheme
+      : 'tata-ipl-2022';
+    const activePalette = getThemePalette(effectiveThemeId, customColors);
 
-    const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
+    const handleSelectTheme = (themeId: OverlayThemeId, themeName: string) => {
+      if (isPaidThemeId(themeId) && !isThemeUnlockedInStatus(themeId, worldCupStatus)) {
+        setPayModalThemeId(themeId);
+        setWorldCupPayModalOpen(true);
+        return;
+      }
       updateState((prev) => ({
         ...prev,
         user: {
@@ -963,169 +963,170 @@ export function SidebarToolsViews({
               : prev.overlay.bottomScoreMode,
         },
       }));
-      onToast(`Theme applied live: ${themeName} (synced to OBS / vMix overlay).`);
+      onToast(`Theme active: ${themeName} (live on OBS / vMix overlay).`);
     };
+
+    const handleThemeUnlocked = ({
+      themeId: unlockedId,
+      orderId,
+      cfPaymentId,
+    }: {
+      themeId: PaidThemeId;
+      orderId: string;
+      cfPaymentId: string | null;
+    }) => {
+      void refreshWorldCupStatus();
+      const unlockedProduct = getPaidThemeConfig(unlockedId);
+      updateState((prev) => ({
+        ...prev,
+        user: {
+          ...prev.user,
+          userTheme: unlockedId,
+          worldcupLastPaymentRef: cfPaymentId || orderId,
+          customThemeColors: {
+            ...prev.user.customThemeColors,
+            enabled: false,
+          },
+        },
+        overlay: {
+          ...prev.overlay,
+          bottomScoreMode:
+            prev.overlay.bottomScoreMode === 'EMPTY'
+              ? 'Score'
+              : prev.overlay.bottomScoreMode,
+        },
+      }));
+      onToast(`${unlockedProduct.productName} payment verified and activated live!`);
+    };
+
+    const previewZeroBalls = [
+      { id: 'wc-b1', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+      { id: 'wc-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+      { id: 'wc-b3', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+      { id: 'wc-b4', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+      { id: 'wc-b5', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+      { id: 'wc-b6', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
+    ];
 
     const previewLightningBalls = [
       { id: 'lp-b1', label: 'W', isBoundary4: false, isBoundary6: false, isWicket: true, isExtra: false },
       { id: 'lp-b2', label: '0', isBoundary4: false, isBoundary6: false, isWicket: false, isExtra: false },
     ];
 
-    const carbonRedThemeConfig =
-      BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro') ?? BROADCAST_THEMES[0];
-
     return (
-      <div className="rounded-2xl bg-[#040B2D] border border-[#3B82F6]/35 p-4 sm:p-6 space-y-6 text-white shadow-[0_20px_60px_rgba(2,6,28,0.65)]">
-        {/* Deep Midnight Navy & Electric Royal Blue Header */}
-        <div className="relative rounded-xl bg-[#071240] border border-[#3B82F6]/30 overflow-hidden">
-          <div
-            className="h-1 w-full"
-            style={{
-              background:
-                'linear-gradient(90deg, #DC2626 0%, #F59E0B 45%, #1A75FF 100%)',
-            }}
-          />
-          <div className="p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-[#0A1852] border border-[#3B82F6]/45 text-[#60A5FA] flex items-center justify-center shrink-0">
-                <Palette className="w-5 h-5" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#60A5FA]">
-                  Star Event Live · Broadcast Themes
-                </p>
-                <h2 className="font-display font-extrabold text-lg sm:text-xl text-white mt-0.5">
-                  Scoreboard Themes
-                </h2>
-                <p className="text-xs text-white/85 mt-1">
-                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
-                  100% Free &amp; Unlocked. Unlock{' '}
-                  <span className="text-[#FBBF24] font-bold">
-                    Carbon Red Pro Theme (Black Edition)
-                  </span>{' '}
-                  for just <span className="font-extrabold text-white">₹1 / 24 Hours</span> via
-                  instant UPI QR.
-                </p>
-              </div>
+      <div className="space-y-5">
+        <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-lg bg-[#FFF3E0] text-[#FF8C00] flex items-center justify-center">
+              <Palette className="w-5 h-5" aria-hidden="true" />
             </div>
-
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/35">
-                <span className="block text-[10px] uppercase tracking-wider text-white/75 font-semibold">
-                  Active On Overlay
-                </span>
-                <span className="font-display font-bold text-[#60A5FA]">
-                  {activePalette.name}
-                </span>
-              </div>
-              <div className="px-3.5 py-2 rounded-lg bg-[#050E36] border border-[#3B82F6]/30">
-                <span className="block text-[10px] uppercase tracking-wider text-white/75 font-semibold">
-                  Unlocked Themes
-                </span>
-                <span className="font-display font-bold text-emerald-400 tabular-nums">
-                  {unlockedCount} / {BROADCAST_THEMES.length} Active
-                </span>
-              </div>
+            <div>
+              <h2 className="font-display font-bold text-base text-slate-900">
+                Broadcast Theme Setup
+              </h2>
+              <p className="text-xs text-slate-500">
+                Choose a live broadcast scoreboard theme. Updates OBS &amp; vMix overlay instantly.
+              </p>
             </div>
           </div>
+          <span className="px-3 py-1.5 rounded-lg bg-[#FFF3E0] border border-[#FF8C00]/30 text-xs font-bold text-[#FF8C00]">
+            Active: {activePalette.name}
+          </span>
         </div>
 
-        {/* Scoreboard Theme Cards Grid */}
-        <div className="space-y-5">
+        {/* Official Broadcast Scoreboard Themes */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-bold text-sm text-slate-900 uppercase tracking-wide">
+              Official Scoreboard Themes ({BROADCAST_THEMES.length})
+            </h3>
+            <span className="text-[11px] font-semibold text-slate-500">
+              Instant Live OBS &amp; vMix Sync
+            </span>
+          </div>
+
           {BROADCAST_THEMES.map((theme) => {
+            const isWorldCup = theme.id === 'worldcup';
             const isLightningPro = theme.id === 'lightning-pro';
+            const isStarNavyOrange = theme.id === 'star-navy-orange';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
-            const isUnlocked = isLightningPro || isCarbonRedUnlocked;
-            const isAppliedLive = effectiveActiveThemeId === theme.id && isUnlocked;
+            const isRoyalHexPro = theme.id === 'royal-hex-pro';
+            const isSelected = effectiveThemeId === theme.id;
 
             return (
               <div
                 key={theme.id}
-                className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isCarbonRedPro
-                    ? isAppliedLive
-                      ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
-                      : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
-                    : isAppliedLive
-                      ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
-                      : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
+                className={`rounded-xl bg-white border-2 shadow-xs overflow-hidden flex flex-col transition-all ${
+                  isSelected
+                    ? 'border-[#FF8C00] ring-2 ring-[#FF8C00]/25'
+                    : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
-                {isCarbonRedPro && (
-                  <div
-                    className="h-1 w-full"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, #DC2626 0%, #F59E0B 50%, #DC2626 100%)',
-                    }}
-                  />
-                )}
-
-                {/* Top Metadata Strip */}
+                {/* Theme Preview Stage */}
                 <div
-                  className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
-                    isCarbonRedPro
-                      ? 'bg-[#111116] border-red-900/50'
-                      : 'bg-[#050E36] border-[#3B82F6]/25'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        isUnlocked ? 'bg-emerald-400' : 'bg-[#F59E0B]'
-                      }`}
-                    />
-                    <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
-                      {theme.name}
-                    </h3>
-                    <span className="text-[11px] font-mono text-white/60 hidden sm:inline">
-                      {theme.id}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 text-xs">
-                    {isCarbonRedPro ? (
-                      <>
-                        <span className="px-2 py-0.5 rounded bg-red-600/25 border border-[#F59E0B]/60 font-extrabold text-[#FBBF24] uppercase tracking-wider text-[11px]">
-                          ₹1 / 24 Hours
-                        </span>
-                        {isCarbonRedUnlocked && carbonRedEntry ? (
-                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                            <span>{formatThemeRemainingTime(carbonRedEntry.expiresAt, qrNowMs)}</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 font-bold text-[#FBBF24]">
-                            <Lock className="w-3.5 h-3.5 text-[#FBBF24]" aria-hidden="true" />
-                            <span>Locked · UPI QR Unlock</span>
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                          Free
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                          Unlocked
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Live Broadcast Scoreboard Preview Stage (isolated from dashboard theme overrides) */}
-                <div
-                  data-scoreboard-preview="true"
-                  className="p-3.5 sm:p-4"
+                  className="p-3.5 sm:p-4 space-y-2.5"
                   style={{
-                    background: isLightningPro
-                      ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                      : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
+                    background: isWorldCup
+                      ? 'linear-gradient(135deg, #F1F5F9 0%, #E2E8F0 55%, #CBD5E1 100%)'
+                      : isLightningPro
+                        ? 'linear-gradient(135deg, #F8FAFC 0%, #EFF6FF 55%, #E2E8F0 100%)'
+                        : isStarNavyOrange
+                          ? 'linear-gradient(135deg, #E2E8F0 0%, #F1F5F9 55%, #CBD5E1 100%)'
+                          : isCarbonRedPro
+                            ? 'linear-gradient(135deg, #F8FAFC 0%, #E4E4E7 55%, #D4D4D8 100%)'
+                            : isRoyalHexPro
+                              ? 'linear-gradient(135deg, #090E1A 0%, #111827 55%, #0B1220 100%)'
+                              : 'linear-gradient(135deg, #06174B 0%, #0A2A85 55%, #06143D 100%)',
                   }}
                 >
-                  {isLightningPro ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`font-display font-black text-xs sm:text-sm tracking-wide inline-flex items-center gap-1.5 ${
+                        isWorldCup || isLightningPro || isStarNavyOrange || isCarbonRedPro
+                          ? 'text-slate-900'
+                          : 'text-white'
+                      }`}
+                    >
+                      <span>★ {theme.name}</span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold uppercase tracking-wider">
+                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                        Free · Unlocked
+                      </span>
+                      {isSelected && (
+                        <span className="px-2 py-0.5 rounded bg-[#FF8C00] text-white text-[10px] font-bold uppercase tracking-wider">
+                          Active Live
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {isWorldCup ? (
+                    <WorldCupScoreboardBar
+                      batTeamCode="IND"
+                      bowlTeamCode="AUS"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.0"
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0/0"
+                      bowlerOvers="0.0"
+                      balls={previewZeroBalls}
+                      showBalls
+                      rateLabel="RUN RATE"
+                      rateValue="0.00"
+                      tickerText="LIVE SCORE WORLD CUP"
+                      compact
+                    />
+                  ) : isLightningPro ? (
                     <LightningProScoreboardBar
                       batTeamName="MAMDAPURWADI"
                       batTeamCode="MDPW"
@@ -1154,7 +1155,39 @@ export function SidebarToolsViews({
                       bottomTickerText="NEED 28 RUNS FROM 18 BALLS"
                       compact
                     />
-                  ) : (
+                  ) : isStarNavyOrange ? (
+                    <StarNavyOrangeScoreboardBar
+                      batTeamName="NERAL WARRIORS"
+                      batTeamCode="NER"
+                      batTeamColor="#1D24B8"
+                      bowlTeamName="KARJAT LIONS"
+                      bowlTeamCode="KAR"
+                      bowlTeamColor="#B91C1C"
+                      runs={48}
+                      wickets={2}
+                      oversText="4.3"
+                      inningsNumber={1}
+                      projectedScore={112}
+                      crr="10.67"
+                      batter1Name="PAPYA"
+                      batter1Runs={26}
+                      batter1Balls={14}
+                      batter2Name="SURAJ"
+                      batter2Runs={15}
+                      batter2Balls={10}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="1-14"
+                      bowlerOvers="1.3"
+                      balls={[
+                        { id: 'sn-1', label: '1' },
+                        { id: 'sn-2', label: '4', isBoundary4: true },
+                        { id: 'sn-3', label: 'W', isWicket: true },
+                      ]}
+                      tickerTitle="STAR EVENT LIVE"
+                      compact
+                    />
+                  ) : isCarbonRedPro ? (
                     <CarbonRedScoreboardBar
                       batTeamName="SARA XI"
                       batTeamCode="SXI"
@@ -1191,149 +1224,84 @@ export function SidebarToolsViews({
                       brandTitle="STAR EVENT LIVE"
                       compact
                     />
+                  ) : isRoyalHexPro ? (
+                    <RoyalHexScoreboardBar
+                      batTeamName="PETARWADI"
+                      batTeamCode="PET"
+                      bowlTeamName="MAMDAPURWADI B"
+                      bowlTeamCode="MDB"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.0"
+                      maxOvers={2}
+                      inningsNumber={2}
+                      projectedScore={0}
+                      crr="0.00"
+                      rrr="0.00"
+                      target={0}
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0-0"
+                      bowlerOvers="0.0"
+                      balls={[]}
+                      tickerTitle="STAR EVENT LIVE"
+                      compact
+                    />
+                  ) : (
+                    <TataIplScoreboardBar
+                      batTeamCode="GT"
+                      bowlTeamCode="RR"
+                      scoreText="0-0"
+                      oversText="0.0"
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0-0"
+                      bowlerOvers="0.0"
+                      targetText="CRR 0.00"
+                      matchTitle="TATA IPL 2022 - THE FINAL"
+                      compact
+                    />
                   )}
                 </div>
 
-                {/* Action / ₹1 UPI QR Unlock Bar */}
-                {isCarbonRedPro ? (
-                  <div className="p-4 bg-[#111116] border-t border-red-900/50 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0 space-y-0.5">
-                        {isCarbonRedUnlocked && carbonRedEntry ? (
-                          <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                            <Clock className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                            <span>
-                              {formatThemeRemainingTime(carbonRedEntry.expiresAt, qrNowMs)} · Auto-locks on expiry
-                            </span>
-                          </p>
-                        ) : (
-                          <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
-                            <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
-                            <span>
-                              Black Pro Theme · Unlock at ₹1 per 24 Hours via Instant UPI QR
-                            </span>
-                          </p>
-                        )}
-                        <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
-                      </div>
-
-                      {isCarbonRedUnlocked && (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => applyThemeNow(theme.id, theme.name)}
-                            className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
-                              isAppliedLive
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                                : 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
-                            }`}
-                          >
-                            {isAppliedLive ? (
-                              <>
-                                <Check className="w-4 h-4" aria-hidden="true" />
-                                <span>Applied Live</span>
-                              </>
-                            ) : (
-                              <>
-                                <Sparkles className="w-4 h-4" aria-hidden="true" />
-                                <span>Apply Theme Now</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Duration Selector & Dynamic UPI QR Trigger */}
-                    <div className="pt-3 border-t border-red-900/40 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {THEME_DURATION_OPTIONS.map((opt) => {
-                          const selected = selectedQrDays === opt.days;
-                          return (
-                            <button
-                              key={opt.days}
-                              type="button"
-                              onClick={() => setSelectedQrDays(opt.days)}
-                              className={`px-3 py-2 rounded-lg text-xs font-extrabold transition-all border ${
-                                selected
-                                  ? 'bg-[#DC2626] text-white border-[#F59E0B] shadow-[0_0_16px_rgba(220,38,38,0.35)]'
-                                  : 'bg-[#181820] text-white/85 border-white/15 hover:border-[#F59E0B]/60 hover:text-white'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setQrModalOpen(true)}
-                        className="px-4 py-2.5 rounded-lg bg-gradient-to-r from-[#DC2626] via-[#B91C1C] to-[#D97706] hover:from-[#EF4444] hover:to-[#F59E0B] text-white border border-[#F59E0B]/70 text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 shadow-[0_8px_24px_rgba(220,38,38,0.4)] shrink-0"
-                      >
-                        <QrCode className="w-4 h-4 text-[#FDE68A]" aria-hidden="true" />
-                        <span>
-                          {isCarbonRedUnlocked
-                            ? `Extend Access (₹${selectedQrDays} QR)`
-                            : `Generate UPI QR to Unlock (₹${selectedQrDays})`}
-                        </span>
-                      </button>
-                    </div>
+                {/* Card Footer */}
+                <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-white">
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="text-xs text-slate-600 truncate">{theme.subtitle}</p>
                   </div>
-                ) : (
-                  <div className="p-4 bg-[#071240] border-t border-[#3B82F6]/25">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free &amp; Ready for Live Broadcast</span>
-                        </p>
-                        <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
-                      </div>
-
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => applyThemeNow(theme.id, theme.name)}
-                          className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
-                            isAppliedLive
-                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                              : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
-                          }`}
-                        >
-                          {isAppliedLive ? (
-                            <>
-                              <Check className="w-4 h-4" aria-hidden="true" />
-                              <span>Applied Live</span>
-                            </>
-                          ) : (
-                            <>
-                              <Sparkles className="w-4 h-4" aria-hidden="true" />
-                              <span>Apply Theme Now</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTheme(theme.id, theme.name)}
+                    className={`px-4 py-2 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 ${
+                      isSelected ? 'bg-emerald-600 text-white' : 'wo-btn-primary'
+                    }`}
+                  >
+                    {isSelected && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
+                    <span>{isSelected ? 'SELECTED THEME' : 'SELECT THEME'}</span>
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
 
-        <ThemeUpiQrModal
-          open={qrModalOpen}
-          userId={resolvedQrUserId || roomUserId || state.uid}
-          themeId="carbon-red-pro"
-          themeName={carbonRedThemeConfig.name}
-          days={selectedQrDays}
-          currentUnlockEntry={carbonRedEntry}
-          refreshUnlocks={refreshQrUnlocks}
-          onClose={() => setQrModalOpen(false)}
-          onUnlocked={(_unlockedThemeId, _entry) => {
-            applyThemeNow('carbon-red-pro', carbonRedThemeConfig.name);
-          }}
+        <WorldCupUnlockModal
+          open={worldCupPayModalOpen}
+          themeId={payModalThemeId}
+          onClose={() => setWorldCupPayModalOpen(false)}
+          onUnlockSuccess={handleThemeUnlocked}
         />
       </div>
     );

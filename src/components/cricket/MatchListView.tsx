@@ -45,7 +45,6 @@ import {
   TournamentPaymentModal,
   type VerifiedTournamentPaymentResult,
 } from './TournamentPaymentModal';
-import { MatchListTournamentCountdown } from './TournamentCountdownBadge';
 
 interface MatchListViewProps {
   state: CricketSuiteState;
@@ -466,12 +465,34 @@ export function MatchListView({
   const [draftCreatedMatchId, setDraftCreatedMatchId] = useState<string | null>(null);
   const [tossSavedNotice, setTossSavedNotice] = useState<string | null>(null);
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [renewTargetTournamentId, setRenewTargetTournamentId] = useState<string | null>(null);
 
-  const isActiveTourExpired = isTournamentExpired(activeTourForBanner);
+  const activeTourCountdown = useMemo(
+    () => formatTournamentCountdown(activeTourForBanner, nowMs),
+    [activeTourForBanner, nowMs]
+  );
+  const isActiveTourExpired = isTournamentExpired(activeTourForBanner, new Date(nowMs));
   const renewTargetTournament = renewTargetTournamentId
     ? state.tournaments.find((t) => t.id === renewTargetTournamentId) ?? null
     : null;
+
+  useEffect(() => {
+    const tickMs =
+      activeTourCountdown.hasExpiry &&
+      !activeTourCountdown.isExpired &&
+      activeTourCountdown.remainingMs <= 60 * 60 * 1000
+        ? 1000
+        : 15000;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, tickMs);
+    return () => window.clearInterval(timer);
+  }, [
+    activeTourCountdown.hasExpiry,
+    activeTourCountdown.isExpired,
+    activeTourCountdown.remainingMs,
+  ]);
 
   const selectedTour =
     activeTourForBanner && tournamentId === activeTourForBanner.id
@@ -593,7 +614,7 @@ export function MatchListView({
       return false;
     }
     const targetTour = state.tournaments.find((t) => t.id === tournamentId);
-    if (isTournamentExpired(targetTour)) {
+    if (isTournamentExpired(targetTour, new Date(nowMs))) {
       setFormError(TOURNAMENT_EXPIRED_MESSAGE);
       return false;
     }
@@ -1028,10 +1049,21 @@ export function MatchListView({
           className="flex-1 min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
         />
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <MatchListTournamentCountdown
-            tournament={activeTourForBanner}
-            onSelectRenew={(tid) => setRenewTargetTournamentId(tid)}
-          />
+          {activeTourForBanner && activeTourCountdown.hasExpiry && !isActiveTourExpired && (
+            <button
+              type="button"
+              onClick={() => setRenewTargetTournamentId(activeTourForBanner.id)}
+              title="Click to extend tournament validity (₹1/Day)"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold tabular-nums border transition-colors cursor-pointer ${
+                activeTourCountdown.urgency === 'critical'
+                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>{activeTourCountdown.label}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={openCreateMatch}
@@ -1062,7 +1094,7 @@ export function MatchListView({
             const t1 = teamMap.get(m.team1Id);
             const t2 = teamMap.get(m.team2Id);
             const tour = tourMap.get(m.tournamentId);
-            const isTourExpired = isTournamentExpired(tour);
+            const isTourExpired = isTournamentExpired(tour, new Date(nowMs));
             const isLocked = isMatchLockedByNewerMatch(m, state.matches);
             const isBlocked = isTourExpired || isLocked;
             const lockMsg = isTourExpired
@@ -1776,6 +1808,7 @@ export function MatchListView({
               }),
             }));
 
+            setNowMs(Date.now());
             const renewedName = renewTargetTournament.name;
             setRenewTargetTournamentId(null);
 

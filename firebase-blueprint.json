@@ -890,26 +890,6 @@
         "createdAt",
         "updatedAt"
       ]
-    },
-    "UserThemeUnlock": {
-      "title": "UserThemeUnlock",
-      "description": "Server-verified time-bound scoreboard theme unlocks per user written exclusively by the signed Razorpay UPI QR webhook.",
-      "type": "object",
-      "properties": {
-        "userId": {
-          "type": "string",
-          "description": "Normalized user room/account key matching the document ID."
-        },
-        "updatedAt": {
-          "type": "number",
-          "description": "Unix timestamp in milliseconds of the latest unlock update."
-        },
-        "unlockedThemes": {
-          "type": "object",
-          "description": "Map keyed by scoreboard themeId containing unlockedAt, expiresAt, days, amountInr, qrCodeId, paymentId, and source."
-        }
-      },
-      "required": ["userId", "updatedAt", "unlockedThemes"]
     }
   },
   "firestore": {
@@ -956,10 +936,6 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Trusted administrator lookup registry (read-only for verified self/admin; client writes denied)."
-    },
-    "/userThemeUnlocks/{userId}": {
-      "schema": { "$ref": "#/entities/UserThemeUnlock" },
-      "description": "Time-bound scoreboard theme unlocks (exact-key get for real-time onSnapshot auto-unlock; writes strictly server/webhook only)."
     }
   }
 }

@@ -105,42 +105,25 @@ const MAX_SEEN_CANVAS_KEYS = 60;
 const CANVAS_MOUNT_HYDRATION_MS = 2500;
 const CANVAS_STATE_HYDRATION_MS = 1500;
 
-let seenCanvasTransitionsCache: Set<string> | null = null;
-
 function readSeenCanvasTransitions(): string[] {
-  if (seenCanvasTransitionsCache) {
-    return Array.from(seenCanvasTransitionsCache);
-  }
-  if (typeof window === 'undefined') {
-    seenCanvasTransitionsCache = new Set();
-    return [];
-  }
+  if (typeof window === 'undefined') return [];
   try {
     const raw =
       window.localStorage.getItem(SEEN_CANVAS_TRANSITION_KEY) ??
       window.sessionStorage.getItem(SEEN_CANVAS_TRANSITION_KEY);
-    if (!raw) {
-      seenCanvasTransitionsCache = new Set();
-      return [];
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed)
+    return Array.isArray(parsed)
       ? parsed.filter((v): v is string => typeof v === 'string')
       : [];
-    seenCanvasTransitionsCache = new Set(list.slice(-MAX_SEEN_CANVAS_KEYS));
-    return Array.from(seenCanvasTransitionsCache);
   } catch {
-    seenCanvasTransitionsCache = new Set();
     return [];
   }
 }
 
 function hasSeenCanvasTransition(eventKey: string): boolean {
   if (!eventKey) return false;
-  if (!seenCanvasTransitionsCache) {
-    readSeenCanvasTransitions();
-  }
-  return Boolean(seenCanvasTransitionsCache?.has(eventKey));
+  return readSeenCanvasTransitions().includes(eventKey);
 }
 
 function markSeenCanvasTransition(eventKey: string): void {
@@ -148,9 +131,7 @@ function markSeenCanvasTransition(eventKey: string): void {
   try {
     const existing = readSeenCanvasTransitions().filter((k) => k !== eventKey);
     existing.push(eventKey);
-    const trimmed = existing.slice(-MAX_SEEN_CANVAS_KEYS);
-    seenCanvasTransitionsCache = new Set(trimmed);
-    const serialized = JSON.stringify(trimmed);
+    const serialized = JSON.stringify(existing.slice(-MAX_SEEN_CANVAS_KEYS));
     window.localStorage.setItem(SEEN_CANVAS_TRANSITION_KEY, serialized);
     window.sessionStorage.setItem(SEEN_CANVAS_TRANSITION_KEY, serialized);
   } catch {
@@ -244,62 +225,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const teamMap = useMemo(
     () => new Map((state?.teams ?? []).map((t) => [t.id, t])),
     [state?.teams]
-  );
-
-  const playerByIdMap = useMemo(() => {
-    const map = new Map<string, { player?: Player; team?: Team }>();
-    const teamsList = state?.teams ?? [];
-    for (let i = 0; i < teamsList.length; i++) {
-      const t = teamsList[i];
-      const players = t.players ?? [];
-      for (let j = 0; j < players.length; j++) {
-        map.set(players[j].id, { player: players[j], team: t });
-      }
-    }
-    return map;
-  }, [state?.teams]);
-
-  const activeInn = match ? match.innings[match.currentInningsIndex] : undefined;
-  const inn1 = match?.innings[0];
-  const inn2 = match?.innings[1];
-  const batTeam = activeInn ? teamMap.get(activeInn.battingTeamId) : undefined;
-  const bowlTeam = activeInn ? teamMap.get(activeInn.bowlingTeamId) : undefined;
-  const team1 = match ? teamMap.get(match.team1Id) : undefined;
-  const team2 = match ? teamMap.get(match.team2Id) : undefined;
-  const inn1BatTeam = inn1 ? teamMap.get(inn1.battingTeamId) : undefined;
-  const inn1BowlTeam = inn1 ? teamMap.get(inn1.bowlingTeamId) : undefined;
-
-  const battingCard = useMemo(
-    () => (activeInn ? computeBattingCard(activeInn, batTeam) : []),
-    [activeInn, batTeam]
-  );
-  const bowlingCard = useMemo(
-    () => (activeInn ? computeBowlingCard(activeInn, bowlTeam) : []),
-    [activeInn, bowlTeam]
-  );
-  const inn1BatCard = useMemo(
-    () => (inn1 ? computeBattingCard(inn1, inn1BatTeam) : []),
-    [inn1, inn1BatTeam]
-  );
-  const inn1BowlCard = useMemo(
-    () => (inn1 ? computeBowlingCard(inn1, inn1BowlTeam) : []),
-    [inn1, inn1BowlTeam]
-  );
-  const partnership = useMemo(
-    () =>
-      activeInn
-        ? computeCurrentPartnership(activeInn)
-        : { runs: 0, balls: 0, fours: 0, sixes: 0 },
-    [activeInn]
-  );
-  const currentOverIdx = activeInn ? Math.floor(activeInn.legalBalls / 6) : 0;
-  const thisOverBalls = useMemo(
-    () => (activeInn ? activeInn.balls.filter((b) => b.over === currentOverIdx) : []),
-    [activeInn, currentOverIdx]
-  );
-  const last15Balls = useMemo(
-    () => (activeInn ? activeInn.balls.slice(-15) : []),
-    [activeInn]
   );
 
   const bgStyle = { background: bgMode === 'green' ? '#00B140' : 'transparent' };
@@ -397,10 +322,31 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const tournament = state.tournaments.find(
     (t) => t.id === (match?.tournamentId || state.activeTournamentId)
   );
+  const activeInn = match ? match.innings[match.currentInningsIndex] : undefined;
+  const inn1 = match?.innings[0];
+  const inn2 = match?.innings[1];
+  const batTeam = activeInn ? teamMap.get(activeInn.battingTeamId) : undefined;
+  const bowlTeam = activeInn ? teamMap.get(activeInn.bowlingTeamId) : undefined;
+  const team1 = match ? teamMap.get(match.team1Id) : undefined;
+  const team2 = match ? teamMap.get(match.team2Id) : undefined;
+
+  const battingCard = activeInn ? computeBattingCard(activeInn, batTeam) : [];
+  const bowlingCard = activeInn ? computeBowlingCard(activeInn, bowlTeam) : [];
+  const inn1BatCard = inn1 ? computeBattingCard(inn1, teamMap.get(inn1.battingTeamId)) : [];
+  const inn1BowlCard = inn1 ? computeBowlingCard(inn1, teamMap.get(inn1.bowlingTeamId)) : [];
 
   const striker = battingCard.find((b) => b.playerId === activeInn?.strikerId);
   const nonStriker = battingCard.find((b) => b.playerId === activeInn?.nonStrikerId);
   const bowler = bowlingCard.find((b) => b.playerId === activeInn?.bowlerId);
+  const partnership = activeInn
+    ? computeCurrentPartnership(activeInn)
+    : { runs: 0, balls: 0, fours: 0, sixes: 0 };
+
+  const currentOverIdx = activeInn ? Math.floor(activeInn.legalBalls / 6) : 0;
+  const thisOverBalls = activeInn
+    ? activeInn.balls.filter((b) => b.over === currentOverIdx)
+    : [];
+  const last15Balls = activeInn ? activeInn.balls.slice(-15) : [];
 
   const crr = activeInn ? calcRunRate(activeInn.runs, activeInn.legalBalls) : '0.00';
   const maxBalls = activeInn ? activeInn.maxOvers * 6 : 36;
@@ -416,8 +362,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       ? ((needRuns * 6) / remBalls).toFixed(2)
       : '0.00';
 
-  const findPlayerById = (pid: string): { player?: Player; team?: Team } =>
-    playerByIdMap.get(pid) ?? {};
+  const findPlayerById = (pid: string): { player?: Player; team?: Team } => {
+    for (const t of state.teams) {
+      const found = t.players.find((p) => p.id === pid);
+      if (found) return { player: found, team: t };
+    }
+    return {};
+  };
 
   const renderTeamBadge = (team: Team | undefined, size = 'w-9 h-9') => {
     if (!overlay.showTeamLogo) return null;

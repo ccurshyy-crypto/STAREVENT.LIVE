@@ -74,9 +74,6 @@ export function CricketSuiteApp({
     loadError,
     firebaseUser,
     firestoreStatus,
-    rtdbStatus,
-    rtdbError,
-    rtdbLastUpdatedAt,
     lastSyncLatencyMs,
     lastSyncedAt,
     lastSyncSource,
@@ -89,8 +86,7 @@ export function CricketSuiteApp({
   } = useCricketSuiteStore(
     session.accessId,
     session.label || undefined,
-    getSessionCloudUserKey(session),
-    session.email ? [session.email] : undefined
+    getSessionCloudUserKey(session)
   );
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
@@ -363,11 +359,11 @@ export function CricketSuiteApp({
     `w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide transition-all ${
       isActive
         ? 'wo-btn-active text-white'
-        : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/18'
+        : 'text-slate-700 hover:text-[#E87500] hover:bg-[#FFF3E0]'
     }`;
 
   const renderSidebarContent = (isMobileDrawer: boolean) => (
-    <div className="flex flex-col h-full bg-[#050E36] text-white shadow-lg border-r border-[#3B82F6]/20">
+    <div className="flex flex-col h-full bg-white text-slate-800 shadow-lg">
       {/* Brand Header */}
       <div className="px-4 py-4 wo-header flex items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -376,10 +372,10 @@ export function CricketSuiteApp({
               src={state.user.channelLogoUrl}
               alt={state.user.channelTitle}
               referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-lg object-cover border-2 border-[#60A5FA]/70 shrink-0"
+              className="w-10 h-10 rounded-lg object-cover border-2 border-white/70 shrink-0"
             />
           ) : (
-            <div className="w-10 h-10 rounded-lg bg-[#1A75FF] text-white border border-[#93C5FD]/50 flex items-center justify-center font-display font-black text-sm shadow-sm shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-white text-[#FF8C00] border border-white/80 flex items-center justify-center font-display font-black text-sm shadow-sm shrink-0">
               SE
             </div>
           )}
@@ -387,7 +383,7 @@ export function CricketSuiteApp({
             <p className="font-display font-bold text-sm text-white truncate">
               {toSafeText(state.user.channelTitle, 'STAR EVENT LIVE') || 'STAR EVENT LIVE'}
             </p>
-            <p className="text-[11px] font-mono text-[#93C5FD] truncate">
+            <p className="text-[11px] font-mono text-orange-100 truncate">
               UID: {toSafeText(uid, '')}
             </p>
           </div>
@@ -397,17 +393,17 @@ export function CricketSuiteApp({
             type="button"
             onClick={() => setDrawerOpen(false)}
             aria-label="Close navigation menu"
-            className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/15"
+            className="p-1.5 rounded-lg text-white/90 hover:text-white hover:bg-white/20"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         )}
       </div>
 
-      {/* Navigation Links */}
+      {/* 13 Exact Navigation Links */}
       <nav
         aria-label="Cricket Tournament Navigation"
-        className="flex-1 overflow-y-auto px-3 py-3 space-y-1 bg-[#050E36]"
+        className="flex-1 overflow-y-auto px-3 py-3 space-y-1 bg-white"
       >
         <button
           type="button"
@@ -425,7 +421,7 @@ export function CricketSuiteApp({
         >
           <Tv
             className={`w-4 h-4 shrink-0 ${
-              activeRoute === 'kabaddi' ? 'text-white' : 'text-[#60A5FA]'
+              activeRoute === 'kabaddi' ? 'text-white' : 'text-[#FF8C00]'
             }`}
             aria-hidden="true"
           />
@@ -439,7 +435,7 @@ export function CricketSuiteApp({
         >
           <Gavel
             className={`w-4 h-4 shrink-0 ${
-              activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#60A5FA]'
+              activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#FF8C00]'
             }`}
             aria-hidden="true"
           />
@@ -455,8 +451,8 @@ export function CricketSuiteApp({
               activeRoute === 'tournament' ||
               activeRoute === 'tournament-groups' ||
               activeRoute === 'tournament-teams'
-                ? 'bg-[#1A75FF]/20 text-[#93C5FD] border border-[#3B82F6]/45'
-                : 'text-blue-100/85 hover:text-white hover:bg-[#1A75FF]/15'
+                ? 'bg-[#FFF3E0] text-[#E87500] border border-[#FF8C00]/40'
+                : 'text-slate-700 hover:text-[#E87500] hover:bg-[#FFF3E0]'
             }`}
           >
             <span className="flex items-center gap-3">
@@ -471,7 +467,7 @@ export function CricketSuiteApp({
           </button>
 
           {tournamentMenuOpen && (
-            <div className="ml-4 pl-3 border-l-2 border-[#3B82F6]/35 space-y-1 py-0.5">
+            <div className="ml-4 pl-3 border-l-2 border-[#FF8C00]/30 space-y-1 py-0.5">
               <button
                 type="button"
                 onClick={() => navigateTo('tournament')}
@@ -578,7 +574,7 @@ export function CricketSuiteApp({
           <span>SETTING</span>
         </button>
 
-        <div className="pt-2 mt-2 border-t border-[#3B82F6]/20 space-y-1">
+        <div className="pt-2 mt-2 border-t border-slate-200 space-y-1">
           <button
             type="button"
             onClick={() => navigateTo('account')}
@@ -595,9 +591,9 @@ export function CricketSuiteApp({
                 setDrawerOpen(false);
                 onOpenOwnerAdmin();
               }}
-              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-extrabold tracking-wide bg-[#0A1952] hover:bg-[#12297A] text-[#93C5FD] border border-[#3B82F6]/50 shadow-sm transition-all"
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-extrabold tracking-wide bg-slate-900 hover:bg-slate-800 text-[#FFE600] border border-[#FF8C00]/50 shadow-sm transition-all"
             >
-              <ShieldCheck className="w-4 h-4 text-[#60A5FA] shrink-0" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 text-[#FF8C00] shrink-0" aria-hidden="true" />
               <span>ADMIN PANEL</span>
             </button>
           )}
@@ -605,7 +601,7 @@ export function CricketSuiteApp({
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide text-red-300 hover:text-white hover:bg-red-600/80 transition-all"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-left text-xs font-bold tracking-wide text-red-600 hover:text-white hover:bg-red-600 transition-all"
           >
             <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>LOGOUT</span>
@@ -618,24 +614,24 @@ export function CricketSuiteApp({
   // STEP 4: Wait until cloud data loading completes before showing or editing the dashboard
   if (loadStatus === 'loading') {
     return (
-      <div className="cricket-suite-animated min-h-screen bg-transparent text-white flex items-center justify-center px-4 py-12">
+      <div className="cricket-suite-animated min-h-screen bg-transparent text-slate-900 flex items-center justify-center px-4 py-12">
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240] border border-[#3B82F6]/40 shadow-2xl p-7 text-center space-y-4"
+          className="w-full max-w-md rounded-2xl bg-white/95 backdrop-blur-md border border-[#FFE600]/35 shadow-2xl p-7 text-center space-y-4"
         >
-          <div className="w-12 h-12 mx-auto rounded-xl bg-[#0B1C59] border border-[#3B82F6]/40 flex items-center justify-center">
-            <Loader2 className="w-6 h-6 text-[#60A5FA] animate-spin" aria-hidden="true" />
+          <div className="w-12 h-12 mx-auto rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center">
+            <Loader2 className="w-6 h-6 text-[#FF8C00] animate-spin" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#60A5FA]">
+            <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#E87500]">
               Account: {uid}
             </p>
-            <h2 className="font-display font-bold text-lg text-white">
+            <h2 className="font-display font-bold text-lg text-slate-900">
               Loading Your Tournament Data
             </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
+            <p className="text-xs sm:text-sm text-slate-600">
               Fetching your saved tournaments, teams, players, live scores, and settings from the cloud database...
             </p>
           </div>
@@ -647,23 +643,23 @@ export function CricketSuiteApp({
   // STEP 7: Never interpret a network failure as an empty database
   if (loadStatus === 'error') {
     return (
-      <div className="cricket-suite-animated min-h-screen bg-transparent text-white flex items-center justify-center px-4 py-12">
+      <div className="cricket-suite-animated min-h-screen bg-transparent text-slate-900 flex items-center justify-center px-4 py-12">
         <motion.div
           initial={{ opacity: 0, scale: 0.94, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240] border border-rose-400/45 shadow-2xl p-7 text-center space-y-5"
+          className="w-full max-w-md rounded-2xl bg-white/95 backdrop-blur-md border border-red-300 shadow-2xl p-7 text-center space-y-5"
         >
-          <div className="w-12 h-12 mx-auto rounded-xl bg-rose-500/15 border border-rose-400/40 flex items-center justify-center">
-            <WifiOff className="w-6 h-6 text-rose-400" aria-hidden="true" />
+          <div className="w-12 h-12 mx-auto rounded-xl bg-red-50 border border-red-200 flex items-center justify-center">
+            <WifiOff className="w-6 h-6 text-red-600" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-rose-300">
+            <p className="font-mono text-xs font-bold uppercase tracking-widest text-red-600">
               Connection Required · {uid}
             </p>
-            <h2 className="font-display font-bold text-lg text-white">
+            <h2 className="font-display font-bold text-lg text-slate-900">
               Could Not Load Saved Data
             </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
+            <p className="text-xs sm:text-sm text-slate-600">
               {loadError
                 ? toSafeErrorMessage(
                     loadError,
@@ -684,7 +680,7 @@ export function CricketSuiteApp({
             <button
               type="button"
               onClick={onBackHome}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs sm:text-sm font-semibold transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs sm:text-sm font-semibold transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>Website Home</span>
@@ -697,16 +693,16 @@ export function CricketSuiteApp({
 
   return (
     <FirebaseErrorBoundary>
-    <div className="cricket-suite-animated min-h-screen bg-transparent text-white overflow-x-clip">
-      {/* Deep Midnight Navy & Electric Royal Blue Dashboard Header */}
-      <header className="sticky top-0 z-40 bg-[#050E36] text-white shadow-md border-b border-[#3B82F6]/35 px-2.5 sm:px-5 py-2.5 sm:py-3">
+    <div className="cricket-suite-animated min-h-screen bg-transparent text-slate-900 overflow-x-clip">
+      {/* White & Orange Overlay Dashboard Header */}
+      <header className="sticky top-0 z-40 bg-white text-slate-900 shadow-md border-b-2 border-[#FF8C00] px-2.5 sm:px-5 py-2.5 sm:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu drawer"
-              className="lg:hidden p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
+              className="lg:hidden p-2 rounded-lg bg-[#FFF3E0] hover:bg-[#FFE4BD] text-[#E87500] border border-[#FF8C00]/30 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -715,86 +711,24 @@ export function CricketSuiteApp({
               type="button"
               onClick={() => setDesktopSidebarOpen((prev) => !prev)}
               aria-label="Toggle sidebar"
-              className="hidden lg:inline-flex p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
+              className="hidden lg:inline-flex p-2 rounded-lg bg-[#FFF3E0] hover:bg-[#FFE4BD] text-[#E87500] border border-[#FF8C00]/30 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <h1 className="font-display font-bold text-sm sm:text-lg text-white truncate">
+            <h1 className="font-display font-bold text-sm sm:text-lg text-slate-900 truncate">
               {headerTitle}
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Firebase RTDB & Real-time Sync Status Pill */}
-            <button
-              type="button"
-              onClick={() => {
-                syncNow();
-                showToast('Synced live match data to Firebase RTDB.');
-              }}
-              title={
-                rtdbError
-                  ? rtdbError
-                  : rtdbLastUpdatedAt || lastSyncedAt
-                    ? `Firebase RTDB: ${rtdbStatus} · Last updated ${new Date(
-                        rtdbLastUpdatedAt || lastSyncedAt || Date.now()
-                      ).toLocaleTimeString()} · Click to sync`
-                    : 'Firebase RTDB connection status · Click to sync'
-              }
-              className={`inline-flex items-center justify-center gap-1.5 min-w-[146px] sm:min-w-[172px] px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums transition-colors cursor-pointer ${
-                rtdbStatus === 'connected'
-                  ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/25'
-                  : rtdbStatus === 'syncing' || rtdbStatus === 'reconnecting'
-                    ? 'bg-amber-500/15 text-amber-200 border-amber-400/45 hover:bg-amber-500/25'
-                    : 'bg-red-600/80 text-white border-red-300/60 hover:bg-red-600'
-              }`}
-              role="status"
-              aria-live="polite"
-            >
-              <span
-                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
-                  rtdbStatus === 'connected'
-                    ? 'bg-emerald-400'
-                    : rtdbStatus === 'syncing' || rtdbStatus === 'reconnecting'
-                      ? 'bg-amber-400'
-                      : 'bg-red-200'
-                }`}
-                aria-hidden="true"
-              />
-              <span>
-                {rtdbStatus === 'connected'
-                  ? 'RTDB Connected'
-                  : rtdbStatus === 'syncing'
-                    ? 'RTDB Syncing'
-                    : rtdbStatus === 'reconnecting'
-                      ? 'Reconnecting'
-                      : rtdbStatus === 'permission-error'
-                        ? 'Permission Error'
-                        : rtdbStatus === 'network-error'
-                          ? 'Network Error'
-                          : 'Offline'}
-              </span>
-              {(rtdbLastUpdatedAt || lastSyncedAt) && (
-                <span className="hidden sm:inline font-mono text-[10px] opacity-85">
-                  ·{' '}
-                  {new Date(rtdbLastUpdatedAt || lastSyncedAt || 0).toLocaleTimeString([], {
-                    hour12: false,
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    second: '2-digit',
-                  })}
-                </span>
-              )}
-            </button>
-
             {onOpenOwnerAdmin && (
               <button
                 type="button"
                 onClick={onOpenOwnerAdmin}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0A1952] hover:bg-[#132B7F] text-[#93C5FD] border border-[#3B82F6]/50 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-[#FFE600] border border-[#FF8C00]/60 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#FF8C00] shrink-0" aria-hidden="true" />
                 <span>Admin Panel</span>
               </button>
             )}
@@ -810,24 +744,12 @@ export function CricketSuiteApp({
             </button>
           </div>
         </div>
-        {(rtdbStatus === 'permission-error' || rtdbStatus === 'network-error') && rtdbError && (
-          <div className="mt-2 px-3 py-1.5 rounded-lg bg-red-950/90 border border-red-400/50 text-red-100 text-[11px] font-semibold flex items-center justify-between gap-2">
-            <span className="truncate">{rtdbError}</span>
-            <button
-              type="button"
-              onClick={() => syncNow()}
-              className="shrink-0 px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase"
-            >
-              Retry
-            </button>
-          </div>
-        )}
       </header>
 
-      {/* Main Content Layout: Deep Midnight Navy Sidebar + Unified Navy Stage */}
+      {/* Main Content Layout: Crisp White Sidebar + Crimson Animated Page Background Behind White Cards */}
       <div className="flex min-h-[calc(100vh-56px)]">
         {desktopSidebarOpen && (
-          <aside className="hidden lg:block w-64 shrink-0 border-r border-[#3B82F6]/25 bg-[#050E36]">
+          <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-200 bg-white">
             <div className="sticky top-[60px] h-[calc(100vh-60px)]">
               {renderSidebarContent(false)}
             </div>
@@ -932,9 +854,6 @@ export function CricketSuiteApp({
                     onRequestLogout={handleRequestLogout}
                     onToast={showToast}
                     firestoreStatus={firestoreStatus}
-                    rtdbStatus={rtdbStatus}
-                    rtdbError={rtdbError}
-                    rtdbLastUpdatedAt={rtdbLastUpdatedAt}
                     lastSyncLatencyMs={lastSyncLatencyMs}
                     lastSyncedAt={lastSyncedAt}
                     lastSyncSource={lastSyncSource}
@@ -998,7 +917,7 @@ export function CricketSuiteApp({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-black/70"
+              className="fixed inset-0 bg-black/60 backdrop-blur-xs"
               onClick={() => setDrawerOpen(false)}
             />
             <motion.div
@@ -1021,7 +940,7 @@ export function CricketSuiteApp({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs"
             role="dialog"
             aria-modal="true"
             aria-labelledby="logout-confirm-title"
