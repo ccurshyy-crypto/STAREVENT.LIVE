@@ -99,6 +99,10 @@
     "workerLiveBridge": {
       ".read": false,
       ".write": false
+    },
+    "workerWorkspaceBridge": {
+      ".read": false,
+      ".write": false
     }
   }
 }

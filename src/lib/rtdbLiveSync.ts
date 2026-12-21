@@ -628,6 +628,24 @@ function normalizeRtdbPayload(raw: unknown): RtdbLiveMatchPayload | null {
   };
 }
 
+function withRtdbLiveTimeout<T>(promise: Promise<T>, label: string, ms = 4000): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      reject(new Error(`Firebase RTDB live read timed out (${label}) after ${ms}ms.`));
+    }, ms);
+    promise.then(
+      (val) => {
+        globalThis.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        globalThis.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function fetchRtdbLiveOnce(
   roomId: string,
   matchId?: string
@@ -640,7 +658,7 @@ export async function fetchRtdbLiveOnce(
     : getRtdbRoomActivePath(cleanRoomId);
 
   try {
-    const snap = await get(ref(rtdb, targetPath));
+    const snap = await withRtdbLiveTimeout(get(ref(rtdb, targetPath)), targetPath, 4000);
     if (!snap.exists()) return null;
     const normalized = normalizeRtdbPayload(snap.val());
     if (normalized) {
@@ -648,6 +666,43 @@ export async function fetchRtdbLiveOnce(
     }
     return normalized;
   } catch (err) {
+    // Fallback to HTTPS REST when WebSocket SDK stalls or is blocked
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? globalThis.setTimeout(() => controller.abort(), 3500) : null;
+    try {
+      let idToken = '';
+      if (auth.currentUser) {
+        try {
+          idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 1500);
+        } catch {
+          idToken = '';
+        }
+      }
+      const restUrl = `${RTDB_DATABASE_URL}/${targetPath}.json${
+        idToken ? `?auth=${encodeURIComponent(idToken)}` : ''
+      }`;
+      const res = await fetch(restUrl, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        signal: controller?.signal,
+      });
+      if (res.ok) {
+        const raw = await res.json().catch(() => null);
+        if (!raw) return null;
+        const normalized = normalizeRtdbPayload(raw);
+        if (normalized) {
+          recordRtdbSuccess(normalized.updatedAtMs);
+        }
+        return normalized;
+      }
+    } catch {
+      // Fall through to record original RTDB failure
+    } finally {
+      if (timer !== null) {
+        globalThis.clearTimeout(timer);
+      }
+    }
     recordRtdbFailure(err);
     return null;
   }

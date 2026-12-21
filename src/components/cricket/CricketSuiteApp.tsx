@@ -223,6 +223,16 @@ export function CricketSuiteApp({
     };
   }, []);
 
+  const [isSlowLoading, setIsSlowLoading] = useState(false);
+  useEffect(() => {
+    if (loadStatus !== 'loading') {
+      setIsSlowLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setIsSlowLoading(true), 6000);
+    return () => window.clearTimeout(timer);
+  }, [loadStatus]);
+
   const activeTournament = useMemo(
     () => getActiveTournament(state.tournaments, state.activeTournamentId),
     [state.tournaments, state.activeTournamentId]
@@ -639,6 +649,31 @@ export function CricketSuiteApp({
               Fetching your saved tournaments, teams, players, live scores, and settings from the cloud database...
             </p>
           </div>
+          {isSlowLoading && (
+            <div className="pt-2 space-y-2.5 border-t border-[#3B82F6]/25">
+              <p className="text-[11px] text-amber-200/90">
+                Taking longer than expected. The database may be slow or blocked by your network.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void retryLoad()}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackHome}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs font-semibold transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Website Home</span>
+                </button>
+              </div>
+            </div>
+          )}
         </motion.div>
       </div>
     );
@@ -817,6 +852,20 @@ export function CricketSuiteApp({
               type="button"
               onClick={() => syncNow()}
               className="shrink-0 px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {loadStatus === 'offline-cache' && loadError && (
+          <div className="mt-2 px-3 py-1.5 rounded-lg bg-amber-950/90 border border-amber-400/50 text-amber-100 text-[11px] font-semibold flex items-center justify-between gap-2">
+            <span className="truncate">
+              Showing saved local backup — {toSafeText(loadError, 'cloud database unreachable')}.
+            </span>
+            <button
+              type="button"
+              onClick={() => void retryLoad()}
+              className="shrink-0 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-[#050E36] text-[10px] font-extrabold uppercase"
             >
               Retry
             </button>

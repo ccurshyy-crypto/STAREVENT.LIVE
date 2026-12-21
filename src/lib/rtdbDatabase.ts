@@ -386,6 +386,147 @@ function assembleStateFromRtdbNode(
   return { state: assembled, revision, updatedAt, deviceId };
 }
 
+const RTDB_READ_TIMEOUT_MS = 4500;
+const RTDB_REST_TIMEOUT_MS = 4500;
+
+function withRtdbTimeout<T>(promise: Promise<T>, label: string, ms = RTDB_READ_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      const err = new Error(`Firebase RTDB read timed out (${label}) after ${ms}ms.`);
+      (err as { code?: string }).code = 'network-timeout';
+      reject(err);
+    }, ms);
+    promise.then(
+      (value) => {
+        globalThis.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        globalThis.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+async function fetchRtdbJsonViaRest(
+  path: string,
+  timeoutMs = RTDB_REST_TIMEOUT_MS
+): Promise<{
+  ok: boolean;
+  exists: boolean;
+  status: number;
+  data: unknown;
+  permissionDenied?: boolean;
+  error?: string;
+}> {
+  const cleanPath = path.replace(/^\/+/, '').replace(/\.json$/i, '');
+  let idToken = '';
+  try {
+    if (auth.currentUser) {
+      idToken = await withRtdbTimeout(auth.currentUser.getIdToken(), 'auth-token', 1800);
+    }
+  } catch {
+    idToken = '';
+  }
+  const url = `${RTDB_DATABASE_URL}/${cleanPath}.json${
+    idToken ? `?auth=${encodeURIComponent(idToken)}` : ''
+  }`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: controller?.signal,
+    });
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        exists: false,
+        status: res.status,
+        data: null,
+        permissionDenied: true,
+        error: `Firebase RTDB permission denied (HTTP ${res.status}) on ${RTDB_DATABASE_URL}. Check Auth alignment and database.rules.json.`,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: true, exists: false, status: 404, data: null };
+    }
+    if (!res.ok) {
+      return {
+        ok: false,
+        exists: false,
+        status: res.status,
+        data: null,
+        error: `Firebase RTDB REST returned HTTP ${res.status}.`,
+      };
+    }
+    const parsed = await res.json().catch(() => null);
+    if (parsed === null || parsed === undefined) {
+      return { ok: true, exists: false, status: res.status, data: null };
+    }
+    return { ok: true, exists: true, status: res.status, data: parsed };
+  } catch (err) {
+    const isAbort =
+      err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
+    return {
+      ok: false,
+      exists: false,
+      status: 0,
+      data: null,
+      error: isAbort
+        ? `Firebase RTDB request timed out after ${timeoutMs}ms.`
+        : classifyRtdbDbError(err).message,
+    };
+  } finally {
+    if (timer !== null) {
+      globalThis.clearTimeout(timer);
+    }
+  }
+}
+
+async function readSingleRtdbUserNode(safeKey: string): Promise<{
+  ok: boolean;
+  exists: boolean;
+  raw: Record<string, unknown> | null;
+  offline?: boolean;
+  permissionDenied?: boolean;
+  error?: string;
+}> {
+  const path = `users/${safeKey}`;
+  try {
+    const snap = await withRtdbTimeout(get(ref(rtdb, path)), path, RTDB_READ_TIMEOUT_MS);
+    if (!snap.exists()) {
+      return { ok: true, exists: false, raw: null };
+    }
+    const val = snap.val();
+    if (!val || typeof val !== 'object') {
+      return { ok: true, exists: false, raw: null };
+    }
+    return { ok: true, exists: true, raw: val as Record<string, unknown> };
+  } catch (sdkErr) {
+    const sdkClassified = classifyRtdbDbError(sdkErr);
+    // Fallback to HTTPS REST when WebSocket SDK times out or hits network errors
+    const restRes = await fetchRtdbJsonViaRest(path, RTDB_REST_TIMEOUT_MS);
+    if (restRes.ok) {
+      if (!restRes.exists || !restRes.data || typeof restRes.data !== 'object') {
+        return { ok: true, exists: false, raw: null };
+      }
+      return { ok: true, exists: true, raw: restRes.data as Record<string, unknown> };
+    }
+    return {
+      ok: false,
+      exists: false,
+      raw: null,
+      offline: sdkClassified.kind === 'offline',
+      permissionDenied: Boolean(restRes.permissionDenied || sdkClassified.kind === 'permission-error'),
+      error: restRes.error || sdkClassified.message,
+    };
+  }
+}
+
 export async function loadWorkspaceFromRtdb(
   userKey: string,
   roomId: string,
@@ -402,50 +543,62 @@ export async function loadWorkspaceFromRtdb(
       error: 'Browser is offline.',
     };
   }
-  const safeKey = sanitizeRtdbKey(userKey);
-  try {
-    const snap = await get(ref(rtdb, `users/${safeKey}`));
-    if (!snap.exists()) {
-      return {
-        ok: true,
-        exists: false,
-        state: null,
-        revision: 0,
-        updatedAt: 0,
-      };
+
+  const primaryKey = sanitizeRtdbKey(userKey);
+  const authUidKey = auth.currentUser?.uid ? sanitizeRtdbKey(auth.currentUser.uid, 128) : '';
+  const candidateKeys = Array.from(
+    new Set([primaryKey, authUidKey].filter((k) => Boolean(k)))
+  );
+
+  let anyOk = false;
+  let lastError: string | undefined;
+  let lastOffline = false;
+  let lastPermissionDenied = false;
+
+  for (const key of candidateKeys) {
+    const res = await readSingleRtdbUserNode(key);
+    if (res.ok) {
+      anyOk = true;
+      if (res.exists && res.raw) {
+        const assembled = assembleStateFromRtdbNode(res.raw, roomId, userLabel);
+        if (assembled) {
+          return {
+            ok: true,
+            exists: true,
+            state: assembled.state,
+            revision: assembled.revision,
+            updatedAt: assembled.updatedAt,
+            deviceId: assembled.deviceId,
+          };
+        }
+      }
+    } else {
+      lastError = res.error;
+      lastOffline = Boolean(res.offline);
+      lastPermissionDenied = Boolean(res.permissionDenied);
     }
-    const raw = snap.val() as Record<string, unknown>;
-    const assembled = assembleStateFromRtdbNode(raw, roomId, userLabel);
-    if (!assembled) {
-      return {
-        ok: true,
-        exists: false,
-        state: null,
-        revision: 0,
-        updatedAt: 0,
-      };
-    }
+  }
+
+  if (anyOk) {
     return {
       ok: true,
-      exists: true,
-      state: assembled.state,
-      revision: assembled.revision,
-      updatedAt: assembled.updatedAt,
-      deviceId: assembled.deviceId,
-    };
-  } catch (err) {
-    const classified = classifyRtdbDbError(err);
-    return {
-      ok: false,
       exists: false,
-      offline: classified.kind === 'offline',
-      permissionDenied: classified.kind === 'permission-error',
       state: null,
       revision: 0,
       updatedAt: 0,
-      error: classified.message,
     };
   }
+
+  return {
+    ok: false,
+    exists: false,
+    offline: lastOffline,
+    permissionDenied: lastPermissionDenied,
+    state: null,
+    revision: 0,
+    updatedAt: 0,
+    error: lastError || `Could not reach Firebase RTDB (${RTDB_DATABASE_URL}).`,
+  };
 }
 
 export async function saveWorkspaceToRtdb(params: {

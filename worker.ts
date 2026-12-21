@@ -3,6 +3,7 @@ import { onRequestPost as handleRazorpayQrWebhook } from './functions/api/razorp
 import { onRequestGet as handleThemeUnlocksGet } from './functions/api/theme-unlocks';
 import {
   buildRtdbRestUrlEdge,
+  checkFirebaseRtdbHealthEdge,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
   jsonResponse,
@@ -756,21 +757,51 @@ async function saveLiveSyncRoom(
 
 async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<WorkerWorkspaceRecord | null> {
   const mem = memoryWorkspaceRooms.get(roomKey) ?? null;
+  let best: WorkerWorkspaceRecord | null = mem;
+
   const shared = await readSharedJsonRecord<WorkerWorkspaceRecord>(
     env,
     `${WORKSPACE_SYNC_KV_PREFIX}${roomKey}`,
     `workspace-sync/${roomKey}`
   );
-  if (!shared) return mem;
   if (
-    !mem ||
-    (shared.updatedAt || 0) >= (mem.updatedAt || 0) ||
-    (shared.revision || 0) >= (mem.revision || 0)
+    shared &&
+    (!best ||
+      (shared.updatedAt || 0) >= (best.updatedAt || 0) ||
+      (shared.revision || 0) >= (best.revision || 0))
   ) {
-    memoryWorkspaceRooms.set(roomKey, shared);
-    return shared;
+    best = shared;
   }
-  return mem;
+
+  // Non-destructive RTDB cross-PoP fallback when server credentials are configured
+  const safeKey = sanitizeRtdbWorkerKey(roomKey);
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, `workerWorkspaceBridge/${encodeURIComponent(safeKey)}`);
+  if (rtdbTarget && rtdbTarget.authMode !== 'none') {
+    try {
+      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const remote = (await res.json().catch(() => null)) as WorkerWorkspaceRecord | null;
+        if (
+          remote &&
+          typeof remote === 'object' &&
+          remote.workspace &&
+          typeof remote.workspace === 'object' &&
+          (!best ||
+            (remote.updatedAt || 0) >= (best.updatedAt || 0) ||
+            (remote.revision || 0) >= (best.revision || 0))
+        ) {
+          best = remote;
+        }
+      }
+    } catch {
+      // Non-fatal RTDB fallback timeout/error
+    }
+  }
+
+  if (best) {
+    memoryWorkspaceRooms.set(roomKey, best);
+  }
+  return best;
 }
 
 async function saveWorkspaceRoom(
@@ -786,6 +817,22 @@ async function saveWorkspaceRoom(
     record,
     30 * 86400
   );
+
+  // Mirror to dedicated server-only RTDB bridge path (never overwrites users/{uid})
+  const safeKey = sanitizeRtdbWorkerKey(roomKey);
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, `workerWorkspaceBridge/${encodeURIComponent(safeKey)}`);
+  if (rtdbTarget && rtdbTarget.authMode !== 'none') {
+    try {
+      await fetch(rtdbTarget.url, {
+        method: 'PUT',
+        headers: rtdbTarget.headers,
+        body: JSON.stringify(record),
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch {
+      // Non-fatal cross-PoP bridge write
+    }
+  }
 }
 
 async function hasValidSyncWriteAccess(
@@ -2278,6 +2325,18 @@ async function handleApiRequest(
     }
   }
 
+  if (path === '/api/health/firebase' && method === 'GET') {
+    const health = await checkFirebaseRtdbHealthEdge(env);
+    return jsonResponse(
+      {
+        ...health,
+        workerKvConfigured: Boolean(env.THEME_UNLOCKS_KV),
+        checkedAt: Date.now(),
+      },
+      health.ok ? 200 : 503
+    );
+  }
+
   return null;
 }
 
@@ -2290,11 +2349,24 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
-      const apiResponse = await handleApiRequest(request, env, ctx);
-      if (apiResponse) {
-        return apiResponse;
+      try {
+        const apiResponse = await handleApiRequest(request, env, ctx);
+        if (apiResponse) {
+          return apiResponse;
+        }
+        return jsonResponse({ ok: false, error: 'API endpoint not found.' }, 404);
+      } catch (err) {
+        return jsonResponse(
+          {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : 'Unexpected server error while processing API request.',
+          },
+          500
+        );
       }
-      return jsonResponse({ ok: false, error: 'API endpoint not found.' }, 404);
     }
 
     if (env.ASSETS) {

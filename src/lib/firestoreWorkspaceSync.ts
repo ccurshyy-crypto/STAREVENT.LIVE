@@ -321,15 +321,34 @@ export async function loadWorkspaceFromFirestore(
   let workspacePath = `${WORKSPACES_COLLECTION}/${activeDocRoomId}`;
   const workspaceRef = doc(db, WORKSPACES_COLLECTION, canonicalRoomId);
 
+  const withFirestoreTimeout = <T,>(promise: Promise<T>, label: string, ms = 6000): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = globalThis.setTimeout(() => {
+        const err = new Error(`Firestore read timed out (${label}) after ${ms}ms.`);
+        (err as { code?: string }).code = 'unavailable';
+        reject(err);
+      }, ms);
+      promise.then(
+        (val) => {
+          globalThis.clearTimeout(timer);
+          resolve(val);
+        },
+        (err) => {
+          globalThis.clearTimeout(timer);
+          reject(err);
+        }
+      );
+    });
+
   try {
-    let wsSnap = await getDoc(workspaceRef);
+    let wsSnap = await withFirestoreTimeout(getDoc(workspaceRef), 'workspace');
     let loadedFromLegacyCase = false;
 
     // One-time fallback for older workspaces previously written under mixed-case IDs
     if (!wsSnap.exists() && legacyRoomId !== canonicalRoomId) {
       const legacyRef = doc(db, WORKSPACES_COLLECTION, legacyRoomId);
       try {
-        const legacySnap = await getDoc(legacyRef);
+        const legacySnap = await withFirestoreTimeout(getDoc(legacyRef), 'workspace-legacy', 4000);
         if (legacySnap.exists()) {
           wsSnap = legacySnap;
           activeDocRoomId = legacyRoomId;
@@ -364,26 +383,35 @@ export async function loadWorkspaceFromFirestore(
 
     // Pillar 8 compliant queries: explicitly scope by `ownerUid` matching `allow list` rules
     const [tournamentsSnap, teamsSnap, matchesSnap] = await Promise.all([
-      getDocs(
-        query(
-          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TOURNAMENTS_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid),
-          limit(100)
-        )
+      withFirestoreTimeout(
+        getDocs(
+          query(
+            collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TOURNAMENTS_SUBCOLLECTION),
+            where('ownerUid', '==', docOwnerUid),
+            limit(100)
+          )
+        ),
+        'tournaments'
       ),
-      getDocs(
-        query(
-          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TEAMS_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid),
-          limit(200)
-        )
+      withFirestoreTimeout(
+        getDocs(
+          query(
+            collection(db, WORKSPACES_COLLECTION, activeDocRoomId, TEAMS_SUBCOLLECTION),
+            where('ownerUid', '==', docOwnerUid),
+            limit(200)
+          )
+        ),
+        'teams'
       ),
-      getDocs(
-        query(
-          collection(db, WORKSPACES_COLLECTION, activeDocRoomId, MATCHES_SUBCOLLECTION),
-          where('ownerUid', '==', docOwnerUid),
-          limit(250)
-        )
+      withFirestoreTimeout(
+        getDocs(
+          query(
+            collection(db, WORKSPACES_COLLECTION, activeDocRoomId, MATCHES_SUBCOLLECTION),
+            where('ownerUid', '==', docOwnerUid),
+            limit(250)
+          )
+        ),
+        'matches'
       ),
     ]);
 

@@ -161,26 +161,41 @@ interface GoogleServiceAccount {
 }
 
 let cachedGoogleToken: { token: string; expiresAt: number } | null = null;
+let lastServiceAccountAuthError: string | null = null;
+
+function normalizePemPrivateKey(raw: string): string {
+  let cleaned = String(raw || '').trim();
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1);
+  }
+  return cleaned.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+}
 
 function parseServiceAccountFromEnv(env: CloudflareThemeEnv): GoogleServiceAccount | null {
   if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     try {
-      const parsed = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON) as Partial<GoogleServiceAccount>;
+      const rawJson = env.FIREBASE_SERVICE_ACCOUNT_JSON.trim();
+      const parsed = JSON.parse(rawJson) as Partial<GoogleServiceAccount>;
       if (parsed.client_email && parsed.private_key) {
         return {
-          client_email: parsed.client_email,
-          private_key: parsed.private_key,
-          project_id: parsed.project_id,
+          client_email: String(parsed.client_email).trim(),
+          private_key: normalizePemPrivateKey(parsed.private_key),
+          project_id: parsed.project_id ? String(parsed.project_id).trim() : undefined,
         };
       }
+      lastServiceAccountAuthError = 'FIREBASE_SERVICE_ACCOUNT_JSON missing client_email or private_key.';
     } catch {
+      lastServiceAccountAuthError = 'FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON.';
       return null;
     }
   }
   if (env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY) {
     return {
       client_email: env.FIREBASE_CLIENT_EMAIL.trim(),
-      private_key: env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      private_key: normalizePemPrivateKey(env.FIREBASE_PRIVATE_KEY),
       project_id: env.FIREBASE_PROJECT_ID?.trim(),
     };
   }
@@ -252,20 +267,30 @@ async function getGoogleAccessTokenEdge(
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(jwt)}`,
+      signal: AbortSignal.timeout(5000),
     });
-    if (!tokenRes.ok) return null;
+    if (!tokenRes.ok) {
+      lastServiceAccountAuthError = `Google OAuth2 token exchange failed (HTTP ${tokenRes.status}).`;
+      return null;
+    }
     const tokenJson = (await tokenRes.json().catch(() => null)) as {
       access_token?: string;
       expires_in?: number;
     } | null;
-    if (!tokenJson?.access_token) return null;
+    if (!tokenJson?.access_token) {
+      lastServiceAccountAuthError = 'Google OAuth2 response did not include access_token.';
+      return null;
+    }
 
+    lastServiceAccountAuthError = null;
     cachedGoogleToken = {
       token: tokenJson.access_token,
       expiresAt: nowMs + Number(tokenJson.expires_in || 3600) * 1000,
     };
     return tokenJson.access_token;
-  } catch {
+  } catch (err) {
+    lastServiceAccountAuthError =
+      err instanceof Error ? `Service account auth failed: ${err.name}` : 'Service account auth failed.';
     return null;
   }
 }
@@ -392,7 +417,11 @@ async function writeUnlocksToFirestoreEdge(
 export async function buildRtdbRestUrlEdge(
   env: CloudflareThemeEnv,
   path: string
-): Promise<{ url: string; headers: Record<string, string> } | null> {
+): Promise<{
+  url: string;
+  headers: Record<string, string>;
+  authMode: 'service_account' | 'auth_secret' | 'none';
+} | null> {
   const baseUrl = (env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
   if (!baseUrl) return null;
   const cleanPath = path.replace(/^\/+/, '').replace(/\.json$/i, '');
@@ -403,6 +432,7 @@ export async function buildRtdbRestUrlEdge(
       return {
         url: `${baseUrl}/${cleanPath}.json?access_token=${encodeURIComponent(token)}`,
         headers: { 'Content-Type': 'application/json' },
+        authMode: 'service_account',
       };
     }
   }
@@ -411,12 +441,92 @@ export async function buildRtdbRestUrlEdge(
     return {
       url: `${baseUrl}/${cleanPath}.json?auth=${encodeURIComponent(authSecret)}`,
       headers: { 'Content-Type': 'application/json' },
+      authMode: 'auth_secret',
     };
   }
   return {
     url: `${baseUrl}/${cleanPath}.json`,
     headers: { 'Content-Type': 'application/json' },
+    authMode: 'none',
   };
+}
+
+export async function checkFirebaseRtdbHealthEdge(env: CloudflareThemeEnv): Promise<{
+  ok: boolean;
+  databaseUrlConfigured: boolean;
+  serviceAccountConfigured: boolean;
+  authMode: 'service_account' | 'auth_secret' | 'none' | 'unconfigured';
+  rtdbReachable: boolean;
+  rtdbHttpStatus: number | null;
+  latencyMs: number | null;
+  error: string | null;
+}> {
+  const databaseUrlConfigured = Boolean((env.FIREBASE_DATABASE_URL || '').trim());
+  const sa = parseServiceAccountFromEnv(env);
+  const serviceAccountConfigured = Boolean(sa);
+
+  if (!databaseUrlConfigured) {
+    return {
+      ok: false,
+      databaseUrlConfigured: false,
+      serviceAccountConfigured,
+      authMode: 'unconfigured',
+      rtdbReachable: false,
+      rtdbHttpStatus: null,
+      latencyMs: null,
+      error: 'FIREBASE_DATABASE_URL is not configured in Cloudflare Worker environment.',
+    };
+  }
+
+  const target = await buildRtdbRestUrlEdge(env, 'workerLiveBridge/__health_check__');
+  if (!target) {
+    return {
+      ok: false,
+      databaseUrlConfigured,
+      serviceAccountConfigured,
+      authMode: 'unconfigured',
+      rtdbReachable: false,
+      rtdbHttpStatus: null,
+      latencyMs: null,
+      error: 'Could not construct Firebase RTDB REST endpoint URL.',
+    };
+  }
+
+  const startedAt = Date.now();
+  try {
+    const res = await fetch(`${target.url}${target.url.includes('?') ? '&' : '?'}shallow=true`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(3500),
+    });
+    const latencyMs = Math.max(1, Date.now() - startedAt);
+    const reachable = res.ok;
+    return {
+      ok: reachable,
+      databaseUrlConfigured,
+      serviceAccountConfigured,
+      authMode: target.authMode,
+      rtdbReachable: reachable,
+      rtdbHttpStatus: res.status,
+      latencyMs,
+      error: reachable
+        ? null
+        : res.status === 401 || res.status === 403
+          ? lastServiceAccountAuthError ||
+            `RTDB returned HTTP ${res.status} (check service account permissions or database rules).`
+          : `RTDB returned HTTP ${res.status}.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      databaseUrlConfigured,
+      serviceAccountConfigured,
+      authMode: target.authMode,
+      rtdbReachable: false,
+      rtdbHttpStatus: null,
+      latencyMs: Date.now() - startedAt,
+      error: err instanceof Error ? err.message : 'Network error reaching Firebase RTDB.',
+    };
+  }
 }
 
 async function readUnlocksFromRtdbEdge(

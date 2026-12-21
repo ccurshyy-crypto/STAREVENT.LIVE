@@ -12,12 +12,18 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
 const env = (typeof import.meta !== 'undefined' && import.meta.env) || ({} as Record<string, string | undefined>);
 
-const resolvedProjectId = (env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId || '').trim();
+const appletProjectId = (firebaseAppletConfig.projectId || '').trim();
+const envProjectId = (env.VITE_FIREBASE_PROJECT_ID || '').trim();
+const resolvedProjectId = (envProjectId || appletProjectId).trim();
+const useAppletProjectConfig = !envProjectId || envProjectId === appletProjectId;
+
 const resolvedDatabaseUrl = (
   env.VITE_FIREBASE_DATABASE_URL ||
   'https://newuserdb-default-rtdb.firebaseio.com'
@@ -28,18 +34,24 @@ const resolvedDatabaseUrl = (
 export const RTDB_DATABASE_URL = resolvedDatabaseUrl;
 
 export const firebaseConfig = {
-  apiKey: (env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey || '').trim(),
-  authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain || '').trim(),
+  apiKey: (env.VITE_FIREBASE_API_KEY || (useAppletProjectConfig ? firebaseAppletConfig.apiKey : '') || '').trim(),
+  authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN || (useAppletProjectConfig ? firebaseAppletConfig.authDomain : '') || '').trim(),
   databaseURL: RTDB_DATABASE_URL,
   projectId: resolvedProjectId,
-  storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket || '').trim(),
+  storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET || (useAppletProjectConfig ? firebaseAppletConfig.storageBucket : '') || '').trim(),
   messagingSenderId: (
     env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
-    firebaseAppletConfig.messagingSenderId ||
+    (useAppletProjectConfig ? firebaseAppletConfig.messagingSenderId : '') ||
     ''
   ).trim(),
-  appId: (env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId || '').trim(),
+  appId: (env.VITE_FIREBASE_APP_ID || (useAppletProjectConfig ? firebaseAppletConfig.appId : '') || '').trim(),
 } as const;
+
+const resolvedFirestoreDatabaseId = (
+  env.VITE_FIREBASE_DATABASE_ID ||
+  (useAppletProjectConfig ? firebaseAppletConfig.firestoreDatabaseId : '') ||
+  ''
+).trim();
 
 export const isRtdbProjectMismatch = (() => {
   try {
@@ -59,10 +71,19 @@ if (isRtdbProjectMismatch && typeof console !== 'undefined') {
 }
 
 const app = initializeApp(firebaseConfig);
-export const db =
-  !env.VITE_FIREBASE_PROJECT_ID && firebaseAppletConfig.firestoreDatabaseId
-    ? getFirestore(app, firebaseAppletConfig.firestoreDatabaseId)
-    : getFirestore(app);
+
+function initFirestoreSafe(): Firestore {
+  const dbId = resolvedFirestoreDatabaseId || undefined;
+  try {
+    return dbId
+      ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, dbId)
+      : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+  } catch {
+    return dbId ? getFirestore(app, dbId) : getFirestore(app);
+  }
+}
+
+export const db: Firestore = initFirestoreSafe();
 export const rtdb: Database = getDatabase(app, RTDB_DATABASE_URL);
 export const auth = getAuth(app);
 
@@ -148,11 +169,23 @@ export function subscribeFirebaseAuth(
 }
 
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration for project quirky-pride-xf900.');
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    const msg = error instanceof Error ? error.message : String(error ?? '');
+    if (code === 'invalid-api-key' || code === 'not-found' || msg.includes('API key not valid')) {
+      console.error(
+        `Firebase configuration error for project ${resolvedProjectId} (${code || 'config'}): ${msg}`
+      );
+    } else if (msg.includes('the client is offline') || code === 'unavailable') {
+      console.warn(
+        `Firebase Firestore temporarily unreachable for project ${resolvedProjectId} (${code || 'offline'}). Long-polling fallback is enabled.`
+      );
     }
   }
 }

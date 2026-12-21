@@ -1724,6 +1724,7 @@ export function useCricketSuiteStore(
   );
 
   const isHydratedRef = useRef(false);
+  const hydrationRunIdRef = useRef(0);
   const remoteRevisionRef = useRef(0);
   const remoteHasDataRef = useRef(false);
   const stateRef = useRef<CricketSuiteState>(state);
@@ -2342,11 +2343,29 @@ export function useCricketSuiteStore(
   //    unions any tournaments present in cloud or local backup (excluding explicitly deleted IDs) and
   //    automatically backfills any unsynced tournaments permanently to the cloud DB!
   const hydrateFromCloud = useCallback(async () => {
+    const runId = ++hydrationRunIdRef.current;
+    const isStale = () => runId !== hydrationRunIdRef.current;
+
     if (!uid || !cloudUserKey) {
       setLoadStatus('error');
       setLoadError('No active Account ID found. Please sign in again.');
       return;
     }
+
+    const withStageTimeout = <T,>(promise: Promise<T>, fallback: T, ms: number): Promise<T> =>
+      new Promise<T>((resolve) => {
+        const timer = globalThis.setTimeout(() => resolve(fallback), ms);
+        promise.then(
+          (val) => {
+            globalThis.clearTimeout(timer);
+            resolve(val);
+          },
+          () => {
+            globalThis.clearTimeout(timer);
+            resolve(fallback);
+          }
+        );
+      });
 
     const localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
     const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
@@ -2362,19 +2381,11 @@ export function useCricketSuiteStore(
     setLoadError(null);
     setSyncStatus('syncing');
 
-    // Start all public/cookie-authenticated cloud fetches IMMEDIATELY at t=0ms instead of
-    // blocking sequentially on Firebase Auth persistence; only wait up to 700ms for Firestore auth.
-    const supabaseLookupFallbacks = [
-      uid,
-      rawSanitizedUid,
-      ...(extraCloudFallbackKey ? extraCloudFallbackKey.split('|').filter(Boolean) : []),
-    ];
-
     const firestoreFetchPromise = (async () => {
       try {
         await Promise.race([
           auth.authStateReady(),
-          new Promise<void>((resolve) => window.setTimeout(resolve, 700)),
+          new Promise<void>((resolve) => globalThis.setTimeout(resolve, 700)),
         ]);
       } catch {
         // Continue safely
@@ -2385,12 +2396,34 @@ export function useCricketSuiteStore(
 
     const [rtdbWsResult, serverResult, firestoreResult, realtimeLiveSnap, rtdbLiveSnap] =
       await Promise.all([
-        loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
-        fetchServerWorkspace(cloudUserKey),
-        firestoreFetchPromise,
-        fetchLatestRealtimeSnapshot(uid).catch(() => null),
-        fetchRtdbLiveOnce(uid).catch(() => null),
+        withStageTimeout(
+          loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
+          {
+            ok: false,
+            exists: false,
+            state: null,
+            revision: 0,
+            updatedAt: 0,
+            error: 'Firebase Realtime Database request timed out. Please retry.',
+          },
+          9500
+        ),
+        withStageTimeout(
+          fetchServerWorkspace(cloudUserKey),
+          {
+            ok: false,
+            state: null,
+            error: 'Sync server request timed out.',
+          },
+          5000
+        ),
+        withStageTimeout(firestoreFetchPromise, null, 7500),
+        withStageTimeout(fetchLatestRealtimeSnapshot(uid).catch(() => null), null, 3500),
+        withStageTimeout(fetchRtdbLiveOnce(uid).catch(() => null), null, 8000),
       ]);
+
+    if (isStale()) return;
+
     const supabaseResult = {
       ...rtdbWsResult,
       fromLegacyKey: false,
@@ -2434,23 +2467,37 @@ export function useCricketSuiteStore(
         supabaseResult.error ||
         serverResult.error ||
         firestoreResult?.error ||
-        'Could not reach the cloud database right now. Showing local backup.';
-      const safeErrMsg = toSafeErrorMessage(errMsg, 'Could not reach the cloud database right now.');
+        'Could not reach the Firebase Realtime Database right now.';
+      const safeErrMsg = toSafeErrorMessage(
+        errMsg,
+        'Could not reach the cloud database right now. Your existing data is safe — please retry.'
+      );
       setLastCloudError(safeErrMsg);
 
-      // NEVER clear or overwrite backed-up tournaments when offline or cloud is unreachable!
+      const hasLocalData = Boolean(
+        (localBackup && hasMeaningfulUserData(localBackup)) ||
+          hasMeaningfulUserData(stateRef.current)
+      );
+
+      if (!hasLocalData) {
+        // No cached tournament data on this device: show clear Error + Retry screen
+        setIsOffline(offlineFlag);
+        setSyncStatus(offlineFlag ? 'offline' : 'error');
+        setLoadError(safeErrMsg);
+        setLoadStatus('error');
+        return;
+      }
+
+      // Preserve existing backed-up tournaments when offline/unreachable & surface Retry banner
       const preservedFallback =
-        localBackup ||
-        (hasMeaningfulUserData(stateRef.current)
-          ? stateRef.current
-          : createInitialCricketSuiteState(uid, userLabelRef.current));
+        localBackup || stateRef.current || createInitialCricketSuiteState(uid, userLabelRef.current);
       isHydratedRef.current = true;
       stateRef.current = preservedFallback;
       setState(preservedFallback);
       setIsOffline(offlineFlag);
       setSyncStatus(offlineFlag ? 'offline' : 'error');
-      setLoadStatus('offline-cache');
       setLoadError(safeErrMsg);
+      setLoadStatus('offline-cache');
       return;
     }
 

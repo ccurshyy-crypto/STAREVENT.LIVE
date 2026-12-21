@@ -1218,6 +1218,8 @@ export function createApiApp(): express.Express {
       FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
       FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID?.trim(),
       FIREBASE_DATABASE_ID: process.env.FIREBASE_DATABASE_ID?.trim(),
+      FIREBASE_DATABASE_URL: process.env.FIREBASE_DATABASE_URL?.trim(),
+      FIREBASE_DATABASE_AUTH_SECRET: process.env.FIREBASE_DATABASE_AUTH_SECRET?.trim(),
     };
   }
 
