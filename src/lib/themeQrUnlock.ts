@@ -73,6 +73,7 @@ const VALID_THEME_IDS: ReadonlySet<string> = new Set([
   'star-navy-orange',
   'carbon-red-pro',
   'royal-hex-pro',
+  'ice-blue-pro',
 ]);
 
 export function normalizeThemeUnlockUserId(raw: string | null | undefined): string {

@@ -662,6 +662,7 @@ export interface ScoreboardBarStyle {
   isStarNavyOrange?: boolean;
   isCarbonRedPro?: boolean;
   isRoyalHexPro?: boolean;
+  isIceBluePro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -864,9 +865,41 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isRoyalHexPro: true,
     },
   },
+  // ================= ICE BLUE PRO (FREE) METALLIC SILVER & ROYAL BLUE PATTI =================
+  {
+    id: 'ice-blue-pro',
+    name: 'Ice Blue Pro Theme',
+    subtitle: 'Glossy Metallic Silver · Royal Navy Blue · Free Classic Broadcast Scoreboard',
+    primary: '#004BB5',
+    secondary: '#0077E6',
+    accent: '#FBBF24',
+    surface: '#021536',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 6,
+      outerBorder: '#93C5FD',
+      outerGlow: 'rgba(0, 119, 230, 0.45)',
+      leftBadgeBg: 'linear-gradient(180deg, #FFFFFF, #CBD7E9)',
+      leftBadgeText: '#071127',
+      batterPanelBg: 'linear-gradient(180deg, #FFFFFF, #DCE6F2)',
+      batterPanelText: '#071127',
+      scorePillBg: 'linear-gradient(180deg, #0077E6, #002F82)',
+      scorePillText: '#FFFFFF',
+      scorePillBorder: '#93C5FD',
+      bowlerPanelBg: 'linear-gradient(180deg, #0077E6, #002C7A)',
+      bowlerPanelText: '#FFFFFF',
+      rightBadgeBg: 'linear-gradient(180deg, #FFFFFF, #CBD7E9)',
+      rightBadgeText: '#071127',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isIceBluePro: true,
+    },
+  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'ice-blue-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
 ];

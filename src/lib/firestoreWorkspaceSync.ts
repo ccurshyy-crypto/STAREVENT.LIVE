@@ -497,6 +497,7 @@ export async function loadWorkspaceFromFirestore(
       rawUser.userTheme === 'star-navy-orange' ||
       rawUser.userTheme === 'carbon-red-pro' ||
       rawUser.userTheme === 'royal-hex-pro' ||
+      rawUser.userTheme === 'ice-blue-pro' ||
       rawUser.userTheme === 'tata-ipl-2022'
         ? rawUser.userTheme
         : 'tata-ipl-2022';

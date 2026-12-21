@@ -42,6 +42,7 @@ import {
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { IceBlueProScoreboardBar } from './IceBlueProScoreboardBar';
 import { ThemeUpiQrModal } from './ThemeUpiQrModal';
 import {
   formatThemeRemainingTime,
@@ -942,7 +943,7 @@ export function SidebarToolsViews({
         ? 'lightning-pro'
         : state.user.userTheme;
     const activePalette = getThemePalette(effectiveActiveThemeId, customColors);
-    const unlockedCount = isCarbonRedUnlocked ? 2 : 1;
+    const unlockedCount = isCarbonRedUnlocked ? BROADCAST_THEMES.length : BROADCAST_THEMES.length - 1;
 
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       updateState((prev) => ({
@@ -998,7 +999,8 @@ export function SidebarToolsViews({
                   Scoreboard Themes
                 </h2>
                 <p className="text-xs text-white/85 mt-1">
-                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
+                  <span className="text-sky-300 font-bold">Ice Blue Pro Theme</span> &amp;{' '}
+                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> are{' '}
                   100% Free &amp; Unlocked. Unlock{' '}
                   <span className="text-[#FBBF24] font-bold">
                     Carbon Red Pro Theme (Black Edition)
@@ -1033,9 +1035,10 @@ export function SidebarToolsViews({
         {/* Scoreboard Theme Cards Grid */}
         <div className="space-y-5">
           {BROADCAST_THEMES.map((theme) => {
+            const isIceBluePro = theme.id === 'ice-blue-pro';
             const isLightningPro = theme.id === 'lightning-pro';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
-            const isUnlocked = isLightningPro || isCarbonRedUnlocked;
+            const isUnlocked = isIceBluePro || isLightningPro || isCarbonRedUnlocked;
             const isAppliedLive = effectiveActiveThemeId === theme.id && isUnlocked;
 
             return (
@@ -1120,12 +1123,46 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isLightningPro
-                      ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                      : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
+                    background: isIceBluePro
+                      ? 'linear-gradient(135deg, #F1F5F9 0%, #E2E8F0 52%, #CBD5E1 100%)'
+                      : isLightningPro
+                        ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
+                        : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isLightningPro ? (
+                  {isIceBluePro ? (
+                    <IceBlueProScoreboardBar
+                      batTeamName="MWD"
+                      batTeamCode="MWD"
+                      bowlTeamName="STAR EVENT LIVE"
+                      bowlTeamCode="SEL"
+                      forceDefaultLogo
+                      runs={0}
+                      wickets={0}
+                      oversText="00"
+                      crr="0.00"
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0-00"
+                      bowlerOvers="0.0"
+                      zeroPadScores
+                      balls={[
+                        { id: 'ib-1', label: '0' },
+                        { id: 'ib-2', label: '0' },
+                        { id: 'ib-3', label: '0' },
+                        { id: 'ib-4', label: '0' },
+                        { id: 'ib-5', label: '0' },
+                      ]}
+                      showBalls
+                      compact
+                    />
+                  ) : isLightningPro ? (
                     <LightningProScoreboardBar
                       batTeamName="MAMDAPURWADI"
                       batTeamCode="MDPW"

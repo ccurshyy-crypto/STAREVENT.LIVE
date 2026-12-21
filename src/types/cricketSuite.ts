@@ -59,7 +59,8 @@ export type OverlayThemeId =
   | 'lightning-pro'
   | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro';
+  | 'royal-hex-pro'
+  | 'ice-blue-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;

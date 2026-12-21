@@ -33,6 +33,7 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
+import { IceBlueProScoreboardBar } from './IceBlueProScoreboardBar';
 import {
   CarbonRedBattingCardOverlay,
   CarbonRedMatchSummaryOverlay,
@@ -349,6 +350,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useRoyalHexProPatti =
     !state.user.customThemeColors?.enabled &&
     (theme.id === 'royal-hex-pro' || Boolean(theme.barStyle?.isRoyalHexPro));
+  const useIceBlueProPatti =
+    !state.user.customThemeColors?.enabled &&
+    (theme.id === 'ice-blue-pro' || Boolean(theme.barStyle?.isIceBluePro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -2101,6 +2105,61 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             tournamentName={carbonTournamentName}
             tossText={carbonTossText}
             brandTitle={carbonBrandTitle}
+            winnerInfo={winnerInfo}
+            patiBanner={patiBanner}
+            bottomNeed={bottomNeedInfo}
+            activeEvent={overlay.fullScreenEventOverlay ? null : liveActiveEvent}
+          />
+        </div>
+      );
+    }
+
+    if (useIceBlueProPatti) {
+      const iceBlueBalls = (
+        mode === 'Last 15 Balls'
+          ? last15Balls
+          : thisOverBalls
+      ).map((b) => ({
+        id: b.id,
+        label: getBallPillLabel(b),
+        isBoundary4: b.isBoundary4,
+        isBoundary6: b.isBoundary6,
+        isWicket: b.isWicket,
+        isExtra: b.extraType !== 'none',
+      }));
+
+      return (
+        <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
+          <IceBlueProScoreboardBar
+            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'MWD'}
+            batTeamCode={displayLeftTeam?.shortName || 'MWD'}
+            batTeamLogo={displayLeftTeam?.logoUrl}
+            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'STAR EVENT LIVE'}
+            bowlTeamCode={displayRightTeam?.shortName || 'SEL'}
+            bowlTeamLogo={displayRightTeam?.logoUrl}
+            showTeamLogo={displayShowLogo}
+            runs={activeInn.runs}
+            wickets={activeInn.wickets}
+            oversText={activeInn.legalBalls === 0 ? '00' : formatOvers(activeInn.legalBalls)}
+            maxOvers={activeInn.maxOvers}
+            crr={crr}
+            rrr={rrr}
+            target={target}
+            needRuns={needRuns}
+            needBalls={remBalls}
+            batter1Name={striker?.playerName || 'PAPYA'}
+            batter1Runs={striker ? striker.runs : 0}
+            batter1Balls={striker ? striker.balls : 0}
+            batter2Name={nonStriker?.playerName || 'SURAJ'}
+            batter2Runs={nonStriker ? nonStriker.runs : 0}
+            batter2Balls={nonStriker ? nonStriker.balls : 0}
+            strikerIndex={1}
+            bowlerName={bowler?.playerName || 'CRUSHYY'}
+            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
+            bowlerOvers={bowler?.overs ?? '0.0'}
+            balls={iceBlueBalls}
+            showBalls={iceBlueBalls.length > 0}
+            zeroPadScores={activeInn.runs === 0 && activeInn.legalBalls === 0}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
