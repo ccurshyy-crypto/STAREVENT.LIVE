@@ -182,6 +182,51 @@ export function deriveMatchEndTime(match: CricketMatch, useNowFallback = false):
   return '';
 }
 
+export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
+  const defaultExtras = { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 };
+  const makeSafeInnings = (
+    raw: Partial<InningsState> | undefined,
+    fallbackBatId: string,
+    fallbackBowlId: string
+  ): InningsState => ({
+    battingTeamId: raw?.battingTeamId || fallbackBatId,
+    bowlingTeamId: raw?.bowlingTeamId || fallbackBowlId,
+    maxOvers: Math.max(1, Number(raw?.maxOvers) || Number(match.oversPerInnings) || 6),
+    runs: Number(raw?.runs) || 0,
+    wickets: Number(raw?.wickets) || 0,
+    legalBalls: Number(raw?.legalBalls) || 0,
+    extras: {
+      ...defaultExtras,
+      ...(raw?.extras && typeof raw.extras === 'object' ? raw.extras : {}),
+    },
+    strikerId: raw?.strikerId || '',
+    nonStrikerId: raw?.nonStrikerId || '',
+    bowlerId: raw?.bowlerId || '',
+    battingOrder: Array.isArray(raw?.battingOrder) ? raw.battingOrder : [],
+    balls: Array.isArray(raw?.balls) ? raw.balls : [],
+    fallOfWickets: Array.isArray(raw?.fallOfWickets) ? raw.fallOfWickets : [],
+    target: typeof raw?.target === 'number' && Number.isFinite(raw.target) ? raw.target : null,
+    completed: Boolean(raw?.completed),
+    pendingBowlerChange: Boolean(raw?.pendingBowlerChange),
+    pendingNewBatter: Boolean(raw?.pendingNewBatter),
+    ...(raw?.pendingBatterSlot ? { pendingBatterSlot: raw.pendingBatterSlot } : {}),
+  });
+
+  const rawInnings = Array.isArray(match.innings) ? match.innings : [];
+  const inn1 = makeSafeInnings(rawInnings[0], match.team1Id || '', match.team2Id || '');
+  const inn2 = makeSafeInnings(
+    rawInnings[1],
+    inn1.bowlingTeamId || match.team2Id || '',
+    inn1.battingTeamId || match.team1Id || ''
+  );
+
+  return {
+    ...match,
+    innings: [inn1, inn2],
+    undoStack: Array.isArray(match.undoStack) ? match.undoStack : [],
+  };
+}
+
 export function isMatchEffectivelyCompleted(match: CricketMatch): boolean {
   if (!match) return false;
   if (match.status === 'completed' || Boolean(match.matchCompletedConfirmed)) {
@@ -189,18 +234,20 @@ export function isMatchEffectivelyCompleted(match: CricketMatch): boolean {
   }
   const inn1 = match.innings?.[0];
   const inn2 = match.innings?.[1];
+  const inn1Balls = Array.isArray(inn1?.balls) ? inn1.balls : [];
+  const inn2Balls = Array.isArray(inn2?.balls) ? inn2.balls : [];
   if (inn2?.completed) return true;
   if (hasFinalMatchResultText(match.resultText)) return true;
 
   if (inn1 && inn2) {
     const firstInningsPlayed =
       Boolean(inn1.completed) ||
-      inn1.balls.length > 0 ||
+      inn1Balls.length > 0 ||
       inn1.runs > 0 ||
       inn2.target !== null;
     const secondInningsStarted =
       match.currentInningsIndex === 1 ||
-      inn2.balls.length > 0 ||
+      inn2Balls.length > 0 ||
       inn2.runs > 0 ||
       inn2.wickets > 0 ||
       inn2.legalBalls > 0;
@@ -229,6 +276,9 @@ export function computeFinalMatchResultText(
   const inn2 = match.innings?.[1];
   if (!inn1 || !inn2) return 'Match Completed';
 
+  const inn1Balls = Array.isArray(inn1.balls) ? inn1.balls : [];
+  const inn2Balls = Array.isArray(inn2.balls) ? inn2.balls : [];
+
   const inn1Team =
     teams.find((t) => t.id === inn1.battingTeamId)?.name ||
     teams.find((t) => t.id === match.team1Id)?.name ||
@@ -241,8 +291,8 @@ export function computeFinalMatchResultText(
   const hasAnyScore =
     inn1.runs > 0 ||
     inn2.runs > 0 ||
-    inn1.balls.length > 0 ||
-    inn2.balls.length > 0 ||
+    inn1Balls.length > 0 ||
+    inn2Balls.length > 0 ||
     inn1.legalBalls > 0 ||
     inn2.legalBalls > 0;
 

@@ -8,9 +8,10 @@ import {
   set,
   update,
 } from 'firebase/database';
-import { auth, rtdb, RTDB_DATABASE_URL } from '../firebase';
+import { auth, isRtdbProjectMismatch, rtdb, RTDB_DATABASE_URL } from '../firebase';
 import {
   createInitialCricketSuiteState,
+  ensureMatchInningsIntegrity,
 } from '../data/cricketSampleData';
 import type {
   CricketMatch,
@@ -322,9 +323,9 @@ function assembleStateFromRtdbNode(
   const ws = (node.workspace || {}) as Record<string, unknown>;
   const tournaments = recordMapToList<Tournament>(node.tournaments);
   const teams = recordMapToList<Team>(node.teams);
-  const matches = recordMapToList<CricketMatch>(node.matches).sort(
-    (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
-  );
+  const matches = recordMapToList<CricketMatch>(node.matches)
+    .map((m) => ensureMatchInningsIntegrity(m))
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
   const playersList = recordMapToList<Player>(node.players);
 
   const hasContent =
@@ -339,7 +340,7 @@ function assembleStateFromRtdbNode(
   const playerMap = new Map(playersList.map((p) => [p.id, p]));
   const hydratedTeams = teams.map((team) => ({
     ...team,
-    players: (team.players || []).map((p) => {
+    players: (Array.isArray(team.players) ? team.players : []).map((p) => {
       const fromMap = playerMap.get(p.id);
       return fromMap ? { ...fromMap, ...p, photoUrl: p.photoUrl || fromMap.photoUrl } : p;
     }),
@@ -422,12 +423,14 @@ async function fetchRtdbJsonViaRest(
 }> {
   const cleanPath = path.replace(/^\/+/, '').replace(/\.json$/i, '');
   let idToken = '';
-  try {
-    if (auth.currentUser) {
-      idToken = await withRtdbTimeout(auth.currentUser.getIdToken(), 'auth-token', 1800);
+  if (!isRtdbProjectMismatch) {
+    try {
+      if (auth.currentUser) {
+        idToken = await withRtdbTimeout(auth.currentUser.getIdToken(), 'auth-token', 1800);
+      }
+    } catch {
+      idToken = '';
     }
-  } catch {
-    idToken = '';
   }
   const url = `${RTDB_DATABASE_URL}/${cleanPath}.json${
     idToken ? `?auth=${encodeURIComponent(idToken)}` : ''
@@ -545,9 +548,14 @@ export async function loadWorkspaceFromRtdb(
   }
 
   const primaryKey = sanitizeRtdbKey(userKey);
-  const authUidKey = auth.currentUser?.uid ? sanitizeRtdbKey(auth.currentUser.uid, 128) : '';
+  const roomLowerKey = sanitizeRtdbKey(String(roomId || '').toLowerCase());
+  const roomUpperKey = sanitizeRtdbKey(String(roomId || '').toUpperCase());
+  const authUidKey =
+    !isRtdbProjectMismatch && auth.currentUser?.uid
+      ? sanitizeRtdbKey(auth.currentUser.uid, 128)
+      : '';
   const candidateKeys = Array.from(
-    new Set([primaryKey, authUidKey].filter((k) => Boolean(k)))
+    new Set([primaryKey, roomLowerKey, roomUpperKey, authUidKey].filter((k) => Boolean(k)))
   );
 
   let anyOk = false;

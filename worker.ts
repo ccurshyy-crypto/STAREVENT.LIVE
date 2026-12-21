@@ -755,6 +755,165 @@ async function saveLiveSyncRoom(
   );
 }
 
+function rtdbMapToListEdge<T extends { id?: string }>(raw: unknown): T[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is T => Boolean(item && typeof item === 'object'));
+  }
+  if (typeof raw === 'object') {
+    return Object.entries(raw as Record<string, unknown>)
+      .map(([k, v]) => {
+        if (!v || typeof v !== 'object') return null;
+        const obj = v as T;
+        return obj.id ? obj : ({ ...obj, id: k } as T);
+      })
+      .filter((item): item is T => Boolean(item));
+  }
+  return [];
+}
+
+function normalizeWorkerMatchEdge(rawMatch: Record<string, unknown>): Record<string, unknown> {
+  const defaultExtras = { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 };
+  const oversFallback = Math.max(1, Number(rawMatch.oversPerInnings) || 6);
+  const team1Id = typeof rawMatch.team1Id === 'string' ? rawMatch.team1Id : '';
+  const team2Id = typeof rawMatch.team2Id === 'string' ? rawMatch.team2Id : '';
+  const rawInnings = Array.isArray(rawMatch.innings) ? rawMatch.innings : [];
+
+  const safeInnings = (idx: 0 | 1) => {
+    const item =
+      rawInnings[idx] && typeof rawInnings[idx] === 'object'
+        ? (rawInnings[idx] as Record<string, unknown>)
+        : {};
+    const fallbackBat = idx === 0 ? team1Id : team2Id;
+    const fallbackBowl = idx === 0 ? team2Id : team1Id;
+    const extrasRaw =
+      item.extras && typeof item.extras === 'object'
+        ? (item.extras as Record<string, unknown>)
+        : {};
+    return {
+      ...item,
+      battingTeamId: typeof item.battingTeamId === 'string' ? item.battingTeamId : fallbackBat,
+      bowlingTeamId: typeof item.bowlingTeamId === 'string' ? item.bowlingTeamId : fallbackBowl,
+      maxOvers: Math.max(1, Number(item.maxOvers) || oversFallback),
+      runs: Number(item.runs) || 0,
+      wickets: Number(item.wickets) || 0,
+      legalBalls: Number(item.legalBalls) || 0,
+      extras: {
+        ...defaultExtras,
+        ...extrasRaw,
+      },
+      strikerId: typeof item.strikerId === 'string' ? item.strikerId : '',
+      nonStrikerId: typeof item.nonStrikerId === 'string' ? item.nonStrikerId : '',
+      bowlerId: typeof item.bowlerId === 'string' ? item.bowlerId : '',
+      battingOrder: Array.isArray(item.battingOrder) ? item.battingOrder : [],
+      balls: Array.isArray(item.balls) ? item.balls : [],
+      fallOfWickets: Array.isArray(item.fallOfWickets) ? item.fallOfWickets : [],
+      target:
+        typeof item.target === 'number' && Number.isFinite(item.target) ? item.target : null,
+      completed: Boolean(item.completed),
+      pendingBowlerChange: Boolean(item.pendingBowlerChange),
+      pendingNewBatter: Boolean(item.pendingNewBatter),
+    };
+  };
+
+  return {
+    ...rawMatch,
+    innings: [safeInnings(0), safeInnings(1)],
+    undoStack: Array.isArray(rawMatch.undoStack) ? rawMatch.undoStack.slice(-5) : [],
+  };
+}
+
+function assembleWorkspaceFromRtdbUserNodeEdge(
+  node: Record<string, unknown>,
+  roomKey: string
+): WorkerWorkspaceRecord | null {
+  const ws =
+    node.workspace && typeof node.workspace === 'object'
+      ? (node.workspace as Record<string, unknown>)
+      : {};
+  const tournaments = rtdbMapToListEdge<Record<string, unknown> & { id?: string }>(node.tournaments);
+  const rawTeams = rtdbMapToListEdge<Record<string, unknown> & { id?: string; players?: unknown }>(node.teams);
+  const rawMatches = rtdbMapToListEdge<Record<string, unknown> & { id?: string; createdAt?: number }>(node.matches);
+  const playersList = rtdbMapToListEdge<Record<string, unknown> & { id?: string; photoUrl?: string }>(node.players);
+
+  const hasContent =
+    tournaments.length > 0 ||
+    rawTeams.length > 0 ||
+    rawMatches.length > 0 ||
+    Boolean(ws.revision) ||
+    Boolean(ws.activeTournamentId);
+  if (!hasContent) return null;
+
+  const playerMap = new Map<string, Record<string, unknown>>();
+  for (const p of playersList) {
+    if (p.id) playerMap.set(p.id, p);
+  }
+
+  const teams = rawTeams.map((team) => {
+    const teamPlayers = Array.isArray(team.players) ? team.players : [];
+    return {
+      ...team,
+      players: teamPlayers.map((p) => {
+        if (!p || typeof p !== 'object') return p;
+        const pObj = p as Record<string, unknown>;
+        const pid = typeof pObj.id === 'string' ? pObj.id : '';
+        const merged = pid ? playerMap.get(pid) : undefined;
+        return merged
+          ? {
+              ...merged,
+              ...pObj,
+              photoUrl:
+                (typeof pObj.photoUrl === 'string' && pObj.photoUrl) ||
+                (typeof merged.photoUrl === 'string' ? merged.photoUrl : ''),
+            }
+          : pObj;
+      }),
+    };
+  });
+
+  const matches = rawMatches
+    .map((m) => normalizeWorkerMatchEdge(m))
+    .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+  const revision = Math.max(0, Math.floor(Number(ws.revision) || 0));
+  const updatedAt = Math.max(
+    0,
+    Math.floor(Number(ws.updatedAt) || Number(node.updatedAtServer) || 0)
+  );
+  const lastModifiedByDevice =
+    typeof ws.lastModifiedByDevice === 'string' ? ws.lastModifiedByDevice : '';
+
+  const workspace: Record<string, unknown> = {
+    version: 2,
+    uid: roomKey,
+    revision,
+    updatedAt,
+    lastModifiedByDevice,
+    user: ws.user && typeof ws.user === 'object' ? ws.user : {},
+    overlay: ws.overlay && typeof ws.overlay === 'object' ? ws.overlay : {},
+    tournaments,
+    teams,
+    matches,
+    groups: rtdbMapToListEdge<Record<string, unknown> & { id?: string }>(ws.groups),
+    pointTableOverrides: Array.isArray(ws.pointTableOverrides) ? ws.pointTableOverrides : [],
+    pointTableAuditLog: Array.isArray(ws.pointTableAuditLog) ? ws.pointTableAuditLog : [],
+    fieldPositions: Array.isArray(ws.fieldPositions) ? ws.fieldPositions : [],
+    activeTournamentId:
+      typeof ws.activeTournamentId === 'string' ? ws.activeTournamentId : '',
+    activeMatchId: typeof ws.activeMatchId === 'string' ? ws.activeMatchId : '',
+  };
+
+  return {
+    roomId: roomKey,
+    workspace,
+    revision,
+    updatedAt,
+    lastModifiedByDevice,
+    deviceRevisions: lastModifiedByDevice && revision > 0 ? { [lastModifiedByDevice]: revision } : {},
+    recentActionIds: [],
+  };
+}
+
 async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<WorkerWorkspaceRecord | null> {
   const mem = memoryWorkspaceRooms.get(roomKey) ?? null;
   let best: WorkerWorkspaceRecord | null = mem;
@@ -773,12 +932,15 @@ async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<Worke
     best = shared;
   }
 
-  // Non-destructive RTDB cross-PoP fallback when server credentials are configured
   const safeKey = sanitizeRtdbWorkerKey(roomKey);
-  const rtdbTarget = await buildRtdbRestUrlEdge(env, `workerWorkspaceBridge/${encodeURIComponent(safeKey)}`);
-  if (rtdbTarget && rtdbTarget.authMode !== 'none') {
+  const lowerKey = sanitizeRtdbWorkerKey(roomKey.toLowerCase());
+  const upperKey = sanitizeRtdbWorkerKey(roomKey.toUpperCase());
+
+  // Non-destructive RTDB cross-PoP bridge read when server credentials are configured
+  const bridgeTarget = await buildRtdbRestUrlEdge(env, `workerWorkspaceBridge/${encodeURIComponent(safeKey)}`);
+  if (bridgeTarget && bridgeTarget.authMode !== 'none') {
     try {
-      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(3000) });
+      const res = await fetch(bridgeTarget.url, { signal: AbortSignal.timeout(3000) });
       if (res.ok) {
         const remote = (await res.json().catch(() => null)) as WorkerWorkspaceRecord | null;
         if (
@@ -794,7 +956,34 @@ async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<Worke
         }
       }
     } catch {
-      // Non-fatal RTDB fallback timeout/error
+      // Non-fatal RTDB bridge fallback timeout/error
+    }
+  }
+
+  // Read-only fallback to canonical Firebase RTDB `users/{key}` where tournaments,
+  // teams, players, matches, and workspace metadata live (NEVER writes/overwrites `users/{key}`).
+  const candidateKeys = Array.from(new Set([lowerKey, safeKey, upperKey].filter(Boolean)));
+  for (const key of candidateKeys) {
+    const userNodeTarget = await buildRtdbRestUrlEdge(env, `users/${encodeURIComponent(key)}`);
+    if (!userNodeTarget) break;
+    try {
+      const res = await fetch(userNodeTarget.url, { signal: AbortSignal.timeout(4000) });
+      if (!res.ok) continue;
+      const rawNode = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!rawNode || typeof rawNode !== 'object') continue;
+      const assembled = assembleWorkspaceFromRtdbUserNodeEdge(rawNode, roomKey);
+      if (
+        assembled &&
+        (!best ||
+          (assembled.updatedAt || 0) > (best.updatedAt || 0) ||
+          ((assembled.updatedAt || 0) === (best.updatedAt || 0) &&
+            (assembled.revision || 0) >= (best.revision || 0)))
+      ) {
+        best = assembled;
+        break;
+      }
+    } catch {
+      // Continue trying next key candidate safely
     }
   }
 

@@ -5,10 +5,11 @@ import {
   serverTimestamp,
   set,
 } from 'firebase/database';
-import { auth, rtdb, RTDB_DATABASE_URL } from '../firebase';
+import { auth, isRtdbProjectMismatch, rtdb, RTDB_DATABASE_URL } from '../firebase';
 import {
   calcRunRate,
   createInitialCricketSuiteState,
+  ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
 } from '../data/cricketSampleData';
@@ -466,16 +467,21 @@ export function buildRtdbLiveMatchPayload(params: {
   }));
 
   const trimmedBallsLimit = 180;
+  const safeActiveMatch = ensureMatchInningsIntegrity(activeMatch);
   const compactMatch: CricketMatch = {
-    ...activeMatch,
+    ...safeActiveMatch,
     undoStack: [],
-    innings: activeMatch.innings.map((inningsItem, idx) => ({
-      ...inningsItem,
-      balls:
-        idx === activeMatch.currentInningsIndex && inningsItem.balls.length > trimmedBallsLimit
-          ? inningsItem.balls.slice(-trimmedBallsLimit)
-          : inningsItem.balls.slice(-120),
-    })) as CricketMatch['innings'],
+    innings: safeActiveMatch.innings.map((inningsItem, idx) => {
+      const safeBalls = Array.isArray(inningsItem.balls) ? inningsItem.balls : [];
+      return {
+        ...inningsItem,
+        battingOrder: Array.isArray(inningsItem.battingOrder) ? inningsItem.battingOrder : [],
+        balls:
+          idx === safeActiveMatch.currentInningsIndex && safeBalls.length > trimmedBallsLimit
+            ? safeBalls.slice(-trimmedBallsLimit)
+            : safeBalls.slice(-120),
+      };
+    }) as CricketMatch['innings'],
   };
 
   const nowMs = Math.max(Date.now(), toSafeTimestampMs(state.updatedAt, 0));
@@ -623,8 +629,17 @@ function normalizeRtdbPayload(raw: unknown): RtdbLiveMatchPayload | null {
     toSafeTimestampMs(unwrapped.updatedAtMs, 0),
     toSafeTimestampMs(unwrapped.updatedAt, 0)
   );
+  const safeMatchState = ensureMatchInningsIntegrity(unwrapped.matchState);
+  const safeTeams = Array.isArray(unwrapped.teams)
+    ? unwrapped.teams.map((t) => ({
+        ...t,
+        players: Array.isArray(t?.players) ? t.players : [],
+      }))
+    : [];
   return {
     ...(unwrapped as RtdbLiveMatchPayload),
+    matchState: safeMatchState,
+    teams: safeTeams,
     updatedAtMs: updatedAtMs || Date.now(),
   };
 }
@@ -672,7 +687,7 @@ export async function fetchRtdbLiveOnce(
     const timer = controller ? globalThis.setTimeout(() => controller.abort(), 3500) : null;
     try {
       let idToken = '';
-      if (auth.currentUser) {
+      if (!isRtdbProjectMismatch && auth.currentUser) {
         try {
           idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 1500);
         } catch {

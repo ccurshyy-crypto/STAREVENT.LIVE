@@ -652,7 +652,12 @@ export function CricketSuiteApp({
           {isSlowLoading && (
             <div className="pt-2 space-y-2.5 border-t border-[#3B82F6]/25">
               <p className="text-[11px] text-amber-200/90">
-                Taking longer than expected. The database may be slow or blocked by your network.
+                {rtdbError
+                  ? toSafeErrorMessage(
+                      rtdbError,
+                      'Taking longer than expected. The database may be slow or blocked by your network.'
+                    )
+                  : 'Taking longer than expected. The database may be slow or blocked by your network.'}
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
                 <button
@@ -681,6 +686,9 @@ export function CricketSuiteApp({
 
   // STEP 7: Never interpret a network failure as an empty database
   if (loadStatus === 'error') {
+    const detailedError = [loadError, rtdbError && rtdbError !== loadError ? rtdbError : null]
+      .filter(Boolean)
+      .join(' · ');
     return (
       <div className="cricket-suite-animated min-h-screen bg-transparent text-white flex items-center justify-center px-4 py-12">
         <motion.div
@@ -698,10 +706,10 @@ export function CricketSuiteApp({
             <h2 className="font-display font-bold text-lg text-white">
               Could Not Load Saved Data
             </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
-              {loadError
+            <p className="text-xs sm:text-sm text-[#93C5FD]/85 break-words">
+              {detailedError
                 ? toSafeErrorMessage(
-                    loadError,
+                    detailedError,
                     'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'
                   )
                 : 'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'}

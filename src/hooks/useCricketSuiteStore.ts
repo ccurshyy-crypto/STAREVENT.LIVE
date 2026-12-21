@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   createInitialCricketSuiteState,
+  ensureMatchInningsIntegrity,
   isTournamentExpired,
   reconcileMatchCompletion,
 } from '../data/cricketSampleData';
@@ -1041,7 +1042,7 @@ function normalizeLoadedState(
         .filter((m): m is CricketSuiteState['matches'][number] => Boolean(m && typeof m === 'object'))
         .map((m) =>
           reconcileMatchCompletion(
-            {
+            ensureMatchInningsIntegrity({
               ...m,
               id: toSafeText(m.id, ''),
               dayLabel: toSafeText(m.dayLabel, 'DAY 1'),
@@ -1051,7 +1052,7 @@ function normalizeLoadedState(
               endsAt: toSafeText(m.endsAt, ''),
               resultText: toSafeText(m.resultText, ''),
               createdAt: toSafeTimestampMs(m.createdAt, 0) || undefined,
-            },
+            }),
             normalizedTeams
           )
         )
@@ -1282,11 +1283,13 @@ function restoreMissingMedia(
     teams: target.teams.map((tm) => {
       const refTm = refTeamMap.get(tm.id);
       if (!refTm) return tm;
-      const refPlayerMap = new Map(refTm.players.map((p) => [p.id, p]));
+      const refPlayers = Array.isArray(refTm.players) ? refTm.players : [];
+      const curPlayers = Array.isArray(tm.players) ? tm.players : [];
+      const refPlayerMap = new Map(refPlayers.map((p) => [p.id, p]));
       return {
         ...tm,
         logoUrl: tm.logoUrl || refTm.logoUrl,
-        players: tm.players.map((p) => {
+        players: curPlayers.map((p) => {
           if (p.photoUrl) return p;
           const refP = refPlayerMap.get(p.id);
           return refP?.photoUrl ? { ...p, photoUrl: refP.photoUrl } : p;
@@ -1297,10 +1300,14 @@ function restoreMissingMedia(
 }
 
 function getMatchProgressRank(m: CricketSuiteState['matches'][number]): number {
-  const balls = (m.innings[0]?.balls.length || 0) + (m.innings[1]?.balls.length || 0);
+  const inn0 = m?.innings?.[0];
+  const inn1 = m?.innings?.[1];
+  const balls =
+    (Array.isArray(inn0?.balls) ? inn0.balls.length : 0) +
+    (Array.isArray(inn1?.balls) ? inn1.balls.length : 0);
   const completedBonus =
-    m.status === 'completed' ? (m.matchCompletedConfirmed ? 10000 : 5000) : 0;
-  const inn1DoneBonus = m.innings[0]?.completed ? 1000 : 0;
+    m?.status === 'completed' ? (m.matchCompletedConfirmed ? 10000 : 5000) : 0;
+  const inn1DoneBonus = inn0?.completed ? 1000 : 0;
   return completedBonus + inn1DoneBonus + balls;
 }
 
@@ -1727,6 +1734,7 @@ export function useCricketSuiteStore(
   );
 
   const isHydratedRef = useRef(false);
+  const isHydratingRef = useRef(false);
   const hydrationRunIdRef = useRef(0);
   const remoteRevisionRef = useRef(0);
   const remoteHasDataRef = useRef(false);
@@ -2348,8 +2356,10 @@ export function useCricketSuiteStore(
   const hydrateFromCloud = useCallback(async () => {
     const runId = ++hydrationRunIdRef.current;
     const isStale = () => runId !== hydrationRunIdRef.current;
+    isHydratingRef.current = true;
 
     if (!uid || !cloudUserKey) {
+      isHydratingRef.current = false;
       setLoadStatus('error');
       setLoadError('No active Account ID found. Please sign in again.');
       return;
@@ -2370,19 +2380,40 @@ export function useCricketSuiteStore(
         );
       });
 
-    const localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
-    const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
+    let localBackup: CricketSuiteState | null = null;
+    const hardStopTimer = globalThis.setTimeout(() => {
+      if (isStale() || isHydratedRef.current) return;
+      const errText =
+        'Loading your tournament data timed out while waiting for Firebase. Your saved data is safe — please tap Retry.';
+      setLastCloudError(errText);
+      setLoadError(errText);
+      if (localBackup && hasMeaningfulUserData(localBackup)) {
+        isHydratedRef.current = true;
+        stateRef.current = localBackup;
+        setState(localBackup);
+        setLoadStatus('offline-cache');
+        setSyncStatus('error');
+      } else {
+        setLoadStatus('error');
+        setSyncStatus('error');
+      }
+      isHydratingRef.current = false;
+    }, 15_000);
 
-    // Immediately show backed-up tournaments while cloud databases respond
-    if (localBackup && hasMeaningfulUserData(localBackup)) {
-      stateRef.current = localBackup;
-      setState(localBackup);
-    }
+    try {
+      localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
+      const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
 
-    isHydratedRef.current = false;
-    setLoadStatus('loading');
-    setLoadError(null);
-    setSyncStatus('syncing');
+      // Immediately show backed-up tournaments while cloud databases respond
+      if (localBackup && hasMeaningfulUserData(localBackup)) {
+        stateRef.current = localBackup;
+        setState(localBackup);
+      }
+
+      isHydratedRef.current = false;
+      setLoadStatus('loading');
+      setLoadError(null);
+      setSyncStatus('syncing');
 
     const firestoreFetchPromise = (async () => {
       try {
@@ -2834,6 +2865,41 @@ export function useCricketSuiteStore(
     setLoadStatus('ready');
     setHasPendingSync(false);
     setSyncStatus('synced');
+    } catch (err) {
+      if (isStale()) return;
+      const rawErr =
+        err instanceof Error ? err.message : 'Unexpected error while loading tournament data.';
+      const safeErrMsg = toSafeErrorMessage(
+        rawErr,
+        'Unexpected error while loading your tournament data. Your saved data is safe — please tap Retry.'
+      );
+      if (typeof console !== 'undefined') {
+        console.error('[useCricketSuiteStore] hydrateFromCloud failed:', err);
+      }
+      setLastCloudError(safeErrMsg);
+      setLoadError(safeErrMsg);
+      setSyncStatus('error');
+
+      const hasLocalData = Boolean(
+        (localBackup && hasMeaningfulUserData(localBackup)) ||
+          hasMeaningfulUserData(stateRef.current)
+      );
+      if (hasLocalData) {
+        const preservedFallback =
+          localBackup || stateRef.current || createInitialCricketSuiteState(uid, userLabelRef.current);
+        isHydratedRef.current = true;
+        stateRef.current = preservedFallback;
+        setState(preservedFallback);
+        setLoadStatus('offline-cache');
+      } else {
+        setLoadStatus('error');
+      }
+    } finally {
+      globalThis.clearTimeout(hardStopTimer);
+      if (!isStale()) {
+        isHydratingRef.current = false;
+      }
+    }
   }, [uid, rawSanitizedUid, cloudUserKey, extraCloudFallbackKey, flushPendingToCloud]);
 
   // Run initial cloud hydration whenever authenticated `uid` changes
@@ -3377,8 +3443,9 @@ export function useCricketSuiteStore(
         clearWorkspaceSyncCache(uid);
         clearLiveFirestoreCache(uid);
         if (
-          !isHydratedRef.current ||
-          (!pendingRecordRef.current && lastLocalMutationAtRef.current === 0)
+          !isHydratingRef.current &&
+          (!isHydratedRef.current ||
+            (!pendingRecordRef.current && lastLocalMutationAtRef.current === 0))
         ) {
           void hydrateFromCloud();
         } else if (isHydratedRef.current) {
@@ -4513,10 +4580,12 @@ export function useCricketSuiteStore(
       const prevActiveMatch = prev.matches.find((m) => m.id === prev.activeMatchId) ?? prev.matches[0];
       const nextActiveMatch = next.matches.find((m) => m.id === next.activeMatchId) ?? next.matches[0];
       const prevBallsCount = prevActiveMatch
-        ? (prevActiveMatch.innings[0]?.balls.length || 0) + (prevActiveMatch.innings[1]?.balls.length || 0)
+        ? (Array.isArray(prevActiveMatch.innings?.[0]?.balls) ? prevActiveMatch.innings[0].balls.length : 0) +
+          (Array.isArray(prevActiveMatch.innings?.[1]?.balls) ? prevActiveMatch.innings[1].balls.length : 0)
         : 0;
       const nextBallsCount = nextActiveMatch
-        ? (nextActiveMatch.innings[0]?.balls.length || 0) + (nextActiveMatch.innings[1]?.balls.length || 0)
+        ? (Array.isArray(nextActiveMatch.innings?.[0]?.balls) ? nextActiveMatch.innings[0].balls.length : 0) +
+          (Array.isArray(nextActiveMatch.innings?.[1]?.balls) ? nextActiveMatch.innings[1].balls.length : 0)
         : 0;
       const isUndoOrBallDecrease = nextBallsCount < prevBallsCount;
 
