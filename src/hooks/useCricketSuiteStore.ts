@@ -58,24 +58,11 @@ import {
   subscribeServerWorkspaceStream,
 } from '../lib/realtimeWorkspaceSync';
 import {
-  getSupabaseClient,
-  SUPABASE_SCOREBOARD_TABLE,
-} from '../lib/supabaseClient';
-import {
-  broadcastSupabaseScoreDeltaInstant,
-  broadcastSupabaseScoreboardInstant,
-  buildSupabaseScoreboardSnapshot,
-  fetchLatestSupabaseScoreboard,
-  subscribeSupabaseScoreboard,
-  upsertSupabaseScoreboardSnapshot,
-  warmSupabaseRoomChannel,
-} from '../lib/supabaseLiveSync';
-import {
-  fetchCloudWorkspaceFromSupabase,
+  loadWorkspaceFromRtdb,
   normalizeCloudUserKey,
-  saveCloudWorkspaceToSupabase,
-  subscribeCloudWorkspaceRealtime,
-} from '../lib/supabaseWorkspaceSync';
+  saveWorkspaceToRtdb,
+  subscribeWorkspaceFromRtdb,
+} from '../lib/rtdbDatabase';
 import {
   toSafeErrorMessage,
   toSafeIsoDateString,
@@ -1559,115 +1546,14 @@ interface RemoteFetchResult {
  */
 async function fetchLegacySupabaseReadOnly(
   uid: string,
-  userLabel?: string
+  _userLabel?: string
 ): Promise<RemoteFetchResult> {
-  const matchRowId = getSupabaseMatchId(uid);
-  const legacyRowId = getLegacySupabaseMatchId(uid);
-  const supabase = getSupabaseClient();
-
-  try {
-    // Single round-trip query for both direct `access_id` and any pre-existing legacy row
-    const { data, error } = await supabase
-      .from(SUPABASE_SCOREBOARD_TABLE)
-      .select('match_id, data, updated_at')
-      .in('match_id', [matchRowId, legacyRowId]);
-
-    if (error) {
-      return {
-        ok: false,
-        state: null,
-        fromLegacyOnly: false,
-        canonicalMatchId: matchRowId,
-        errorMessage: error.message || 'Could not reach cloud database.',
-      };
-    }
-
-    const rows = Array.isArray(data) ? data : [];
-    const directRow = rows.find((r) => String(r.match_id) === matchRowId);
-    const legacyRow = rows.find((r) => String(r.match_id) === legacyRowId);
-
-    const directState = directRow
-      ? normalizeLoadedState(
-          directRow.data as Partial<CricketSuiteState> | undefined,
-          uid,
-          userLabel,
-          typeof directRow.updated_at === 'string' ? directRow.updated_at : null
-        )
-      : null;
-
-    const legacyState = legacyRow
-      ? normalizeLoadedState(
-          legacyRow.data as Partial<CricketSuiteState> | undefined,
-          uid,
-          userLabel,
-          typeof legacyRow.updated_at === 'string' ? legacyRow.updated_at : null
-        )
-      : null;
-
-    const picked = pickBestRemoteState(directState, legacyState);
-    if (picked.state) {
-      return {
-        ok: true,
-        state: picked.state,
-        fromLegacyOnly: picked.fromLegacyOnly,
-        canonicalMatchId: matchRowId,
-      };
-    }
-
-    // Case-insensitive safety lookup (in case a record was saved with different letter casing)
-    const ilikeRes = await supabase
-      .from(SUPABASE_SCOREBOARD_TABLE)
-      .select('match_id, data, updated_at')
-      .ilike('match_id', escapeLikePattern(matchRowId));
-
-    if (ilikeRes.error) {
-      return {
-        ok: false,
-        state: null,
-        fromLegacyOnly: false,
-        canonicalMatchId: matchRowId,
-        errorMessage: ilikeRes.error.message || 'Could not verify cloud data.',
-      };
-    }
-
-    const ilikeRows = Array.isArray(ilikeRes.data) ? ilikeRes.data : [];
-    const exactCaseInsensitive = ilikeRows.find(
-      (r) => String(r.match_id || '').trim().toLowerCase() === matchRowId.toLowerCase()
-    );
-    if (exactCaseInsensitive?.data) {
-      const normalized = normalizeLoadedState(
-        exactCaseInsensitive.data as Partial<CricketSuiteState>,
-        uid,
-        userLabel,
-        typeof exactCaseInsensitive.updated_at === 'string'
-          ? exactCaseInsensitive.updated_at
-          : null
-      );
-      return {
-        ok: true,
-        state: normalized,
-        fromLegacyOnly: false,
-        canonicalMatchId: String(exactCaseInsensitive.match_id || matchRowId),
-      };
-    }
-
-    // Confirmed by cloud database: no record exists yet for this account
-    return {
-      ok: true,
-      state: null,
-      fromLegacyOnly: false,
-      canonicalMatchId: matchRowId,
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      state: null,
-      fromLegacyOnly: false,
-      canonicalMatchId: matchRowId,
-      errorMessage:
-        err instanceof Error ? err.message : 'Network error while loading cloud data.',
-    };
-  }
+  return {
+    ok: true,
+    state: null,
+    fromLegacyOnly: false,
+    canonicalMatchId: getSupabaseMatchId(uid),
+  };
 }
 
 /**
@@ -2100,7 +1986,7 @@ export function useCricketSuiteStore(
             pendingRecordRef.current = null;
             setHasPendingSync(false);
             const [sbCheck, serverCheck, fsCheck] = await Promise.all([
-              fetchCloudWorkspaceFromSupabase(cloudUserKey, [uid]),
+              loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
               fetchServerWorkspace(cloudUserKey),
               auth.currentUser?.emailVerified
                 ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
@@ -2134,7 +2020,7 @@ export function useCricketSuiteStore(
 
           if (needsPreWriteMergeCheck) {
             const [sbCheck, serverCheck, fsCheck] = await Promise.all([
-              fetchCloudWorkspaceFromSupabase(cloudUserKey, [uid]),
+              loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
               fetchServerWorkspace(cloudUserKey),
               auth.currentUser?.emailVerified
                 ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
@@ -2181,16 +2067,14 @@ export function useCricketSuiteStore(
           const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
           const actionId = generateActionId('ws');
 
-          // Always persist durably to Supabase (`ws:<normalized_user_key>`) AND broadcast
-          // across devices so Mobile <-> PC stay synchronized even on static hosts or serverless containers.
-          const [sbRes, serverRes, fsRes] = await Promise.all([
-            saveCloudWorkspaceToSupabase({
+          // PRIMARY PERSISTENCE: Save full workspace (tournaments, teams, players, matches, matchSummaries)
+          // directly to Firebase Realtime Database (`users/{cloudUserKey}`) + Worker/Server SSE bridge.
+          const [rtdbWsRes, serverRes, fsRes] = await Promise.all([
+            saveWorkspaceToRtdb({
               userKey: cloudUserKey,
               state: candidateState,
               deviceId: CLIENT_DEVICE_ID,
-              actionId,
-              explicitDeletion: allowDestructiveOrDelete,
-              broadcastOnly: false,
+              allowDeletes: allowDestructiveOrDelete,
             }),
             pushServerWorkspace({
               roomId: cloudUserKey,
@@ -2210,6 +2094,12 @@ export function useCricketSuiteStore(
                 })
               : Promise.resolve(null),
           ]);
+          const sbRes = {
+            ok: rtdbWsRes.ok,
+            viaTable: rtdbWsRes.ok,
+            offline: rtdbWsRes.offline,
+            error: rtdbWsRes.error,
+          };
 
           const serverAcceptedWrite = Boolean(serverRes.ok && !serverRes.stale);
 
@@ -2243,7 +2133,7 @@ export function useCricketSuiteStore(
           }
 
           const cloudDbOk = Boolean(serverAcceptedWrite || sbRes.viaTable);
-          const firebaseOk = Boolean(fsRes?.ok);
+          const firebaseOk = Boolean(rtdbWsRes.ok || fsRes?.ok);
           const anyCloudSaved = cloudDbOk || firebaseOk;
 
           setCloudTargets({ server: cloudDbOk, firebase: firebaseOk });
@@ -2493,15 +2383,19 @@ export function useCricketSuiteStore(
       return loadWorkspaceFromFirestore(uid, userLabelRef.current);
     })();
 
-    const [supabaseResult, serverResult, firestoreResult, realtimeLiveSnap, supabaseLiveSnap, rtdbLiveSnap] =
+    const [rtdbWsResult, serverResult, firestoreResult, realtimeLiveSnap, rtdbLiveSnap] =
       await Promise.all([
-        fetchCloudWorkspaceFromSupabase(cloudUserKey, supabaseLookupFallbacks),
+        loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
         fetchServerWorkspace(cloudUserKey),
         firestoreFetchPromise,
         fetchLatestRealtimeSnapshot(uid).catch(() => null),
-        fetchLatestSupabaseScoreboard(uid).catch(() => null),
         fetchRtdbLiveOnce(uid).catch(() => null),
       ]);
+    const supabaseResult = {
+      ...rtdbWsResult,
+      fromLegacyKey: false,
+    };
+    const supabaseLiveSnap = null as typeof realtimeLiveSnap;
 
     const hasVerifiedFirebase = Boolean(auth.currentUser?.emailVerified);
 
@@ -2940,10 +2834,9 @@ export function useCricketSuiteStore(
     };
   }, [hydrateFromCloud]);
 
-  // Eagerly pre-connect Supabase Realtime WebSocket when room loads so the very first tap fires in <25ms
+  // Firebase RTDB real-time channels connect automatically on mount via `subscribeRtdbMatchAndRoom`
   useEffect(() => {
     if (!uid) return;
-    warmSupabaseRoomChannel(uid);
   }, [uid]);
 
   // Automatic zero-debounce push to Express Real-Time SSE Hub (sends ~1 KB score_delta on ball taps,
@@ -3057,99 +2950,12 @@ export function useCricketSuiteStore(
     }
   }, [uid]);
 
-  // Background durable Postgres `live_scoreboards` table persistence — completely decoupled
-  // from instant WebSocket Broadcast so slow HTTP DB writes NEVER delay live OBS/vMix updates!
+  // Background durable scoreboard persistence now runs through Firebase RTDB (`flushRtdbQueue`).
+  // Kept as a no-op callback so existing hook dependency arrays remain stable.
   const flushSupabaseQueue = useCallback(async () => {
-    if (!uid || !isHydratedRef.current) return;
-    if (sbInFlightRef.current) {
-      if (Date.now() - sbInFlightStartedAtRef.current < 6_000) {
-        return;
-      }
-      sbInFlightRef.current = false;
-    }
-
-    const nextItem = sbQueuedCommitRef.current;
-    if (!nextItem) return;
-
-    if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setFirestoreStatus('offline');
-      return;
-    }
-
-    if (sbRetryTimerRef.current) {
-      window.clearTimeout(sbRetryTimerRef.current);
-      sbRetryTimerRef.current = null;
-    }
-
     sbQueuedCommitRef.current = null;
-    sbInFlightRef.current = true;
-    sbInFlightStartedAtRef.current = Date.now();
-
-    let succeeded = false;
-    try {
-      const res = await upsertSupabaseScoreboardSnapshot({
-        roomId: uid,
-        state: nextItem.state,
-        actionId: nextItem.actionId,
-        deviceId: CLIENT_DEVICE_ID,
-        forceReset: nextItem.forceReset,
-      });
-
-      if (res.ok) {
-        succeeded = true;
-        sbRetryDelayRef.current = 800;
-        lastCommittedActionIdRef.current = nextItem.actionId;
-        sbConnectedRef.current = true;
-        remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
-        setLastSyncedAt(res.updatedAt || Date.now());
-        setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
-        if (!sbQueuedCommitRef.current && !sseQueuedCommitRef.current) {
-          setFirestoreStatus('connected');
-        }
-      } else if (res.restricted) {
-        sbConnectedRef.current = false;
-      } else if (res.offline) {
-        const queuedAfter = sbQueuedCommitRef.current as typeof nextItem | null;
-        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
-          sbQueuedCommitRef.current = nextItem;
-        }
-        sbConnectedRef.current = false;
-        setFirestoreStatus('offline');
-      } else {
-        const queuedAfter = sbQueuedCommitRef.current as typeof nextItem | null;
-        if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
-          sbQueuedCommitRef.current = nextItem;
-        }
-        const delay = sbRetryDelayRef.current;
-        sbRetryDelayRef.current = Math.min(4000, Math.round(delay * 1.6));
-        sbRetryTimerRef.current = window.setTimeout(() => {
-          sbRetryTimerRef.current = null;
-          if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
-            void flushSupabaseQueue();
-          }
-        }, delay);
-      }
-    } finally {
-      sbInFlightRef.current = false;
-      if (
-        sbQueuedCommitRef.current &&
-        (typeof navigator === 'undefined' || navigator.onLine)
-      ) {
-        if (succeeded) {
-          void flushSupabaseQueue();
-        } else if (!sbRetryTimerRef.current) {
-          const delay = sbRetryDelayRef.current;
-          sbRetryDelayRef.current = Math.min(4000, Math.round(delay * 1.6));
-          sbRetryTimerRef.current = window.setTimeout(() => {
-            sbRetryTimerRef.current = null;
-            if (sbQueuedCommitRef.current && (typeof navigator === 'undefined' || navigator.onLine)) {
-              void flushSupabaseQueue();
-            }
-          }, delay);
-        }
-      }
-    }
-  }, [uid]);
+    sbConnectedRef.current = rtdbConnectedRef.current;
+  }, []);
 
   // CLOUD MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` so vMix overlays read the exact same live path
   const flushFirestoreLiveQueue = useCallback(async () => {
@@ -3435,23 +3241,7 @@ export function useCricketSuiteStore(
           seq,
         });
         if (delta) {
-          // 1A. INSTANT PRIMARY (0ms, ~1 KB): Fire-and-forget Supabase WebSocket delta broadcast
-          void broadcastSupabaseScoreDeltaInstant({
-            roomId: uid,
-            delta,
-          }).then((res) => {
-            if (res.ok) {
-              lastCommittedActionIdRef.current = actionId;
-              sbConnectedRef.current = true;
-              remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
-              setLastSyncedAt(res.updatedAt || Date.now());
-              setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
-              setLastSyncLatencyMs(res.latencyMs);
-              setFirestoreStatus('connected');
-            }
-          });
-
-          // 2. INSTANT FALLBACK (0ms, ~1 KB): Express SSE Hub delta push (latest-wins queue)
+          // INSTANT FALLBACK (0ms, ~1 KB): Express/Worker SSE Hub delta push (latest-wins queue)
           sseQueuedCommitRef.current = {
             state: nextState,
             actionId,
@@ -3466,36 +3256,7 @@ export function useCricketSuiteStore(
         if (contextSig) {
           lastFullBroadcastContextRef.current = contextSig;
         }
-        const leanSnapshot = buildSupabaseScoreboardSnapshot({
-          state: nextState,
-          roomId: uid,
-          actionId,
-          deviceId: CLIENT_DEVICE_ID,
-          seq,
-          forceReset,
-        });
-
-        // 1A. INSTANT PRIMARY (0ms): Full compact snapshot on player/team/match/innings/card/theme change
-        void broadcastSupabaseScoreboardInstant({
-          roomId: uid,
-          state: nextState,
-          actionId,
-          deviceId: CLIENT_DEVICE_ID,
-          forceReset,
-          prebuiltSnapshot: leanSnapshot,
-        }).then((res) => {
-          if (res.ok) {
-            lastCommittedActionIdRef.current = actionId;
-            sbConnectedRef.current = true;
-            remoteRevisionRef.current = Math.max(remoteRevisionRef.current, res.revision);
-            setLastSyncedAt(res.updatedAt || Date.now());
-            setLastSyncSource(sseConnectedRef.current ? 'both' : 'supabase');
-            setLastSyncLatencyMs(res.latencyMs);
-            setFirestoreStatus('connected');
-          }
-        });
-
-        // 2. INSTANT FALLBACK (0ms): Express Real-Time SSE Hub full snapshot
+        // INSTANT FALLBACK (0ms): Express/Worker Real-Time SSE Hub full snapshot
         sseQueuedCommitRef.current = {
           state: nextState,
           actionId,
@@ -3505,21 +3266,6 @@ export function useCricketSuiteStore(
           forceReset,
         };
         void flushRealtimeQueue();
-      }
-
-      // 1B. DURABLE BACKGROUND: Immediate for player/lineup/structural edits, fast 250ms coalesce for rapid balls
-      sbQueuedCommitRef.current = { state: nextState, actionId, seq, forceReset };
-      if (forceReset || options?.forceFullSnapshot) {
-        if (sbTableTimerRef.current) {
-          window.clearTimeout(sbTableTimerRef.current);
-          sbTableTimerRef.current = null;
-        }
-        void flushSupabaseQueue();
-      } else if (!sbTableTimerRef.current) {
-        sbTableTimerRef.current = window.setTimeout(() => {
-          sbTableTimerRef.current = null;
-          void flushSupabaseQueue();
-        }, 250);
       }
 
       // 3. FIREBASE REALTIME DATABASE: `liveMatches/{ROOM}/{MATCH_ID}` + `liveRooms/{ROOM}/active`
@@ -3834,29 +3580,7 @@ export function useCricketSuiteStore(
       setLastSyncSource(source);
     };
 
-    const unsubscribeSupabase = subscribeSupabaseScoreboard({
-      roomId: uid,
-      onStatusChange: (status) => {
-        if (!mounted) return;
-        sbConnectedRef.current = status === 'connected';
-        if (status === 'connected') {
-          setFirestoreStatus(sbInFlightRef.current ? 'syncing' : 'connected');
-          if (sbQueuedCommitRef.current) {
-            void flushSupabaseQueue();
-          }
-        } else if (!sseConnectedRef.current) {
-          setFirestoreStatus(status);
-        }
-      },
-      onSnapshot: (snap) => {
-        sbConnectedRef.current = true;
-        applyIncomingLiveSnapshot(snap, 'supabase');
-      },
-      onDelta: (delta) => {
-        sbConnectedRef.current = true;
-        applyIncomingLiveDelta(delta, 'supabase');
-      },
-    });
+    const unsubscribeSupabase = () => {};
 
     const unsubscribeStream = subscribeRealtimeScoreboardStream({
       roomId: uid,
@@ -4281,7 +4005,7 @@ export function useCricketSuiteStore(
         ...(extraCloudFallbackKey ? extraCloudFallbackKey.split('|').filter(Boolean) : []),
       ];
       const [sbRes, serverRes, fsRes] = await Promise.all([
-        fetchCloudWorkspaceFromSupabase(cloudUserKey, lookupFallbacks),
+        loadWorkspaceFromRtdb(cloudUserKey, uid, userLabelRef.current),
         fetchServerWorkspace(cloudUserKey),
         auth.currentUser?.emailVerified
           ? loadWorkspaceFromFirestore(uid, userLabelRef.current)
@@ -4318,10 +4042,12 @@ export function useCricketSuiteStore(
       applyIncomingRemote(best, true, incomingTournamentsCount < currentTournamentsCount);
     };
 
-    // 1. Primary Direct Supabase Realtime Workspace Sync (Broadcast <50ms + Postgres Changes)
-    const unsubscribeSupabaseWorkspace = subscribeCloudWorkspaceRealtime({
+    // 1. PRIMARY REAL-TIME: Firebase Realtime Database Workspace Sync (`users/{cloudUserKey}`)
+    const unsubscribeSupabaseWorkspace = subscribeWorkspaceFromRtdb({
       userKey: cloudUserKey,
+      roomId: uid,
       deviceId: CLIENT_DEVICE_ID,
+      userLabel: userLabelRef.current,
       onUpdate: (evt) => {
         if (!mounted || !isHydratedRef.current) return;
         if (evt.deviceId && evt.deviceId === CLIENT_DEVICE_ID) return;
@@ -4333,7 +4059,7 @@ export function useCricketSuiteStore(
             lastModifiedByDevice: evt.deviceId || evt.workspace.lastModifiedByDevice,
           },
           true,
-          Boolean(evt.explicitDeletion)
+          evt.workspace.tournaments.length < stateRef.current.tournaments.length
         );
       },
     });
@@ -4555,10 +4281,6 @@ export function useCricketSuiteStore(
           void flushRealtimeQueue();
         }
       } else if (document.visibilityState === 'visible') {
-        warmSupabaseRoomChannel(uid);
-        if (sbQueuedCommitRef.current) {
-          void flushSupabaseQueue();
-        }
         if (rtdbQueuedCommitRef.current) {
           void flushRtdbQueue();
         }
@@ -5214,10 +4936,6 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
           if (!mounted || !snap) return;
           applyLiveSnapshot(snap, 'sse');
         });
-        void fetchLatestSupabaseScoreboard(canonicalRoomId).then((snap) => {
-          if (!mounted || !snap) return;
-          applyLiveSnapshot(snap, 'supabase');
-        });
       }, 250);
     };
 
@@ -5409,43 +5127,17 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       applyRtdbPayload(payload);
     });
 
-    // 2. SUPABASE REALTIME BROADCAST (`cricket-live:<ROOM>`) + `live_scoreboards` Postgres Changes
-    const unsubscribeSupabase = subscribeSupabaseScoreboard({
-      roomId: canonicalRoomId,
-      matchId: requestedMatchId,
-      onStatusChange: (status) => {
-        updateAggregatedStatus('supabase', status);
-      },
-      onSnapshot: (snap) => {
-        if (!mounted) return;
-        updateAggregatedStatus('supabase', 'connected');
-        applyLiveSnapshot(snap, 'supabase');
-      },
-      onDelta: (delta) => {
-        if (!mounted) return;
-        updateAggregatedStatus('supabase', 'connected');
-        applyLiveDelta(delta, 'supabase');
-      },
-    });
+    const unsubscribeSupabase = () => {};
 
-    // Immediate Supabase cold-start read for instant OBS / vMix boot (with workspace fallback)
-    void fetchLatestSupabaseScoreboard(canonicalRoomId).then(async (snap) => {
-      if (!mounted) return;
-      if (snap) {
-        applyLiveSnapshot(snap, 'supabase');
-        return;
-      }
-      if (!currentStateRef.current) {
-        const wsRes = await fetchCloudWorkspaceFromSupabase(
-          normalizeCloudUserKey(canonicalRoomId),
-          [canonicalRoomId]
-        );
+    // Immediate Firebase RTDB workspace cold-start fallback if no active live pointer yet
+    void loadWorkspaceFromRtdb(normalizeCloudUserKey(canonicalRoomId), canonicalRoomId).then(
+      (wsRes) => {
         if (!mounted || currentStateRef.current) return;
         if (wsRes.ok && wsRes.state) {
           const norm = normalizeLoadedState(wsRes.state, canonicalRoomId);
           if (norm) {
             commitOverlayState(norm, {
-              source: 'supabase',
+              source: 'rtdb',
               seq: getRevision(norm),
               updatedAt: getUpdatedAt(norm) || Date.now(),
               fingerprint: computeOverlayContentFingerprint(norm, requestedMatchId),
@@ -5453,7 +5145,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
           }
         }
       }
-    });
+    );
 
     // 3. CLOUD REAL-TIME: Firebase Firestore `onSnapshot` on `/liveScoreboards/{ROOM}` + instant cold-start read
     const unsubscribeFirestore = subscribeLiveScoreboardDoc({
@@ -5558,10 +5250,6 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       void fetchRtdbLiveOnce(canonicalRoomId, requestedMatchId).then((payload) => {
         if (!mounted || !payload) return;
         applyRtdbPayload(payload);
-      });
-      void fetchLatestSupabaseScoreboard(canonicalRoomId).then((snap) => {
-        if (!mounted || !snap) return;
-        applyLiveSnapshot(snap, 'supabase');
       });
       void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
         if (!mounted || !snap) return;

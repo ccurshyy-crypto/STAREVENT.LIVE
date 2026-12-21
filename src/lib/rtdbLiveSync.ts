@@ -5,7 +5,7 @@ import {
   serverTimestamp,
   set,
 } from 'firebase/database';
-import { rtdb, RTDB_DATABASE_URL } from '../firebase';
+import { auth, rtdb, RTDB_DATABASE_URL } from '../firebase';
 import {
   calcRunRate,
   createInitialCricketSuiteState,
@@ -48,6 +48,7 @@ export interface RtdbConnectionSnapshot {
 export interface RtdbLiveMatchPayload {
   version: 1;
   roomId: string;
+  ownerUid?: string;
   matchId: string;
   activeMatchId: string;
   activeTournamentId: string;
@@ -482,6 +483,7 @@ export function buildRtdbLiveMatchPayload(params: {
   return {
     version: 1,
     roomId: cleanRoomId,
+    ...(auth.currentUser?.uid ? { ownerUid: auth.currentUser.uid } : {}),
     matchId: cleanMatchId,
     activeMatchId: cleanMatchId,
     activeTournamentId: tournamentSummary.id,

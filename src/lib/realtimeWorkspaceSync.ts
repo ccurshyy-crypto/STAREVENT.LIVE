@@ -1,6 +1,6 @@
 import type { CricketSuiteState } from '../types/cricketSuite';
 import type { FirestoreConnectionStatus } from './firestoreLiveSync';
-import { normalizeCloudUserKey } from './supabaseWorkspaceSync';
+import { normalizeCloudUserKey } from './rtdbDatabase';
 
 export interface ServerWorkspaceFetchResult {
   ok: boolean;

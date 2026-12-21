@@ -15,25 +15,54 @@ import {
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
 
-export const RTDB_DATABASE_URL = (
-  import.meta.env.VITE_FIREBASE_DATABASE_URL ||
+const env = (typeof import.meta !== 'undefined' && import.meta.env) || ({} as Record<string, string | undefined>);
+
+const resolvedProjectId = (env.VITE_FIREBASE_PROJECT_ID || firebaseAppletConfig.projectId || '').trim();
+const resolvedDatabaseUrl = (
+  env.VITE_FIREBASE_DATABASE_URL ||
   'https://newuserdb-default-rtdb.firebaseio.com'
-).trim();
+)
+  .trim()
+  .replace(/\/+$/, '');
+
+export const RTDB_DATABASE_URL = resolvedDatabaseUrl;
 
 export const firebaseConfig = {
-  apiKey: firebaseAppletConfig.apiKey,
-  authDomain: firebaseAppletConfig.authDomain,
+  apiKey: (env.VITE_FIREBASE_API_KEY || firebaseAppletConfig.apiKey || '').trim(),
+  authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN || firebaseAppletConfig.authDomain || '').trim(),
   databaseURL: RTDB_DATABASE_URL,
-  projectId: firebaseAppletConfig.projectId,
-  storageBucket: firebaseAppletConfig.storageBucket,
-  messagingSenderId: firebaseAppletConfig.messagingSenderId,
-  appId: firebaseAppletConfig.appId,
+  projectId: resolvedProjectId,
+  storageBucket: (env.VITE_FIREBASE_STORAGE_BUCKET || firebaseAppletConfig.storageBucket || '').trim(),
+  messagingSenderId: (
+    env.VITE_FIREBASE_MESSAGING_SENDER_ID ||
+    firebaseAppletConfig.messagingSenderId ||
+    ''
+  ).trim(),
+  appId: (env.VITE_FIREBASE_APP_ID || firebaseAppletConfig.appId || '').trim(),
 } as const;
 
+export const isRtdbProjectMismatch = (() => {
+  try {
+    const host = new URL(RTDB_DATABASE_URL).hostname.toLowerCase();
+    const match = host.match(/^([a-z0-9-]+?)(?:-default-rtdb)?\.(?:[a-z0-9-]+\.)?firebaseio\.com$/);
+    if (!match || !resolvedProjectId) return false;
+    return match[1].toLowerCase() !== resolvedProjectId.toLowerCase();
+  } catch {
+    return false;
+  }
+})();
+
+if (isRtdbProjectMismatch && typeof console !== 'undefined') {
+  console.warn(
+    `[Firebase Config Warning] Auth projectId "${resolvedProjectId}" differs from RTDB host "${RTDB_DATABASE_URL}". Align Auth and RTDB to the same Firebase project for authenticated security rules to pass.`
+  );
+}
+
 const app = initializeApp(firebaseConfig);
-export const db = firebaseAppletConfig.firestoreDatabaseId
-  ? getFirestore(app, firebaseAppletConfig.firestoreDatabaseId)
-  : getFirestore(app);
+export const db =
+  !env.VITE_FIREBASE_PROJECT_ID && firebaseAppletConfig.firestoreDatabaseId
+    ? getFirestore(app, firebaseAppletConfig.firestoreDatabaseId)
+    : getFirestore(app);
 export const rtdb: Database = getDatabase(app, RTDB_DATABASE_URL);
 export const auth = getAuth(app);
 

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  pushKabaddiBoardToFirestore,
-  sanitizeKabaddiRoomId,
-  subscribeKabaddiBoardFromFirestore,
-} from '../lib/firestoreKabaddiSync';
+  pushKabaddiBoardToRtdb,
+  sanitizeRtdbKey,
+  subscribeKabaddiBoardFromRtdb,
+} from '../lib/rtdbDatabase';
 import type { FirestoreConnectionStatus } from '../lib/firestoreLiveSync';
 import {
   fetchLatestRealtimeRoomPayload,
@@ -36,7 +36,7 @@ export function sanitizeKabaddiUid(raw: string | null | undefined): string {
 }
 
 function getKabaddiRoomRowId(uid: string): string {
-  return sanitizeKabaddiRoomId(`KABADDI_${sanitizeKabaddiUid(uid)}`);
+  return sanitizeRtdbKey(`KABADDI_${sanitizeKabaddiUid(uid)}`, 64);
 }
 
 function loadLocalKabaddiState(uid: string): KabaddiScoreboardState | null {
@@ -176,7 +176,7 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
               boardState: next,
             },
           }),
-          pushKabaddiBoardToFirestore(rowId, next, DEVICE_ID).catch(() => false),
+          pushKabaddiBoardToRtdb(rowId, next, DEVICE_ID).catch(() => false),
         ]);
 
         sseOk = Boolean(sseRes.ok);
@@ -282,8 +282,8 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
       applyIncoming(envelope.boardState, 'sse', envelope.actionId);
     });
 
-    // 2. PARALLEL: Firebase Firestore live onSnapshot listener
-    const unsubscribeFirestore = subscribeKabaddiBoardFromFirestore(
+    // 2. PRIMARY CLOUD: Firebase Realtime Database live onValue listener
+    const unsubscribeRtdb = subscribeKabaddiBoardFromRtdb(
       rowId,
       (rawBoard) => {
         if (!active) return;
@@ -295,7 +295,7 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
         if (!active) return;
         fsConnected = status === 'connected';
         if (status === 'connected' || !sseConnected) {
-          setConnectionStatus(status);
+          setConnectionStatus(status === 'permission-error' ? 'reconnecting' : status);
         }
       }
     );
@@ -340,7 +340,7 @@ export function useKabaddiStore(rawUid: string, readOnly = false) {
       active = false;
       window.clearInterval(fallbackTimer);
       unsubscribeSse();
-      unsubscribeFirestore();
+      unsubscribeRtdb();
       window.removeEventListener('storage', onStorage);
       if (bc) bc.close();
       channelRef.current = null;

@@ -1,0 +1,907 @@
+import {
+  get,
+  onValue,
+  ref,
+  remove,
+  runTransaction,
+  serverTimestamp,
+  set,
+  update,
+} from 'firebase/database';
+import { auth, rtdb, RTDB_DATABASE_URL } from '../firebase';
+import {
+  createInitialCricketSuiteState,
+} from '../data/cricketSampleData';
+import type {
+  CricketMatch,
+  CricketSuiteState,
+  OverlayControlState,
+  Player,
+  Team,
+  Tournament,
+} from '../types/cricketSuite';
+import type { KabaddiScoreboardState } from '../types/kabaddi';
+import type {
+  CreatedTournamentEntry,
+  TournamentCodeStatus,
+  TournamentUnlockCodeRecord,
+} from './tournamentUnlock';
+import { TOURNAMENT_PRICE_PER_DAY_INR } from './tournamentUnlock';
+
+// ============================================================================
+// Shared Key Normalization & Sanitization Helpers
+// ============================================================================
+
+const INVALID_RTDB_KEY_RE = /[.#$[\]/\s]/g;
+
+/**
+ * Normalizes an account identifier (email, access ID, or room ID) into a single
+ * canonical lowercase key so mobile and PC always read/write the exact same record.
+ */
+export function normalizeCloudUserKey(raw: string | null | undefined): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .slice(0, 128);
+  return cleaned || 'default-room';
+}
+
+/**
+ * Converts any arbitrary user identifier (including emails with `.` or `@`) into
+ * a safe Firebase Realtime Database key segment.
+ */
+export function sanitizeRtdbKey(raw: string | null | undefined, maxLen = 128): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(INVALID_RTDB_KEY_RE, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, maxLen);
+  return cleaned || 'default';
+}
+
+export function getRtdbUserScopeKey(raw: string | null | undefined): string {
+  const uid = auth.currentUser?.uid;
+  if (uid) return sanitizeRtdbKey(uid, 128);
+  return sanitizeRtdbKey(normalizeCloudUserKey(raw), 128);
+}
+
+export function sanitizeForRtdbDeep<T>(value: T): T {
+  if (value === null || value === undefined) {
+    return null as unknown as T;
+  }
+  if (typeof value === 'number') {
+    return (Number.isFinite(value) ? value : 0) as unknown as T;
+  }
+  if (typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => sanitizeForRtdbDeep(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v === undefined) continue;
+    const safeKey = String(k || 'k').replace(/[.#$[\]/]/g, '_');
+    out[safeKey] = sanitizeForRtdbDeep(v);
+  }
+  return out as T;
+}
+
+export type RtdbErrorKind = 'permission-error' | 'network-error' | 'offline' | 'auth-required';
+
+export function classifyRtdbDbError(err: unknown): {
+  kind: RtdbErrorKind;
+  message: string;
+} {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      kind: 'offline',
+      message: 'Browser is offline — waiting for internet connection.',
+    };
+  }
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code || '')
+      : '';
+  const combined = `${code} ${raw}`.toLowerCase();
+
+  if (
+    combined.includes('permission_denied') ||
+    combined.includes('permission denied') ||
+    combined.includes('unauthorized')
+  ) {
+    return {
+      kind: 'permission-error',
+      message: `Firebase RTDB permission denied on ${RTDB_DATABASE_URL}. Check Auth alignment and database.rules.json.`,
+    };
+  }
+  return {
+    kind: 'network-error',
+    message: raw.trim() || `Could not reach Firebase RTDB (${RTDB_DATABASE_URL}).`,
+  };
+}
+
+// ============================================================================
+// User Profile (`users/{ownerKey}/profile`)
+// ============================================================================
+
+export interface RtdbUserProfile {
+  ownerKey: string;
+  uid?: string;
+  email?: string;
+  displayName?: string;
+  accessId?: string;
+  roomId?: string;
+  role?: 'owner_admin' | 'customer';
+  updatedAt: number;
+}
+
+export async function saveUserProfileToRtdb(
+  ownerKey: string,
+  profile: Omit<RtdbUserProfile, 'ownerKey' | 'updatedAt'>
+): Promise<{ ok: boolean; error?: string }> {
+  const safeKey = sanitizeRtdbKey(ownerKey);
+  const cleanProfile: Record<string, unknown> = {
+    ownerKey: safeKey,
+    uid: profile.uid || auth.currentUser?.uid || '',
+    email: profile.email || '',
+    displayName: (profile.displayName || '').slice(0, 120),
+    accessId: (profile.accessId || '').slice(0, 64),
+    roomId: (profile.roomId || '').slice(0, 64),
+    updatedAt: Date.now(),
+    updatedAtServer: serverTimestamp(),
+  };
+  // Never store plaintext passwords or allow client self-escalation of role
+  try {
+    await update(ref(rtdb, `users/${safeKey}/profile`), cleanProfile);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: classifyRtdbDbError(err).message };
+  }
+}
+
+export async function getUserProfileFromRtdb(
+  ownerKey: string
+): Promise<{ ok: boolean; profile: RtdbUserProfile | null; error?: string }> {
+  const safeKey = sanitizeRtdbKey(ownerKey);
+  try {
+    const snap = await get(ref(rtdb, `users/${safeKey}/profile`));
+    if (!snap.exists()) return { ok: true, profile: null };
+    return { ok: true, profile: snap.val() as RtdbUserProfile };
+  } catch (err) {
+    return { ok: false, profile: null, error: classifyRtdbDbError(err).message };
+  }
+}
+
+// ============================================================================
+// Match Summary Extractor (`users/{ownerKey}/matchSummaries/{matchId}`)
+// ============================================================================
+
+export interface RtdbMatchSummary {
+  matchId: string;
+  tournamentId: string;
+  team1Id: string;
+  team2Id: string;
+  team1Name: string;
+  team2Name: string;
+  status: CricketMatch['status'];
+  resultText: string;
+  venue: string;
+  date: string;
+  oversPerInnings: number;
+  inningsScores: {
+    battingTeamId: string;
+    battingTeamName: string;
+    runs: number;
+    wickets: number;
+    legalBalls: number;
+  }[];
+  updatedAt: number;
+}
+
+export function buildMatchSummary(match: CricketMatch, teams: Team[]): RtdbMatchSummary {
+  const teamMap = new Map(teams.map((t) => [t.id, t]));
+  const t1 = teamMap.get(match.team1Id);
+  const t2 = teamMap.get(match.team2Id);
+  const inningsScores = (match.innings || []).map((inn) => {
+    const bat = teamMap.get(inn.battingTeamId);
+    return {
+      battingTeamId: inn.battingTeamId,
+      battingTeamName: bat?.name || bat?.shortName || 'Team',
+      runs: Number(inn.runs) || 0,
+      wickets: Number(inn.wickets) || 0,
+      legalBalls: Number(inn.legalBalls) || 0,
+    };
+  });
+  return {
+    matchId: match.id,
+    tournamentId: match.tournamentId,
+    team1Id: match.team1Id,
+    team2Id: match.team2Id,
+    team1Name: t1?.name || 'Team 1',
+    team2Name: t2?.name || 'Team 2',
+    status: match.status,
+    resultText: match.resultText || '',
+    venue: match.venue || '',
+    date: match.dateLabel || match.startsAt || '',
+    oversPerInnings: Number(match.oversPerInnings) || 20,
+    inningsScores,
+    updatedAt: Date.now(),
+  };
+}
+
+// ============================================================================
+// Full User Workspace Persistence (`users/{ownerKey}/...`)
+// Stores: workspace metadata, tournaments, teams, players, matches, matchSummaries
+// ============================================================================
+
+export interface RtdbWorkspaceLoadResult {
+  ok: boolean;
+  exists: boolean;
+  offline?: boolean;
+  permissionDenied?: boolean;
+  authRequired?: boolean;
+  state: CricketSuiteState | null;
+  revision: number;
+  updatedAt: number;
+  deviceId?: string;
+  error?: string;
+}
+
+export interface RtdbWorkspaceSaveResult {
+  ok: boolean;
+  offline?: boolean;
+  permissionDenied?: boolean;
+  authRequired?: boolean;
+  revision: number;
+  updatedAt: number;
+  error?: string;
+}
+
+function recordMapToList<T extends { id?: string }>(raw: unknown): T[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.filter((item): item is T => Boolean(item && typeof item === 'object'));
+  }
+  if (typeof raw === 'object') {
+    return Object.entries(raw as Record<string, unknown>)
+      .map(([k, v]) => {
+        if (!v || typeof v !== 'object') return null;
+        const obj = v as T;
+        return obj.id ? obj : ({ ...obj, id: k } as T);
+      })
+      .filter((item): item is T => Boolean(item));
+  }
+  return [];
+}
+
+function stripHeavyMediaForWorkspace(state: CricketSuiteState): CricketSuiteState {
+  const MAX_DATA_URL_BYTES = 180_000;
+  const trimUrl = (url: string | undefined) => {
+    if (!url) return '';
+    if (url.startsWith('data:') && url.length > MAX_DATA_URL_BYTES) return '';
+    return url;
+  };
+  return {
+    ...state,
+    tournaments: (state.tournaments || []).map((t) => ({
+      ...t,
+      logoUrl: trimUrl(t.logoUrl),
+    })),
+    teams: (state.teams || []).map((team) => ({
+      ...team,
+      logoUrl: trimUrl(team.logoUrl),
+      players: (team.players || []).map((p) => ({
+        ...p,
+        photoUrl: trimUrl(p.photoUrl),
+      })),
+    })),
+    matches: (state.matches || []).map((m) => ({
+      ...m,
+      // Keep compact undo stack (latest 5) in workspace cloud sync
+      undoStack: Array.isArray(m.undoStack) ? m.undoStack.slice(-5) : [],
+    })),
+  };
+}
+
+function assembleStateFromRtdbNode(
+  node: Record<string, unknown>,
+  roomId: string,
+  userLabel?: string
+): {
+  state: CricketSuiteState;
+  revision: number;
+  updatedAt: number;
+  deviceId: string;
+} | null {
+  const ws = (node.workspace || {}) as Record<string, unknown>;
+  const tournaments = recordMapToList<Tournament>(node.tournaments);
+  const teams = recordMapToList<Team>(node.teams);
+  const matches = recordMapToList<CricketMatch>(node.matches).sort(
+    (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+  );
+  const playersList = recordMapToList<Player>(node.players);
+
+  const hasContent =
+    tournaments.length > 0 ||
+    teams.length > 0 ||
+    matches.length > 0 ||
+    Boolean(ws.revision) ||
+    Boolean(ws.activeTournamentId);
+  if (!hasContent) return null;
+
+  // Hydrate any missing player details from normalized `players/` collection
+  const playerMap = new Map(playersList.map((p) => [p.id, p]));
+  const hydratedTeams = teams.map((team) => ({
+    ...team,
+    players: (team.players || []).map((p) => {
+      const fromMap = playerMap.get(p.id);
+      return fromMap ? { ...fromMap, ...p, photoUrl: p.photoUrl || fromMap.photoUrl } : p;
+    }),
+  }));
+
+  const base = createInitialCricketSuiteState(roomId, userLabel);
+  const revision = Math.max(0, Number(ws.revision) || 0);
+  const updatedAt = Math.max(0, Number(ws.updatedAt) || 0);
+  const deviceId = typeof ws.lastModifiedByDevice === 'string' ? ws.lastModifiedByDevice : '';
+  const overlayRaw = (ws.overlay || {}) as Partial<OverlayControlState>;
+  const userRaw = (ws.user || {}) as Partial<CricketSuiteState['user']>;
+
+  const assembled: CricketSuiteState = {
+    ...base,
+    uid: roomId,
+    revision,
+    updatedAt,
+    lastModifiedByDevice: deviceId,
+    user: {
+      ...base.user,
+      ...userRaw,
+    },
+    overlay: {
+      ...base.overlay,
+      ...overlayRaw,
+    },
+    tournaments,
+    teams: hydratedTeams,
+    matches,
+    groups: recordMapToList(ws.groups) as CricketSuiteState['groups'],
+    pointTableOverrides:
+      (ws.pointTableOverrides as CricketSuiteState['pointTableOverrides']) || base.pointTableOverrides,
+    pointTableAuditLog: Array.isArray(ws.pointTableAuditLog)
+      ? (ws.pointTableAuditLog as CricketSuiteState['pointTableAuditLog'])
+      : base.pointTableAuditLog,
+    fieldPositions:
+      (ws.fieldPositions as CricketSuiteState['fieldPositions']) || base.fieldPositions,
+    activeTournamentId:
+      typeof ws.activeTournamentId === 'string' ? ws.activeTournamentId : base.activeTournamentId,
+    activeMatchId:
+      typeof ws.activeMatchId === 'string' ? ws.activeMatchId : base.activeMatchId,
+  };
+
+  return { state: assembled, revision, updatedAt, deviceId };
+}
+
+export async function loadWorkspaceFromRtdb(
+  userKey: string,
+  roomId: string,
+  userLabel?: string
+): Promise<RtdbWorkspaceLoadResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      exists: false,
+      offline: true,
+      state: null,
+      revision: 0,
+      updatedAt: 0,
+      error: 'Browser is offline.',
+    };
+  }
+  const safeKey = sanitizeRtdbKey(userKey);
+  try {
+    const snap = await get(ref(rtdb, `users/${safeKey}`));
+    if (!snap.exists()) {
+      return {
+        ok: true,
+        exists: false,
+        state: null,
+        revision: 0,
+        updatedAt: 0,
+      };
+    }
+    const raw = snap.val() as Record<string, unknown>;
+    const assembled = assembleStateFromRtdbNode(raw, roomId, userLabel);
+    if (!assembled) {
+      return {
+        ok: true,
+        exists: false,
+        state: null,
+        revision: 0,
+        updatedAt: 0,
+      };
+    }
+    return {
+      ok: true,
+      exists: true,
+      state: assembled.state,
+      revision: assembled.revision,
+      updatedAt: assembled.updatedAt,
+      deviceId: assembled.deviceId,
+    };
+  } catch (err) {
+    const classified = classifyRtdbDbError(err);
+    return {
+      ok: false,
+      exists: false,
+      offline: classified.kind === 'offline',
+      permissionDenied: classified.kind === 'permission-error',
+      state: null,
+      revision: 0,
+      updatedAt: 0,
+      error: classified.message,
+    };
+  }
+}
+
+export async function saveWorkspaceToRtdb(params: {
+  userKey: string;
+  state: CricketSuiteState;
+  deviceId: string;
+  allowDeletes?: boolean;
+}): Promise<RtdbWorkspaceSaveResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      offline: true,
+      revision: Number(params.state.revision) || 0,
+      updatedAt: Date.now(),
+      error: 'Browser is offline.',
+    };
+  }
+
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  const compact = stripHeavyMediaForWorkspace(params.state);
+  const nowMs = Math.max(Date.now(), Number(compact.updatedAt) || 0);
+  const revision = Math.max(1, Number(compact.revision) || 1);
+
+  const tournamentsMap: Record<string, unknown> = {};
+  for (const t of compact.tournaments || []) {
+    if (!t?.id) continue;
+    tournamentsMap[sanitizeRtdbKey(t.id)] = sanitizeForRtdbDeep(t);
+  }
+
+  const teamsMap: Record<string, unknown> = {};
+  const playersMap: Record<string, unknown> = {};
+  for (const team of compact.teams || []) {
+    if (!team?.id) continue;
+    teamsMap[sanitizeRtdbKey(team.id)] = sanitizeForRtdbDeep(team);
+    for (const player of team.players || []) {
+      if (!player?.id) continue;
+      playersMap[sanitizeRtdbKey(player.id)] = sanitizeForRtdbDeep({
+        ...player,
+        teamId: team.id,
+        teamName: team.name,
+        updatedAt: nowMs,
+      });
+    }
+  }
+
+  const matchesMap: Record<string, unknown> = {};
+  const matchSummariesMap: Record<string, unknown> = {};
+  for (const match of compact.matches || []) {
+    if (!match?.id) continue;
+    const mKey = sanitizeRtdbKey(match.id);
+    matchesMap[mKey] = sanitizeForRtdbDeep(match);
+    matchSummariesMap[mKey] = sanitizeForRtdbDeep(buildMatchSummary(match, compact.teams || []));
+  }
+
+  const workspaceMeta = sanitizeForRtdbDeep({
+    activeTournamentId:
+      compact.activeTournamentId || compact.tournaments?.[0]?.id || '',
+    activeMatchId: compact.activeMatchId || '',
+    user: compact.user || {},
+    overlay: compact.overlay || {},
+    groups: compact.groups || [],
+    pointTableOverrides: compact.pointTableOverrides || {},
+    pointTableAuditLog: compact.pointTableAuditLog || [],
+    fieldPositions: compact.fieldPositions || {},
+    revision,
+    updatedAt: nowMs,
+    lastModifiedByDevice: params.deviceId,
+  });
+
+  try {
+    const basePath = `users/${safeKey}`;
+    if (params.allowDeletes) {
+      await set(ref(rtdb, basePath), {
+        workspace: workspaceMeta,
+        tournaments: tournamentsMap,
+        teams: teamsMap,
+        players: playersMap,
+        matches: matchesMap,
+        matchSummaries: matchSummariesMap,
+        updatedAtServer: serverTimestamp(),
+      });
+    } else {
+      const updates: Record<string, unknown> = {
+        [`${basePath}/workspace`]: workspaceMeta,
+        [`${basePath}/updatedAtServer`]: serverTimestamp(),
+      };
+      for (const [k, v] of Object.entries(tournamentsMap)) {
+        updates[`${basePath}/tournaments/${k}`] = v;
+      }
+      for (const [k, v] of Object.entries(teamsMap)) {
+        updates[`${basePath}/teams/${k}`] = v;
+      }
+      for (const [k, v] of Object.entries(playersMap)) {
+        updates[`${basePath}/players/${k}`] = v;
+      }
+      for (const [k, v] of Object.entries(matchesMap)) {
+        updates[`${basePath}/matches/${k}`] = v;
+      }
+      for (const [k, v] of Object.entries(matchSummariesMap)) {
+        updates[`${basePath}/matchSummaries/${k}`] = v;
+      }
+      await update(ref(rtdb), updates);
+    }
+
+    return {
+      ok: true,
+      revision,
+      updatedAt: nowMs,
+    };
+  } catch (err) {
+    const classified = classifyRtdbDbError(err);
+    return {
+      ok: false,
+      offline: classified.kind === 'offline',
+      permissionDenied: classified.kind === 'permission-error',
+      revision,
+      updatedAt: nowMs,
+      error: classified.message,
+    };
+  }
+}
+
+export function subscribeWorkspaceFromRtdb(params: {
+  userKey: string;
+  roomId: string;
+  deviceId: string;
+  userLabel?: string;
+  onUpdate: (evt: {
+    workspace: CricketSuiteState;
+    revision: number;
+    updatedAt: number;
+    deviceId: string;
+  }) => void;
+  onError?: (err: { kind: RtdbErrorKind; message: string }) => void;
+}): () => void {
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  const wsRef = ref(rtdb, `users/${safeKey}`);
+  let firstEmit = true;
+
+  const unsubscribe = onValue(
+    wsRef,
+    (snap) => {
+      if (!snap.exists()) {
+        firstEmit = false;
+        return;
+      }
+      const raw = snap.val() as Record<string, unknown>;
+      const assembled = assembleStateFromRtdbNode(raw, params.roomId, params.userLabel);
+      if (!assembled) {
+        firstEmit = false;
+        return;
+      }
+      // Skip echoing our own writes back after initial hydration
+      if (!firstEmit && assembled.deviceId && assembled.deviceId === params.deviceId) {
+        return;
+      }
+      firstEmit = false;
+      params.onUpdate({
+        workspace: assembled.state,
+        revision: assembled.revision,
+        updatedAt: assembled.updatedAt,
+        deviceId: assembled.deviceId,
+      });
+    },
+    (err) => {
+      params.onError?.(classifyRtdbDbError(err));
+    }
+  );
+
+  return () => {
+    unsubscribe();
+  };
+}
+
+// ============================================================================
+// Persistent Tournament Unlock Codes (`tournamentCodes/{code}`)
+// Survives refresh & redeployment; atomic redemption via `runTransaction`.
+// ============================================================================
+
+function computeCodeExpiryState(record: TournamentUnlockCodeRecord): TournamentUnlockCodeRecord {
+  const nowMs = Date.now();
+  const expiresMs = record.expires_at ? Date.parse(record.expires_at) : NaN;
+  const isExpired = Number.isFinite(expiresMs) && nowMs >= expiresMs;
+  const remainingDays = Number.isFinite(expiresMs)
+    ? Math.max(0, Math.ceil((expiresMs - nowMs) / 86_400_000))
+    : record.duration_days;
+  const createdList = Array.isArray(record.created_tournaments) ? record.created_tournaments : [];
+  return {
+    ...record,
+    created_tournaments: createdList,
+    tournaments_created_count: createdList.length,
+    is_expired: isExpired,
+    remaining_days: isExpired ? 0 : remainingDays,
+  };
+}
+
+export async function listTournamentCodesFromRtdb(): Promise<TournamentUnlockCodeRecord[]> {
+  const snap = await get(ref(rtdb, 'tournamentCodes'));
+  if (!snap.exists()) return [];
+  const raw = snap.val() as Record<string, TournamentUnlockCodeRecord>;
+  return Object.values(raw)
+    .filter((r): r is TournamentUnlockCodeRecord => Boolean(r && r.code))
+    .map(computeCodeExpiryState)
+    .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+}
+
+export async function createTournamentCodeInRtdb(input: {
+  code: string;
+  durationDays: number;
+  assignedCustomerId?: string | null;
+  customerLabel?: string;
+  createdBy: string;
+}): Promise<TournamentUnlockCodeRecord> {
+  const safeDays = Math.max(1, Math.min(365, Math.floor(input.durationDays || 1)));
+  const cleanCode = input.code.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+  const nowIso = new Date().toISOString();
+  const record: TournamentUnlockCodeRecord = {
+    code: cleanCode,
+    duration_days: safeDays,
+    price_per_day_inr: TOURNAMENT_PRICE_PER_DAY_INR,
+    total_price_inr: safeDays * TOURNAMENT_PRICE_PER_DAY_INR,
+    assigned_customer_id: input.assignedCustomerId?.trim().toUpperCase() || null,
+    customer_label: (input.customerLabel || '').trim().slice(0, 120),
+    status: 'ACTIVE' as TournamentCodeStatus,
+    created_by: input.createdBy.slice(0, 64),
+    created_at: nowIso,
+    redeemed_by_customer_id: null,
+    redeemed_by_name: null,
+    redeemed_at: null,
+    consumed_tournament_id: null,
+    consumed_tournament_name: null,
+    consumed_dates: null,
+    consumed_at: null,
+    revoked_at: null,
+    updated_at: nowIso,
+    expires_at: null,
+    created_tournaments: [],
+    tournaments_created_count: 0,
+  };
+  await set(ref(rtdb, `tournamentCodes/${sanitizeRtdbKey(cleanCode, 40)}`), sanitizeForRtdbDeep(record));
+  return computeCodeExpiryState(record);
+}
+
+export async function revokeTournamentCodeInRtdb(code: string): Promise<void> {
+  const cleanCode = code.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+  const nowIso = new Date().toISOString();
+  await update(ref(rtdb, `tournamentCodes/${sanitizeRtdbKey(cleanCode, 40)}`), {
+    status: 'REVOKED',
+    revoked_at: nowIso,
+    updated_at: nowIso,
+  });
+}
+
+export async function redeemTournamentCodeInRtdb(params: {
+  code: string;
+  customerId: string;
+  customerName: string;
+}): Promise<{ ok: boolean; pass?: TournamentUnlockCodeRecord; error?: string }> {
+  const cleanCode = params.code.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+  const cleanCustomer = params.customerId.trim().toUpperCase();
+  const codeRef = ref(rtdb, `tournamentCodes/${sanitizeRtdbKey(cleanCode, 40)}`);
+  let errorMsg = '';
+
+  const result = await runTransaction(codeRef, (current: TournamentUnlockCodeRecord | null) => {
+    if (!current || !current.code) {
+      errorMsg = 'Tournament Unlock Code not found.';
+      return current;
+    }
+    if (current.status === 'REVOKED') {
+      errorMsg = 'This Tournament Unlock Code has been revoked by Admin.';
+      return undefined;
+    }
+    if (current.assigned_customer_id && current.assigned_customer_id.toUpperCase() !== cleanCustomer) {
+      errorMsg = `This code is locked to customer ${current.assigned_customer_id}.`;
+      return undefined;
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    if (current.status === 'REDEEMED' || current.status === 'USED') {
+      if (current.redeemed_by_customer_id?.toUpperCase() !== cleanCustomer) {
+        errorMsg = 'This code has already been redeemed by another account.';
+        return undefined;
+      }
+      const expMs = current.expires_at ? Date.parse(current.expires_at) : NaN;
+      if (Number.isFinite(expMs) && nowMs >= expMs) {
+        errorMsg = 'This Tournament Unlock Code has expired.';
+        return undefined;
+      }
+      return current;
+    }
+    const expiresAtIso = new Date(nowMs + current.duration_days * 86_400_000).toISOString();
+    return {
+      ...current,
+      status: 'REDEEMED',
+      redeemed_by_customer_id: cleanCustomer,
+      redeemed_by_name: params.customerName || cleanCustomer,
+      redeemed_at: nowIso,
+      expires_at: expiresAtIso,
+      updated_at: nowIso,
+    };
+  });
+
+  if (errorMsg || !result.committed || !result.snapshot.exists()) {
+    return { ok: false, error: errorMsg || 'Could not redeem unlock code.' };
+  }
+  return {
+    ok: true,
+    pass: computeCodeExpiryState(result.snapshot.val() as TournamentUnlockCodeRecord),
+  };
+}
+
+export async function recordTournamentCreatedWithCodeInRtdb(params: {
+  code: string;
+  customerId: string;
+  tournamentId: string;
+  tournamentName: string;
+  selectedDates: string[];
+}): Promise<{ ok: boolean; pass?: TournamentUnlockCodeRecord; error?: string }> {
+  const cleanCode = params.code.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+  const cleanCustomer = params.customerId.trim().toUpperCase();
+  const codeRef = ref(rtdb, `tournamentCodes/${sanitizeRtdbKey(cleanCode, 40)}`);
+  let errorMsg = '';
+
+  const result = await runTransaction(codeRef, (current: TournamentUnlockCodeRecord | null) => {
+    if (!current || !current.code) {
+      errorMsg = 'Tournament Unlock Code not found.';
+      return current;
+    }
+    if (current.status === 'REVOKED') {
+      errorMsg = 'This code was revoked by Admin.';
+      return undefined;
+    }
+    if (current.redeemed_by_customer_id?.toUpperCase() !== cleanCustomer) {
+      errorMsg = 'This code belongs to a different account.';
+      return undefined;
+    }
+    const expMs = current.expires_at ? Date.parse(current.expires_at) : NaN;
+    if (!Number.isFinite(expMs) || Date.now() >= expMs) {
+      errorMsg = 'This Tournament Unlock Pass has expired.';
+      return undefined;
+    }
+    const nowIso = new Date().toISOString();
+    const entry: CreatedTournamentEntry = {
+      id: params.tournamentId,
+      name: params.tournamentName,
+      dates: params.selectedDates || [],
+      created_at: nowIso,
+    };
+    const existingList = Array.isArray(current.created_tournaments)
+      ? current.created_tournaments
+      : [];
+    const nextList = existingList.some((x) => x.id === params.tournamentId)
+      ? existingList
+      : [...existingList, entry];
+    return {
+      ...current,
+      consumed_tournament_id: params.tournamentId,
+      consumed_tournament_name: params.tournamentName,
+      consumed_dates: params.selectedDates || [],
+      consumed_at: nowIso,
+      created_tournaments: nextList,
+      tournaments_created_count: nextList.length,
+      updated_at: nowIso,
+    };
+  });
+
+  if (errorMsg || !result.committed || !result.snapshot.exists()) {
+    return { ok: false, error: errorMsg || 'Could not record tournament under unlock code.' };
+  }
+  return {
+    ok: true,
+    pass: computeCodeExpiryState(result.snapshot.val() as TournamentUnlockCodeRecord),
+  };
+}
+
+// ============================================================================
+// Kabaddi Live Board (`liveKabaddi/{roomId}`)
+// ============================================================================
+
+export async function pushKabaddiBoardToRtdb(
+  roomId: string,
+  state: KabaddiScoreboardState,
+  deviceId: string
+): Promise<boolean> {
+  const safeRoom = sanitizeRtdbKey(roomId.toUpperCase(), 64);
+  try {
+    await set(
+      ref(rtdb, `liveKabaddi/${safeRoom}`),
+      sanitizeForRtdbDeep({
+        roomId: safeRoom,
+        ownerUid: auth.currentUser?.uid || '',
+        boardState: state,
+        revision: Number(state.revision) || 1,
+        updatedAt: Date.now(),
+        deviceId,
+      })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeKabaddiBoardFromRtdb(
+  roomId: string,
+  onData: (board: KabaddiScoreboardState) => void,
+  onStatus?: (status: 'connected' | 'reconnecting' | 'permission-error') => void
+): () => void {
+  const safeRoom = sanitizeRtdbKey(roomId.toUpperCase(), 64);
+  const boardRef = ref(rtdb, `liveKabaddi/${safeRoom}`);
+  return onValue(
+    boardRef,
+    (snap) => {
+      onStatus?.('connected');
+      if (!snap.exists()) return;
+      const val = snap.val() as { boardState?: KabaddiScoreboardState };
+      if (val?.boardState) {
+        onData(val.boardState);
+      }
+    },
+    (err) => {
+      const classified = classifyRtdbDbError(err);
+      onStatus?.(classified.kind === 'permission-error' ? 'permission-error' : 'reconnecting');
+    }
+  );
+}
+
+// ============================================================================
+// Theme Unlocks Live Listener (`userThemeUnlocks/{userId}`)
+// ============================================================================
+
+export function subscribeUserThemeUnlocksRtdb(
+  userId: string,
+  onUnlocks: (rawUnlockedThemes: Record<string, unknown>) => void
+): () => void {
+  const safeId = sanitizeRtdbKey(userId.toUpperCase(), 64);
+  const unlockRef = ref(rtdb, `userThemeUnlocks/${safeId}/unlockedThemes`);
+  return onValue(
+    unlockRef,
+    (snap) => {
+      if (!snap.exists()) return;
+      const val = snap.val();
+      if (val && typeof val === 'object') {
+        onUnlocks(val as Record<string, unknown>);
+      }
+    },
+    () => {
+      // Non-fatal if node doesn't exist yet or rules restrict reads
+    }
+  );
+}
+
+// ============================================================================
+// Access Accounts Cleanup Helper
+// ============================================================================
+
+export async function removeRtdbNode(path: string): Promise<void> {
+  await remove(ref(rtdb, path));
+}

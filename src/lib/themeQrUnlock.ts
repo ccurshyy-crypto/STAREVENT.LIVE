@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
+import { subscribeUserThemeUnlocksRtdb } from './rtdbDatabase';
 import type { OverlayThemeId } from '../types/cricketSuite';
 
 export type ThemeUnlockDays = 1 | 3 | 7;
@@ -325,6 +326,19 @@ export function useThemeQrUnlocks(rawUserId: string) {
     }
     return () => {
       if (unsub) unsub();
+    };
+  }, [userId, mergeIncoming]);
+
+  // 2B. Real-time Firebase RTDB listener (/userThemeUnlocks/{userId}/unlockedThemes)
+  useEffect(() => {
+    if (!userId) return;
+    const unsubRtdb = subscribeUserThemeUnlocksRtdb(userId, (rawUnlockedThemes) => {
+      if (!mountedRef.current) return;
+      mergeIncoming(sanitizeUnlockMap(rawUnlockedThemes));
+      setLoading(false);
+    });
+    return () => {
+      unsubRtdb();
     };
   }, [userId, mergeIncoming]);
 

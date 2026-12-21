@@ -1,11 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const DEFAULT_SUPABASE_URL = 'https://snhvvmabdzrcunssbqfn.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_SyrDtT05ElI0DYMlzQBbnA_tGZFbvkf';
-
 /**
  * Normalizes a Supabase URL so both project URLs and REST endpoint URLs
- * (e.g. https://<ref>.supabase.co/rest/v1/) work cleanly with @supabase/supabase-js.
+ * work cleanly if explicitly configured via env vars.
  */
 export function normalizeSupabaseUrl(rawUrl: string): string {
   return rawUrl
@@ -17,21 +14,25 @@ export function normalizeSupabaseUrl(rawUrl: string): string {
 const rawEnvUrl =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_URL
     ? String(import.meta.env.VITE_SUPABASE_URL)
-    : DEFAULT_SUPABASE_URL;
+    : '';
 
 const rawEnvAnonKey =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_SUPABASE_ANON_KEY
     ? String(import.meta.env.VITE_SUPABASE_ANON_KEY)
-    : DEFAULT_SUPABASE_ANON_KEY;
+    : '';
 
-export const SUPABASE_URL = normalizeSupabaseUrl(rawEnvUrl || DEFAULT_SUPABASE_URL);
-export const SUPABASE_ANON_KEY = (rawEnvAnonKey || DEFAULT_SUPABASE_ANON_KEY).trim();
+export const SUPABASE_URL = normalizeSupabaseUrl(rawEnvUrl);
+export const SUPABASE_ANON_KEY = rawEnvAnonKey.trim();
+export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const SUPABASE_ACCESS_KEYS_TABLE = 'overlay_access_keys';
 export const SUPABASE_SCOREBOARD_TABLE = 'live_scoreboards';
 
 let cachedClient: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is disabled — Star Event Live uses Firebase Realtime Database.');
+  }
   if (!cachedClient) {
     cachedClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {

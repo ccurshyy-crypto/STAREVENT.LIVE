@@ -8,10 +8,6 @@ import {
   useState,
 } from 'react';
 import {
-  getSupabaseClient,
-  SUPABASE_ACCESS_KEYS_TABLE,
-} from '../lib/supabaseClient';
-import {
   auth as firebaseAuth,
   signInWithGooglePopup,
   signOutFirebaseAuth,
@@ -22,7 +18,7 @@ import {
   verifyPasswordAgainstFirebaseAccount,
 } from '../lib/firebaseAccessAccounts';
 
-import { normalizeCloudUserKey } from '../lib/supabaseWorkspaceSync';
+import { normalizeCloudUserKey } from '../lib/rtdbDatabase';
 
 export interface OverlayAccessKeyRow {
   id?: string | number;
@@ -203,12 +199,6 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     }).catch(() => {});
     void signOutFirebaseAuth().catch(() => {});
-    try {
-      const supabase = getSupabaseClient();
-      void supabase.auth.signOut();
-    } catch {
-      // Ignore signOut errors
-    }
   }, []);
 
   const getPaymentAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
@@ -218,17 +208,6 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
     if (customerBearerToken) {
       headers['Authorization'] = `Bearer ${customerBearerToken}`;
       return headers;
-    }
-    try {
-      const supabase = getSupabaseClient();
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data?.session?.access_token;
-      if (accessToken) {
-        headers['Authorization'] = `Bearer ${accessToken}`;
-        return headers;
-      }
-    } catch {
-      // Fall back to Firebase ID token or HttpOnly session cookie
     }
     try {
       const fbUser = firebaseAuth.currentUser;
@@ -390,7 +369,6 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           setIsOwnerAccount(true);
         }
 
-        const supabase = getSupabaseClient();
         const current = loadStoredSession();
 
         // 1. If stored session is an access_key session (Mobile/Gmail signup, Access ID, Overlay Account, Owner Admin)
@@ -449,49 +427,6 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             // Non-fatal; keep session intact
           }
 
-          // Check legacy Supabase overlay_access_keys ONLY for explicit deactivation (never clear if row is absent,
-          // because Mobile/Gmail self-registered accounts and server accounts are not stored in Supabase)
-          try {
-            const { data, error } = await supabase
-              .from(SUPABASE_ACCESS_KEYS_TABLE)
-              .select('access_id, label, is_active')
-              .ilike('access_id', escapeLikePattern(cleanId));
-
-            if (!active) return;
-
-            if (!error && Array.isArray(data)) {
-              const rows = data as Array<{
-                access_id: string;
-                label: string | null;
-                is_active: boolean;
-              }>;
-              const exactRow = rows.find(
-                (r) => String(r.access_id || '').trim().toLowerCase() === cleanId.toLowerCase()
-              );
-
-              if (exactRow) {
-                if (exactRow.is_active === false) {
-                  setSession(null);
-                  persistSession(null);
-                } else {
-                  const cleanAccessId = String(exactRow.access_id).trim();
-                  const refreshed: UnlockedOverlaySession = {
-                    accessId: cleanAccessId,
-                    label: typeof exactRow.label === 'string' ? exactRow.label : current.label,
-                    unlockedAt: current.unlockedAt,
-                    authType: 'access_key',
-                    normalizedUserKey: normalizeCloudUserKey(cleanAccessId),
-                  };
-                  setSession(refreshed);
-                  persistSession(refreshed);
-                }
-                return;
-              }
-            }
-          } catch {
-            // Keep cached session if Supabase is unavailable or paused
-          }
-
           // Preserve active local session (self-service Mobile/Gmail signup or server account) across page refresh
           setSession(current);
           return;
@@ -531,94 +466,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        // 2. Check active Supabase Auth session (for legacy email-based accounts)
-        try {
-          const { data: authData, error: authError } = await supabase.auth.getUser();
-          if (!active) return;
-
-          if (!authError && authData?.user) {
-            const authUser = authData.user;
-            let profileUid: string | null = null;
-            let profileName: string | null = null;
-            let profileActive = true;
-
-            try {
-              const { data: prof } = await supabase
-                .from('profiles')
-                .select('uid, full_name, is_active')
-                .eq('id', authUser.id)
-                .maybeSingle();
-              if (prof) {
-                profileUid = typeof prof.uid === 'string' ? prof.uid : null;
-                profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
-                if (prof.is_active === false) profileActive = false;
-              }
-            } catch {
-              // profiles table may not be migrated yet; fall back to user_metadata
-            }
-
-            if (!active) return;
-
-            if (!profileActive || authUser.user_metadata?.is_active === false) {
-              await supabase.auth.signOut();
-              if (active) {
-                setSession(null);
-                persistSession(null);
-              }
-              return;
-            }
-
-            const workspaceUid = deriveWorkspaceUidFromAuthUser(
-              authUser.id,
-              profileUid,
-              authUser.user_metadata?.uid
-            );
-            const emailLower = authUser.email ? authUser.email.trim().toLowerCase() : undefined;
-
-            // Ensure shared .starevent.live HttpOnly session cookie is synced across www & non-www
-            try {
-              const { data: sbSessionData } = await supabase.auth.getSession();
-              const sbAccessToken = sbSessionData?.session?.access_token;
-              if (sbAccessToken && !serverSession?.authenticated) {
-                const syncRes = await fetch('/api/customer-auth/sync-supabase', {
-                  method: 'POST',
-                  credentials: 'include',
-                  headers: {
-                    Authorization: `Bearer ${sbAccessToken}`,
-                    'X-Requested-With': 'XMLHttpRequest',
-                  },
-                });
-                const syncJson = (await syncRes.json().catch(() => null)) as {
-                  ok?: boolean;
-                  token?: string;
-                } | null;
-                if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
-                  setCustomerBearerToken(syncJson.token);
-                }
-              }
-            } catch {
-              // Non-fatal
-            }
-
-            if (!active) return;
-            const refreshed: UnlockedOverlaySession = {
-              accessId: workspaceUid,
-              label: profileName || emailLower || workspaceUid,
-              unlockedAt: current?.unlockedAt || Date.now(),
-              authType: 'supabase_auth',
-              userId: authUser.id,
-              email: emailLower,
-              normalizedUserKey: normalizeCloudUserKey(emailLower || workspaceUid),
-            };
-            setSession(refreshed);
-            persistSession(refreshed);
-            return;
-          }
-        } catch {
-          // Non-fatal if Supabase is paused or offline
-        }
-
-        // 3. Restore session from shared .starevent.live HttpOnly cookie when switching between www & non-www
+        // 2. Restore session from shared .starevent.live HttpOnly cookie when switching between www & non-www
         if (serverSession?.authenticated && serverSession.customerId) {
           const restoredAccessId = String(serverSession.customerId).trim();
           const restoredEmail =
@@ -689,8 +537,6 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
           error: 'Please enter both Login ID and Password.',
         };
       }
-
-      const supabase = getSupabaseClient();
 
       const hasWildcardChars = /[*%]/.test(trimmedId);
 
@@ -793,169 +639,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      // 1. Legacy fallback: Supabase `overlay_access_keys` (ignored quietly if Supabase is paused)
-      if (!hasWildcardChars && !trimmedId.includes('@')) {
-        try {
-          const { data, error } = await supabase
-            .from(SUPABASE_ACCESS_KEYS_TABLE)
-            .select('access_id, password, label, is_active')
-            .ilike('access_id', escapeLikePattern(trimmedId));
-
-          if (!error && Array.isArray(data) && data.length > 0) {
-            const rows = data as OverlayAccessKeyRow[];
-            const exactIdRows = rows.filter(
-              (row) => String(row.access_id || '').trim().toLowerCase() === trimmedId.toLowerCase()
-            );
-
-            if (exactIdRows.length > 0) {
-              const matched = exactIdRows.find(
-                (row) => String(row.password || '').trim() === trimmedPass
-              );
-
-              if (!matched) {
-                return {
-                  ok: false,
-                  error: 'Invalid Login ID or Password. Please check with Star Event Live.',
-                };
-              }
-
-              if (matched.is_active !== true) {
-                return {
-                  ok: false,
-                  error: 'This account is currently inactive. Contact Star Event Live.',
-                };
-              }
-
-              const canonicalAccessId = String(matched.access_id).trim();
-              setIsOwnerAccount(false);
-              setOwnerGateToken('');
-              const nextSession: UnlockedOverlaySession = {
-                accessId: canonicalAccessId,
-                label: typeof matched.label === 'string' ? matched.label : '',
-                unlockedAt: Date.now(),
-                authType: 'access_key',
-                normalizedUserKey: normalizeCloudUserKey(canonicalAccessId),
-              };
-
-              setSession(nextSession);
-              persistSession(nextSession);
-              return { ok: true, session: nextSession };
-            }
-          }
-        } catch {
-          // Legacy Supabase unreachable — fall through to clean invalid-credentials message
-        }
-      }
-
-      // 2. Fallback: Email + Password login
-      if (trimmedId.includes('@')) {
-        const email = trimmedId.toLowerCase().slice(0, 254);
-        try {
-          const { data, error } = await supabase.auth.signInWithPassword({
-            email,
-            password: trimmedPass,
-          });
-
-          if (error || !data?.user) {
-            const msg = error?.message?.toLowerCase() || '';
-            if (msg.includes('exceed_egress_quota') || msg.includes('restricted')) {
-              return {
-                ok: false,
-                error:
-                  'Invalid Login ID or Password. Please use the credentials provided by Star Event Live Admin.',
-              };
-            }
-            if (msg.includes('ban') || msg.includes('deactivat') || msg.includes('disabled')) {
-              return {
-                ok: false,
-                error: 'This account has been deactivated by the administrator.',
-              };
-            }
-            return {
-              ok: false,
-              error: 'Invalid Login ID or Password. Please check with Star Event Live Admin.',
-            };
-          }
-
-          const authUser = data.user;
-          let profileUid: string | null = null;
-          let profileName: string | null = null;
-          let profileActive = true;
-
-          try {
-            const { data: prof } = await supabase
-              .from('profiles')
-              .select('uid, full_name, is_active')
-              .eq('id', authUser.id)
-              .maybeSingle();
-            if (prof) {
-              profileUid = typeof prof.uid === 'string' ? prof.uid : null;
-              profileName = typeof prof.full_name === 'string' ? prof.full_name : null;
-              if (prof.is_active === false) profileActive = false;
-            }
-          } catch {
-            // Fall back to user_metadata if profiles table not yet migrated
-          }
-
-          if (!profileActive || authUser.user_metadata?.is_active === false) {
-            await supabase.auth.signOut();
-            return {
-              ok: false,
-              error: 'This account has been deactivated by the administrator.',
-            };
-          }
-
-          const workspaceUid = deriveWorkspaceUidFromAuthUser(
-            authUser.id,
-            profileUid,
-            authUser.user_metadata?.uid
-          );
-          const normalizedEmail = (authUser.email || email).trim().toLowerCase();
-
-          try {
-            const sbToken = data.session?.access_token;
-            if (sbToken) {
-              const syncRes = await fetch('/api/customer-auth/sync-supabase', {
-                method: 'POST',
-                credentials: 'include',
-                headers: {
-                  Authorization: `Bearer ${sbToken}`,
-                  'X-Requested-With': 'XMLHttpRequest',
-                },
-              });
-              const syncJson = (await syncRes.json().catch(() => null)) as {
-                ok?: boolean;
-                token?: string;
-              } | null;
-              if (syncRes.ok && syncJson?.ok && typeof syncJson.token === 'string') {
-                setCustomerBearerToken(syncJson.token);
-              }
-            }
-          } catch {
-            // Non-fatal
-          }
-
-          const nextSession: UnlockedOverlaySession = {
-            accessId: workspaceUid,
-            label: profileName || normalizedEmail || workspaceUid,
-            unlockedAt: Date.now(),
-            authType: 'supabase_auth',
-            userId: authUser.id,
-            email: normalizedEmail,
-            normalizedUserKey: normalizeCloudUserKey(normalizedEmail || workspaceUid),
-          };
-
-          setSession(nextSession);
-          persistSession(nextSession);
-          return { ok: true, session: nextSession };
-        } catch {
-          return {
-            ok: false,
-            error: 'Invalid Login ID or Password. Please check with Star Event Live Admin.',
-          };
-        }
-      }
-
+      // Firebase RTDB & server-side authentication did not match credentials
       return {
         ok: false,
         error:

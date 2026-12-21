@@ -38,6 +38,8 @@ export interface CloudflareThemeEnv {
   FIREBASE_PRIVATE_KEY?: string;
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_DATABASE_ID?: string;
+  FIREBASE_DATABASE_URL?: string;
+  FIREBASE_DATABASE_AUTH_SECRET?: string;
 }
 
 export interface CloudflarePagesContext<E = CloudflareThemeEnv> {
@@ -224,7 +226,8 @@ async function getGoogleAccessTokenEdge(
     const header = base64UrlEncodeJson({ alg: 'RS256', typ: 'JWT' });
     const claimSet = base64UrlEncodeJson({
       iss: sa.client_email,
-      scope: 'https://www.googleapis.com/auth/datastore',
+      scope:
+        'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
       aud: 'https://oauth2.googleapis.com/token',
       iat,
       exp,
@@ -386,6 +389,94 @@ async function writeUnlocksToFirestoreEdge(
   }
 }
 
+export async function buildRtdbRestUrlEdge(
+  env: CloudflareThemeEnv,
+  path: string
+): Promise<{ url: string; headers: Record<string, string> } | null> {
+  const baseUrl = (env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
+  if (!baseUrl) return null;
+  const cleanPath = path.replace(/^\/+/, '').replace(/\.json$/i, '');
+  const sa = parseServiceAccountFromEnv(env);
+  if (sa) {
+    const token = await getGoogleAccessTokenEdge(sa);
+    if (token) {
+      return {
+        url: `${baseUrl}/${cleanPath}.json?access_token=${encodeURIComponent(token)}`,
+        headers: { 'Content-Type': 'application/json' },
+      };
+    }
+  }
+  const authSecret = (env.FIREBASE_DATABASE_AUTH_SECRET || '').trim();
+  if (authSecret) {
+    return {
+      url: `${baseUrl}/${cleanPath}.json?auth=${encodeURIComponent(authSecret)}`,
+      headers: { 'Content-Type': 'application/json' },
+    };
+  }
+  return {
+    url: `${baseUrl}/${cleanPath}.json`,
+    headers: { 'Content-Type': 'application/json' },
+  };
+}
+
+async function readUnlocksFromRtdbEdge(
+  env: CloudflareThemeEnv,
+  userId: string
+): Promise<ThemeUnlocksMap> {
+  const target = await buildRtdbRestUrlEdge(env, `userThemeUnlocks/${encodeURIComponent(userId)}/unlockedThemes`);
+  if (!target) return {};
+  try {
+    const res = await fetch(target.url, { signal: AbortSignal.timeout(2500) });
+    if (!res.ok) return {};
+    const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object') return {};
+    const out: ThemeUnlocksMap = {};
+    for (const [key, val] of Object.entries(raw)) {
+      if (!isValidScoreboardThemeId(key) || !val || typeof val !== 'object') continue;
+      const rec = val as Partial<ThemeUnlockEntry>;
+      if (!Number.isFinite(rec.expiresAt) || Number(rec.expiresAt) <= 0) continue;
+      out[key] = {
+        themeId: key,
+        unlockedAt: Number(rec.unlockedAt) || 0,
+        expiresAt: Number(rec.expiresAt),
+        days: Number(rec.days) || 1,
+        amountInr: Number(rec.amountInr) || Number(rec.days) || 1,
+        qrCodeId: rec.qrCodeId,
+        paymentId: rec.paymentId,
+        source:
+          rec.source === 'razorpay_qr_poll' ? 'razorpay_qr_poll' : 'razorpay_qr_webhook',
+      };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function writeUnlocksToRtdbEdge(
+  env: CloudflareThemeEnv,
+  userId: string,
+  unlockedThemes: ThemeUnlocksMap
+): Promise<boolean> {
+  const target = await buildRtdbRestUrlEdge(env, `userThemeUnlocks/${encodeURIComponent(userId)}`);
+  if (!target) return false;
+  try {
+    const res = await fetch(target.url, {
+      method: 'PUT',
+      headers: target.headers,
+      body: JSON.stringify({
+        userId,
+        updatedAt: Date.now(),
+        unlockedThemes,
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 function mergeUnlockMaps(a: ThemeUnlocksMap, b: ThemeUnlocksMap): ThemeUnlocksMap {
   const merged: ThemeUnlocksMap = { ...a };
   for (const [key, entry] of Object.entries(b)) {
@@ -421,8 +512,12 @@ export async function getUserThemeUnlocksEdge(
     }
   }
 
-  const firestoreMap = await readUnlocksFromFirestoreEdge(env, userId);
+  const [firestoreMap, rtdbMap] = await Promise.all([
+    readUnlocksFromFirestoreEdge(env, userId),
+    readUnlocksFromRtdbEdge(env, userId),
+  ]);
   combined = mergeUnlockMaps(combined, firestoreMap);
+  combined = mergeUnlockMaps(combined, rtdbMap);
   memoryUnlockStore.set(userId, combined);
 
   return combined;
@@ -488,7 +583,10 @@ export async function saveUserThemeUnlockEdge(
     }
   }
 
-  await writeUnlocksToFirestoreEdge(env, userId, nextMap);
+  await Promise.all([
+    writeUnlocksToFirestoreEdge(env, userId, nextMap),
+    writeUnlocksToRtdbEdge(env, userId, nextMap),
+  ]);
   return nextMap;
 }
 

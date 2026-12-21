@@ -2,6 +2,7 @@ import { onRequestPost as handleCreateThemeQr } from './functions/api/create-the
 import { onRequestPost as handleRazorpayQrWebhook } from './functions/api/razorpay-qr-webhook';
 import { onRequestGet as handleThemeUnlocksGet } from './functions/api/theme-unlocks';
 import {
+  buildRtdbRestUrlEdge,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
   jsonResponse,
@@ -17,8 +18,6 @@ interface WorkerEnv extends CloudflareThemeEnv {
   OWNER_ADMIN_ACCESS_ID?: string;
   OWNER_ADMIN_PASSWORD?: string;
   OWNER_ADMIN_CLIENT?: string;
-  SUPABASE_URL?: string;
-  SUPABASE_ANON_KEY?: string;
 }
 
 interface ExecutionContextLike {
@@ -87,8 +86,8 @@ const memoryLiveSyncRooms = new Map<string, WorkerLiveRoomRecord>();
 const memoryWorkspaceRooms = new Map<string, WorkerWorkspaceRecord>();
 const LIVE_SYNC_KV_PREFIX = 'starevent:live_sync:v1:';
 const WORKSPACE_SYNC_KV_PREFIX = 'starevent:workspace_sync:v1:';
-const WORKER_DEFAULT_SUPABASE_URL = 'https://snhvvmabdzrcunssbqfn.supabase.co';
-const WORKER_DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_SyrDtT05ElI0DYMlzQBbnA_tGZFbvkf';
+const TOURNAMENT_CODES_KV_KEY = 'starevent:tournament_codes:v1';
+const TOURNAMENT_PRICE_PER_DAY_INR = 1;
 
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -454,12 +453,12 @@ async function writeSharedJsonRecord(
   }
 }
 
-function getWorkerSupabaseConfig(env: WorkerEnv): { url: string; key: string } {
-  const url = (env.SUPABASE_URL?.trim() || WORKER_DEFAULT_SUPABASE_URL)
-    .replace(/\/rest\/v1\/?$/i, '')
-    .replace(/\/+$/, '');
-  const key = env.SUPABASE_ANON_KEY?.trim() || WORKER_DEFAULT_SUPABASE_ANON_KEY;
-  return { url, key };
+function sanitizeRtdbWorkerKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/[.#$[\]/\s]/g, '_')
+    .replace(/_+/g, '_')
+    .slice(0, 128) || 'default';
 }
 
 async function fetchSupabaseLiveSnapshotForWorker(
@@ -467,52 +466,22 @@ async function fetchSupabaseLiveSnapshotForWorker(
   roomKey: string,
   knownUpdatedAtMs = 0
 ): Promise<Record<string, unknown> | null> {
-  const { url, key } = getWorkerSupabaseConfig(env);
+  const safeRoom = sanitizeRtdbWorkerKey(roomKey);
+  const target = await buildRtdbRestUrlEdge(env, `workerLiveBridge/${encodeURIComponent(safeRoom)}`);
+  if (!target) return null;
   try {
-    // Cheap timestamp check first when polling an already-loaded SSE stream
-    if (knownUpdatedAtMs > 0) {
-      const headRes = await fetch(
-        `${url}/rest/v1/live_scoreboards?match_id=eq.${encodeURIComponent(roomKey)}&select=updated_at&limit=1`,
-        {
-          headers: {
-            apikey: key,
-            Authorization: `Bearer ${key}`,
-          },
-          signal: AbortSignal.timeout(1800),
-        }
-      );
-      if (!headRes.ok) return null;
-      const rows = (await headRes.json().catch(() => null)) as Array<{ updated_at?: string }> | null;
-      const rowUpdatedStr = rows?.[0]?.updated_at;
-      const rowUpdatedMs = rowUpdatedStr ? Date.parse(rowUpdatedStr) : 0;
-      if (!rowUpdatedMs || rowUpdatedMs <= knownUpdatedAtMs) {
-        return null;
-      }
-    }
-
-    const res = await fetch(
-      `${url}/rest/v1/live_scoreboards?match_id=eq.${encodeURIComponent(roomKey)}&select=data,updated_at&limit=1`,
-      {
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-        },
-        signal: AbortSignal.timeout(2200),
-      }
-    );
+    const res = await fetch(target.url, { signal: AbortSignal.timeout(2200) });
     if (!res.ok) return null;
-    const rows = (await res.json().catch(() => null)) as Array<{
-      data?: Record<string, unknown>;
-      updated_at?: string;
-    }> | null;
-    const row = rows?.[0];
-    if (!row?.data || typeof row.data !== 'object') return null;
-    const rowTs = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
-    const snapTs = Number(row.data.updatedAt) || 0;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!data || typeof data !== 'object') return null;
+    const snapTs = Number(data.updatedAt) || 0;
+    if (knownUpdatedAtMs > 0 && (!snapTs || snapTs <= knownUpdatedAtMs)) {
+      return null;
+    }
     return {
-      ...row.data,
+      ...data,
       roomId: roomKey,
-      updatedAt: Math.max(snapTs, rowTs) || Date.now(),
+      updatedAt: snapTs || Date.now(),
     };
   } catch {
     return null;
@@ -525,28 +494,188 @@ async function upsertSupabaseLiveSnapshotForWorker(
   snapshot: Record<string, unknown> | null
 ): Promise<void> {
   if (!snapshot || typeof snapshot !== 'object') return;
-  const { url, key } = getWorkerSupabaseConfig(env);
+  const safeRoom = sanitizeRtdbWorkerKey(roomKey);
+  const target = await buildRtdbRestUrlEdge(env, `workerLiveBridge/${encodeURIComponent(safeRoom)}`);
+  if (!target) return;
   const ts = Number(snapshot.updatedAt) || Date.now();
   try {
-    await fetch(`${url}/rest/v1/live_scoreboards?on_conflict=match_id`, {
-      method: 'POST',
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      },
+    await fetch(target.url, {
+      method: 'PUT',
+      headers: target.headers,
       body: JSON.stringify({
-        match_id: roomKey,
-        sport: 'cricket',
-        data: snapshot,
-        updated_at: new Date(ts).toISOString(),
+        ...snapshot,
+        roomId: roomKey,
+        updatedAt: ts,
       }),
       signal: AbortSignal.timeout(2500),
     });
   } catch {
-    // Non-fatal background cross-PoP bridge write
+    // Non-fatal background cross-PoP bridge write to Firebase RTDB
   }
+}
+
+interface WorkerTournamentCodeRecord {
+  code: string;
+  duration_days: number;
+  price_per_day_inr: number;
+  total_price_inr: number;
+  assigned_customer_id: string | null;
+  customer_label: string;
+  status: 'ACTIVE' | 'REDEEMED' | 'USED' | 'REVOKED';
+  created_by: string;
+  created_at: string;
+  redeemed_by_customer_id: string | null;
+  redeemed_by_name: string | null;
+  redeemed_at: string | null;
+  consumed_tournament_id: string | null;
+  consumed_tournament_name: string | null;
+  consumed_dates: string[] | null;
+  consumed_at: string | null;
+  revoked_at: string | null;
+  updated_at: string;
+  expires_at?: string | null;
+  is_expired?: boolean;
+  remaining_days?: number;
+  tournaments_created_count?: number;
+  created_tournaments?: { id: string; name: string; dates: string[]; created_at: string }[];
+}
+
+const memoryTournamentCodes = new Map<string, WorkerTournamentCodeRecord>();
+
+function decorateWorkerTournamentCode(
+  rec: WorkerTournamentCodeRecord
+): WorkerTournamentCodeRecord {
+  const nowMs = Date.now();
+  const expMs = rec.expires_at ? Date.parse(rec.expires_at) : NaN;
+  const isExpired = Number.isFinite(expMs) && nowMs >= expMs;
+  const remainingDays = Number.isFinite(expMs)
+    ? Math.max(0, Math.ceil((expMs - nowMs) / 86_400_000))
+    : rec.duration_days;
+  const list = Array.isArray(rec.created_tournaments) ? rec.created_tournaments : [];
+  return {
+    ...rec,
+    created_tournaments: list,
+    tournaments_created_count: list.length,
+    is_expired: isExpired,
+    remaining_days: isExpired ? 0 : remainingDays,
+  };
+}
+
+async function loadAllTournamentCodesWorker(
+  env: WorkerEnv
+): Promise<Map<string, WorkerTournamentCodeRecord>> {
+  const map = new Map<string, WorkerTournamentCodeRecord>(memoryTournamentCodes);
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      const kvData = (await env.THEME_UNLOCKS_KV.get(TOURNAMENT_CODES_KV_KEY, 'json')) as
+        | Record<string, WorkerTournamentCodeRecord>
+        | null;
+      if (kvData && typeof kvData === 'object') {
+        for (const [k, v] of Object.entries(kvData)) {
+          if (v && v.code) map.set(k.toUpperCase(), v);
+        }
+      }
+    } catch {
+      // Non-fatal KV fallback
+    }
+  }
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, 'tournamentCodes');
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const raw = (await res.json().catch(() => null)) as
+          | Record<string, WorkerTournamentCodeRecord>
+          | null;
+        if (raw && typeof raw === 'object') {
+          for (const [k, v] of Object.entries(raw)) {
+            if (v && v.code) {
+              const codeKey = v.code.toUpperCase();
+              map.set(codeKey, v);
+              memoryTournamentCodes.set(codeKey, v);
+            } else if (k && v && typeof v === 'object') {
+              const codeKey = k.toUpperCase();
+              map.set(codeKey, { ...(v as WorkerTournamentCodeRecord), code: codeKey });
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal RTDB fallback
+    }
+  }
+  return map;
+}
+
+async function persistTournamentCodeWorker(
+  env: WorkerEnv,
+  rec: WorkerTournamentCodeRecord
+): Promise<boolean> {
+  const codeKey = rec.code.toUpperCase();
+  memoryTournamentCodes.set(codeKey, rec);
+
+  let savedRemote = false;
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `tournamentCodes/${encodeURIComponent(sanitizeRtdbWorkerKey(codeKey))}`
+  );
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, {
+        method: 'PUT',
+        headers: rtdbTarget.headers,
+        body: JSON.stringify(rec),
+        signal: AbortSignal.timeout(3500),
+      });
+      savedRemote = res.ok;
+    } catch {
+      savedRemote = false;
+    }
+  }
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      const snapshotObj: Record<string, WorkerTournamentCodeRecord> = {};
+      for (const [k, v] of memoryTournamentCodes.entries()) {
+        snapshotObj[k] = v;
+      }
+      await env.THEME_UNLOCKS_KV.put(TOURNAMENT_CODES_KV_KEY, JSON.stringify(snapshotObj));
+      savedRemote = true;
+    } catch {
+      // Non-fatal
+    }
+  }
+  return savedRemote;
+}
+
+function generateWorkerUnlockCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let part1 = '';
+  let part2 = '';
+  for (let i = 0; i < 4; i += 1) {
+    part1 += alphabet[bytes[i] % alphabet.length];
+    part2 += alphabet[bytes[i + 4] % alphabet.length];
+  }
+  return `TRN-${part1}-${part2}`;
+}
+
+async function resolveWorkerCustomer(
+  request: Request,
+  env: WorkerEnv
+): Promise<{ customerId: string; customerName: string } | null> {
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const candidate = extractBearer(request) || cookies[CUSTOMER_SESSION_COOKIE] || '';
+  if (!candidate) return null;
+  const verified = await verifySignedToken(env, candidate, 'customer_session');
+  if (!verified.valid || !verified.payload) return null;
+  const customerId = String(verified.payload.uid || verified.payload.loginId || '').trim();
+  if (!customerId) return null;
+  return {
+    customerId: customerId.toUpperCase(),
+    customerName: String(verified.payload.assignedUser || customerId),
+  };
 }
 
 async function loadLiveSyncRoom(
@@ -1285,6 +1414,253 @@ async function handleApiRequest(
     headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
     headers.append('Set-Cookie', buildSessionCookie(OWNER_ADMIN_COOKIE, '', 0, isHttps));
     return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+  }
+
+  // 4B. Persistent Tournament Unlock Codes (Firebase RTDB REST + KV cache; survives redeploys)
+  if (path === '/api/admin/tournament-codes' && method === 'GET') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const map = await loadAllTournamentCodesWorker(env);
+    const list = Array.from(map.values())
+      .map(decorateWorkerTournamentCode)
+      .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+    return jsonResponse({ ok: true, codes: list });
+  }
+
+  if (path === '/api/admin/tournament-codes/generate' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const durationDays = Math.max(
+      1,
+      Math.min(365, Math.floor(Number(body?.durationDays) || 1))
+    );
+    const assignedCustomerId =
+      typeof body?.assignedCustomerId === 'string' && body.assignedCustomerId.trim()
+        ? body.assignedCustomerId.trim().toUpperCase().slice(0, 64)
+        : null;
+    const customerLabel =
+      typeof body?.customerLabel === 'string'
+        ? body.customerLabel.trim().slice(0, 120)
+        : '';
+
+    const code = generateWorkerUnlockCode();
+    const nowIso = new Date().toISOString();
+    const record: WorkerTournamentCodeRecord = {
+      code,
+      duration_days: durationDays,
+      price_per_day_inr: TOURNAMENT_PRICE_PER_DAY_INR,
+      total_price_inr: durationDays * TOURNAMENT_PRICE_PER_DAY_INR,
+      assigned_customer_id: assignedCustomerId,
+      customer_label: customerLabel,
+      status: 'ACTIVE',
+      created_by: 'owner_admin',
+      created_at: nowIso,
+      redeemed_by_customer_id: null,
+      redeemed_by_name: null,
+      redeemed_at: null,
+      consumed_tournament_id: null,
+      consumed_tournament_name: null,
+      consumed_dates: null,
+      consumed_at: null,
+      revoked_at: null,
+      updated_at: nowIso,
+      expires_at: null,
+      created_tournaments: [],
+      tournaments_created_count: 0,
+    };
+    await persistTournamentCodeWorker(env, record);
+    return jsonResponse({ ok: true, codeRecord: decorateWorkerTournamentCode(record) }, 201);
+  }
+
+  if (path === '/api/admin/tournament-codes/revoke' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const code = String(body?.code || '').trim().toUpperCase();
+    const map = await loadAllTournamentCodesWorker(env);
+    const existing = map.get(code);
+    if (!existing) {
+      return jsonResponse({ ok: false, error: 'Tournament Unlock Code not found.' }, 404);
+    }
+    const nowIso = new Date().toISOString();
+    const updated: WorkerTournamentCodeRecord = {
+      ...existing,
+      status: 'REVOKED',
+      revoked_at: nowIso,
+      updated_at: nowIso,
+    };
+    await persistTournamentCodeWorker(env, updated);
+    return jsonResponse({ ok: true, codeRecord: decorateWorkerTournamentCode(updated) });
+  }
+
+  if (path === '/api/tournaments/unlock/status' && method === 'GET') {
+    const customer = await resolveWorkerCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        {
+          ok: false,
+          authenticated: false,
+          pricePerDayInr: TOURNAMENT_PRICE_PER_DAY_INR,
+          activePasses: [],
+          usedPasses: [],
+          error: 'Customer authentication required.',
+        },
+        401
+      );
+    }
+    const map = await loadAllTournamentCodesWorker(env);
+    const mine = Array.from(map.values())
+      .filter(
+        (r) => r.redeemed_by_customer_id?.toUpperCase() === customer.customerId
+      )
+      .map(decorateWorkerTournamentCode);
+    const activePasses = mine.filter(
+      (r) => r.status !== 'REVOKED' && !r.is_expired && (r.status === 'REDEEMED' || r.status === 'USED')
+    );
+    const usedPasses = mine.filter((r) => r.status === 'REVOKED' || r.is_expired);
+    return jsonResponse({
+      ok: true,
+      authenticated: true,
+      customerId: customer.customerId,
+      pricePerDayInr: TOURNAMENT_PRICE_PER_DAY_INR,
+      activePasses,
+      usedPasses,
+    });
+  }
+
+  if (path === '/api/tournaments/unlock/redeem' && method === 'POST') {
+    const customer = await resolveWorkerCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        { ok: false, error: 'Please sign in again to redeem a Tournament Unlock Code.' },
+        401
+      );
+    }
+    const body = await readJsonBody(request);
+    const code = String(body?.code || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, '')
+      .slice(0, 40);
+    if (!code) {
+      return jsonResponse({ ok: false, error: 'Please enter a valid Tournament Unlock Code.' }, 400);
+    }
+    const map = await loadAllTournamentCodesWorker(env);
+    const existing = map.get(code);
+    if (!existing) {
+      return jsonResponse({ ok: false, error: 'Invalid Tournament Unlock Code.' }, 404);
+    }
+    if (existing.status === 'REVOKED') {
+      return jsonResponse({ ok: false, error: 'This code has been revoked by Admin.' }, 403);
+    }
+    if (
+      existing.assigned_customer_id &&
+      existing.assigned_customer_id.toUpperCase() !== customer.customerId
+    ) {
+      return jsonResponse(
+        { ok: false, error: `This code is locked to ${existing.assigned_customer_id}.` },
+        403
+      );
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    let saved: WorkerTournamentCodeRecord;
+    if (existing.status === 'REDEEMED' || existing.status === 'USED') {
+      if (existing.redeemed_by_customer_id?.toUpperCase() !== customer.customerId) {
+        return jsonResponse(
+          { ok: false, error: 'This code has already been redeemed by another account.' },
+          409
+        );
+      }
+      const decoratedExisting = decorateWorkerTournamentCode(existing);
+      if (decoratedExisting.is_expired) {
+        return jsonResponse({ ok: false, error: 'This Tournament Unlock Code has expired.' }, 403);
+      }
+      saved = existing;
+    } else {
+      saved = {
+        ...existing,
+        status: 'REDEEMED',
+        redeemed_by_customer_id: customer.customerId,
+        redeemed_by_name: customer.customerName,
+        redeemed_at: nowIso,
+        expires_at: new Date(nowMs + existing.duration_days * 86_400_000).toISOString(),
+        updated_at: nowIso,
+      };
+      await persistTournamentCodeWorker(env, saved);
+    }
+    const allMine = Array.from((await loadAllTournamentCodesWorker(env)).values())
+      .filter((r) => r.redeemed_by_customer_id?.toUpperCase() === customer.customerId)
+      .map(decorateWorkerTournamentCode);
+    return jsonResponse({
+      ok: true,
+      pricePerDayInr: TOURNAMENT_PRICE_PER_DAY_INR,
+      pass: decorateWorkerTournamentCode(saved),
+      activePasses: allMine.filter((r) => r.status !== 'REVOKED' && !r.is_expired),
+      usedPasses: allMine.filter((r) => r.status === 'REVOKED' || r.is_expired),
+    });
+  }
+
+  if (path === '/api/tournaments/unlock/consume' && method === 'POST') {
+    const customer = await resolveWorkerCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        { ok: false, error: 'Please sign in again to create a tournament.' },
+        401
+      );
+    }
+    const body = await readJsonBody(request);
+    const code = String(body?.code || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 40);
+    const tournamentId = String(body?.tournamentId || '').trim().slice(0, 128);
+    const tournamentName = String(body?.tournamentName || '').trim().slice(0, 160);
+    const selectedDates = Array.isArray(body?.selectedDates)
+      ? (body.selectedDates as string[]).slice(0, 60)
+      : [];
+    const map = await loadAllTournamentCodesWorker(env);
+    const existing = map.get(code);
+    if (!existing) {
+      return jsonResponse({ ok: false, error: 'Tournament Unlock Code not found.' }, 404);
+    }
+    if (existing.status === 'REVOKED') {
+      return jsonResponse({ ok: false, error: 'This code was revoked by Admin.' }, 403);
+    }
+    if (existing.redeemed_by_customer_id?.toUpperCase() !== customer.customerId) {
+      return jsonResponse({ ok: false, error: 'This code belongs to another account.' }, 403);
+    }
+    const decorated = decorateWorkerTournamentCode(existing);
+    if (decorated.is_expired) {
+      return jsonResponse({ ok: false, error: 'This Tournament Unlock Pass has expired.' }, 403);
+    }
+    const nowIso = new Date().toISOString();
+    const prevList = Array.isArray(existing.created_tournaments)
+      ? existing.created_tournaments
+      : [];
+    const nextList = prevList.some((x) => x.id === tournamentId)
+      ? prevList
+      : [...prevList, { id: tournamentId, name: tournamentName, dates: selectedDates, created_at: nowIso }];
+    const updated: WorkerTournamentCodeRecord = {
+      ...existing,
+      consumed_tournament_id: tournamentId,
+      consumed_tournament_name: tournamentName,
+      consumed_dates: selectedDates,
+      consumed_at: nowIso,
+      created_tournaments: nextList,
+      tournaments_created_count: nextList.length,
+      updated_at: nowIso,
+    };
+    await persistTournamentCodeWorker(env, updated);
+    const allMine = Array.from((await loadAllTournamentCodesWorker(env)).values())
+      .filter((r) => r.redeemed_by_customer_id?.toUpperCase() === customer.customerId)
+      .map(decorateWorkerTournamentCode);
+    return jsonResponse({
+      ok: true,
+      pass: decorateWorkerTournamentCode(updated),
+      activePasses: allMine.filter((r) => r.status !== 'REVOKED' && !r.is_expired),
+      usedPasses: allMine.filter((r) => r.status === 'REVOKED' || r.is_expired),
+    });
   }
 
   // 5. Real-Time Live Scoreboard Sync Hub (`/api/live-sync/:roomId`)

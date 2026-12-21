@@ -1,4 +1,11 @@
 import {
+  get as rtdbGet,
+  ref as rtdbRef,
+  remove as rtdbRemove,
+  set as rtdbSet,
+  update as rtdbUpdate,
+} from 'firebase/database';
+import {
   collection,
   deleteDoc,
   doc,
@@ -7,12 +14,9 @@ import {
   limit,
   orderBy,
   query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
   type Timestamp,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType, rtdb } from '../firebase';
 
 export const ACCESS_ACCOUNTS_COLLECTION = 'accessAccounts';
 const PBKDF2_ITERATIONS = 100000;
@@ -24,8 +28,8 @@ export interface FirebaseAccessAccount {
   passwordSalt: string;
   passwordHash: string;
   createdByUid: string;
-  createdAt?: Timestamp | null;
-  updatedAt?: Timestamp | null;
+  createdAt?: Timestamp | number | null;
+  updatedAt?: Timestamp | number | null;
 }
 
 export function normalizeAccessAccountId(raw: string): string {
@@ -97,39 +101,74 @@ export async function verifyPasswordAgainstFirebaseAccount(
   }
 }
 
+function normalizeRecord(raw: Partial<FirebaseAccessAccount>, fallbackId: string): FirebaseAccessAccount | null {
+  if (typeof raw.passwordSalt !== 'string' || typeof raw.passwordHash !== 'string') {
+    return null;
+  }
+  return {
+    accessId: typeof raw.accessId === 'string' && raw.accessId ? raw.accessId : fallbackId,
+    label: typeof raw.label === 'string' ? raw.label : '',
+    isActive: raw.isActive === true,
+    passwordSalt: raw.passwordSalt,
+    passwordHash: raw.passwordHash,
+    createdByUid: typeof raw.createdByUid === 'string' ? raw.createdByUid : '',
+    createdAt: (raw.createdAt as Timestamp | number | undefined) ?? null,
+    updatedAt: (raw.updatedAt as Timestamp | number | undefined) ?? null,
+  };
+}
+
+/**
+ * Primary read from Firebase Realtime Database (`accessAccounts/{accessId}`),
+ * with graceful fallback read from legacy Firestore records so existing logins never break.
+ */
 export async function getFirebaseAccessAccountById(
   rawAccessId: string
 ): Promise<FirebaseAccessAccount | null> {
   const accessId = normalizeAccessAccountId(rawAccessId);
   if (accessId.length < 3) return null;
+
+  // 1. Primary: Firebase Realtime Database
+  try {
+    const snap = await rtdbGet(rtdbRef(rtdb, `${ACCESS_ACCOUNTS_COLLECTION}/${accessId}`));
+    if (snap.exists()) {
+      const normalized = normalizeRecord(snap.val() as Partial<FirebaseAccessAccount>, accessId);
+      if (normalized) return normalized;
+    }
+  } catch {
+    // Fall through to legacy Firestore read
+  }
+
+  // 2. Migration fallback: Legacy Firestore record
   const path = `${ACCESS_ACCOUNTS_COLLECTION}/${accessId}`;
   try {
     const snap = await getDoc(doc(db, ACCESS_ACCOUNTS_COLLECTION, accessId));
     if (!snap.exists()) return null;
-    const data = snap.data() as Partial<FirebaseAccessAccount>;
-    if (
-      typeof data.accessId !== 'string' ||
-      typeof data.passwordSalt !== 'string' ||
-      typeof data.passwordHash !== 'string'
-    ) {
-      return null;
-    }
-    return {
-      accessId: data.accessId,
-      label: typeof data.label === 'string' ? data.label : '',
-      isActive: data.isActive === true,
-      passwordSalt: data.passwordSalt,
-      passwordHash: data.passwordHash,
-      createdByUid: typeof data.createdByUid === 'string' ? data.createdByUid : '',
-      createdAt: (data.createdAt as Timestamp | undefined) ?? null,
-      updatedAt: (data.updatedAt as Timestamp | undefined) ?? null,
-    };
+    return normalizeRecord(snap.data() as Partial<FirebaseAccessAccount>, accessId);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
   }
 }
 
 export async function listFirebaseAccessAccounts(): Promise<FirebaseAccessAccount[]> {
+  const merged = new Map<string, FirebaseAccessAccount>();
+
+  // 1. Primary: Firebase Realtime Database
+  let rtdbErr: unknown = null;
+  try {
+    const snap = await rtdbGet(rtdbRef(rtdb, ACCESS_ACCOUNTS_COLLECTION));
+    if (snap.exists()) {
+      const raw = snap.val() as Record<string, Partial<FirebaseAccessAccount>>;
+      for (const [id, data] of Object.entries(raw)) {
+        if (!data || typeof data !== 'object') continue;
+        const normalized = normalizeRecord(data, id);
+        if (normalized) merged.set(normalized.accessId, normalized);
+      }
+    }
+  } catch (err) {
+    rtdbErr = err;
+  }
+
+  // 2. Merge any legacy Firestore records not yet migrated to RTDB
   try {
     const q = query(
       collection(db, ACCESS_ACCOUNTS_COLLECTION),
@@ -137,22 +176,27 @@ export async function listFirebaseAccessAccounts(): Promise<FirebaseAccessAccoun
       limit(200)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data() as Partial<FirebaseAccessAccount>;
-      return {
-        accessId: typeof data.accessId === 'string' ? data.accessId : d.id,
-        label: typeof data.label === 'string' ? data.label : '',
-        isActive: data.isActive === true,
-        passwordSalt: typeof data.passwordSalt === 'string' ? data.passwordSalt : '',
-        passwordHash: typeof data.passwordHash === 'string' ? data.passwordHash : '',
-        createdByUid: typeof data.createdByUid === 'string' ? data.createdByUid : '',
-        createdAt: (data.createdAt as Timestamp | undefined) ?? null,
-        updatedAt: (data.updatedAt as Timestamp | undefined) ?? null,
-      };
-    });
+    for (const d of snap.docs) {
+      const normalized = normalizeRecord(d.data() as Partial<FirebaseAccessAccount>, d.id);
+      if (normalized && !merged.has(normalized.accessId)) {
+        merged.set(normalized.accessId, normalized);
+      }
+    }
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, ACCESS_ACCOUNTS_COLLECTION);
+    if (merged.size === 0 && rtdbErr) {
+      handleFirestoreError(err, OperationType.LIST, ACCESS_ACCOUNTS_COLLECTION);
+    }
   }
+
+  const getTs = (val: FirebaseAccessAccount['createdAt']): number => {
+    if (typeof val === 'number') return val;
+    if (val && typeof val === 'object' && 'toMillis' in val && typeof val.toMillis === 'function') {
+      return val.toMillis();
+    }
+    return 0;
+  };
+
+  return Array.from(merged.values()).sort((a, b) => getTs(b.createdAt) - getTs(a.createdAt));
 }
 
 export async function createFirebaseAccessAccount(input: {
@@ -176,42 +220,29 @@ export async function createFirebaseAccessAccount(input: {
     throw new Error('Password must be at least 4 characters.');
   }
 
-  const docRef = doc(db, ACCESS_ACCOUNTS_COLLECTION, accessId);
-  const path = `${ACCESS_ACCOUNTS_COLLECTION}/${accessId}`;
-  try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
-      throw new Error(`Access ID "${accessId}" already exists. Use Reset Password or pick another ID.`);
-    }
-
-    const passwordSalt = generateSaltHex(16);
-    const passwordHash = await hashPasswordPbkdf2(password, passwordSalt);
-
-    await setDoc(docRef, {
-      accessId,
-      label: label || 'Client Access',
-      isActive: true,
-      passwordSalt,
-      passwordHash,
-      createdByUid: currentUser.uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    return {
-      accessId,
-      label: label || 'Client Access',
-      isActive: true,
-      passwordSalt,
-      passwordHash,
-      createdByUid: currentUser.uid,
-    };
-  } catch (err) {
-    if (err instanceof Error && err.message.includes('already exists')) {
-      throw err;
-    }
-    handleFirestoreError(err, OperationType.CREATE, path);
+  const targetRef = rtdbRef(rtdb, `${ACCESS_ACCOUNTS_COLLECTION}/${accessId}`);
+  const existingSnap = await rtdbGet(targetRef).catch(() => null);
+  if (existingSnap?.exists()) {
+    throw new Error(`Access ID "${accessId}" already exists. Use Reset Password or pick another ID.`);
   }
+
+  const passwordSalt = generateSaltHex(16);
+  const passwordHash = await hashPasswordPbkdf2(password, passwordSalt);
+  const now = Date.now();
+
+  const record: FirebaseAccessAccount = {
+    accessId,
+    label: label || 'Client Access',
+    isActive: true,
+    passwordSalt,
+    passwordHash,
+    createdByUid: currentUser.uid,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await rtdbSet(targetRef, record);
+  return record;
 }
 
 export async function toggleFirebaseAccessAccount(
@@ -219,15 +250,10 @@ export async function toggleFirebaseAccessAccount(
   nextActive: boolean
 ): Promise<void> {
   const cleanId = normalizeAccessAccountId(accessId);
-  const path = `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`;
-  try {
-    await updateDoc(doc(db, ACCESS_ACCOUNTS_COLLECTION, cleanId), {
-      isActive: nextActive,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  await rtdbUpdate(rtdbRef(rtdb, `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`), {
+    isActive: nextActive,
+    updatedAt: Date.now(),
+  });
 }
 
 export async function resetFirebaseAccessAccountPassword(
@@ -239,27 +265,19 @@ export async function resetFirebaseAccessAccountPassword(
   if (cleanPass.length < 4) {
     throw new Error('New password must be at least 4 characters.');
   }
-  const path = `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`;
-  try {
-    const passwordSalt = generateSaltHex(16);
-    const passwordHash = await hashPasswordPbkdf2(cleanPass, passwordSalt);
-    await updateDoc(doc(db, ACCESS_ACCOUNTS_COLLECTION, cleanId), {
-      passwordSalt,
-      passwordHash,
-      isActive: true,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  const passwordSalt = generateSaltHex(16);
+  const passwordHash = await hashPasswordPbkdf2(cleanPass, passwordSalt);
+  await rtdbUpdate(rtdbRef(rtdb, `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`), {
+    passwordSalt,
+    passwordHash,
+    isActive: true,
+    updatedAt: Date.now(),
+  });
 }
 
 export async function deleteFirebaseAccessAccount(accessId: string): Promise<void> {
   const cleanId = normalizeAccessAccountId(accessId);
-  const path = `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`;
-  try {
-    await deleteDoc(doc(db, ACCESS_ACCOUNTS_COLLECTION, cleanId));
-  } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
-  }
+  await rtdbRemove(rtdbRef(rtdb, `${ACCESS_ACCOUNTS_COLLECTION}/${cleanId}`)).catch(() => {});
+  // Also clean up any legacy Firestore copy quietly
+  await deleteDoc(doc(db, ACCESS_ACCOUNTS_COLLECTION, cleanId)).catch(() => {});
 }

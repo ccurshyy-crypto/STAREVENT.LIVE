@@ -1,0 +1,104 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "admins": {
+      ".read": false,
+      ".write": false,
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
+    },
+    "users": {
+      ".read": false,
+      ".write": false,
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).exists())",
+        ".write": "auth != null && (auth.uid === $uid || root.child('admins').child(auth.uid).exists())",
+        "profile": {
+          ".validate": "!newData.hasChild('password') && !newData.hasChild('role') && !newData.hasChild('isAdmin')"
+        },
+        "tournaments": {
+          ".indexOn": ["status", "createdAt", "isActive"]
+        },
+        "matches": {
+          ".indexOn": ["tournamentId", "status", "createdAt"]
+        },
+        "matchSummaries": {
+          ".indexOn": ["tournamentId", "status", "updatedAt"]
+        },
+        "players": {
+          ".indexOn": ["teamId", "name"]
+        }
+      }
+    },
+    "tournamentCodes": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".indexOn": ["created_at", "status", "redeemed_by_customer_id"],
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (root.child('admins').child(auth.uid).exists() || (data.exists() && newData.exists() && data.child('status').val() !== 'REVOKED' && newData.child('code').val() === data.child('code').val() && newData.child('duration_days').val() === data.child('duration_days').val() && newData.child('created_at').val() === data.child('created_at').val() && newData.child('price_per_day_inr').val() === data.child('price_per_day_inr').val() && newData.child('total_price_inr').val() === data.child('total_price_inr').val() && (data.child('status').val() === 'ACTIVE' && newData.child('status').val() === 'REDEEMED' || data.child('status').val() === 'REDEEMED' && newData.child('status').val() === 'REDEEMED' && newData.child('redeemed_by_customer_id').val() === data.child('redeemed_by_customer_id').val())))",
+        ".validate": "newData.hasChildren(['code', 'duration_days', 'price_per_day_inr', 'total_price_inr', 'status', 'created_at']) && newData.child('duration_days').isNumber() && newData.child('duration_days').val() >= 1 && newData.child('duration_days').val() <= 365 && newData.child('total_price_inr').val() === newData.child('duration_days').val() * newData.child('price_per_day_inr').val() && (newData.child('status').val() === 'ACTIVE' || newData.child('status').val() === 'REDEEMED' || newData.child('status').val() === 'USED' || newData.child('status').val() === 'REVOKED')"
+      }
+    },
+    "accessAccounts": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).exists()",
+      ".indexOn": ["createdAt", "isActive"],
+      "$accessId": {
+        ".read": true,
+        ".write": "auth != null && root.child('admins').child(auth.uid).exists()",
+        ".validate": "newData.hasChildren(['accessId', 'isActive', 'passwordSalt', 'passwordHash']) && !newData.hasChild('password') && newData.child('passwordSalt').isString() && newData.child('passwordHash').isString() && newData.child('passwordSalt').val().length >= 16 && newData.child('passwordHash').val().length >= 32"
+      }
+    },
+    "liveRooms": {
+      ".read": false,
+      ".write": false,
+      "$roomId": {
+        "active": {
+          ".read": true,
+          ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid || root.child('admins').child(auth.uid).exists())"
+        }
+      }
+    },
+    "liveMatches": {
+      ".read": false,
+      ".write": false,
+      "$roomId": {
+        ".read": false,
+        "$matchId": {
+          ".read": true,
+          ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid || root.child('admins').child(auth.uid).exists())"
+        }
+      }
+    },
+    "liveKabaddi": {
+      ".read": false,
+      ".write": false,
+      "$roomId": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid || root.child('admins').child(auth.uid).exists())"
+      }
+    },
+    "liveAuctions": {
+      ".read": false,
+      ".write": false,
+      "$roomId": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || data.child('ownerUid').val() === auth.uid || root.child('admins').child(auth.uid).exists())"
+      }
+    },
+    "userThemeUnlocks": {
+      ".read": false,
+      ".write": false,
+      "$userId": {
+        ".read": true,
+        ".write": false
+      }
+    },
+    "workerLiveBridge": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}
