@@ -111,7 +111,7 @@ export function PartnerAdSection({ lang: _lang }: PartnerAdSectionProps) {
     <section
       id="featured-advertisement"
       aria-label="Advertise"
-      className="py-10 sm:py-16 lg:py-20 border-b border-orange-200/80 bg-[#FFFBF7]"
+      className="py-10 sm:py-16 lg:py-20 border-b border-orange-200/70 bg-transparent"
       onMouseEnter={handleDesktopMouseEnter}
       onMouseLeave={() => setIsPaused(false)}
     >

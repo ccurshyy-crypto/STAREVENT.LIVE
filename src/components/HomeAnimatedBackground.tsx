@@ -14,29 +14,38 @@ export function HomeAnimatedBackground({
     return (
       <div
         aria-hidden="true"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-white [contain:strict]"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#120A08] [contain:strict]"
       >
-        {/* 1. Crisp White Canvas with Soft Sunlit Orange Wash */}
+        {/* 1. Uploaded Star Event Live Poster — Blurred Cinematic Backdrop */}
+        <img
+          src="/assets/aistudio/Star_Event_Live_Promotional_Poster_242c80e0.png"
+          alt=""
+          loading="eager"
+          decoding="async"
+          className="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-[14px] sm:blur-[18px] opacity-65 transform-gpu will-change-transform"
+        />
+
+        {/* 2. Soft Translucent Warm White & Orange Veil for Crisp Card/Text Contrast */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 92% 42% at 50% -4%, rgba(255, 140, 0, 0.14) 0%, rgba(255, 184, 77, 0.08) 38%, rgba(255, 255, 255, 0) 75%), radial-gradient(ellipse 60% 42% at 92% 24%, rgba(234, 88, 12, 0.07) 0%, rgba(255, 255, 255, 0) 68%), radial-gradient(ellipse 64% 48% at 8% 76%, rgba(251, 146, 60, 0.08) 0%, rgba(255, 255, 255, 0) 70%), linear-gradient(180deg, #FFFBF7 0%, #FFFFFF 36%, #FFFDFB 74%, #FFF7ED 100%)',
+              'radial-gradient(ellipse 92% 45% at 50% -4%, rgba(255, 140, 0, 0.22) 0%, rgba(255, 247, 237, 0.56) 44%, rgba(255, 255, 255, 0.62) 100%), linear-gradient(180deg, rgba(255, 251, 247, 0.54) 0%, rgba(255, 255, 255, 0.60) 45%, rgba(255, 247, 237, 0.64) 100%)',
           }}
         />
 
-        {/* 2. Subtle Warm Orange Halftone Dot Texture */}
+        {/* 3. Subtle Warm Orange Halftone Dot Texture */}
         <div
-          className="absolute inset-0 opacity-[0.22]"
+          className="absolute inset-0 opacity-[0.14]"
           style={{
             backgroundImage:
-              'radial-gradient(circle at center, rgba(234, 88, 12, 0.18) 1.1px, transparent 1.4px)',
+              'radial-gradient(circle at center, rgba(234, 88, 12, 0.22) 1.1px, transparent 1.4px)',
             backgroundSize: '26px 26px',
           }}
         />
 
-        {/* 3. Subtle Geometric Warm Orange Diamond Lattice */}
-        <div className="absolute inset-0 opacity-[0.07]">
+        {/* 4. Subtle Geometric Warm Orange Diamond Lattice */}
+        <div className="absolute inset-0 opacity-[0.05]">
           <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <pattern

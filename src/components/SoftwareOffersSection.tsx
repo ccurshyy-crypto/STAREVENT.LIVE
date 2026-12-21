@@ -131,7 +131,7 @@ export function SoftwareOffersSection({ lang }: SoftwareOffersSectionProps) {
     <section
       id="software-offers"
       aria-labelledby="software-offers-heading"
-      className="relative py-10 sm:py-14 border-b border-orange-200/80 bg-white"
+      className="relative py-10 sm:py-14 border-b border-orange-200/70 bg-transparent"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Highlighted Section Header */}

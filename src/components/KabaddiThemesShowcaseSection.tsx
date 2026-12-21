@@ -743,7 +743,7 @@ export function KabaddiThemesShowcaseSection({
     <section
       id="kabaddi-themes"
       aria-labelledby="kabaddi-themes-heading"
-      className="relative py-10 sm:py-14 border-b border-orange-200/80 bg-[#FFFBF7]"
+      className="relative py-10 sm:py-14 border-b border-orange-200/70 bg-transparent"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8">
         {/* Section Banner Header */}

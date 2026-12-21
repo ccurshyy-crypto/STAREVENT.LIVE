@@ -11,7 +11,7 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
   const [bannerError, setBannerError] = useState(false);
 
   return (
-    <section id="hero" className="relative pt-4 pb-10 sm:pt-8 sm:pb-16 lg:pb-20 border-b border-orange-200/80 bg-white">
+    <section id="hero" className="relative pt-4 pb-10 sm:pt-8 sm:pb-16 lg:pb-20 border-b border-orange-200/70 bg-transparent">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-9">
         {/* Top Studio Ribbon */}
         <div className="relative overflow-hidden rounded-2xl border border-orange-200 studio-strip-animated-bg px-3 sm:px-6 py-3 sm:py-4 shadow-[0_10px_28px_rgba(234,88,12,0.10)]">

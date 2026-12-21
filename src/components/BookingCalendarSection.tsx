@@ -302,7 +302,7 @@ export function BookingCalendarSection({
     <section
       id="booking-calendar"
       aria-labelledby="booking-date-heading"
-      className="relative pt-8 pb-11 sm:pt-12 sm:pb-16 border-b border-orange-200/80 bg-[#FFFBF7]"
+      className="relative pt-8 pb-11 sm:pt-12 sm:pb-16 border-b border-orange-200/70 bg-transparent"
     >
       <div className="max-w-5xl mx-auto px-3 sm:px-6 lg:px-8 space-y-5 sm:space-y-6">
         {/* Prominent Heading */}
