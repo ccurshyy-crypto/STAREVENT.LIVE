@@ -41,16 +41,16 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
               />
             </div>
 
-            <div className="mt-2.5 pt-2 w-full border-t border-orange-200/80 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 gap-y-1.5 text-[11px] sm:text-sm text-slate-700">
-              <span className="font-mono font-bold text-slate-900">{STUDIO_CONTACT.domain}</span>
+            <div className="mt-2.5 pt-2 w-full border-t border-orange-200/35 flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-3.5 gap-y-1.5 text-[11px] sm:text-sm text-white">
+              <span className="font-mono font-bold text-white">{STUDIO_CONTACT.domain}</span>
               <span aria-hidden="true" className="text-orange-400">·</span>
               <a
                 href={STUDIO_CONTACT.youtubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-slate-800 hover:text-[#EA580C] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FFB04A] transition-colors whitespace-nowrap"
               >
-                <Youtube className="w-4 h-4 text-[#EA580C] shrink-0" aria-hidden="true" />
+                <Youtube className="w-4 h-4 text-[#FF8C00] shrink-0" aria-hidden="true" />
                 <span>YouTube ({STUDIO_CONTACT.youtubeHandle})</span>
               </a>
               {STUDIO_CONTACT.instagramAccounts.map((ig) => (
@@ -60,9 +60,9 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
                     href={ig.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-semibold text-slate-800 hover:text-[#EA580C] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 font-semibold text-white hover:text-[#FFB04A] transition-colors whitespace-nowrap"
                   >
-                    <Instagram className="w-3.5 h-3.5 text-[#EA580C] shrink-0" aria-hidden="true" />
+                    <Instagram className="w-3.5 h-3.5 text-[#FF8C00] shrink-0" aria-hidden="true" />
                     <span>{ig.handle}</span>
                   </a>
                 </span>
