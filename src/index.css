@@ -3032,17 +3032,17 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   border-color: rgba(59, 130, 246, 0.24);
 }
 
-.cricket-suite-animated .text-slate-900:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-800:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.cricket-suite-animated .text-slate-900:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *):not(input):not(select):not(textarea):not(option),
+.cricket-suite-animated .text-slate-800:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *):not(input):not(select):not(textarea):not(option) {
   color: #ffffff;
 }
 
-.cricket-suite-animated .text-slate-700:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *),
-.cricket-suite-animated .text-slate-600:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.cricket-suite-animated .text-slate-700:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *):not(input):not(select):not(textarea):not(option),
+.cricket-suite-animated .text-slate-600:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *):not(input):not(select):not(textarea):not(option) {
   color: #cbd5e1;
 }
 
-.cricket-suite-animated .text-slate-500:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+.cricket-suite-animated .text-slate-500:not(.keep-light-surface):not([data-scoreboard-preview] *):not(.overlay-instant-render *):not(input):not(select):not(textarea):not(option) {
   color: #93a8cf;
 }
 
@@ -3052,6 +3052,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   background-color: #edf2fa;
   color: #0b132b;
   border-color: rgba(96, 165, 250, 0.4);
+}
+
+.cricket-suite-animated select:not([data-scoreboard-preview] *) option {
+  background-color: #ffffff;
+  color: #0b132b;
 }
 
 .cricket-suite-animated input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
