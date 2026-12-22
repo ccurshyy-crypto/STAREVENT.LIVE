@@ -101,7 +101,7 @@ export function Navbar({
         <div className="h-full w-1/2 bg-gradient-to-r from-transparent via-[#60A5FA] via-50% to-[#1A75FF] opacity-90 topbar-beam-sweep" />
       </div>
 
-      <div className="relative z-10 max-w-[1440px] mx-auto min-h-[60px] sm:min-h-[68px] py-2 px-2.5 sm:px-4 lg:px-6 xl:px-8 flex items-center justify-between gap-2 lg:gap-3">
+      <div className="relative z-10 max-w-[1440px] mx-auto min-h-[58px] sm:min-h-[68px] py-1.5 sm:py-2 px-2 sm:px-4 lg:px-6 xl:px-8 flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-3">
         {/* Zone 1: Star Event Live Brand */}
         <a
           href="/"
@@ -111,9 +111,9 @@ export function Navbar({
             setDatesActive(false);
             onNavigateHome('top');
           }}
-          className="inline-flex items-center gap-1.5 sm:gap-2.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] rounded-xl"
+          className="inline-flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] rounded-xl"
         >
-          <span className="w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-10 sm:h-10 xl:w-11 xl:h-11 rounded-full bg-[#040B29] p-[1.5px] ring-2 ring-[#3B82F6]/85 shadow-[0_0_16px_rgba(26,117,255,0.45)] flex items-center justify-center shrink-0 overflow-hidden">
+          <span className="w-7 h-7 min-[380px]:w-8 min-[380px]:h-8 sm:w-10 sm:h-10 xl:w-11 xl:h-11 rounded-full bg-[#040B29] p-[1.5px] ring-2 ring-[#3B82F6]/85 shadow-[0_0_16px_rgba(26,117,255,0.45)] flex items-center justify-center shrink-0 overflow-hidden">
             <img
               src={STUDIO_CONTACT.logoImagePath}
               alt="Star Event Live Official Logo"
@@ -122,10 +122,10 @@ export function Navbar({
               className="w-full h-full object-cover rounded-full"
             />
           </span>
-          <span className="flex flex-col leading-none shrink-0">
-            <span className="font-display text-[13px] min-[380px]:text-[15px] sm:text-lg xl:text-xl font-black tracking-tight flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+          <span className="flex flex-col leading-none min-w-0">
+            <span className="font-display text-[11px] min-[380px]:text-[13px] min-[430px]:text-[15px] sm:text-lg xl:text-xl font-black tracking-tight flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
               <span className="text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)]">STAR EVENT</span>
-              <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#1A75FF] text-white text-[9px] min-[380px]:text-[10px] sm:text-xs font-black tracking-wide border border-[#93C5FD]/40 shadow-sm shrink-0">
+              <span className="inline-flex items-center px-1 min-[380px]:px-1.5 py-0.5 rounded bg-[#1A75FF] text-white text-[8px] min-[380px]:text-[9px] sm:text-xs font-black tracking-wide border border-[#93C5FD]/40 shadow-sm shrink-0">
                 LIVE
               </span>
             </span>
@@ -172,7 +172,7 @@ export function Navbar({
           <button
             type="button"
             onClick={onOpenAccessModal}
-            className={`min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] ${
+            className={`min-h-[34px] sm:min-h-[38px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-sm font-bold rounded-xl transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] ${
               isUnlocked
                 ? 'bg-[#0B1F5C] hover:bg-[#122D7E] text-[#BFDBFE] border border-[#3B82F6]/50'
                 : 'btn-primary-pro text-white'
@@ -181,7 +181,7 @@ export function Navbar({
             {isUnlocked && session ? (
               <>
                 <LockOpen className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
-                <span className="max-w-[68px] min-[420px]:max-w-[90px] lg:max-w-[100px] xl:max-w-[120px] truncate font-mono text-[11px] sm:text-xs">
+                <span className="max-w-[52px] min-[400px]:max-w-[82px] lg:max-w-[100px] xl:max-w-[120px] truncate font-mono text-[10px] sm:text-xs">
                   {session.accessId}
                 </span>
               </>
@@ -197,11 +197,13 @@ export function Navbar({
             <button
               type="button"
               onClick={onOpenOwnerAdmin}
-              className="min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold rounded-xl bg-[#0A1952] hover:bg-[#112878] text-[#93C5FD] border border-[#3B82F6]/55 transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+              aria-label="Admin Panel"
+              title="Admin Panel"
+              className="min-h-[34px] sm:min-h-[38px] inline-flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 text-xs font-extrabold rounded-xl bg-[#0A1952] hover:bg-[#112878] text-[#93C5FD] border border-[#3B82F6]/55 transition-all whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
             >
               <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Admin Panel</span>
-              <span className="sm:hidden">Admin</span>
+              <span className="hidden min-[460px]:inline sm:hidden">Admin</span>
             </button>
           )}
 
@@ -210,9 +212,9 @@ export function Navbar({
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-[#3B82F6]/35 bg-[#0A1952]/70 text-blue-100 hover:text-white hover:border-[#60A5FA] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+            className="lg:hidden inline-flex items-center justify-center w-8 h-8 min-[380px]:w-9 min-[380px]:h-9 sm:w-10 sm:h-10 rounded-xl border border-[#3B82F6]/35 bg-[#0A1952]/70 text-blue-100 hover:text-white hover:border-[#60A5FA] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-4 h-4 sm:w-5 sm:h-5" /> : <Menu className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
         </div>
       </div>

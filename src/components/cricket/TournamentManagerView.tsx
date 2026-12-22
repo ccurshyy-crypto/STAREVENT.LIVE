@@ -1142,7 +1142,7 @@ export function TournamentManagerView({
         {/* Create / Edit Tournament Modal */}
         {modalOpen && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 overflow-y-auto"
+            className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >
@@ -1150,7 +1150,7 @@ export function TournamentManagerView({
               onSubmit={handleSaveTournament}
               className="w-full max-w-xl rounded-xl bg-white border border-orange-200 shadow-2xl overflow-hidden my-auto"
             >
-              <div className="px-5 py-4 wo-header text-white flex items-center justify-between">
+              <div className="px-4 sm:px-5 py-3.5 sm:py-4 wo-header text-white flex items-center justify-between">
                 <h3 className="font-display font-bold text-base text-white tracking-wide">
                   {editingId ? 'Edit Tournament' : 'Create Tournament'}
                 </h3>
@@ -1163,7 +1163,7 @@ export function TournamentManagerView({
                 </button>
               </div>
 
-              <div className="px-6 sm:px-7 py-5 space-y-5 max-h-[78vh] overflow-y-auto bg-white">
+              <div className="px-4 sm:px-7 py-4 sm:py-5 space-y-4 sm:space-y-5 max-h-[82vh] overflow-y-auto bg-white">
                 {tFormError && (
                   <div
                     role="alert"
@@ -1878,7 +1878,7 @@ export function TournamentManagerView({
 
         {groupModalOpen && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55"
+            className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >

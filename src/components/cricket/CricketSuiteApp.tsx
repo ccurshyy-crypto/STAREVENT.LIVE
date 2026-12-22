@@ -766,14 +766,14 @@ export function CricketSuiteApp({
     <FirebaseErrorBoundary>
     <div className="cricket-suite-animated min-h-screen bg-transparent text-white overflow-x-clip">
       {/* Deep Midnight Navy & Electric Royal Blue Dashboard Header */}
-      <header className="sticky top-0 z-40 bg-[#050E36] text-white shadow-md border-b border-[#3B82F6]/35 px-2.5 sm:px-5 py-2.5 sm:py-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+      <header className="sticky top-0 z-40 bg-[#050E36] text-white shadow-md border-b border-[#3B82F6]/35 px-2 sm:px-5 py-2 sm:py-3">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-3 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open menu drawer"
-              className="lg:hidden p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
+              className="lg:hidden p-1.5 sm:p-2 rounded-lg bg-[#0B1C59] hover:bg-[#132B7F] text-[#60A5FA] border border-[#3B82F6]/35 transition-colors shrink-0"
             >
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -787,12 +787,12 @@ export function CricketSuiteApp({
               <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <h1 className="font-display font-bold text-sm sm:text-lg text-white truncate">
+            <h1 className="font-display font-bold text-xs min-[390px]:text-sm sm:text-lg text-white truncate">
               {headerTitle}
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Firebase RTDB & Real-time Sync Status Pill */}
             <button
               type="button"
@@ -809,7 +809,7 @@ export function CricketSuiteApp({
                       ).toLocaleTimeString()} · Click to sync`
                     : 'Firebase RTDB connection status · Click to sync'
               }
-              className={`inline-flex items-center justify-center gap-1.5 min-w-[146px] sm:min-w-[172px] px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1 sm:gap-1.5 sm:min-w-[172px] px-2 sm:px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-extrabold whitespace-nowrap tabular-nums transition-colors cursor-pointer ${
                 rtdbStatus === 'connected'
                   ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/25'
                   : rtdbStatus === 'syncing' || rtdbStatus === 'reconnecting'
@@ -829,7 +829,20 @@ export function CricketSuiteApp({
                 }`}
                 aria-hidden="true"
               />
-              <span>
+              <span className="sm:hidden">
+                {rtdbStatus === 'connected'
+                  ? 'Live'
+                  : rtdbStatus === 'syncing'
+                    ? 'Syncing'
+                    : rtdbStatus === 'reconnecting'
+                      ? 'Retry'
+                      : rtdbStatus === 'permission-error'
+                        ? 'Perm Err'
+                        : rtdbStatus === 'network-error'
+                          ? 'Net Err'
+                          : 'Offline'}
+              </span>
+              <span className="hidden sm:inline">
                 {rtdbStatus === 'connected'
                   ? 'RTDB Connected'
                   : rtdbStatus === 'syncing'
@@ -859,10 +872,12 @@ export function CricketSuiteApp({
               <button
                 type="button"
                 onClick={onOpenOwnerAdmin}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#0A1952] hover:bg-[#132B7F] text-[#93C5FD] border border-[#3B82F6]/50 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
+                aria-label="Admin Panel"
+                title="Admin Panel"
+                className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg bg-[#0A1952] hover:bg-[#132B7F] text-[#93C5FD] border border-[#3B82F6]/50 text-[11px] sm:text-xs font-extrabold whitespace-nowrap shadow-xs transition-colors"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-[#60A5FA] shrink-0" aria-hidden="true" />
-                <span>Admin Panel</span>
+                <span className="hidden sm:inline">Admin Panel</span>
               </button>
             )}
 
@@ -870,7 +885,7 @@ export function CricketSuiteApp({
               type="button"
               onClick={onBackHome}
               aria-label="Website Home"
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg wo-btn-secondary text-[11px] sm:text-xs font-bold whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg wo-btn-secondary text-[11px] sm:text-xs font-bold whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">Website Home</span>

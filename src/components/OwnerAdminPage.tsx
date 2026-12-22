@@ -802,11 +802,11 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
               </div>
             ) : adminToken ? (
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-[#040B2D]/90 border border-[#3B82F6]/30">
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 p-1.5 rounded-xl bg-[#040B2D]/90 border border-[#3B82F6]/30">
                   <button
                     type="button"
                     onClick={() => setActiveTab('overlay-accounts')}
-                    className={`flex-1 min-w-[185px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[130px] sm:min-w-[185px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
                       activeTab === 'overlay-accounts'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -817,7 +817,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="button"
                     onClick={() => setActiveTab('access-keys')}
-                    className={`flex-1 min-w-[170px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[130px] sm:min-w-[170px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
                       activeTab === 'access-keys'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -828,7 +828,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="button"
                     onClick={() => setActiveTab('tournament-codes')}
-                    className={`flex-1 min-w-[165px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[130px] sm:min-w-[165px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
                       activeTab === 'tournament-codes'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -839,7 +839,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="button"
                     onClick={() => setActiveTab('generate-users')}
-                    className={`flex-1 min-w-[155px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[130px] sm:min-w-[155px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
                       activeTab === 'generate-users'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'
@@ -850,7 +850,7 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   <button
                     type="button"
                     onClick={() => setActiveTab('payments')}
-                    className={`flex-1 min-w-[155px] px-4 py-2.5 rounded-lg text-xs font-extrabold transition-all ${
+                    className={`flex-1 min-w-[130px] sm:min-w-[155px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
                       activeTab === 'payments'
                         ? 'overlay-home-btn-active text-white'
                         : 'overlay-home-btn'

@@ -325,7 +325,7 @@ export function BookingCalendarSection({
         </div>
 
         {/* Crisp White & Orange Calendar Card */}
-        <div className="bg-white border border-orange-200 rounded-2xl p-3.5 sm:p-6 shadow-[0_16px_42px_-14px_rgba(234,88,12,0.16)] space-y-4">
+        <div className="bg-white border border-orange-200 rounded-2xl p-2.5 sm:p-6 shadow-[0_16px_42px_-14px_rgba(234,88,12,0.16)] space-y-3.5 sm:space-y-4">
           {/* Month Navigation Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-orange-100">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -429,11 +429,11 @@ export function BookingCalendarSection({
           </div>
 
           {/* Weekday Header */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
             {weekdays.map((dayName, idx) => (
               <div
                 key={dayName}
-                className={`text-center text-[11px] sm:text-xs font-bold py-1 ${
+                className={`text-center text-[10px] sm:text-xs font-bold py-1 truncate ${
                   idx === 0 ? 'text-[#EA580C]' : 'text-slate-500'
                 }`}
               >
@@ -443,14 +443,14 @@ export function BookingCalendarSection({
           </div>
 
           {/* 7-Column Days Grid */}
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
             {calendarCells.map((cell) => {
               if (cell.day === null) {
                 return (
                   <div
                     key={cell.key}
                     aria-hidden="true"
-                    className="min-h-[54px] sm:min-h-[72px] rounded-xl bg-slate-50/80 border border-slate-100"
+                    className="min-h-[48px] sm:min-h-[72px] rounded-lg sm:rounded-xl bg-slate-50/80 border border-slate-100"
                   />
                 );
               }
@@ -473,7 +473,7 @@ export function BookingCalendarSection({
                   aria-label={`${day} ${monthLabel} ${viewYear} - ${
                     isBooked ? 'Booked' : isSelected ? 'Selected' : 'Available'
                   }`}
-                  className={`relative min-h-[54px] sm:min-h-[72px] rounded-xl border px-1 py-1.5 sm:p-2 flex flex-col items-center justify-center transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] ${
+                  className={`relative min-h-[48px] sm:min-h-[72px] rounded-lg sm:rounded-xl border px-0.5 py-1 sm:p-2 flex flex-col items-center justify-center overflow-hidden transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] ${
                     isBooked
                       ? 'bg-gradient-to-b from-[#EF4444] to-[#DC2626] border-[#DC2626] text-white opacity-95 cursor-not-allowed'
                       : isSelected
@@ -507,11 +507,11 @@ export function BookingCalendarSection({
                   </span>
 
                   {isBooked ? (
-                    <span className="mt-1 text-[9px] sm:text-[10px] font-black tracking-wide text-white/95 leading-none">
+                    <span className="mt-0.5 sm:mt-1 text-[8px] sm:text-[10px] font-black tracking-tight sm:tracking-wide text-white/95 leading-none max-w-full truncate">
                       {bookedLabel}
                     </span>
                   ) : isSelected ? (
-                    <span className="mt-1 text-[9px] sm:text-[10px] font-black text-emerald-50 leading-none">
+                    <span className="mt-0.5 sm:mt-1 text-[8px] sm:text-[10px] font-black text-emerald-50 leading-none max-w-full truncate">
                       {lang === 'mr'
                         ? 'निवडले'
                         : lang === 'hi'

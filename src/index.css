@@ -8,19 +8,22 @@
 
 @layer base {
   html {
-    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
     max-width: 100%;
     overflow-anchor: none;
   }
 
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
     max-width: 100%;
     overflow-anchor: none;
   }
 
   #root {
-    overflow-x: hidden;
+    overflow-x: clip;
+    width: 100%;
     max-width: 100%;
   }
 

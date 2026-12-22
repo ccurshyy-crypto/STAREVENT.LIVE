@@ -876,7 +876,7 @@ export function TeamManagerView({
       {/* Create / Edit Team Modal */}
       {teamModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 backdrop-blur-[2px] overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 backdrop-blur-[2px] overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
@@ -1360,7 +1360,7 @@ export function TeamManagerView({
       {/* Add / Edit / Delete Players Modal */}
       {activePlayersTeam && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/55 overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

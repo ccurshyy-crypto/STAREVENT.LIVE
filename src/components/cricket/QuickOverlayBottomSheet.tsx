@@ -520,7 +520,7 @@ export function QuickOverlayBottomSheet({
                           <select
                             value={selectedBatsmanId}
                             onChange={(e) => setSelectedBatsmanId(e.target.value)}
-                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-orange-300 bg-[#FFFBF5] text-xs font-semibold text-slate-900 focus:border-[#FF8C00] focus:outline-none"
+                            className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[160px] px-2.5 py-1.5 rounded-lg border border-orange-300 bg-[#FFFBF5] text-xs font-semibold text-slate-900 focus:border-[#FF8C00] focus:outline-none"
                           >
                             {(batTeam?.players ?? []).map((p) => (
                               <option key={p.id} value={p.id}>
@@ -560,7 +560,7 @@ export function QuickOverlayBottomSheet({
                           <select
                             value={selectedBowlerId}
                             onChange={(e) => setSelectedBowlerId(e.target.value)}
-                            className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-orange-300 bg-[#FFFBF5] text-xs font-semibold text-slate-900 focus:border-[#FF8C00] focus:outline-none"
+                            className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[160px] px-2.5 py-1.5 rounded-lg border border-orange-300 bg-[#FFFBF5] text-xs font-semibold text-slate-900 focus:border-[#FF8C00] focus:outline-none"
                           >
                             {(bowlTeam?.players ?? []).map((p) => (
                               <option key={p.id} value={p.id}>

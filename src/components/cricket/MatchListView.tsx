@@ -1025,7 +1025,7 @@ export function MatchListView({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search match by team name, stage, or day..."
-          className="flex-1 min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
+          className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
         />
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <MatchListTournamentCountdown

@@ -2301,7 +2301,7 @@ export function ScoringDashboardView({
                           ).toLocaleTimeString()} · Click to force sync`
                         : 'Firebase RTDB connection status · Click to force sync'
                   }
-                  className={`inline-flex items-center justify-center gap-1.5 min-w-[118px] sm:min-w-[168px] px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border transition-colors cursor-pointer tabular-nums ${
+                  className={`inline-flex items-center justify-center gap-1.5 sm:min-w-[168px] px-2 sm:px-2.5 py-1 rounded-md text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide border transition-colors cursor-pointer tabular-nums ${
                     displayStatus === 'connected'
                       ? 'bg-emerald-500/20 text-emerald-50 border-emerald-300/50 hover:bg-emerald-500/30'
                       : displayStatus === 'syncing' || displayStatus === 'reconnecting'

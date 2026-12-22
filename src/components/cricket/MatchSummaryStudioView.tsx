@@ -1361,7 +1361,7 @@ export function MatchSummaryStudioView({
               ))}
             </div>
 
-            <div className="relative min-w-[200px] sm:min-w-[240px]">
+            <div className="relative w-full sm:w-auto sm:min-w-[240px]">
               <Search
                 className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
                 aria-hidden="true"

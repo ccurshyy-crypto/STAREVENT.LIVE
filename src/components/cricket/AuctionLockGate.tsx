@@ -153,7 +153,7 @@ export function AuctionLockGate({
           <button
             type="button"
             onClick={() => setQrOpen(true)}
-            className="flex-1 min-w-[220px] min-h-[50px] px-6 py-3 rounded-xl bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 font-display text-sm sm:text-base font-black uppercase tracking-wider inline-flex items-center justify-center gap-2.5 shadow-[0_10px_28px_rgba(245,158,11,0.35)] transition-transform active:scale-[0.99] cursor-pointer"
+            className="w-full sm:w-auto sm:flex-1 sm:min-w-[220px] min-h-[48px] sm:min-h-[50px] px-4 sm:px-6 py-3 rounded-xl bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 font-display text-sm sm:text-base font-black uppercase tracking-wider inline-flex items-center justify-center gap-2.5 shadow-[0_10px_28px_rgba(245,158,11,0.35)] transition-transform active:scale-[0.99] cursor-pointer"
           >
             <QrCode className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span>Unlock Auction · {formattedPrice}</span>
