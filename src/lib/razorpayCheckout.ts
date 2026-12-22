@@ -179,16 +179,24 @@ export async function loadRazorpayCheckoutScript(timeoutMs = 10_000): Promise<bo
   return inFlightScriptLoad;
 }
 
+export const DEFAULT_RAZORPAY_PREFILL_EMAIL = 'stareventlive@gmail.com';
+export const DEFAULT_RAZORPAY_PREFILL_CONTACT = '+919890175727';
+
 /**
  * Sanitizes Razorpay `prefill` fields so placeholder strings like "—", "N/A",
  * or malformed mobile numbers never cause Razorpay Checkout validation errors.
+ * Falls back to the studio's official email & phone so Razorpay never shows
+ * stale cached contact details.
  */
 export function sanitizeRazorpayPrefill(raw: {
   name?: unknown;
   email?: unknown;
   contact?: unknown;
-}): { name?: string; email?: string; contact?: string } | undefined {
-  const prefill: { name?: string; email?: string; contact?: string } = {};
+}): { name?: string; email: string; contact: string } {
+  const prefill: { name?: string; email: string; contact: string } = {
+    email: DEFAULT_RAZORPAY_PREFILL_EMAIL,
+    contact: DEFAULT_RAZORPAY_PREFILL_CONTACT,
+  };
 
   if (typeof raw.name === 'string') {
     const cleanName = raw.name.trim();
@@ -213,7 +221,7 @@ export function sanitizeRazorpayPrefill(raw: {
     }
   }
 
-  return Object.keys(prefill).length > 0 ? prefill : undefined;
+  return prefill;
 }
 
 export function extractRazorpayFailureMessage(

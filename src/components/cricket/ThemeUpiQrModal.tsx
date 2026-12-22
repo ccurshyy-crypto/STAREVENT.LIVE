@@ -19,7 +19,11 @@ import {
   type UnlockItemId,
   type UserUnlockedThemesMap,
 } from '../../lib/themeQrUnlock';
-import { getWindowRazorpay, loadRazorpayCheckoutScript } from '../../lib/razorpayCheckout';
+import {
+  getWindowRazorpay,
+  loadRazorpayCheckoutScript,
+  sanitizeRazorpayPrefill,
+} from '../../lib/razorpayCheckout';
 
 interface ThemeUpiQrModalProps {
   open: boolean;
@@ -129,6 +133,10 @@ export function ThemeUpiQrModal({
         return;
       }
 
+      const prefill = sanitizeRazorpayPrefill({
+        name: 'Star Event Live',
+      });
+
       const checkout = new RazorpayCtor({
         key: orderRes.keyId,
         amount: orderRes.amountPaise,
@@ -138,6 +146,7 @@ export function ThemeUpiQrModal({
           ? `Unlock ${themeName} (Lifetime Access)`
           : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
         order_id: orderRes.orderId,
+        prefill,
         theme: { color: '#DC2626' },
         notes: {
           userId,
