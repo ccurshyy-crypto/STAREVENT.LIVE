@@ -333,18 +333,6 @@ export function UserAccountBillingView({
               </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-slate-500 font-medium">User Email</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">
-                {toSafeText(state.user.userEmail, '—')}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
-              <p className="text-slate-500 font-medium">User Mobile No.</p>
-              <p className="font-bold text-slate-900 mt-1 truncate">
-                {toSafeText(state.user.userMobile, '—')}
-              </p>
-            </div>
-            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Plan Name</p>
               <p className="font-bold text-emerald-700 mt-1">
                 Free Unlimited Plan (₹0)
@@ -390,7 +378,12 @@ export function UserAccountBillingView({
               <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
               <input
                 type="email"
-                value={state.user.userEmail}
+                value={
+                  state.user.userEmail.trim().toLowerCase() === 'stareventlive01@gmail.com'
+                    ? ''
+                    : state.user.userEmail
+                }
+                placeholder="Enter your email"
                 onChange={(e) =>
                   updateState((prev) => ({
                     ...prev,
@@ -404,7 +397,12 @@ export function UserAccountBillingView({
               <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number</label>
               <input
                 type="text"
-                value={state.user.userMobile}
+                value={
+                  state.user.userMobile.replace(/\D/g, '') === '9890175727'
+                    ? ''
+                    : state.user.userMobile
+                }
+                placeholder="Enter your mobile number"
                 onChange={(e) =>
                   updateState((prev) => ({
                     ...prev,

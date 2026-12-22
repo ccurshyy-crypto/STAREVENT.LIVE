@@ -68,8 +68,6 @@ export function CricketHomeView({
 
   const rows: Array<{ label: string; value: string; highlight?: 'active' | 'expired' }> = [
     { label: 'User Name', value: toSafeText(state.user.userName, '—') },
-    { label: 'User Email', value: toSafeText(state.user.userEmail, '—') },
-    { label: 'User Mobile No.', value: toSafeText(state.user.userMobile, '—') },
     { label: 'Selected Overlay Theme', value: toSafeText(activeTheme.name, 'Default') },
     {
       label: 'Plan Status',

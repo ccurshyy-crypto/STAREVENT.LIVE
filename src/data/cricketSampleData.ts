@@ -1966,8 +1966,8 @@ export function createInitialCricketSuiteState(
     uid,
     user: {
       userName: userLabel || uid,
-      userEmail: 'stareventlive01@gmail.com',
-      userMobile: '9890175727',
+      userEmail: '',
+      userMobile: '',
       userTheme: 'lightning-pro',
       customThemeColors: {
         enabled: false,
