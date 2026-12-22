@@ -71,6 +71,7 @@ import {
   type VerifiedTournamentPaymentResult,
 } from './TournamentPaymentModal';
 import { TournamentRowCountdownBadge } from './TournamentCountdownBadge';
+import { MultiDateCalendarModal } from './MultiDateCalendarModal';
 
 const HOSTING_PRICE_PER_DAY_INR = 1;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -172,6 +173,12 @@ export function TournamentManagerView({
   const [tSelectedDates, setTSelectedDates] = useState<string[]>(() => [getTodayLocalDateStr()]);
   const [tAddDateInput, setTAddDateInput] = useState(() => getTodayLocalDateStr());
   const [tDaysInput, setTDaysInput] = useState('1');
+  const [tTotalTeams, setTTotalTeams] = useState('8');
+  const [tTeamsInPool, setTTeamsInPool] = useState('4');
+  const [tMatchType, setTMatchType] = useState<'Day' | 'Night' | 'Day-Night'>('Day');
+  const [tWagonWheel, setTWagonWheel] = useState(false);
+  const [tQuickAddProps, setTQuickAddProps] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const [tFormError, setTFormError] = useState<string | null>(null);
   const [tStatus, setTStatus] = useState<Tournament['status']>('active');
 
@@ -221,6 +228,12 @@ export function TournamentManagerView({
     setTSelectedDates([today]);
     setTAddDateInput(today);
     setTDaysInput('1');
+    setTTotalTeams('8');
+    setTTeamsInPool('4');
+    setTMatchType('Day');
+    setTWagonWheel(false);
+    setTQuickAddProps(false);
+    setCalendarOpen(false);
     setTStatus('active');
     setModalOpen(true);
   };
@@ -246,6 +259,12 @@ export function TournamentManagerView({
     setTSelectedDates(datesList);
     setTAddDateInput(datesList[datesList.length - 1] || getTodayLocalDateStr());
     setTDaysInput(String(clampTournamentDays(t.validDays || datesList.length || 1, 1)));
+    setTTotalTeams(String(t.totalTeams ?? 8));
+    setTTeamsInPool(String(t.teamsInPool ?? 4));
+    setTMatchType(t.matchType || 'Day');
+    setTWagonWheel(Boolean(t.wagonWheelEnabled));
+    setTQuickAddProps(Boolean(t.quickAddPlayerProps));
+    setCalendarOpen(false);
     setTStatus(t.status);
     setModalOpen(true);
   };
@@ -410,6 +429,11 @@ export function TournamentManagerView({
           startDate: firstDate,
           endDate: editEndDate,
           tournamentDates: editDates,
+          totalTeams: Math.max(2, Number.parseInt(tTotalTeams, 10) || 8),
+          teamsInPool: Math.max(1, Number.parseInt(tTeamsInPool, 10) || 4),
+          matchType: tMatchType,
+          wagonWheelEnabled: tWagonWheel,
+          quickAddPlayerProps: tQuickAddProps,
           validDays: editValidDays,
           expiresAt: buildEndOfLocalDayIso(editEndDate),
           createdAt: existing.createdAt || new Date().toISOString(),
@@ -460,6 +484,11 @@ export function TournamentManagerView({
       startDate: finalStartDate,
       endDate: finalEndDate,
       tournamentDates: finalDates,
+      totalTeams: Math.max(2, Number.parseInt(tTotalTeams, 10) || 8),
+      teamsInPool: Math.max(1, Number.parseInt(tTeamsInPool, 10) || 4),
+      matchType: tMatchType,
+      wagonWheelEnabled: tWagonWheel,
+      quickAddPlayerProps: tQuickAddProps,
       validDays: computedValidDays,
       isActive: true,
       status: 'active',
@@ -1134,11 +1163,22 @@ export function TournamentManagerView({
                 </button>
               </div>
 
-              <div className="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div className="sm:col-span-2 space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Tournament Name *
+              <div className="px-6 sm:px-7 py-5 space-y-5 max-h-[78vh] overflow-y-auto bg-white">
+                {tFormError && (
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{toSafeText(tFormError, 'Something went wrong.')}</span>
+                  </div>
+                )}
+
+                {/* Row 1: Name | Short Name (Matches Video 0:00) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Name *
                     </label>
                     <input
                       type="text"
@@ -1146,12 +1186,11 @@ export function TournamentManagerView({
                       value={tName}
                       onChange={(e) => setTName(e.target.value)}
                       placeholder="Enter tournament name"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
                     />
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                       Short Name
                     </label>
                     <input
@@ -1159,13 +1198,16 @@ export function TournamentManagerView({
                       value={tShort}
                       onChange={(e) => setTShort(e.target.value)}
                       placeholder="e.g. SPL 2026"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
                     />
                   </div>
+                </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Venue / Ground *
+                {/* Row 2: Place / Ground + Select Multiple Tournament Dates Calendar (Video 0:04–0:09) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Place / Ground *
                     </label>
                     <input
                       type="text"
@@ -1173,80 +1215,32 @@ export function TournamentManagerView({
                       value={tVenue}
                       onChange={(e) => setTVenue(e.target.value)}
                       placeholder="Enter ground or city"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
                     />
                   </div>
 
-                  {tFormError && (
-                    <div
-                      role="alert"
-                      className="sm:col-span-2 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700 flex items-start gap-2"
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Select Multiple Tournament Dates
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCalendarOpen(true)}
+                      className="w-full text-left flex items-center justify-between gap-2 bg-transparent border-0 border-b border-slate-300 hover:border-[#FF8C00] focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none cursor-pointer"
                     >
-                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{toSafeText(tFormError, 'Something went wrong.')}</span>
-                    </div>
-                  )}
-
-                  {/* Tournament Dates Section */}
-                  <div className="sm:col-span-2 rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 uppercase tracking-wide">
-                        <Calendar className="w-3.5 h-3.5 text-[#FF8C00]" aria-hidden="true" />
-                        <span>Tournament Dates ({tSelectedDates.length} Days)</span>
-                      </label>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">
-                          Start Date
-                        </label>
-                        <input
-                          type="date"
-                          value={tStartDate}
-                          onChange={(e) => handleStartDateChange(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-slate-600">
-                          End Date
-                        </label>
-                        <input
-                          type="date"
-                          min={tStartDate || undefined}
-                          value={tEndDate}
-                          onChange={(e) => handleEndDateChange(e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      <input
-                        type="date"
-                        value={tAddDateInput}
-                        onChange={(e) => setTAddDateInput(e.target.value)}
-                        aria-label="Add individual tournament date"
-                        className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddSingleDate}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-[#FFF3E0] border border-[#FF8C00]/50 text-[#E87500] text-xs font-bold"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Add Specific Date
-                      </button>
-                    </div>
-
+                      <span className="truncate font-medium">
+                        {tSelectedDates.length > 0
+                          ? tSelectedDates.map((d) => formatSingleDateHuman(d)).join(', ')
+                          : 'Tap to pick dates'}
+                      </span>
+                      <Calendar className="w-4 h-4 text-[#00897B] shrink-0" aria-hidden="true" />
+                    </button>
                     {tSelectedDates.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-1.5 mt-2">
                         {tSelectedDates.map((d) => (
                           <span
                             key={d}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-slate-300 text-xs font-semibold text-slate-800"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800"
                           >
                             <span>{formatSingleDateHuman(d)}</span>
                             {tSelectedDates.length > 1 && (
@@ -1254,7 +1248,7 @@ export function TournamentManagerView({
                                 type="button"
                                 onClick={() => handleRemoveSingleDate(d)}
                                 aria-label={`Remove ${formatSingleDateHuman(d)}`}
-                                className="text-slate-400 hover:text-red-600"
+                                className="text-teal-500 hover:text-red-600"
                               >
                                 <X className="w-3 h-3" />
                               </button>
@@ -1264,15 +1258,78 @@ export function TournamentManagerView({
                       </div>
                     )}
                   </div>
+                </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
+                {/* Row 3: Total Teams | Tournament Days | Teams In Pool (Matches Video 0:00) */}
+                <div className="grid grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Total Teams
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={128}
+                      value={tTotalTeams}
+                      onChange={(e) => setTTotalTeams(e.target.value)}
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Tournament Days
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={tSelectedDates.length || Number(tDaysInput) || 1}
+                      onChange={(e) => handleValidityDaysChange(Number(e.target.value) || 1)}
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Teams In Pool
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={64}
+                      value={tTeamsInPool}
+                      onChange={(e) => setTTeamsInPool(e.target.value)}
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {/* Row 4: Match Type | Tournament Type (Matches Video 0:11–0:22) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Match Type
+                    </label>
+                    <select
+                      value={tMatchType}
+                      onChange={(e) =>
+                        setTMatchType(e.target.value as 'Day' | 'Night' | 'Day-Night')
+                      }
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
+                    >
+                      <option value="Day">Day</option>
+                      <option value="Night">Night</option>
+                      <option value="Day-Night">Day-Night</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                       Tournament Type
                     </label>
                     <select
                       value={tType}
                       onChange={(e) => setTType(e.target.value as TournamentType)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm bg-white"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
                     >
                       {TOURNAMENT_TYPES.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1281,27 +1338,62 @@ export function TournamentManagerView({
                       ))}
                     </select>
                   </div>
+                </div>
 
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Match Format
-                    </label>
-                    <select
-                      value={tFormat}
-                      onChange={(e) => setTFormat(e.target.value as MatchFormat)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm bg-white"
+                {/* Row 5: Wagon Wheel & Quick Add Player Props Toggles (Matches Video 0:00) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={tWagonWheel}
+                    onClick={() => setTWagonWheel((v) => !v)}
+                    className="flex items-center justify-between gap-3 py-1.5 text-left cursor-pointer"
+                  >
+                    <span className="text-xs font-semibold text-slate-700">
+                      Do you want WAGON WHEEL?
+                    </span>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        tWagonWheel ? 'bg-[#00897B]' : 'bg-slate-300'
+                      }`}
                     >
-                      {MATCH_FORMATS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform mt-0.5 ${
+                          tWagonWheel ? 'translate-x-4.5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </span>
+                  </button>
 
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Total Overs *
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={tQuickAddProps}
+                    onClick={() => setTQuickAddProps((v) => !v)}
+                    className="flex items-center justify-between gap-3 py-1.5 text-left cursor-pointer"
+                  >
+                    <span className="text-xs font-semibold text-slate-700">
+                      Do you want Quick Add Player Props?
+                    </span>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        tQuickAddProps ? 'bg-[#00897B]' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform mt-0.5 ${
+                          tQuickAddProps ? 'translate-x-4.5' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                </div>
+
+                {/* Row 6: Compact Overs / Ball / Format / Logo (preserves existing scoring options) */}
+                <div className="pt-3 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-3.5 items-end">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Overs *
                     </label>
                     <input
                       type="number"
@@ -1310,18 +1402,17 @@ export function TournamentManagerView({
                       required
                       value={tOvers}
                       onChange={(e) => setTOvers(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm tabular-nums"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none"
                     />
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-xs font-semibold text-slate-700">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                       Ball Type
                     </label>
                     <select
                       value={tBallType}
                       onChange={(e) => setTBallType(e.target.value as BallType)}
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 focus:border-[#FF8C00] focus:outline-none text-sm bg-white"
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
                     >
                       {BALL_TYPES.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1330,63 +1421,57 @@ export function TournamentManagerView({
                       ))}
                     </select>
                   </div>
-
-                  <div className="sm:col-span-2 space-y-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Tournament Logo
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                      Format
                     </label>
-                    <div className="flex items-center gap-3">
-                      {tLogoUrl ? (
-                        <img
-                          src={tLogoUrl}
-                          alt="Tournament logo preview"
-                          className="w-12 h-12 rounded-lg object-cover border border-slate-200"
-                        />
-                      ) : (
-                        <div className="w-12 h-12 rounded-lg bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-slate-400">
-                          <Camera className="w-5 h-5" />
-                        </div>
-                      )}
-                      <input
-                        ref={logoInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoFile}
-                        className="hidden"
+                    <select
+                      value={tFormat}
+                      onChange={(e) => setTFormat(e.target.value as MatchFormat)}
+                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none"
+                    >
+                      {MATCH_FORMATS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2 pb-1">
+                    {tLogoUrl ? (
+                      <img
+                        src={tLogoUrl}
+                        alt="Logo"
+                        className="w-8 h-8 rounded object-cover border border-slate-200 shrink-0"
                       />
-                      <button
-                        type="button"
-                        onClick={() => logoInputRef.current?.click()}
-                        className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
-                      >
-                        Upload Logo
-                      </button>
-                      {tLogoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setTLogoUrl('')}
-                          className="text-xs font-semibold text-red-600 hover:underline"
-                        >
-                          Remove
-                        </button>
-                      )}
-                    </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-slate-400 shrink-0">
+                        <Camera className="w-3.5 h-3.5" />
+                      </div>
+                    )}
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFile}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => logoInputRef.current?.click()}
+                      className="text-[11px] font-bold text-[#EA580C] hover:underline whitespace-nowrap"
+                    >
+                      {tLogoUrl ? 'Change' : 'Logo'}
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                >
-                  Cancel
-                </button>
+              <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-center gap-3">
                 <button
                   type="submit"
                   disabled={savingTournament}
-                  className="px-5 py-2 rounded-lg wo-btn-primary disabled:opacity-55 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
+                  className="px-8 py-2.5 rounded-md wo-btn-primary disabled:opacity-55 text-xs font-extrabold uppercase tracking-wider inline-flex items-center gap-2 shadow-md cursor-pointer"
                 >
                   {savingTournament && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
@@ -1394,11 +1479,27 @@ export function TournamentManagerView({
                       ? 'Saving...'
                       : editingId
                         ? 'Save Changes'
-                        : 'Create Tournament (Free)'}
+                        : 'Create'}
                   </span>
                 </button>
               </div>
             </form>
+
+            <MultiDateCalendarModal
+              open={calendarOpen}
+              selectedDates={tSelectedDates}
+              onCancel={() => setCalendarOpen(false)}
+              onConfirm={(dates) => {
+                const normalized = normalizeTournamentDates(dates);
+                setTSelectedDates(normalized);
+                if (normalized.length > 0) {
+                  setTStartDate(normalized[0]);
+                  setTEndDate(normalized[normalized.length - 1]);
+                  setTDaysInput(String(normalized.length));
+                }
+                setCalendarOpen(false);
+              }}
+            />
           </div>
         )}
 

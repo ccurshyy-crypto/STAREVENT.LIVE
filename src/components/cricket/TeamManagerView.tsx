@@ -2,6 +2,7 @@ import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   Camera,
+  ChevronDown,
   Edit3,
   ImagePlus,
   Lock,
@@ -41,6 +42,41 @@ interface TeamManagerViewProps {
 const DEFAULT_TEAM_COLOR = '#FF8C00';
 const DEFAULT_TEXT_COLOR = '#FFFFFF';
 
+const TEAM_COLOR_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
+  { label: 'Default', hex: '#FF8C00' },
+  { label: 'Red', hex: '#DC2626' },
+  { label: 'Dark Red', hex: '#991B1B' },
+  { label: 'Light Red', hex: '#F87171' },
+  { label: 'Blue', hex: '#2563EB' },
+  { label: 'Navy Blue', hex: '#1E3A8A' },
+  { label: 'Sky Blue', hex: '#0EA5E9' },
+  { label: 'Light Blue', hex: '#60A5FA' },
+  { label: 'Green', hex: '#16A34A' },
+  { label: 'Dark Green', hex: '#166534' },
+  { label: 'Light Green', hex: '#4ADE80' },
+  { label: 'Orange', hex: '#EA580C' },
+  { label: 'Light Orange', hex: '#FB923C' },
+  { label: 'Yellow', hex: '#EAB308' },
+  { label: 'Light Yellow', hex: '#FDE047' },
+  { label: 'Pink', hex: '#EC4899' },
+  { label: 'Light Pink', hex: '#F9A8D4' },
+  { label: 'Purple', hex: '#7C3AED' },
+  { label: 'Light Purple', hex: '#C084FC' },
+  { label: 'Brown', hex: '#92400E' },
+  { label: 'Grey', hex: '#64748B' },
+  { label: 'Black', hex: '#0F172A' },
+  { label: 'White', hex: '#FFFFFF' },
+];
+
+const TEXT_COLOR_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
+  { label: 'White', hex: '#FFFFFF' },
+  { label: 'Black', hex: '#0F172A' },
+  { label: 'Yellow', hex: '#FDE047' },
+  { label: 'Red', hex: '#DC2626' },
+  { label: 'Blue', hex: '#2563EB' },
+  { label: 'Default', hex: '#FFFFFF' },
+];
+
 export function TeamManagerView({
   state,
   updateState,
@@ -66,6 +102,33 @@ export function TeamManagerView({
   const [textColorHex, setTextColorHex] = useState<string>(DEFAULT_TEXT_COLOR);
   const [teamTourId, setTeamTourId] = useState(activeTourId);
   const [logoUrl, setLogoUrl] = useState('');
+  const [teamColorMenuOpen, setTeamColorMenuOpen] = useState(false);
+  const [textColorMenuOpen, setTextColorMenuOpen] = useState(false);
+  const teamColorMenuRef = useRef<HTMLDivElement | null>(null);
+  const textColorMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!teamColorMenuOpen && !textColorMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        teamColorMenuOpen &&
+        teamColorMenuRef.current &&
+        !teamColorMenuRef.current.contains(target)
+      ) {
+        setTeamColorMenuOpen(false);
+      }
+      if (
+        textColorMenuOpen &&
+        textColorMenuRef.current &&
+        !textColorMenuRef.current.contains(target)
+      ) {
+        setTextColorMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [teamColorMenuOpen, textColorMenuOpen]);
 
   useEffect(() => {
     setSelectedTournamentId(activeTourId);
@@ -111,6 +174,8 @@ export function TeamManagerView({
     setTextColorHex(DEFAULT_TEXT_COLOR);
     setTeamTourId(activeTour.id);
     setLogoUrl('');
+    setTeamColorMenuOpen(false);
+    setTextColorMenuOpen(false);
     setTeamModalOpen(true);
   };
 
@@ -260,8 +325,10 @@ export function TeamManagerView({
           ? { ...prev.overlay, showTeamLogo: true }
           : prev.overlay,
       }));
-      verifyCloudWrite(`Team "${cleanName}" created.`);
+      verifyCloudWrite('Team Added Successfully!');
     }
+    setTeamColorMenuOpen(false);
+    setTextColorMenuOpen(false);
     setTeamModalOpen(false);
   };
 
@@ -939,14 +1006,44 @@ export function TeamManagerView({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-                  <div>
+                  {/* Team Color: Named Swatch Dropdown + Custom Picker */}
+                  <div ref={teamColorMenuRef} className="relative">
                     <label
                       htmlFor="custom-team-color-picker"
                       className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5"
                     >
-                      Team Color (Custom)
+                      Color
                     </label>
                     <div className="flex items-center gap-2 border-b border-slate-400 focus-within:border-b-2 focus-within:border-[#FF8C00] pb-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTeamColorMenuOpen((prev) => !prev);
+                          setTextColorMenuOpen(false);
+                        }}
+                        aria-haspopup="listbox"
+                        aria-expanded={teamColorMenuOpen}
+                        className="flex-1 min-w-0 inline-flex items-center justify-between gap-2 text-left text-sm font-medium text-slate-900 focus:outline-none"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                            style={{
+                              backgroundColor: isValidHexColor(teamColorHex)
+                                ? normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR)
+                                : DEFAULT_TEAM_COLOR,
+                            }}
+                          />
+                          <span className="truncate">
+                            {TEAM_COLOR_PRESETS.find(
+                              (c) =>
+                                c.hex.toUpperCase() ===
+                                normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR).toUpperCase()
+                            )?.label || teamColorHex}
+                          </span>
+                        </span>
+                        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                      </button>
                       <input
                         id="custom-team-color-picker"
                         type="color"
@@ -957,28 +1054,98 @@ export function TeamManagerView({
                         }
                         onChange={(e) => setTeamColorHex(e.target.value.toUpperCase())}
                         aria-label="Pick custom team color"
-                        className="w-9 h-8 rounded border border-slate-300 cursor-pointer bg-transparent p-0.5 shrink-0"
-                      />
-                      <input
-                        type="text"
-                        value={teamColorHex}
-                        onChange={(e) => setTeamColorHex(e.target.value.toUpperCase())}
-                        maxLength={7}
-                        placeholder="#FF8C00"
-                        aria-label="Custom team color hex code"
-                        className="w-full bg-transparent text-sm font-mono font-semibold text-slate-900 focus:outline-none uppercase"
+                        title="Custom hex color"
+                        className="w-7 h-7 rounded border border-slate-300 cursor-pointer bg-transparent p-0.5 shrink-0"
                       />
                     </div>
+                    {teamColorMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Team color presets"
+                        className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-lg bg-white border border-slate-200 shadow-xl py-1"
+                      >
+                        {TEAM_COLOR_PRESETS.map((preset) => {
+                          const isSelected =
+                            normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR).toUpperCase() ===
+                            preset.hex.toUpperCase();
+                          return (
+                            <button
+                              key={`${preset.label}-${preset.hex}`}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setTeamColorHex(preset.hex.toUpperCase());
+                                setTeamColorMenuOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-sm transition-colors ${
+                                isSelected
+                                  ? 'bg-[#FFF3E0] font-semibold text-[#C2410C]'
+                                  : 'hover:bg-slate-100 text-slate-800'
+                              }`}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                              <span className="flex-1 truncate">{preset.label}</span>
+                              <span className="font-mono text-[10px] text-slate-400">
+                                {preset.hex}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      value={teamColorHex}
+                      onChange={(e) => setTeamColorHex(e.target.value.toUpperCase())}
+                      maxLength={7}
+                      placeholder="#FF8C00"
+                      aria-label="Custom team color hex code"
+                      className="mt-1 w-full bg-transparent text-[11px] font-mono font-semibold text-slate-500 focus:text-slate-900 focus:outline-none uppercase"
+                    />
                   </div>
 
-                  <div>
+                  {/* Text Color: Named Swatch Dropdown + Custom Picker */}
+                  <div ref={textColorMenuRef} className="relative">
                     <label
                       htmlFor="custom-text-color-picker"
                       className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1.5"
                     >
-                      Text Color (Custom)
+                      Text Color
                     </label>
                     <div className="flex items-center gap-2 border-b border-slate-400 focus-within:border-b-2 focus-within:border-[#FF8C00] pb-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTextColorMenuOpen((prev) => !prev);
+                          setTeamColorMenuOpen(false);
+                        }}
+                        aria-haspopup="listbox"
+                        aria-expanded={textColorMenuOpen}
+                        className="flex-1 min-w-0 inline-flex items-center justify-between gap-2 text-left text-sm font-medium text-slate-900 focus:outline-none"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                            style={{
+                              backgroundColor: isValidHexColor(textColorHex)
+                                ? normalizeHexColor(textColorHex, DEFAULT_TEXT_COLOR)
+                                : DEFAULT_TEXT_COLOR,
+                            }}
+                          />
+                          <span className="truncate">
+                            {TEXT_COLOR_PRESETS.find(
+                              (c) =>
+                                c.hex.toUpperCase() ===
+                                normalizeHexColor(textColorHex, DEFAULT_TEXT_COLOR).toUpperCase()
+                            )?.label || textColorHex}
+                          </span>
+                        </span>
+                        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                      </button>
                       <input
                         id="custom-text-color-picker"
                         type="color"
@@ -989,18 +1156,58 @@ export function TeamManagerView({
                         }
                         onChange={(e) => setTextColorHex(e.target.value.toUpperCase())}
                         aria-label="Pick custom text color"
-                        className="w-9 h-8 rounded border border-slate-300 cursor-pointer bg-transparent p-0.5 shrink-0"
-                      />
-                      <input
-                        type="text"
-                        value={textColorHex}
-                        onChange={(e) => setTextColorHex(e.target.value.toUpperCase())}
-                        maxLength={7}
-                        placeholder="#FFFFFF"
-                        aria-label="Custom text color hex code"
-                        className="w-full bg-transparent text-sm font-mono font-semibold text-slate-900 focus:outline-none uppercase"
+                        title="Custom text hex color"
+                        className="w-7 h-7 rounded border border-slate-300 cursor-pointer bg-transparent p-0.5 shrink-0"
                       />
                     </div>
+                    {textColorMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Text color presets"
+                        className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-lg bg-white border border-slate-200 shadow-xl py-1"
+                      >
+                        {TEXT_COLOR_PRESETS.map((preset) => {
+                          const isSelected =
+                            normalizeHexColor(textColorHex, DEFAULT_TEXT_COLOR).toUpperCase() ===
+                            preset.hex.toUpperCase();
+                          return (
+                            <button
+                              key={`${preset.label}-${preset.hex}`}
+                              type="button"
+                              role="option"
+                              aria-selected={isSelected}
+                              onClick={() => {
+                                setTextColorHex(preset.hex.toUpperCase());
+                                setTextColorMenuOpen(false);
+                              }}
+                              className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-sm transition-colors ${
+                                isSelected
+                                  ? 'bg-[#FFF3E0] font-semibold text-[#C2410C]'
+                                  : 'hover:bg-slate-100 text-slate-800'
+                              }`}
+                            >
+                              <span
+                                className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                              <span className="flex-1 truncate">{preset.label}</span>
+                              <span className="font-mono text-[10px] text-slate-400">
+                                {preset.hex}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      value={textColorHex}
+                      onChange={(e) => setTextColorHex(e.target.value.toUpperCase())}
+                      maxLength={7}
+                      placeholder="#FFFFFF"
+                      aria-label="Custom text color hex code"
+                      className="mt-1 w-full bg-transparent text-[11px] font-mono font-semibold text-slate-500 focus:text-slate-900 focus:outline-none uppercase"
+                    />
                   </div>
                 </div>
               </div>
@@ -1391,6 +1598,19 @@ export function TeamManagerView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Floating + Action Button for Rapid Team Creation */}
+      {!teamModalOpen && !activePlayersTeam && (
+        <button
+          type="button"
+          onClick={openCreateTeam}
+          aria-label="Create Team"
+          title="Create Team"
+          className="fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-[#FF8C00] hover:bg-[#EA580C] text-white shadow-xl flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+        >
+          <Plus className="w-7 h-7 stroke-[2.5]" />
+        </button>
       )}
     </div>
   );

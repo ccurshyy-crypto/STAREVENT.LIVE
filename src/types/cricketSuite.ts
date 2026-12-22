@@ -139,6 +139,11 @@ export interface Tournament {
   startDate: string;
   endDate: string;
   tournamentDates?: string[];
+  totalTeams?: number;
+  teamsInPool?: number;
+  matchType?: 'Day' | 'Night' | 'Day-Night';
+  wagonWheelEnabled?: boolean;
+  quickAddPlayerProps?: boolean;
   isActive: boolean;
   status: 'active' | 'completed' | 'upcoming' | 'expired';
   paymentId?: string;

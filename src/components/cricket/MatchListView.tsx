@@ -1448,6 +1448,35 @@ export function MatchListView({
                   </button>
                 </div>
 
+                {/* Live Result Preview Line (matches reference video) */}
+                {(() => {
+                  const winnerTeam = [selectedTeam1, selectedTeam2].find(
+                    (tm) => tm && tm.id === tossWinnerId
+                  );
+                  if (!winnerTeam) return null;
+                  const electedLabel =
+                    tossDecision === 'Bowl'
+                      ? 'Bowl First'
+                      : tossDecision === 'Bat'
+                        ? 'Bat First'
+                        : '...';
+                  return (
+                    <div
+                      className={`rounded-md px-3.5 py-2.5 text-xs sm:text-sm border ${
+                        tossSavedNotice
+                          ? 'bg-[#FFF3E0] border-[#FF8C00]/50 text-[#9A3412]'
+                          : 'bg-slate-50 border-slate-200 text-slate-800'
+                      }`}
+                    >
+                      <span className="font-bold text-slate-900">Result:</span>{' '}
+                      Toss Won By{' '}
+                      <span className="font-bold text-slate-900">{winnerTeam.name}</span>{' '}
+                      and Elected to{' '}
+                      <span className="font-bold text-slate-900">{electedLabel}</span>
+                    </div>
+                  );
+                })()}
+
                 {/* Helper Note */}
                 <p className="text-xs sm:text-sm text-slate-700 leading-relaxed pt-0.5">
                   <strong className="font-bold text-slate-900">NOTE:</strong> Press CREATE to
