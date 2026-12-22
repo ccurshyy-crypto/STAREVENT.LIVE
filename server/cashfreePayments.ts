@@ -14,7 +14,7 @@ export const WORLDCUP_FIXED_CURRENCY = 'INR';
 export const OWNER_UPI_ID = (process.env.OWNER_UPI_ID || 'crushyyphotography@oksbi').trim();
 export const OWNER_UPI_PAYEE_NAME = (process.env.OWNER_UPI_NAME || 'Crushyyphotography').trim();
 export const OWNER_UPI_STATIC_QR_IMAGE =
-  '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg';
+  '/assets/aistudio/crushyyphotography_upi_qr_36a031a0.jpeg';
 
 export type PaidThemeId = 'worldcup' | 'lightning-pro';
 

@@ -182,7 +182,7 @@ export function WorldCupUnlockModal({
         qrDataUrl: qrRes.qrDataUrl,
         staticQrImageUrl:
           qrRes.staticQrImageUrl ||
-          '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg',
+          '/assets/aistudio/crushyyphotography_upi_qr_36a031a0.jpeg',
       });
     } catch {
       // Razorpay remains usable even if UPI QR generation fails
@@ -682,7 +682,7 @@ export function WorldCupUnlockModal({
                       <img
                         src={
                           upiOrder?.staticQrImageUrl ||
-                          '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg'
+                          '/assets/aistudio/crushyyphotography_upi_qr_36a031a0.jpeg'
                         }
                         alt="Crushyyphotography Google Pay UPI QR Code"
                         className="w-52 h-auto max-h-64 object-contain rounded-lg"

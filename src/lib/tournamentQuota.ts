@@ -124,7 +124,7 @@ export function loadActiveQrOrderSession(scopeKey: string): ActiveQrOrderSession
       staticQrImageUrl:
         typeof parsed.staticQrImageUrl === 'string'
           ? parsed.staticQrImageUrl
-          : '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg',
+          : '/assets/aistudio/crushyyphotography_upi_qr_36a031a0.jpeg',
       createdAt:
         typeof parsed.createdAt === 'string' ? parsed.createdAt : new Date().toISOString(),
       qrExpiresAt: parsed.qrExpiresAt,

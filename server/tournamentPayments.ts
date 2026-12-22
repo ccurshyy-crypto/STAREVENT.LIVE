@@ -102,7 +102,7 @@ function resolveSafeUpiConfig(): { upiId: string; payeeName: string; staticQrIma
   const upiId = (OWNER_UPI_ID || 'crushyyphotography@oksbi').trim() || 'crushyyphotography@oksbi';
   const payeeName = (OWNER_UPI_PAYEE_NAME || 'Crushyyphotography').trim() || 'Crushyyphotography';
   const staticQrImageUrl =
-    OWNER_UPI_STATIC_QR_IMAGE || '/assets/aistudio/WhatsApp_Image_2026-11-19_at_2.32.59_AM_c3b23480.jpeg';
+    OWNER_UPI_STATIC_QR_IMAGE || '/assets/aistudio/crushyyphotography_upi_qr_36a031a0.jpeg';
   return { upiId, payeeName, staticQrImageUrl };
 }
 
