@@ -2063,7 +2063,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       ).toUpperCase();
 
       return (
-        <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+        <div className="absolute bottom-4 inset-x-0 pointer-events-none">
           <CarbonRedScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
