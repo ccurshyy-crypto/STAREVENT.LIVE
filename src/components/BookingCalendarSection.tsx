@@ -13,15 +13,17 @@ import { Language, STUDIO_CONTACT } from '../data/content';
 
 export const BOOKED_MONTH_INDEX = 11; // December (0-indexed)
 export const BOOKED_DAY_NUMBERS: readonly number[] = [
-  2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24,
+  2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
 ];
 
 const CURRENT_MONTH_BOOKED_DAYS: ReadonlySet<number> = new Set<number>([
-  18, 19, 20, 21, 22, 23, 24,
+  18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
 ]);
 
-const BOOKED_DAYS_BY_MONTH: Record<number, ReadonlySet<number>> = {
-  [BOOKED_MONTH_INDEX]: new Set<number>(BOOKED_DAY_NUMBERS),
+const BOOKED_DAYS_BY_YEAR_MONTH: Record<string, ReadonlySet<number>> = {
+  '2026-12': new Set<number>(BOOKED_DAY_NUMBERS),
+  '2027-01': new Set<number>([14, 15, 16, 17, 21, 22, 23, 24]),
+  '2027-02': new Set<number>([21, 22]),
 };
 
 const MONTH_NAMES: Record<Language, readonly string[]> = {
@@ -173,11 +175,10 @@ export function BookingCalendarSection({
   }, [modalOpen]);
 
   const isCurrentActiveMonth = viewYear === todayYear && viewMonth === todayMonth;
+  const viewYearMonthKey = `${viewYear}-${pad2(viewMonth + 1)}`;
   const bookedDaysForViewMonth =
-    viewYear === todayYear
-      ? (BOOKED_DAYS_BY_MONTH[viewMonth] ??
-        (isCurrentActiveMonth ? CURRENT_MONTH_BOOKED_DAYS : undefined))
-      : undefined;
+    BOOKED_DAYS_BY_YEAR_MONTH[viewYearMonthKey] ??
+    (isCurrentActiveMonth ? CURRENT_MONTH_BOOKED_DAYS : undefined);
 
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
   const firstDayOffset = new Date(viewYear, viewMonth, 1).getDay();
