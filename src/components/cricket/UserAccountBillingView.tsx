@@ -353,7 +353,7 @@ export function UserAccountBillingView({
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Scoreboard Themes</p>
               <p className="font-bold text-emerald-700 mt-1">
-                All Themes Free &amp; Unlocked
+                Lightning Free · Carbon Red ₹1/Day
               </p>
             </div>
           </div>

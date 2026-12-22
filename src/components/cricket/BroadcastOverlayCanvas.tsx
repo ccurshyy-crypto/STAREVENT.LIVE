@@ -162,6 +162,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   state,
   matchId,
   bgMode = 'transparent',
+  carbonRedUnlocked,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
@@ -327,7 +328,10 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   }
 
   const { overlay } = state;
-  const effectiveThemeId = state.user.userTheme;
+  const effectiveThemeId =
+    state.user.userTheme === 'carbon-red-pro' && carbonRedUnlocked === false
+      ? 'lightning-pro'
+      : state.user.userTheme;
   const theme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
   const useTataIplPatti =
     !state.user.customThemeColors?.enabled &&

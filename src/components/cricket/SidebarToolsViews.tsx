@@ -9,7 +9,9 @@ import {
   Crosshair,
   Edit3,
   History,
+  Lock,
   Palette,
+  QrCode,
   RotateCcw,
   Save,
   Settings,
@@ -44,6 +46,15 @@ import {
   UserAccountBillingView,
 } from './UserAccountBillingView';
 
+import {
+  formatThemeRemainingTime,
+  THEME_DURATION_OPTIONS,
+  type ThemeUnlockDays,
+  type ThemeUnlockRecord,
+  type UnlockItemId,
+  type UserUnlockedThemesMap,
+} from '../../lib/themeQrUnlock';
+import { ThemeUpiQrModal } from './ThemeUpiQrModal';
 import type { CloudSaveResult } from '../../hooks/useCricketSuiteStore';
 
 interface SidebarToolsViewsProps {
@@ -57,6 +68,11 @@ interface SidebarToolsViewsProps {
     | 'account';
   state: CricketSuiteState;
   roomUserId?: string;
+  themeUnlockUserId?: string;
+  themeUnlockLoading?: boolean;
+  isThemeUnlocked?: (themeId: UnlockItemId) => boolean;
+  getThemeUnlockEntry?: (themeId: UnlockItemId) => ThemeUnlockRecord | null;
+  refreshThemeUnlocks?: (qrCodeId?: string) => Promise<UserUnlockedThemesMap>;
   initialAccountTab?: AccountSectionTab;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onResetDemoData: () => void;
@@ -69,6 +85,11 @@ export function SidebarToolsViews({
   route,
   state,
   roomUserId,
+  themeUnlockUserId,
+  themeUnlockLoading = false,
+  isThemeUnlocked,
+  getThemeUnlockEntry,
+  refreshThemeUnlocks,
   initialAccountTab,
   updateState,
   onResetDemoData,
@@ -104,6 +125,10 @@ export function SidebarToolsViews({
 
   // ===== SETTING / ACCOUNT STATE =====
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+
+  // ===== CARBON RED PRO ₹1/DAY UNLOCK STATE =====
+  const [carbonQrOpen, setCarbonQrOpen] = useState(false);
+  const [carbonDays, setCarbonDays] = useState<ThemeUnlockDays>(1);
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -910,14 +935,29 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 4. THEME SETUP (ALL SCOREBOARD THEMES FREE & UNLOCKED) =================
+  // ================= 4. THEME SETUP (LIGHTNING FREE · CARBON RED PRO ₹1/DAY) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
-    const effectiveActiveThemeId: OverlayThemeId = state.user.userTheme;
+    const isCarbonRedUnlocked = isThemeUnlocked ? isThemeUnlocked('carbon-red-pro') : false;
+    const carbonRedEntry = getThemeUnlockEntry ? getThemeUnlockEntry('carbon-red-pro') : null;
+    const effectiveActiveThemeId: OverlayThemeId =
+      state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked
+        ? 'lightning-pro'
+        : state.user.userTheme;
     const activePalette = getThemePalette(effectiveActiveThemeId, customColors);
-    const unlockedCount = BROADCAST_THEMES.length;
+    const unlockedCount = BROADCAST_THEMES.filter((t) =>
+      t.id === 'carbon-red-pro' ? isCarbonRedUnlocked : true
+    ).length;
+    const resolvedThemeUserId = themeUnlockUserId || roomUserId || state.uid;
+    const safeRefreshUnlocks =
+      refreshThemeUnlocks ?? (async () => ({}) as UserUnlockedThemesMap);
 
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
+      if (themeId === 'carbon-red-pro' && !isCarbonRedUnlocked) {
+        setCarbonQrOpen(true);
+        onToast('Unlock Carbon Red Pro for ₹1/day to apply it live.');
+        return;
+      }
       updateState((prev) => ({
         ...prev,
         user: {
@@ -968,11 +1008,10 @@ export function SidebarToolsViews({
                   Scoreboard Themes
                 </h2>
                 <p className="text-xs text-white/85 mt-1">
-                  All scoreboard themes —{' '}
-                  <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme</span> &amp;{' '}
-                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> — are{' '}
-                  <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span> for live
-                  OBS / vMix broadcast.
+                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
+                  <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
+                  <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
+                  <span className="text-[#FBBF24] font-bold">₹1 / Day</span> — instant auto-unlock via UPI QR.
                 </p>
               </div>
             </div>
@@ -1003,7 +1042,8 @@ export function SidebarToolsViews({
           {BROADCAST_THEMES.map((theme) => {
             const isLightningPro = theme.id === 'lightning-pro';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
-            const isAppliedLive = effectiveActiveThemeId === theme.id;
+            const isLocked = isCarbonRedPro && !isCarbonRedUnlocked;
+            const isAppliedLive = !isLocked && effectiveActiveThemeId === theme.id;
 
             return (
               <div
@@ -1037,7 +1077,11 @@ export function SidebarToolsViews({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-2 h-2 rounded-full shrink-0 bg-emerald-400" />
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isLocked ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                    />
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
                       {theme.name}
                     </h3>
@@ -1047,13 +1091,34 @@ export function SidebarToolsViews({
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                      Free
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                      Unlocked
-                    </span>
+                    {isCarbonRedPro ? (
+                      <>
+                        <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
+                          ₹1 / Day
+                        </span>
+                        {isLocked ? (
+                          <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                            <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                            {themeUnlockLoading ? 'Checking...' : 'Locked'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            Unlocked
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
+                          Free
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                          Unlocked
+                        </span>
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -1136,7 +1201,7 @@ export function SidebarToolsViews({
                   )}
                 </div>
 
-                {/* Action Bar (Free & Unlocked) */}
+                {/* Action Bar */}
                 <div
                   className={`p-4 border-t ${
                     isCarbonRedPro
@@ -1146,37 +1211,90 @@ export function SidebarToolsViews({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                        <span>Free &amp; Ready for Live Broadcast</span>
-                      </p>
+                      {isCarbonRedPro && isLocked ? (
+                        <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
+                          <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
+                          <span>Unlock Black Scoreboard · ₹1 / Day via UPI QR</span>
+                        </p>
+                      ) : isCarbonRedPro && carbonRedEntry ? (
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>{formatThemeRemainingTime(carbonRedEntry.expiresAt)}</span>
+                        </p>
+                      ) : (
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>Free &amp; Ready for Live Broadcast</span>
+                        </p>
+                      )}
                       <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => applyThemeNow(theme.id, theme.name)}
-                        className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
-                          isAppliedLive
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                            : isCarbonRedPro
-                              ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
-                              : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
-                        }`}
-                      >
-                        {isAppliedLive ? (
-                          <>
-                            <Check className="w-4 h-4" aria-hidden="true" />
-                            <span>Applied Live</span>
-                          </>
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" aria-hidden="true" />
-                            <span>Apply Theme Now</span>
-                          </>
-                        )}
-                      </button>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isCarbonRedPro && (
+                        <div className="flex items-center gap-1 bg-[#09090D] p-1 rounded-lg border border-red-900/50">
+                          {THEME_DURATION_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.days}
+                              type="button"
+                              onClick={() => setCarbonDays(opt.days)}
+                              className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                                carbonDays === opt.days
+                                  ? 'bg-[#F59E0B] text-slate-950'
+                                  : 'text-white/80 hover:text-white hover:bg-white/10'
+                              }`}
+                            >
+                              {opt.days}D · ₹{opt.amountInr}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {isCarbonRedPro && isLocked ? (
+                        <button
+                          type="button"
+                          onClick={() => setCarbonQrOpen(true)}
+                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.35)] cursor-pointer"
+                        >
+                          <QrCode className="w-4 h-4" aria-hidden="true" />
+                          <span>Unlock · ₹{carbonDays}</span>
+                        </button>
+                      ) : (
+                        <>
+                          {isCarbonRedPro && (
+                            <button
+                              type="button"
+                              onClick={() => setCarbonQrOpen(true)}
+                              className="px-3 py-2.5 rounded-lg text-xs font-bold bg-[#1B1B24] hover:bg-[#2A2A38] border border-amber-400/40 text-amber-300 transition-colors cursor-pointer"
+                            >
+                              Extend · ₹{carbonDays}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => applyThemeNow(theme.id, theme.name)}
+                            className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
+                              isAppliedLive
+                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+                                : isCarbonRedPro
+                                  ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
+                                  : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
+                            }`}
+                          >
+                            {isAppliedLive ? (
+                              <>
+                                <Check className="w-4 h-4" aria-hidden="true" />
+                                <span>Applied Live</span>
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="w-4 h-4" aria-hidden="true" />
+                                <span>Apply Theme Now</span>
+                              </>
+                            )}
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1184,6 +1302,38 @@ export function SidebarToolsViews({
             );
           })}
         </div>
+
+        <ThemeUpiQrModal
+          open={carbonQrOpen}
+          userId={resolvedThemeUserId}
+          themeId="carbon-red-pro"
+          themeName="Carbon Red Pro Theme"
+          days={carbonDays}
+          currentUnlockEntry={carbonRedEntry}
+          refreshUnlocks={safeRefreshUnlocks}
+          onClose={() => setCarbonQrOpen(false)}
+          onUnlocked={() => {
+            updateState((prev) => ({
+              ...prev,
+              user: {
+                ...prev.user,
+                userTheme: 'carbon-red-pro',
+                customThemeColors: {
+                  ...prev.user.customThemeColors,
+                  enabled: false,
+                },
+              },
+              overlay: {
+                ...prev.overlay,
+                bottomScoreMode:
+                  prev.overlay.bottomScoreMode === 'EMPTY'
+                    ? 'Score'
+                    : prev.overlay.bottomScoreMode,
+              },
+            }));
+            onToast('Carbon Red Pro Theme unlocked & applied live!');
+          }}
+        />
       </div>
     );
   }

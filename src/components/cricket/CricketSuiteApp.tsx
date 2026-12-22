@@ -1073,6 +1073,12 @@ export function CricketSuiteApp({
                   <SidebarToolsViews
                     route={activeRoute}
                     state={state}
+                    roomUserId={canonicalRoomId || uid}
+                    themeUnlockUserId={auctionUnlockUserId || auctionUnlockScopeId}
+                    themeUnlockLoading={auctionUnlockLoading}
+                    isThemeUnlocked={isUnlockItemActive}
+                    getThemeUnlockEntry={getUnlockItemEntry}
+                    refreshThemeUnlocks={refreshAuctionUnlocks}
                     initialAccountTab={accountTab}
                     updateState={updateState}
                     onResetDemoData={() => {
