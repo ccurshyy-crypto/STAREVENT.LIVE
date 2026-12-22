@@ -436,35 +436,25 @@ export function ThemeUpiQrModal({
                   <p className="text-xs text-white/85 leading-relaxed">{errorMsg}</p>
                 </div>
               </div>
-              <div className="space-y-2">
-                {fallbackAvailable && !configRequired && (
-                  <button
-                    type="button"
-                    disabled={launchingCheckout}
-                    onClick={() => void startRazorpayCheckoutFallback()}
-                    className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
-                  >
-                    {launchingCheckout ? (
-                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                    )}
-                    <span>
-                      {launchingCheckout
-                        ? 'Opening Razorpay Checkout...'
-                        : `Pay ₹${amountInr.toLocaleString('en-IN')} via UPI / QR / Card`}
-                    </span>
-                  </button>
-                )}
+              {!configRequired && (
                 <button
                   type="button"
-                  onClick={() => void generateQr()}
-                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] border border-amber-400/50 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  disabled={launchingCheckout}
+                  onClick={() => void startRazorpayCheckoutFallback()}
+                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Retry QR Generation</span>
+                  {launchingCheckout ? (
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {launchingCheckout
+                      ? 'Opening Razorpay Checkout...'
+                      : `Pay ₹${amountInr.toLocaleString('en-IN')} via UPI / QR / Card`}
+                  </span>
                 </button>
-              </div>
+              )}
             </div>
           ) : activeQr ? (
             <div className="space-y-3.5">
