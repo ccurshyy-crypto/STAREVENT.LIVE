@@ -613,30 +613,34 @@ function CarbonRedScoreboardBarInner({
 
           {/* Left Grey Wing Mask + Dynamic Left Team Name */}
           <div
-            className="absolute inset-y-0 left-0 flex items-center justify-center px-3"
+            className="absolute inset-y-0 left-0"
             style={{
               width: '15.6%',
               background:
                 'linear-gradient(90deg, #626262 0%, #626262 91%, rgba(98,98,98,0) 100%)',
-              paddingBottom: '9%',
             }}
           >
-            <span
-              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
-              style={{
-                fontSize:
-                  tossLeftTeamName.length > 16
-                    ? 13.5
-                    : tossLeftTeamName.length > 12
-                      ? 16
-                      : tossLeftTeamName.length > 9
-                        ? 19
-                        : 22,
-                textShadow: '0 1px 4px rgba(0,0,0,0.45)',
-              }}
+            <div
+              className="absolute inset-x-0 top-0 flex items-center justify-center px-3"
+              style={{ bottom: '9%' }}
             >
-              {tossLeftTeamName}
-            </span>
+              <span
+                className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+                style={{
+                  fontSize:
+                    tossLeftTeamName.length > 16
+                      ? 13.5
+                      : tossLeftTeamName.length > 12
+                        ? 16
+                        : tossLeftTeamName.length > 9
+                          ? 19
+                          : 22,
+                  textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                }}
+              >
+                {tossLeftTeamName}
+              </span>
+            </div>
           </div>
 
           {/* Left Circular Logo Slot (aligned strictly to PNG circle center x=340.5, y=1016.5) */}
@@ -675,9 +679,9 @@ function CarbonRedScoreboardBarInner({
             className="absolute flex items-center justify-center px-3"
             style={{
               left: '25.55%',
-              right: '25.30%',
-              top: '2%',
-              bottom: '10%',
+              right: '25.20%',
+              top: '0%',
+              bottom: '9%',
               background: '#000000',
             }}
           >
@@ -732,30 +736,34 @@ function CarbonRedScoreboardBarInner({
 
           {/* Right Grey Wing Mask + Dynamic Right Team Name */}
           <div
-            className="absolute inset-y-0 right-0 flex items-center justify-center px-3"
+            className="absolute inset-y-0 right-0"
             style={{
               width: '15.2%',
               background:
                 'linear-gradient(270deg, #626262 0%, #626262 90%, rgba(98,98,98,0) 100%)',
-              paddingBottom: '9%',
             }}
           >
-            <span
-              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
-              style={{
-                fontSize:
-                  tossRightTeamName.length > 16
-                    ? 13.5
-                    : tossRightTeamName.length > 12
-                      ? 16
-                      : tossRightTeamName.length > 9
-                        ? 19
-                        : 22,
-                textShadow: '0 1px 4px rgba(0,0,0,0.45)',
-              }}
+            <div
+              className="absolute inset-x-0 top-0 flex items-center justify-center px-3"
+              style={{ bottom: '9%' }}
             >
-              {tossRightTeamName}
-            </span>
+              <span
+                className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+                style={{
+                  fontSize:
+                    tossRightTeamName.length > 16
+                      ? 13.5
+                      : tossRightTeamName.length > 12
+                        ? 16
+                        : tossRightTeamName.length > 9
+                          ? 19
+                          : 22,
+                  textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                }}
+              >
+                {tossRightTeamName}
+              </span>
+            </div>
           </div>
         </div>
       ) : activeBanner ? (
