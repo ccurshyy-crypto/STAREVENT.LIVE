@@ -13,6 +13,8 @@ const CARBON_RED_BAR_IMAGE =
   '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png';
 const CARBON_RED_TOSS_BAR_IMAGE =
   '/assets/aistudio/toss_png_by_crushyy_4539e08f.png';
+const CARBON_RED_WINNER_BAR_IMAGE =
+  '/assets/aistudio/WINNER_BOTTEM_71cf5f04.png';
 
 export interface CarbonRedScoreboardBarProps {
   batTeamName: string;
@@ -50,6 +52,8 @@ export interface CarbonRedScoreboardBarProps {
   brandTitle?: string;
   activeEvent?: TataIplEventBanner | null;
   winnerInfo?: TataIplWinnerInfo | null;
+  winnerTeamCode?: string;
+  winnerTeamLogo?: string;
   patiBanner?: ScoreboardPatiBanner | null;
   bottomNeed?: ScoreboardBottomNeedInfo | null;
   compact?: boolean;
@@ -358,6 +362,8 @@ function CarbonRedScoreboardBarInner({
   brandTitle = 'STAR EVENT LIVE',
   activeEvent = null,
   winnerInfo = null,
+  winnerTeamCode,
+  winnerTeamLogo,
   patiBanner = null,
   bottomNeed = null,
   compact = false,
@@ -540,11 +546,24 @@ function CarbonRedScoreboardBarInner({
   const formattedBowlerOversParens = `(${bowlerOvers || '0.0'})`;
 
   const isCustomTossBanner = activeBanner?.kind === 'TOSS';
+  const isCustomWinnerBanner = activeBanner?.kind === 'WINNER';
 
   // Exact proportions from the 1920x1080 toss graphic where strip spans y=976..1064 (89px)
   const TOSS_STRIP_HEIGHT = Math.round(((89 / 1920) * BASE_WIDTH) * 100) / 100; // 59.33px
   const TOSS_IMG_FULL_HEIGHT = (BASE_WIDTH * 1080) / 1920; // 720px
   const TOSS_IMG_TOP_OFFSET = -((976 / 1080) * TOSS_IMG_FULL_HEIGHT); // -650.67px
+
+  // Exact proportions from the 5556x3125 winner graphic where strip spans y=2768..3076 (309px)
+  const WINNER_IMG_FULL_HEIGHT = (BASE_WIDTH * 3125) / 5556; // 719.94px
+  const WINNER_STRIP_HEIGHT = Math.round(((309 / 3125) * WINNER_IMG_FULL_HEIGHT) * 100) / 100; // 71.19px
+  const WINNER_IMG_TOP_OFFSET = -((2768 / 3125) * WINNER_IMG_FULL_HEIGHT); // -637.73px
+
+  const winnerCenterText = (activeBanner?.headline || winnerInfo?.headline || 'MATCH COMPLETED')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const winnerDisplayCode = (winnerTeamCode || '').trim().toUpperCase();
+  const hasWinnerTeamBadge = Boolean(winnerTeamLogo || winnerDisplayCode);
 
   const tossLeftTeamName = (activeBanner?.leftTeamName || batTeamName || batTeamCode || 'TEAM 1')
     .replace(/!+/g, '')
@@ -567,11 +586,14 @@ function CarbonRedScoreboardBarInner({
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
         fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
-        boxShadow: isCustomTossBanner ? 'none' : '0 8px 26px rgba(0, 0, 0, 0.6)',
+        boxShadow:
+          isCustomTossBanner || isCustomWinnerBanner
+            ? 'none'
+            : '0 8px 26px rgba(0, 0, 0, 0.6)',
       }}
     >
-      {/* Exact Uploaded Broadcast PNG Graphic (hidden when custom Toss PNG strip is active) */}
-      {!isCustomTossBanner && (
+      {/* Exact Uploaded Broadcast PNG Graphic (hidden when custom Toss or Winner PNG strip is active) */}
+      {!isCustomTossBanner && !isCustomWinnerBanner && (
         <img
           src={CARBON_RED_BAR_IMAGE}
           alt="Carbon Red Pro Cricket Scoreboard Bar"
@@ -766,8 +788,96 @@ function CarbonRedScoreboardBarInner({
             </div>
           </div>
         </div>
+      ) : activeBanner && isCustomWinnerBanner ? (
+        /* ================= BLACK & WHITE CUSTOM WINNER PNG BANNER (CARBON RED PRO ONLY) ================= */
+        <div
+          key={`cr-winner-png-${winnerCenterText}`}
+          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden cr-anim-panel-enter"
+          style={{
+            height: WINNER_STRIP_HEIGHT,
+            boxShadow: '0 8px 26px rgba(0, 0, 0, 0.55)',
+          }}
+        >
+          {/* Original Uploaded 5556x3125 Black & White Wavy Winner Graphic cropped to strip y=2768..3076 */}
+          <img
+            src={CARBON_RED_WINNER_BAR_IMAGE}
+            alt="Winner Banner"
+            referrerPolicy="no-referrer"
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute left-0 w-full max-w-none"
+            style={{
+              top: WINNER_IMG_TOP_OFFSET,
+              height: WINNER_IMG_FULL_HEIGHT,
+              objectFit: 'fill',
+            }}
+          />
+
+          {/* Winning Team Circular Logo Slot (aligned strictly to PNG Star Event ring cx=20.93%, cy=54.05%, dia=53px) */}
+          {hasWinnerTeamBadge && (
+            <div
+              className="absolute rounded-full flex items-center justify-center overflow-hidden"
+              style={{
+                left: '20.93%',
+                top: '54.05%',
+                width: 53,
+                height: 53,
+                transform: 'translate(-50%, -50%)',
+                background: '#050505',
+                border: '2.5px solid #FFFFFF',
+                boxShadow: '0 0 0 1px rgba(0,0,0,0.55)',
+              }}
+            >
+              {winnerTeamLogo ? (
+                <img
+                  src={winnerTeamLogo}
+                  alt={winnerDisplayCode || 'WINNER'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain p-[2px]"
+                />
+              ) : (
+                <span
+                  className="font-black uppercase text-white leading-none tracking-tight text-center"
+                  style={{ fontSize: winnerDisplayCode.length > 4 ? 11 : winnerDisplayCode.length > 3 ? 12.5 : 15 }}
+                >
+                  {winnerDisplayCode.slice(0, 5)}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Feathered Charcoal Mask strictly over sample text x=28.91%..80.87% & y=33.01%..76.05% */}
+          <div
+            className="absolute flex items-center justify-center px-6"
+            style={{
+              left: '27.2%',
+              right: '17.4%',
+              top: '22%',
+              bottom: '15%',
+              background:
+                'linear-gradient(90deg, rgba(43,43,43,0) 0%, #2b2b2b 3%, #292929 50%, #2b2b2b 97%, rgba(43,43,43,0) 100%)',
+            }}
+          >
+            <span
+              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+              style={{
+                fontFamily: "'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif",
+                fontSize:
+                  winnerCenterText.length > 38
+                    ? 19
+                    : winnerCenterText.length > 30
+                      ? 23
+                      : winnerCenterText.length > 22
+                        ? 27
+                        : 31,
+                textShadow: '0 2px 6px rgba(0, 0, 0, 0.55)',
+              }}
+            >
+              {winnerCenterText}
+            </span>
+          </div>
+        </div>
       ) : activeBanner ? (
-        /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOURNAMENT / MESSAGE) ================= */
+        /* ================= FULL-BAR PATI BANNER (VERSUS / TOURNAMENT / MESSAGE) ================= */
         <div
           key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
           className="absolute inset-0 z-20 flex items-center justify-between px-8 cr-anim-panel-enter"

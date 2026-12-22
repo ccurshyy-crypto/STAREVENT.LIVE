@@ -1352,7 +1352,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
     }
 
-    if (isCarbonRedNeedCardActive) {
+    if (isCarbonRedNeedCardActive && match?.status !== 'completed') {
       const needOversDisplay =
         target !== null && activeInn
           ? formatOvers(remBalls)
@@ -2087,6 +2087,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         state.user.channelTitle || 'STAR EVENT LIVE'
       ).toUpperCase();
 
+      const carbonPatiBanner: ScoreboardPatiBanner | null =
+        patiBanner ??
+        (isMatchCompleted
+          ? {
+              kind: 'WINNER',
+              badge: isMatchTied ? 'MATCH TIED' : 'WINNER',
+              headline: winnerHeadline,
+              subline: winnerSummaryLine,
+            }
+          : null);
+
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
           <CarbonRedScoreboardBar
@@ -2124,7 +2135,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             tossText={carbonTossText}
             brandTitle={carbonBrandTitle}
             winnerInfo={winnerInfo}
-            patiBanner={patiBanner}
+            winnerTeamCode={winnerTeam?.shortName}
+            winnerTeamLogo={winnerTeam?.logoUrl}
+            patiBanner={carbonPatiBanner}
             bottomNeed={bottomNeedInfo}
             activeEvent={overlay.fullScreenEventOverlay ? null : liveActiveEvent}
           />
