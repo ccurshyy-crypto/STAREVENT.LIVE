@@ -1506,9 +1506,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               crr="0.00"
               rrr="0.00"
               target={null}
-              topHoodText="CRR 0.00 • RR 0.00 • TARGET --"
-              bottomTickerText={(tournament?.name || 'NEED 00 RUNS FROM 20 BALLS').toUpperCase()}
+              inningsNumber={1}
+              projectedScore={null}
+              topHoodText="CRR 0.00"
+              bottomTickerText={(tournament?.name || 'STAR EVENT LIVE').toUpperCase()}
               patiBanner={customMsgPatiBanner}
+              activeEvent={liveActiveEvent}
             />
           </div>
         );
@@ -1900,10 +1903,18 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         isExtra: b.extraType !== 'none',
       }));
 
+      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
+      const secondInningsTarget = inningsNumber === 2 ? target : null;
+      const projectedScore =
+        inningsNumber === 1 && activeInn.legalBalls > 0
+          ? Math.round((activeInn.runs / activeInn.legalBalls) * activeInn.maxOvers * 6)
+          : null;
       const topHoodText =
-        target !== null
-          ? `CRR ${crr} • RR ${rrr} • TARGET ${target}`
-          : `CRR ${crr} • RR 0.00 • TARGET --`;
+        inningsNumber === 2 && secondInningsTarget !== null
+          ? `CRR ${crr} • RR ${rrr} • TARGET ${secondInningsTarget}`
+          : projectedScore !== null
+            ? `CRR ${crr} • PROJ ${projectedScore}`
+            : `CRR ${crr}`;
       const bottomTickerText =
         mode === 'Score'
           ? (tournament?.name || `${batTeam?.name || 'BATTING'} VS ${bowlTeam?.name || 'BOWLING'}`).toUpperCase()
@@ -1937,12 +1948,15 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             showBalls
             crr={crr}
             rrr={rrr}
-            target={target}
+            target={secondInningsTarget}
+            inningsNumber={inningsNumber}
+            projectedScore={projectedScore}
             topHoodText={topHoodText}
             bottomTickerText={bottomTickerText}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
+            activeEvent={liveActiveEvent}
           />
         </div>
       );

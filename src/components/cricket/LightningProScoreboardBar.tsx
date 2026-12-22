@@ -4,6 +4,7 @@ import { RollingScoreText } from './RollingScoreText';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
+  TataIplEventBanner,
   TataIplWinnerInfo,
 } from './TataIplScoreboardBar';
 
@@ -34,12 +35,121 @@ export interface LightningProScoreboardBarProps {
   crr?: string;
   rrr?: string;
   target?: number | null;
+  inningsNumber?: 1 | 2;
+  projectedScore?: number | null;
   topHoodText: string;
   bottomTickerText: string;
   winnerInfo?: TataIplWinnerInfo | null;
   patiBanner?: ScoreboardPatiBanner | null;
   bottomNeed?: ScoreboardBottomNeedInfo | null;
+  activeEvent?: TataIplEventBanner | null;
   compact?: boolean;
+}
+
+interface LightningEventPreset {
+  badge: string;
+  headline: string;
+  bgGradient: string;
+  lineColor: string;
+  accentColor: string;
+  badgeBg: string;
+  badgeText: string;
+  textColor: string;
+  glowColor: string;
+}
+
+function resolveLightningEventPreset(
+  rawType: string | undefined,
+  caption?: string
+): LightningEventPreset | null {
+  if (!rawType) return null;
+  const key = rawType.replace(/!+/g, '').trim().toUpperCase();
+
+  if (key.includes('FOUR') || key === '4') {
+    return {
+      badge: '4',
+      headline: (caption || 'FOUR').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #422006 0%, #A16207 24%, #EAB308 50%, #A16207 76%, #422006 100%)',
+      lineColor: '#FEF08A',
+      accentColor: '#FDE047',
+      badgeBg: '#09154A',
+      badgeText: '#FEF08A',
+      textColor: '#09154A',
+      glowColor: 'rgba(250, 204, 21, 0.85)',
+    };
+  }
+  if (key.includes('SIX') || key === '6') {
+    return {
+      badge: '6',
+      headline: (caption || 'SIX').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #4A044E 0%, #9D174D 25%, #EC4899 50%, #9D174D 75%, #4A044E 100%)',
+      lineColor: '#FBCFE8',
+      accentColor: '#FEF08A',
+      badgeBg: '#FEF08A',
+      badgeText: '#4A044E',
+      textColor: '#FFFFFF',
+      glowColor: 'rgba(244, 114, 182, 0.9)',
+    };
+  }
+  if (key.includes('WICKET') || key === 'OUT' || key === 'W') {
+    return {
+      badge: 'W',
+      headline: (caption || 'OUT').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #450A0A 0%, #991B1B 24%, #DC2626 50%, #991B1B 76%, #450A0A 100%)',
+      lineColor: '#FECACA',
+      accentColor: '#FACC15',
+      badgeBg: '#FFFFFF',
+      badgeText: '#991B1B',
+      textColor: '#FFFFFF',
+      glowColor: 'rgba(239, 68, 68, 0.9)',
+    };
+  }
+  if (key.includes('NO BALL') || key.includes('NOBALL') || key === 'NB') {
+    return {
+      badge: 'NB',
+      headline: (caption || 'NO BALL').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #431407 0%, #C2410C 24%, #F97316 50%, #C2410C 76%, #431407 100%)',
+      lineColor: '#FED7AA',
+      accentColor: '#FEF08A',
+      badgeBg: '#09154A',
+      badgeText: '#FDBA74',
+      textColor: '#FFFFFF',
+      glowColor: 'rgba(249, 115, 22, 0.9)',
+    };
+  }
+  if (key.includes('WIDE') || key === 'WD') {
+    return {
+      badge: 'WD',
+      headline: (caption || 'WIDE BALL').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #082F49 0%, #0369A1 24%, #0EA5E9 50%, #0369A1 76%, #082F49 100%)',
+      lineColor: '#BAE6FD',
+      accentColor: '#7DD3FC',
+      badgeBg: '#FFFFFF',
+      badgeText: '#075985',
+      textColor: '#FFFFFF',
+      glowColor: 'rgba(56, 189, 248, 0.9)',
+    };
+  }
+  if (key.includes('FREE HIT') || key === 'FH') {
+    return {
+      badge: 'FH',
+      headline: (caption || 'FREE HIT').replace(/!+/g, '').toUpperCase(),
+      bgGradient:
+        'linear-gradient(90deg, #064E3B 0%, #047857 25%, #10B981 50%, #047857 75%, #064E3B 100%)',
+      lineColor: '#A7F3D0',
+      accentColor: '#FEF08A',
+      badgeBg: '#FEF08A',
+      badgeText: '#064E3B',
+      textColor: '#FFFFFF',
+      glowColor: 'rgba(16, 185, 129, 0.9)',
+    };
+  }
+  return null;
 }
 
 function formatTwoDigit(val: number | string | undefined): string {
@@ -105,11 +215,14 @@ function LightningProScoreboardBarInner({
   crr,
   rrr,
   target = null,
+  inningsNumber,
+  projectedScore = null,
   topHoodText,
   bottomTickerText,
   winnerInfo = null,
   patiBanner = null,
   bottomNeed = null,
+  activeEvent = null,
   compact = false,
 }: LightningProScoreboardBarProps) {
   const uid = useId().replace(/:/g, '');
@@ -143,21 +256,42 @@ function LightningProScoreboardBarInner({
   }, [compact]);
 
 
-  const hoodSlides =
+  const isSecondInningsChase =
+    inningsNumber === 2 ||
+    (inningsNumber === undefined && target !== null && target !== undefined && target > 0);
+  const validTarget =
+    isSecondInningsChase && target !== null && target !== undefined && target > 0
+      ? target
+      : null;
+
+  const hoodSlides: Array<{
+    key: string;
+    label: string;
+    value: string;
+    valueColor: string;
+  }> =
     crr !== undefined
-      ? [
-          { key: 'crr', label: 'CRR', value: crr, valueColor: '#FACC15' },
-          { key: 'rr', label: 'RR', value: rrr ?? '0.00', valueColor: '#7DD3FC' },
-          {
-            key: 'target',
-            label: 'TARGET',
-            value: target !== null && target !== undefined ? String(target) : '--',
-            valueColor: '#FACC15',
-          },
-        ]
+      ? isSecondInningsChase
+        ? [
+            { key: 'crr', label: 'CRR', value: crr, valueColor: '#FACC15' },
+            { key: 'rr', label: 'RR', value: rrr ?? '0.00', valueColor: '#7DD3FC' },
+            ...(validTarget !== null
+              ? [{ key: 'target', label: 'TARGET', value: String(validTarget), valueColor: '#FACC15' }]
+              : []),
+          ]
+        : [
+            { key: 'crr', label: 'CRR', value: crr, valueColor: '#FACC15' },
+            ...(projectedScore !== null && projectedScore !== undefined && projectedScore > 0
+              ? [{ key: 'proj', label: 'PROJ', value: String(projectedScore), valueColor: '#7DD3FC' }]
+              : []),
+          ]
       : [];
 
   const [hoodSlideIdx, setHoodSlideIdx] = useState(0);
+  useEffect(() => {
+    setHoodSlideIdx(0);
+  }, [hoodSlides.length, isSecondInningsChase]);
+
   useEffect(() => {
     if (hoodSlides.length <= 1) return undefined;
     const id = window.setInterval(() => {
@@ -167,6 +301,9 @@ function LightningProScoreboardBarInner({
   }, [hoodSlides.length]);
 
   const activeHoodSlide = hoodSlides[hoodSlideIdx % Math.max(1, hoodSlides.length)];
+  const eventPreset = activeEvent
+    ? resolveLightningEventPreset(activeEvent.type, activeEvent.caption)
+    : null;
 
   const cleanBatName = (batTeamName || batTeamCode || 'TEAM A').trim().toUpperCase();
   const cleanBatCode = (batTeamCode || 'TMA').trim().toUpperCase();
@@ -220,7 +357,20 @@ function LightningProScoreboardBarInner({
             boxShadow: 'inset 0 2px 0 rgba(240, 171, 252, 0.75)',
           }}
         >
-          {effectiveBanner ? (
+          {eventPreset ? (
+            <span
+              key={`hood-event-${activeEvent?.id ?? eventPreset.badge}`}
+              className="lightning-hood-slide font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
+              style={{
+                fontSize: '15px',
+                lineHeight: 1,
+                color: eventPreset.accentColor,
+                textShadow: `0 0 10px ${eventPreset.glowColor}`,
+              }}
+            >
+              {eventPreset.headline}
+            </span>
+          ) : effectiveBanner ? (
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
               style={{
@@ -233,8 +383,8 @@ function LightningProScoreboardBarInner({
             </span>
           ) : activeHoodSlide ? (
             <span
-              key={`hood-${activeHoodSlide.key}`}
-              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
+              key={`hood-${activeHoodSlide.key}-${activeHoodSlide.value}`}
+              className="lightning-hood-slide font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
               style={{
                 fontSize: '15px',
                 lineHeight: 1,
@@ -339,7 +489,112 @@ function LightningProScoreboardBarInner({
 
           <LightningDivider uid={`${uid}-1`} />
 
-          {effectiveBanner ? (
+          {eventPreset ? (
+            <div
+              key={`lp-event-${activeEvent?.id ?? eventPreset.badge}`}
+              className="lightning-event-wipe flex-1 min-w-0 relative overflow-hidden flex items-center"
+              style={{
+                background: eventPreset.bgGradient,
+                boxShadow: `inset 0 0 28px ${eventPreset.glowColor}`,
+              }}
+              role="status"
+              aria-live="assertive"
+            >
+              {/* Top glowing speed line traveling across the bar */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[4px] overflow-hidden"
+                style={{ background: 'rgba(255,255,255,0.22)' }}
+              >
+                <div
+                  className="lightning-event-line-fast h-full w-2/5 rounded-full"
+                  style={{
+                    background: `linear-gradient(90deg, transparent 0%, ${eventPreset.lineColor} 50%, #FFFFFF 100%)`,
+                    boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                  }}
+                />
+              </div>
+
+              {/* Bottom glowing speed line traveling opposite for kinetic rail feel */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] overflow-hidden"
+                style={{ background: 'rgba(255,255,255,0.22)' }}
+              >
+                <div
+                  className="lightning-event-line-slow h-full w-2/5 rounded-full"
+                  style={{
+                    background: `linear-gradient(90deg, #FFFFFF 0%, ${eventPreset.lineColor} 50%, transparent 100%)`,
+                    boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                  }}
+                />
+              </div>
+
+              {/* Diagonal sweeping light streak */}
+              <div
+                aria-hidden="true"
+                className="lightning-event-beam pointer-events-none absolute inset-y-0 left-0 w-1/4"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%)',
+                }}
+              />
+
+              {/* Inline horizontal traveling marquee line strictly inside the scoreboard patti */}
+              <div className="relative z-10 w-full overflow-hidden">
+                <div className="lightning-event-marquee-track">
+                  {[0, 1].map((dup) => (
+                    <div
+                      key={dup}
+                      aria-hidden={dup === 1}
+                      className="flex items-center shrink-0 gap-7 pr-7"
+                    >
+                      {[0, 1, 2].map((idx) => (
+                        <div key={idx} className="inline-flex items-center gap-3.5 shrink-0">
+                          <span
+                            className="inline-flex items-center justify-center rounded-md px-3 h-[42px] font-black italic tabular-nums shrink-0 shadow-md"
+                            style={{
+                              background: eventPreset.badgeBg,
+                              color: eventPreset.badgeText,
+                              fontSize: eventPreset.badge.length > 1 ? '21px' : '28px',
+                              lineHeight: 1,
+                              minWidth: '48px',
+                              transform: 'skewX(-12deg)',
+                            }}
+                          >
+                            {eventPreset.badge}
+                          </span>
+                          <span
+                            className="font-black italic uppercase tracking-[0.06em] whitespace-nowrap"
+                            style={{
+                              color: eventPreset.textColor,
+                              fontSize: '36px',
+                              lineHeight: 1,
+                              textShadow:
+                                eventPreset.textColor === '#FFFFFF'
+                                  ? `0 2px 10px rgba(0,0,0,0.55), 0 0 18px ${eventPreset.glowColor}`
+                                  : '0 2px 0 rgba(255,255,255,0.4)',
+                            }}
+                          >
+                            {eventPreset.headline}
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="inline-block w-[5px] h-[28px] rounded-[1px] shrink-0 opacity-80"
+                            style={{
+                              background: eventPreset.accentColor,
+                              transform: 'skewX(-22deg)',
+                              boxShadow: `0 0 8px ${eventPreset.accentColor}`,
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ) : effectiveBanner ? (
             <div
               className="flex-1 min-w-0 flex flex-col justify-between overflow-hidden relative"
               style={{

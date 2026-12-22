@@ -4307,6 +4307,80 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   }
 }
 
+/* ================= LIGHTNING PREMIER THEME IN-BAR EVENT LINE ANIMATIONS ================= */
+@keyframes lightningEventWipeIn {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.7;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+  }
+}
 
+@keyframes lightningEventLineTravel {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
 
+@keyframes lightningEventBeamSweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  100% {
+    transform: translateX(340%) skewX(-24deg);
+  }
+}
 
+@keyframes lightningEventMarquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes lightningHoodSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lightning-event-wipe {
+  animation: lightningEventWipeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lightning-event-line-fast {
+  animation: lightningEventLineTravel 1.15s linear infinite;
+}
+
+.lightning-event-line-slow {
+  animation: lightningEventLineTravel 1.75s linear infinite reverse;
+}
+
+.lightning-event-beam {
+  animation: lightningEventBeamSweep 1.35s ease-in-out infinite;
+}
+
+.lightning-event-marquee-track {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  will-change: transform;
+  animation: lightningEventMarquee 4.8s linear infinite;
+}
+
+.lightning-hood-slide {
+  animation: lightningHoodSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
