@@ -310,11 +310,11 @@ export function BookingCalendarSection({
         <div className="text-center space-y-2">
           <h2
             id="booking-date-heading"
-            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none text-[#EA580C]"
+            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none text-[#FF9E2C] drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
           >
             {heading}
           </h2>
-          <p className="text-xs sm:text-base font-medium text-slate-600 max-w-2xl mx-auto">
+          <p className="text-xs sm:text-base font-medium text-white/90 max-w-2xl mx-auto drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
             {lang === 'mr'
               ? `${STUDIO_CONTACT.brand} — उपलब्ध तारखा (एक किंवा अनेक) निवडा आणि थेट WhatsApp वर बुकिंग पाठवा.`
               : lang === 'hi'

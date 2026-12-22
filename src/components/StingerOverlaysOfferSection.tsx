@@ -100,16 +100,16 @@ export function StingerOverlaysOfferSection({
         <div className="text-center space-y-2.5">
           <h1
             id="stinger-offer-heading"
-            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.1] uppercase [text-wrap:balance]"
+            className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-[1.1] uppercase [text-wrap:balance] drop-shadow-[0_4px_14px_rgba(0,0,0,0.85)]"
           >
-            <span className="text-slate-900">
+            <span className="text-white">
               STINGER AND OVERLAYS
             </span>{' '}
-            <span className="text-[#EA580C]">
+            <span className="text-[#FF9E2C]">
               ONLY ON 99RS
             </span>
           </h1>
-          <p className="text-xs sm:text-base font-medium text-slate-600 max-w-2xl mx-auto">
+          <p className="text-xs sm:text-base font-medium text-white/90 max-w-2xl mx-auto drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
             {lang === 'mr'
               ? 'vMix आणि OBS Studio साठी रेडी-टू-यूज क्रिकेट FOUR, SIXER, OUT आणि REPLAY स्टिंगर व ओव्हरले फक्त ₹99 मध्ये.'
               : lang === 'hi'

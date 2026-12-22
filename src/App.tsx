@@ -407,7 +407,7 @@ export default function App() {
     <div
       className={`relative min-h-screen flex flex-col overflow-x-clip ${
         isPublicHomeOrangeWhite
-          ? 'home-orange-white bg-white text-slate-900'
+          ? 'home-orange-white bg-[#0A0507] text-slate-900'
           : 'site-animated-ui bg-[#030A2B] text-white'
       }`}
     >

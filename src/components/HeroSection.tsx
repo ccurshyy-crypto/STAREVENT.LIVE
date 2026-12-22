@@ -84,23 +84,23 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
               />
             </div>
             <div className="space-y-1.5 text-center sm:text-left">
-              <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3">
-                <span className="text-slate-900">
+              <h1 className="font-display text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-none flex flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3 drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]">
+                <span className="text-white">
                   STAR EVENT
                 </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-xl bg-gradient-to-b from-[#FF8C00] to-[#EA580C] text-white border-2 border-[#FED7AA] shadow-[0_6px_20px_rgba(234,88,12,0.32)]">
+                <span className="inline-flex items-center px-3 py-1 rounded-xl bg-gradient-to-b from-[#FF8C00] to-[#EA580C] text-white border-2 border-[#FED7AA] shadow-[0_6px_20px_rgba(234,88,12,0.45)]">
                   LIVE
                 </span>
               </h1>
-              <p className="text-sm sm:text-base md:text-lg font-bold text-[#EA580C]">
+              <p className="text-sm sm:text-base md:text-lg font-bold text-[#FFB04A] drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
                 {UI_COPY.hero.headline[lang]}
               </p>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-700 font-mono tabular-nums">
-                <span className="font-semibold text-slate-800">{STUDIO_CONTACT.founderName}</span>
-                <span aria-hidden="true" className="text-orange-400">·</span>
+              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1 text-xs sm:text-sm text-white/90 font-mono tabular-nums drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+                <span className="font-semibold text-white">{STUDIO_CONTACT.founderName}</span>
+                <span aria-hidden="true" className="text-orange-300">·</span>
                 <a
                   href={STUDIO_CONTACT.phoneHref}
-                  className="inline-flex items-center gap-1.5 text-[#EA580C] font-extrabold hover:text-[#C2410C] transition-colors"
+                  className="inline-flex items-center gap-1.5 text-[#FFB04A] font-extrabold hover:text-white transition-colors"
                 >
                   <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{STUDIO_CONTACT.phoneDisplay}</span>
@@ -109,7 +109,7 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
             </div>
           </div>
 
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
+          <p className="text-sm sm:text-base text-white/90 leading-relaxed max-w-3xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
             {UI_COPY.hero.subcopy[lang]}
           </p>
 
