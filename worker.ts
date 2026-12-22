@@ -1,4 +1,6 @@
 import { onRequestPost as handleCreateThemeQr } from './functions/api/create-theme-qr';
+import { onRequestPost as handleCreateThemeOrder } from './functions/api/create-theme-order';
+import { onRequestPost as handleVerifyThemeOrder } from './functions/api/verify-theme-order';
 import { onRequestPost as handleRazorpayQrWebhook } from './functions/api/razorpay-qr-webhook';
 import { onRequestGet as handleThemeUnlocksGet } from './functions/api/theme-unlocks';
 import {
@@ -1339,9 +1341,15 @@ async function handleApiRequest(
     waitUntil: (promise) => ctx.waitUntil(promise),
   };
 
-  // 1. Dynamic UPI QR & Razorpay Webhook Theme Unlock endpoints
+  // 1. Dynamic UPI QR, Razorpay Order Fallback & Razorpay Webhook Theme Unlock endpoints
   if (path === '/api/create-theme-qr' && method === 'POST') {
     return handleCreateThemeQr(pagesContext);
+  }
+  if (path === '/api/create-theme-order' && method === 'POST') {
+    return handleCreateThemeOrder(pagesContext);
+  }
+  if (path === '/api/verify-theme-order' && method === 'POST') {
+    return handleVerifyThemeOrder(pagesContext);
   }
   if (path === '/api/razorpay-qr-webhook' && method === 'POST') {
     return handleRazorpayQrWebhook(pagesContext);

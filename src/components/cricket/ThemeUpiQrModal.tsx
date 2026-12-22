@@ -10,13 +10,16 @@ import {
   X,
 } from 'lucide-react';
 import {
+  createThemeRazorpayOrder,
   createThemeUpiQr,
   isThemeUnlockActive,
+  verifyThemeRazorpayOrder,
   type ThemeUnlockDays,
   type ThemeUnlockRecord,
   type UnlockItemId,
   type UserUnlockedThemesMap,
 } from '../../lib/themeQrUnlock';
+import { getWindowRazorpay, loadRazorpayCheckoutScript } from '../../lib/razorpayCheckout';
 
 interface ThemeUpiQrModalProps {
   open: boolean;
@@ -62,8 +65,10 @@ export function ThemeUpiQrModal({
   onUnlocked,
 }: ThemeUpiQrModalProps) {
   const [loadingQr, setLoadingQr] = useState(false);
+  const [launchingCheckout, setLaunchingCheckout] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [configRequired, setConfigRequired] = useState(false);
+  const [fallbackAvailable, setFallbackAvailable] = useState(false);
   const [activeQr, setActiveQr] = useState<ActiveQrState | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [unlockSuccess, setUnlockSuccess] = useState(false);
@@ -75,6 +80,7 @@ export function ThemeUpiQrModal({
     setLoadingQr(true);
     setErrorMsg('');
     setConfigRequired(false);
+    setFallbackAvailable(false);
     setUnlockSuccess(false);
     unlockedNotifiedRef.current = false;
 
@@ -83,6 +89,7 @@ export function ThemeUpiQrModal({
       if (!res.ok || !res.qrCodeId || !res.imageUrl) {
         setActiveQr(null);
         setConfigRequired(Boolean(res.configRequired));
+        setFallbackAvailable(Boolean(!res.configRequired && res.razorpayFallbackAvailable !== false));
         setErrorMsg(res.error || 'Could not generate Razorpay UPI QR code.');
         return;
       }
@@ -91,17 +98,126 @@ export function ThemeUpiQrModal({
         qrCodeId: res.qrCodeId,
         imageUrl: res.imageUrl,
         amountInr: res.amountInr ?? fixedAmountInr ?? days,
-        expiresAtMs: res.expiresAtMs ?? Date.now() + 10 * 60 * 1000,
+        expiresAtMs: res.expiresAtMs ?? Date.now() + 20 * 60 * 1000,
         createdAtMs: Date.now(),
       });
       setNowMs(Date.now());
     } catch {
       setActiveQr(null);
+      setFallbackAvailable(true);
       setErrorMsg('Network error while generating UPI QR code. Please try again.');
     } finally {
       setLoadingQr(false);
     }
-  }, [userId, themeId, days]);
+  }, [userId, themeId, days, fixedAmountInr]);
+
+  const startRazorpayCheckoutFallback = useCallback(async () => {
+    setLaunchingCheckout(true);
+    setErrorMsg('');
+    try {
+      const orderRes = await createThemeRazorpayOrder({ userId, themeId, days });
+      if (!orderRes.ok || !orderRes.keyId || !orderRes.orderId || !orderRes.amountPaise) {
+        setConfigRequired(Boolean(orderRes.configRequired));
+        setErrorMsg(orderRes.error || 'Unable to initialize Razorpay checkout. Please try again.');
+        return;
+      }
+
+      const loaded = await loadRazorpayCheckoutScript();
+      const RazorpayCtor = getWindowRazorpay();
+      if (!loaded || !RazorpayCtor) {
+        setErrorMsg('Could not load Razorpay Checkout. Check your internet connection and retry.');
+        return;
+      }
+
+      const checkout = new RazorpayCtor({
+        key: orderRes.keyId,
+        amount: orderRes.amountPaise,
+        currency: orderRes.currency || 'INR',
+        name: 'Star Event Live',
+        description: lifetime
+          ? `Unlock ${themeName} (Lifetime Access)`
+          : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
+        order_id: orderRes.orderId,
+        theme: { color: '#DC2626' },
+        notes: {
+          userId,
+          themeId,
+          days: String(days),
+        },
+        handler: async (paymentResp) => {
+          if (
+            !paymentResp.razorpay_order_id ||
+            !paymentResp.razorpay_payment_id ||
+            !paymentResp.razorpay_signature
+          ) {
+            setErrorMsg('Incomplete payment response received from Razorpay.');
+            return;
+          }
+          setLoadingQr(true);
+          try {
+            const verifyRes = await verifyThemeRazorpayOrder({
+              userId,
+              razorpayOrderId: paymentResp.razorpay_order_id,
+              razorpayPaymentId: paymentResp.razorpay_payment_id,
+              razorpaySignature: paymentResp.razorpay_signature,
+            });
+            if (!verifyRes.ok || !verifyRes.unlocked) {
+              setFallbackAvailable(true);
+              setErrorMsg(verifyRes.error || 'Payment verification failed. Please contact support.');
+              return;
+            }
+            unlockedNotifiedRef.current = true;
+            setUnlockSuccess(true);
+            await refreshUnlocks();
+            const entry = verifyRes.entry ?? {
+              themeId,
+              unlockedAt: Date.now(),
+              expiresAt: Date.now() + (lifetime ? 3650 : days) * 86_400_000,
+              days: lifetime ? 3650 : days,
+              amountInr: orderRes.amountInr ?? fixedAmountInr ?? days,
+              paymentId: paymentResp.razorpay_payment_id,
+              source: 'razorpay_order_checkout',
+            };
+            window.setTimeout(() => {
+              onUnlocked(themeId, entry);
+              onClose();
+            }, 900);
+          } finally {
+            setLoadingQr(false);
+          }
+        },
+        modal: {
+          escape: true,
+          backdropclose: false,
+          ondismiss: () => {
+            setLaunchingCheckout(false);
+            setFallbackAvailable(true);
+          },
+        },
+      });
+
+      checkout.on?.('payment.failed', (failure) => {
+        const desc =
+          failure?.error && typeof failure.error === 'object'
+            ? (failure.error as { description?: unknown }).description
+            : undefined;
+        setFallbackAvailable(true);
+        setErrorMsg(
+          typeof desc === 'string' && desc.trim()
+            ? desc.trim()
+            : 'Payment was declined or cancelled. You can retry below.'
+        );
+        setLaunchingCheckout(false);
+      });
+
+      checkout.open();
+    } catch {
+      setFallbackAvailable(true);
+      setErrorMsg('Unable to open Razorpay Checkout right now. Please try again.');
+    } finally {
+      setLaunchingCheckout(false);
+    }
+  }, [userId, themeId, days, themeName, lifetime, fixedAmountInr, refreshUnlocks, onUnlocked, onClose]);
 
   // Generate fresh single-use UPI QR every time modal opens
   useEffect(() => {
@@ -109,6 +225,8 @@ export function ThemeUpiQrModal({
       setActiveQr(null);
       setErrorMsg('');
       setConfigRequired(false);
+      setFallbackAvailable(false);
+      setLaunchingCheckout(false);
       setUnlockSuccess(false);
       unlockedNotifiedRef.current = false;
       return;
@@ -302,19 +420,42 @@ export function ThemeUpiQrModal({
                   <p className="text-xs font-bold text-white">
                     {configRequired
                       ? 'Razorpay API Keys Required on Server'
-                      : 'Unable to Generate UPI QR'}
+                      : fallbackAvailable
+                        ? 'Direct QR Busy · Use Instant Checkout'
+                        : 'Unable to Generate UPI QR'}
                   </p>
                   <p className="text-xs text-white/85 leading-relaxed">{errorMsg}</p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void generateQr()}
-                className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] border border-amber-400/50 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Retry QR Generation</span>
-              </button>
+              <div className="space-y-2">
+                {fallbackAvailable && !configRequired && (
+                  <button
+                    type="button"
+                    disabled={launchingCheckout}
+                    onClick={() => void startRazorpayCheckoutFallback()}
+                    className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {launchingCheckout ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {launchingCheckout
+                        ? 'Opening Razorpay Checkout...'
+                        : `Pay ₹${amountInr.toLocaleString('en-IN')} via UPI / QR / Card`}
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void generateQr()}
+                  className="w-full py-2.5 px-4 rounded-lg bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] border border-amber-400/50 text-white text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Retry QR Generation</span>
+                </button>
+              </div>
             </div>
           ) : activeQr ? (
             <div className="space-y-3.5">
@@ -324,7 +465,7 @@ export function ThemeUpiQrModal({
                     <QrCode className="w-10 h-10 text-[#FBBF24] mx-auto" aria-hidden="true" />
                     <p className="text-sm font-bold text-white">This UPI QR code has expired</p>
                     <p className="text-xs text-white/80">
-                      Single-use QR codes remain valid for 10 minutes. Generate a fresh code below.
+                      Single-use QR codes remain valid for 20 minutes. Generate a fresh code below.
                     </p>
                     <button
                       type="button"

@@ -15,7 +15,7 @@ export interface ThemeUnlockEntry {
   amountInr: number;
   qrCodeId?: string;
   paymentId?: string;
-  source: 'razorpay_qr_webhook' | 'razorpay_qr_poll';
+  source: 'razorpay_qr_webhook' | 'razorpay_qr_poll' | 'razorpay_order_checkout';
 }
 
 export type ThemeUnlocksMap = Partial<Record<ScoreboardThemeId, ThemeUnlockEntry>>;
@@ -168,6 +168,34 @@ export async function verifyRazorpayWebhookSignatureEdge(
     ['sign']
   );
   const mac = await crypto.subtle.sign('HMAC', key, encoder.encode(rawBody));
+  const expectedHex = bytesToHex(new Uint8Array(mac));
+  return constantTimeEqualStrings(expectedHex, sig);
+}
+
+export async function verifyRazorpayOrderSignatureEdge(
+  razorpayOrderId: string,
+  razorpayPaymentId: string,
+  signatureHeader: string,
+  keySecret: string
+): Promise<boolean> {
+  const sig = String(signatureHeader || '').trim().toLowerCase();
+  const secret = String(keySecret || '').trim();
+  const orderId = String(razorpayOrderId || '').trim();
+  const paymentId = String(razorpayPaymentId || '').trim();
+  if (!orderId || !paymentId || !sig || !secret || !/^[0-9a-f]{64}$/.test(sig)) {
+    return false;
+  }
+
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const payload = `${orderId}|${paymentId}`;
+  const mac = await crypto.subtle.sign('HMAC', key, encoder.encode(payload));
   const expectedHex = bytesToHex(new Uint8Array(mac));
   return constantTimeEqualStrings(expectedHex, sig);
 }
@@ -374,7 +402,9 @@ function decodeFirestoreUnlockedThemes(rawDoc: unknown): ThemeUnlocksMap {
       source:
         f.source?.stringValue === 'razorpay_qr_poll'
           ? 'razorpay_qr_poll'
-          : 'razorpay_qr_webhook',
+          : f.source?.stringValue === 'razorpay_order_checkout'
+            ? 'razorpay_order_checkout'
+            : 'razorpay_qr_webhook',
     };
   }
   return out;
@@ -580,7 +610,11 @@ async function readUnlocksFromRtdbEdge(
         qrCodeId: rec.qrCodeId,
         paymentId: rec.paymentId,
         source:
-          rec.source === 'razorpay_qr_poll' ? 'razorpay_qr_poll' : 'razorpay_qr_webhook',
+          rec.source === 'razorpay_qr_poll'
+            ? 'razorpay_qr_poll'
+            : rec.source === 'razorpay_order_checkout'
+              ? 'razorpay_order_checkout'
+              : 'razorpay_qr_webhook',
       };
     }
     return out;
@@ -669,7 +703,7 @@ export async function saveUserThemeUnlockEdge(
     expiresAt: number;
     qrCodeId?: string;
     paymentId?: string;
-    source: 'razorpay_qr_webhook' | 'razorpay_qr_poll';
+    source: 'razorpay_qr_webhook' | 'razorpay_qr_poll' | 'razorpay_order_checkout';
   }
 ): Promise<ThemeUnlocksMap> {
   const userId = normalizeThemeUserId(params.userId);

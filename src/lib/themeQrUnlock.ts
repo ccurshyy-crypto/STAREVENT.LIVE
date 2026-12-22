@@ -56,6 +56,7 @@ export type UserUnlockedThemesMap = Partial<Record<UnlockItemId, ThemeUnlockReco
 export interface CreateThemeQrResponse {
   ok: boolean;
   configRequired?: boolean;
+  razorpayFallbackAvailable?: boolean;
   error?: string;
   qrCodeId?: string;
   imageUrl?: string;
@@ -68,6 +69,31 @@ export interface CreateThemeQrResponse {
   themeId?: UnlockItemId;
   themeName?: string;
   days?: number;
+}
+
+export interface CreateThemeOrderResponse {
+  ok: boolean;
+  configRequired?: boolean;
+  error?: string;
+  keyId?: string;
+  orderId?: string;
+  amountInr?: number;
+  amountPaise?: number;
+  currency?: string;
+  userId?: string;
+  themeId?: UnlockItemId;
+  themeName?: string;
+  days?: number;
+}
+
+export interface VerifyThemeOrderResponse {
+  ok: boolean;
+  unlocked?: boolean;
+  error?: string;
+  userId?: string;
+  themeId?: UnlockItemId;
+  entry?: ThemeUnlockRecord | null;
+  unlockedThemes?: UserUnlockedThemesMap;
 }
 
 const VALID_THEME_IDS: ReadonlySet<string> = new Set([
@@ -204,6 +230,67 @@ export async function createThemeUpiQr(params: {
     return {
       ok: false,
       error: `Unexpected server response (${res.status}).`,
+    };
+  }
+  return json;
+}
+
+export async function createThemeRazorpayOrder(params: {
+  userId: string;
+  themeId: UnlockItemId;
+  days: ThemeUnlockDays;
+}): Promise<CreateThemeOrderResponse> {
+  const res = await fetch('/api/create-theme-order', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify({
+      userId: normalizeThemeUnlockUserId(params.userId),
+      themeId: params.themeId,
+      days: params.days,
+    }),
+  });
+
+  const json = (await res.json().catch(() => null)) as CreateThemeOrderResponse | null;
+  if (!json) {
+    return {
+      ok: false,
+      error: `Unexpected server response (${res.status}).`,
+    };
+  }
+  return json;
+}
+
+export async function verifyThemeRazorpayOrder(params: {
+  userId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+}): Promise<VerifyThemeOrderResponse> {
+  const res = await fetch('/api/verify-theme-order', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    body: JSON.stringify({
+      userId: normalizeThemeUnlockUserId(params.userId),
+      razorpayOrderId: params.razorpayOrderId,
+      razorpayPaymentId: params.razorpayPaymentId,
+      razorpaySignature: params.razorpaySignature,
+    }),
+  });
+
+  const json = (await res.json().catch(() => null)) as VerifyThemeOrderResponse | null;
+  if (!json) {
+    return {
+      ok: false,
+      unlocked: false,
+      error: `Unexpected verification response (${res.status}).`,
     };
   }
   return json;

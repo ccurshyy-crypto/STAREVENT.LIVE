@@ -1435,33 +1435,49 @@ export function createApiApp(): express.Express {
     const amountInr = pricing.amountInr;
     const paymentAmountPaise = pricing.amountPaise;
     const days = pricing.days;
-    const closeBy = Math.floor(Date.now() / 1000) + 600;
+    const closeBy = Math.floor(Date.now() / 1000) + 1200;
     const themeName = VALID_SCOREBOARD_THEMES[themeId];
+    const qrDescription = isAuction
+      ? `Unlock ${themeName} Lifetime Access`
+      : `Unlock ${themeName} ${days} ${days === 1 ? 'Day' : 'Days'}`;
+
+    const qrPayload = JSON.stringify({
+      type: 'upi_qr',
+      name: 'Star Event Live',
+      usage: 'single_use',
+      fixed_amount: true,
+      payment_amount: paymentAmountPaise,
+      description: qrDescription.slice(0, 255),
+      close_by: closeBy,
+      notes: {
+        userId,
+        themeId,
+        days: String(days),
+      },
+    });
 
     try {
-      const razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+      const authHeader = encodeThemeRzpBasicAuth(keyId, keySecret);
+      let razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
         method: 'POST',
         headers: {
-          Authorization: encodeThemeRzpBasicAuth(keyId, keySecret),
+          Authorization: authHeader,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          type: 'upi_qr',
-          name: 'Star Event Live',
-          usage: 'single_use',
-          fixed_amount: true,
-          payment_amount: paymentAmountPaise,
-          description: isAuction
-            ? `Unlock ${themeName} (One-Time Lifetime Access)`
-            : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
-          close_by: closeBy,
-          notes: {
-            userId,
-            themeId,
-            days: String(days),
-          },
-        }),
+        body: qrPayload,
       });
+
+      if (razorpayRes.status >= 500) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: qrPayload,
+        });
+      }
 
       const rzpData = (await razorpayRes.json().catch(() => null)) as {
         id?: string;
@@ -1476,9 +1492,10 @@ export function createApiApp(): express.Express {
           .status(razorpayRes.status >= 400 && razorpayRes.status < 500 ? razorpayRes.status : 502)
           .json({
             ok: false,
+            razorpayFallbackAvailable: true,
             error:
               rzpData?.error?.description ||
-              'Unable to generate Razorpay UPI QR code. Verify QR Codes API is enabled on your Razorpay account.',
+              'Direct UPI QR is temporarily unavailable on Razorpay. You can pay securely via Razorpay UPI/QR Checkout below.',
           });
         return;
       }
@@ -1501,10 +1518,288 @@ export function createApiApp(): express.Express {
     } catch (err) {
       res.status(502).json({
         ok: false,
+        razorpayFallbackAvailable: true,
         error:
           err instanceof Error
             ? `Razorpay QR request failed: ${err.message}`
             : 'Razorpay QR request failed.',
+      });
+    }
+  });
+
+  app.post('/api/create-theme-order', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const nodeEnv = getNodeThemeEnv();
+    const keyId = nodeEnv.RAZORPAY_KEY_ID;
+    const keySecret = nodeEnv.RAZORPAY_KEY_SECRET;
+
+    if (!keyId || !keySecret) {
+      res.status(503).json({
+        ok: false,
+        configRequired: true,
+        error:
+          'Razorpay API credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the server.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const userId = normalizeThemeUserId(body.userId);
+    const themeId = body.themeId;
+
+    if (!userId) {
+      res.status(400).json({ ok: false, error: 'Valid userId is required.' });
+      return;
+    }
+    if (!isValidScoreboardThemeId(themeId)) {
+      res.status(400).json({ ok: false, error: 'Invalid scoreboard themeId.' });
+      return;
+    }
+    const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+    const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+    if (!parsedDays) {
+      res
+        .status(400)
+        .json({ ok: false, error: 'Duration must be 1, 3, or 7 days (₹1 per 24 hours).' });
+      return;
+    }
+
+    const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+    const themeName = VALID_SCOREBOARD_THEMES[themeId];
+    const receipt = `thm_${themeId.replace(/[^a-z0-9]/gi, '').slice(0, 10)}_${Date.now()}`.slice(
+      0,
+      40
+    );
+
+    try {
+      const razorpayRes = await fetch('https://api.razorpay.com/v1/orders', {
+        method: 'POST',
+        headers: {
+          Authorization: encodeThemeRzpBasicAuth(keyId, keySecret),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: pricing.amountPaise,
+          currency: 'INR',
+          receipt,
+          notes: {
+            userId,
+            themeId,
+            days: String(pricing.days),
+          },
+        }),
+      });
+
+      const rzpOrder = (await razorpayRes.json().catch(() => null)) as {
+        id?: string;
+        error?: { description?: string };
+      } | null;
+
+      if (!razorpayRes.ok || !rzpOrder?.id) {
+        res
+          .status(razorpayRes.status >= 400 && razorpayRes.status < 500 ? razorpayRes.status : 502)
+          .json({
+            ok: false,
+            error:
+              rzpOrder?.error?.description ||
+              'Unable to create Razorpay checkout order. Please try again.',
+          });
+        return;
+      }
+
+      res.status(200).json({
+        ok: true,
+        keyId,
+        orderId: rzpOrder.id,
+        amountInr: pricing.amountInr,
+        amountPaise: pricing.amountPaise,
+        currency: 'INR',
+        userId,
+        themeId,
+        themeName,
+        days: pricing.days,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        error:
+          err instanceof Error
+            ? `Razorpay order request failed: ${err.message}`
+            : 'Razorpay order request failed.',
+      });
+    }
+  });
+
+  app.post('/api/verify-theme-order', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const nodeEnv = getNodeThemeEnv();
+    const keyId = nodeEnv.RAZORPAY_KEY_ID;
+    const keySecret = nodeEnv.RAZORPAY_KEY_SECRET;
+
+    if (!keyId || !keySecret) {
+      res.status(503).json({
+        ok: false,
+        unlocked: false,
+        error: 'Razorpay API credentials are not configured on the server.',
+      });
+      return;
+    }
+
+    const body = (req.body || {}) as Record<string, unknown>;
+    const razorpayOrderId =
+      typeof body.razorpayOrderId === 'string' ? body.razorpayOrderId.trim() : '';
+    const razorpayPaymentId =
+      typeof body.razorpayPaymentId === 'string' ? body.razorpayPaymentId.trim() : '';
+    const razorpaySignature =
+      typeof body.razorpaySignature === 'string' ? body.razorpaySignature.trim() : '';
+    const clientUserId = body.userId ? normalizeThemeUserId(body.userId) : '';
+
+    if (
+      !/^order_[A-Za-z0-9]+$/.test(razorpayOrderId) ||
+      !/^pay_[A-Za-z0-9]+$/.test(razorpayPaymentId) ||
+      !/^[0-9a-fA-F]{64}$/.test(razorpaySignature)
+    ) {
+      res.status(400).json({
+        ok: false,
+        unlocked: false,
+        error: 'Valid Razorpay order ID, payment ID, and signature are required.',
+      });
+      return;
+    }
+
+    const expectedHex = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+      .digest('hex');
+    const a = Buffer.from(expectedHex, 'utf8');
+    const b = Buffer.from(razorpaySignature.toLowerCase(), 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      res.status(400).json({
+        ok: false,
+        unlocked: false,
+        error: 'Invalid Razorpay payment signature.',
+      });
+      return;
+    }
+
+    try {
+      const authHeader = encodeThemeRzpBasicAuth(keyId, keySecret);
+      const [orderRes, paymentRes] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`, {
+          headers: { Authorization: authHeader },
+        }),
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
+          headers: { Authorization: authHeader },
+        }),
+      ]);
+
+      if (!orderRes.ok || !paymentRes.ok) {
+        res.status(502).json({
+          ok: false,
+          unlocked: false,
+          error: 'Could not verify order payment status with Razorpay.',
+        });
+        return;
+      }
+
+      const orderData = (await orderRes.json().catch(() => null)) as {
+        id?: string;
+        amount_paid?: number;
+        notes?: Record<string, string>;
+      } | null;
+      const paymentData = (await paymentRes.json().catch(() => null)) as {
+        id?: string;
+        order_id?: string;
+        amount?: number;
+        status?: string;
+        currency?: string;
+      } | null;
+
+      if (!orderData?.id || !paymentData?.id || paymentData.order_id !== razorpayOrderId) {
+        res.status(400).json({
+          ok: false,
+          unlocked: false,
+          error: 'Razorpay order and payment do not match.',
+        });
+        return;
+      }
+
+      const notes = orderData.notes || {};
+      const userId = normalizeThemeUserId(notes.userId);
+      const themeId = notes.themeId;
+      const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+      const parsedDays = isAuction
+        ? AUCTION_UNLOCK_LIFETIME_DAYS
+        : parseAllowedUnlockDays(notes.days);
+
+      if (!userId || !isValidScoreboardThemeId(themeId) || !parsedDays) {
+        res.status(400).json({
+          ok: false,
+          unlocked: false,
+          error: 'Invalid metadata on Razorpay order.',
+        });
+        return;
+      }
+      if (clientUserId && clientUserId !== userId) {
+        res.status(403).json({
+          ok: false,
+          unlocked: false,
+          error: 'Order belongs to a different account.',
+        });
+        return;
+      }
+
+      const expectedPaise = getExpectedUnlockPricing(themeId, parsedDays).amountPaise;
+      const paymentStatusOk =
+        paymentData.status === 'captured' || paymentData.status === 'authorized';
+      const paidAmount = Math.max(
+        Number(paymentData.amount || 0),
+        Number(orderData.amount_paid || 0)
+      );
+
+      if (
+        !paymentStatusOk ||
+        (paymentData.currency && paymentData.currency !== 'INR') ||
+        paidAmount < expectedPaise
+      ) {
+        res.status(400).json({
+          ok: false,
+          unlocked: false,
+          error: 'Payment is incomplete or amount is less than required.',
+        });
+        return;
+      }
+
+      const unlockedAt = Date.now();
+      const expiresAt = unlockedAt + parsedDays * THEME_QR_DAY_MS;
+      const updatedMap = await saveUserThemeUnlockEdge(nodeEnv, {
+        userId,
+        themeId,
+        days: parsedDays,
+        unlockedAt,
+        expiresAt,
+        paymentId: razorpayPaymentId,
+        source: 'razorpay_order_checkout',
+      });
+
+      broadcastThemeUnlockUpdate(userId, updatedMap);
+
+      res.status(200).json({
+        ok: true,
+        unlocked: true,
+        userId,
+        themeId,
+        entry: updatedMap[themeId] || null,
+        unlockedThemes: updatedMap,
+      });
+    } catch (err) {
+      res.status(502).json({
+        ok: false,
+        unlocked: false,
+        error:
+          err instanceof Error
+            ? `Razorpay verification failed: ${err.message}`
+            : 'Razorpay verification failed.',
       });
     }
   });

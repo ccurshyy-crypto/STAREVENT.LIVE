@@ -67,33 +67,49 @@ export async function onRequestPost(
   const amountInr = pricing.amountInr;
   const paymentAmountPaise = pricing.amountPaise;
   const days = pricing.days;
-  const closeBy = Math.floor(Date.now() / 1000) + 600;
+  const closeBy = Math.floor(Date.now() / 1000) + 1200;
   const themeName = VALID_SCOREBOARD_THEMES[themeId];
+  const qrDescription = isAuction
+    ? `Unlock ${themeName} Lifetime Access`
+    : `Unlock ${themeName} ${days} ${days === 1 ? 'Day' : 'Days'}`;
+
+  const qrPayload = JSON.stringify({
+    type: 'upi_qr',
+    name: 'Star Event Live',
+    usage: 'single_use',
+    fixed_amount: true,
+    payment_amount: paymentAmountPaise,
+    description: qrDescription.slice(0, 255),
+    close_by: closeBy,
+    notes: {
+      userId,
+      themeId,
+      days: String(days),
+    },
+  });
 
   try {
-    const razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+    const authHeader = encodeBasicAuthHeader(keyId, keySecret);
+    let razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
       method: 'POST',
       headers: {
-        Authorization: encodeBasicAuthHeader(keyId, keySecret),
+        Authorization: authHeader,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        type: 'upi_qr',
-        name: 'Star Event Live',
-        usage: 'single_use',
-        fixed_amount: true,
-        payment_amount: paymentAmountPaise,
-        description: isAuction
-          ? `Unlock ${themeName} (One-Time Lifetime Access)`
-          : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
-        close_by: closeBy,
-        notes: {
-          userId,
-          themeId,
-          days: String(days),
-        },
-      }),
+      body: qrPayload,
     });
+
+    if (razorpayRes.status >= 500) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      razorpayRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: qrPayload,
+      });
+    }
 
     const rzpData = (await razorpayRes.json().catch(() => null)) as {
       id?: string;
@@ -108,9 +124,10 @@ export async function onRequestPost(
       return jsonResponse(
         {
           ok: false,
+          razorpayFallbackAvailable: true,
           error:
             rzpData?.error?.description ||
-            'Unable to generate Razorpay UPI QR code. Verify Razorpay QR Codes API is enabled on your live account.',
+            'Direct UPI QR is temporarily unavailable on Razorpay. You can pay securely via Razorpay UPI/QR Checkout below.',
         },
         razorpayRes.status >= 400 && razorpayRes.status < 500 ? razorpayRes.status : 502
       );
@@ -136,6 +153,7 @@ export async function onRequestPost(
     return jsonResponse(
       {
         ok: false,
+        razorpayFallbackAvailable: true,
         error:
           err instanceof Error
             ? `Razorpay QR request failed: ${err.message}`
