@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
 import { SyncDebugHud } from '../SyncDebugHud';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
-import { LightningFullScreenBoundaryOverlay } from './LightningFullScreenBoundaryOverlay';
 
 interface StandaloneOverlayPageProps {
   uid: string;
@@ -149,15 +148,8 @@ export function StandaloneOverlayPage({
           matchId={resolvedMatchId}
           bgMode={bgMode}
           carbonRedUnlocked={carbonRedUnlocked}
-          suppressFullScreenBoundaryOverlay
         />
       </div>
-      {/* Native 100vw x 100vh (1920x1080) Full-Screen 4/6 Boundary Overlay — ONLY active for Lightning Premier Theme */}
-      <LightningFullScreenBoundaryOverlay
-        state={state}
-        matchId={resolvedMatchId}
-        carbonRedUnlocked={carbonRedUnlocked}
-      />
       <SyncDebugHud
         roomId={canonicalRoomId}
         matchId={resolvedMatchId || state?.activeMatchId}

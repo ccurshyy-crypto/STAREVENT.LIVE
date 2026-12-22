@@ -1,11 +1,9 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
-import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
-  TataIplEventBanner,
   TataIplWinnerInfo,
 } from './TataIplScoreboardBar';
 
@@ -38,7 +36,6 @@ export interface LightningProScoreboardBarProps {
   target?: number | null;
   topHoodText: string;
   bottomTickerText: string;
-  activeEvent?: TataIplEventBanner | null;
   winnerInfo?: TataIplWinnerInfo | null;
   patiBanner?: ScoreboardPatiBanner | null;
   bottomNeed?: ScoreboardBottomNeedInfo | null;
@@ -52,121 +49,6 @@ function formatTwoDigit(val: number | string | undefined): string {
     return `0${Math.floor(num)}`;
   }
   return String(val);
-}
-
-function resolveLightningEvent(
-  type: string,
-  batTeamCode: string,
-  bowlTeamCode: string,
-  strikerName: string,
-  bowlerName: string,
-  customCaption?: string
-): {
-  hoodText: string;
-  badge: string;
-  label: string;
-  caption: string;
-  bg: string;
-  border: string;
-  text: string;
-  badgeBg: string;
-  badgeText: string;
-} {
-  const normalized = String(type || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
-
-  const cleanCaption = customCaption ? customCaption.replace(/!+/g, '').trim() : '';
-
-  if (normalized === 'WICKET' || normalized === 'W' || normalized === 'OUT') {
-    return {
-      hoodText: 'WICKET FALLS',
-      badge: bowlTeamCode,
-      label: 'WICKET OUT',
-      caption: cleanCaption || `${bowlerName} STRIKES`,
-      bg: 'linear-gradient(90deg, #08123D 0%, #991B1B 24%, #DC2626 50%, #991B1B 76%, #08123D 100%)',
-      border: '#FCA5A5',
-      text: '#FFFFFF',
-      badgeBg: '#FACC15',
-      badgeText: '#09154A',
-    };
-  }
-  if (normalized === 'SIX' || normalized === '6') {
-    return {
-      hoodText: 'MAXIMUM SIX',
-      badge: `${batTeamCode} • 6 RUNS`,
-      label: 'SIX',
-      caption: cleanCaption || `${strikerName} • MAXIMUM SIX`,
-      bg: 'linear-gradient(90deg, #001A5C 0%, #7E22CE 24%, #F61A9A 50%, #7E22CE 76%, #001A5C 100%)',
-      border: '#FDE047',
-      text: '#FFFFFF',
-      badgeBg: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)',
-      badgeText: '#09154A',
-    };
-  }
-  if (normalized === 'FOUR' || normalized === '4') {
-    return {
-      hoodText: 'BOUNDARY 4',
-      badge: `${batTeamCode} • 4 RUNS`,
-      label: 'FOUR',
-      caption: cleanCaption || `${strikerName} • BOUNDARY FOUR`,
-      bg: 'linear-gradient(90deg, #001040 0%, #0044C7 26%, #0EA5E9 50%, #0044C7 74%, #001040 100%)',
-      border: '#FEF08A',
-      text: '#FFFFFF',
-      badgeBg: 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)',
-      badgeText: '#09154A',
-    };
-  }
-  if (normalized === 'NOBALL' || normalized === 'NB') {
-    return {
-      hoodText: 'NO BALL +1',
-      badge: 'FREE HIT NEXT',
-      label: 'NO BALL',
-      caption: cleanCaption || `${bowlerName} OVERSTEPPED • ${strikerName}`,
-      bg: 'linear-gradient(90deg, #001A5C 0%, #B45309 24%, #F59E0B 50%, #B45309 76%, #001A5C 100%)',
-      border: '#FEF08A',
-      text: '#FFFFFF',
-      badgeBg: '#F61A9A',
-      badgeText: '#FFFFFF',
-    };
-  }
-  if (normalized === 'FREEHIT') {
-    return {
-      hoodText: 'FREE HIT',
-      badge: batTeamCode,
-      label: 'FREE HIT',
-      caption: cleanCaption || `${strikerName} ON STRIKE`,
-      bg: 'linear-gradient(90deg, #43087A 0%, #D97706 26%, #FACC15 50%, #D97706 74%, #43087A 100%)',
-      border: '#FEF9C3',
-      text: '#09154A',
-      badgeBg: '#09154A',
-      badgeText: '#FACC15',
-    };
-  }
-  if (normalized === 'WIDE' || normalized === 'WD' || normalized === 'WIDEBALL') {
-    return {
-      hoodText: 'WIDE +1',
-      badge: 'EXTRA RUN',
-      label: 'WIDE BALL',
-      caption: cleanCaption || `${bowlerName} • RE-BOWL`,
-      bg: 'linear-gradient(90deg, #001A5C 0%, #5B21B6 26%, #9333EA 50%, #5B21B6 74%, #001A5C 100%)',
-      border: '#E879F9',
-      text: '#FFFFFF',
-      badgeBg: '#FFFFFF',
-      badgeText: '#09154A',
-    };
-  }
-  return {
-    hoodText: 'LIVE EVENT',
-    badge: batTeamCode,
-    label: String(type || 'LIVE').replace(/!+/g, '').toUpperCase(),
-    caption: cleanCaption || `${batTeamCode} LIVE`,
-    bg: 'linear-gradient(90deg, #001A5C 0%, #CC0A7B 50%, #001A5C 100%)',
-    border: '#F9A8D4',
-    text: '#FFFFFF',
-    badgeBg: '#FACC15',
-    badgeText: '#09154A',
-  };
 }
 
 function LightningDivider({ uid, flip = false }: { uid: string; flip?: boolean }) {
@@ -225,7 +107,6 @@ function LightningProScoreboardBarInner({
   target = null,
   topHoodText,
   bottomTickerText,
-  activeEvent = null,
   winnerInfo = null,
   patiBanner = null,
   bottomNeed = null,
@@ -291,7 +172,6 @@ function LightningProScoreboardBarInner({
   const cleanBatCode = (batTeamCode || 'TMA').trim().toUpperCase();
   const cleanBowlName = (bowlTeamName || bowlTeamCode || 'TEAM B').trim().toUpperCase();
   const cleanBowlCode = (bowlTeamCode || 'TMB').trim().toUpperCase();
-  const strikerName = (strikerIndex === 1 ? batter1Name : batter2Name) || 'BATTER';
 
   const effectiveBanner: ScoreboardPatiBanner | null =
     patiBanner ??
@@ -305,16 +185,6 @@ function LightningProScoreboardBarInner({
       : null);
   const effectiveShowLogo = Boolean(showTeamLogo || effectiveBanner?.forceShowLogos);
 
-  const eventPreset = activeEvent
-    ? resolveLightningEvent(
-        activeEvent.type,
-        cleanBatCode,
-        cleanBowlCode,
-        strikerName.toUpperCase(),
-        (bowlerName || 'BOWLER').toUpperCase(),
-        activeEvent.caption
-      )
-    : null;
   const visibleBalls = showBalls ? balls.slice(-6) : [];
   const totalBallSlots = Math.max(6, visibleBalls.length);
 
@@ -350,18 +220,7 @@ function LightningProScoreboardBarInner({
             boxShadow: 'inset 0 2px 0 rgba(240, 171, 252, 0.75)',
           }}
         >
-          {eventPreset ? (
-            <span
-              className="font-black uppercase tracking-wider text-[#FACC15] whitespace-nowrap tabular-nums"
-              style={{
-                fontSize: '15px',
-                lineHeight: 1,
-                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
-              }}
-            >
-              {eventPreset.hoodText}
-            </span>
-          ) : effectiveBanner ? (
+          {effectiveBanner ? (
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
               style={{
@@ -432,62 +291,6 @@ function LightningProScoreboardBarInner({
               'polygon(20px 0%, calc(100% - 20px) 0%, 100% 50%, calc(100% - 20px) 100%, 20px 100%, 0% 50%)',
           }}
         >
-          {/* Full-width Instant Event Stinger Overlay inside Hexagonal Chevron */}
-          {eventPreset && (() => {
-            const isBoundaryVideo =
-              eventPreset.label === 'FOUR' || eventPreset.label === 'SIX';
-            const boundaryVideoSrc =
-              eventPreset.label === 'SIX'
-                ? '/assets/aistudio/SIXER_c163b8e0.mp4'
-                : '/assets/aistudio/FOUR_f7ab2d13.mp4';
-
-            return (
-              <div
-                key={`lp-evt-${activeEvent?.id ?? eventPreset.label}`}
-                className={`absolute inset-0 z-30 flex items-center overflow-hidden ${
-                  isBoundaryVideo ? 'p-0' : 'px-6'
-                }`}
-                style={{
-                  background: eventPreset.bg,
-                  borderTop: `2px solid ${eventPreset.border}`,
-                  borderBottom: `2px solid ${eventPreset.border}`,
-                  color: eventPreset.text,
-                }}
-              >
-                {isBoundaryVideo ? (
-                  <video
-                    key={`lp-vid-${activeEvent?.id ?? eventPreset.label}`}
-                    src={boundaryVideoSrc}
-                    autoPlay
-                    muted
-                    playsInline
-                    loop
-                    preload="auto"
-                    className="w-full h-full object-cover block"
-                    aria-label={
-                      eventPreset.label === 'SIX'
-                        ? 'Sixer boundary overlay animation'
-                        : 'Four boundary overlay animation'
-                    }
-                  />
-                ) : (
-                  <ScoreboardEventLineStrip
-                    eventId={activeEvent?.id}
-                    label={eventPreset.label}
-                    badge={eventPreset.badge}
-                    caption={eventPreset.caption}
-                    textColor={eventPreset.text}
-                    accentColor={eventPreset.border}
-                    badgeBg={eventPreset.badgeBg}
-                    badgeText={eventPreset.badgeText}
-                    fontSize={38}
-                    compact={compact}
-                  />
-                )}
-              </div>
-            );
-          })()}
-
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div
             className="w-[156px] shrink-0 flex items-center justify-center pl-6 pr-3 relative overflow-hidden"

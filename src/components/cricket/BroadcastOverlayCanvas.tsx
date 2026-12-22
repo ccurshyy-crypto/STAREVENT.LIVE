@@ -41,7 +41,6 @@ import {
 } from './CarbonRedThemeOverlays';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
 import { CarbonRedFullScreenEventOverlay } from './CarbonRedFullScreenEventOverlay';
-import { LightningFullScreenBoundaryOverlay } from './LightningFullScreenBoundaryOverlay';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
 
 interface BroadcastOverlayCanvasProps {
@@ -51,7 +50,6 @@ interface BroadcastOverlayCanvasProps {
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
   carbonRedUnlocked?: boolean;
-  suppressFullScreenBoundaryOverlay?: boolean;
 }
 
 const SUMMARY_STAGE_WIDTH = 1280;
@@ -163,7 +161,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   state,
   matchId,
   bgMode = 'transparent',
-  suppressFullScreenBoundaryOverlay = false,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
@@ -1483,7 +1480,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               topHoodText="CRR 0.00 • RR 0.00 • TARGET --"
               bottomTickerText={(tournament?.name || 'NEED 00 RUNS FROM 20 BALLS').toUpperCase()}
               patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
             />
           </div>
         );
@@ -1916,7 +1912,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
           />
         </div>
       );
@@ -2946,11 +2941,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           eventId={activeTransition.id}
           type={activeTransition.type}
         />
-      )}
-
-      {/* Full-Screen 4/6 Boundary Overlay (STRICTLY gated to Lightning Premier Theme only) */}
-      {!suppressFullScreenBoundaryOverlay && (
-        <LightningFullScreenBoundaryOverlay state={state} matchId={matchId} contained />
       )}
     </div>
   );
