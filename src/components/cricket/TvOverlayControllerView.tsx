@@ -43,7 +43,6 @@ import {
   type PaidThemeId,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
-import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 
 interface TvOverlayControllerViewProps {
   state: CricketSuiteState;
@@ -71,9 +70,7 @@ export function TvOverlayControllerView({
   const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
     useWorldCupServerUnlock();
-  const qrRoomId = session ? getSessionCloudUserKey(session) || session.accessId : state.uid;
-  const { loading: qrLoading, isThemeActive: isQrThemeActive } = useThemeQrUnlocks(qrRoomId);
-  const carbonRedUnlocked = !qrLoading && isQrThemeActive('carbon-red-pro');
+  const carbonRedUnlocked = true;
   const [showPreviewMonitor, setShowPreviewMonitor] = useState(true);
   const [previewGreenBg, setPreviewGreenBg] = useState(false);
   const [previewScale, setPreviewScale] = useState(0.5);

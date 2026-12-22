@@ -156,7 +156,6 @@ function resolveThemeId(raw: unknown): OverlayThemeId {
     raw === 'star-navy-orange' ||
     raw === 'carbon-red-pro' ||
     raw === 'royal-hex-pro' ||
-    raw === 'ice-blue-pro' ||
     raw === 'tata-ipl-2022'
   ) {
     return raw;
