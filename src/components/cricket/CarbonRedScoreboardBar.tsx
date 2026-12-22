@@ -11,6 +11,8 @@ import type {
 
 const CARBON_RED_BAR_IMAGE =
   '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png';
+const CARBON_RED_TOSS_BAR_IMAGE =
+  '/assets/aistudio/toss_png_by_crushyy_4539e08f.png';
 
 export interface CarbonRedScoreboardBarProps {
   batTeamName: string;
@@ -537,6 +539,27 @@ function CarbonRedScoreboardBarInner({
   const formattedOversParens = `(${oversText || '0.0'})`;
   const formattedBowlerOversParens = `(${bowlerOvers || '0.0'})`;
 
+  const isCustomTossBanner = activeBanner?.kind === 'TOSS';
+
+  // Exact proportions from the 1920x1080 toss graphic where strip spans y=976..1064 (89px)
+  const TOSS_STRIP_HEIGHT = Math.round(((89 / 1920) * BASE_WIDTH) * 100) / 100; // 59.33px
+  const TOSS_IMG_FULL_HEIGHT = (BASE_WIDTH * 1080) / 1920; // 720px
+  const TOSS_IMG_TOP_OFFSET = -((976 / 1080) * TOSS_IMG_FULL_HEIGHT); // -650.67px
+
+  const tossLeftTeamName = (activeBanner?.leftTeamName || batTeamName || batTeamCode || 'TEAM 1')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const tossRightTeamName = (activeBanner?.rightTeamName || bowlTeamName || bowlTeamCode || 'TEAM 2')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const tossCenterText = (activeBanner?.headline || cleanTossText)
+    .replace(/!+/g, '')
+    .replace(/\bWON\s+TOSS\s*&\s*CHOSE\s+TO\b/i, 'WON THE TOSS AND CHOSE TO')
+    .trim()
+    .toUpperCase();
+
   const barContent = (
     <div
       className={`w-full relative overflow-hidden select-none ${compact ? '' : 'cr-anim-bar-enter'}`}
@@ -544,26 +567,199 @@ function CarbonRedScoreboardBarInner({
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
         fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
-        boxShadow: '0 8px 26px rgba(0, 0, 0, 0.6)',
+        boxShadow: isCustomTossBanner ? 'none' : '0 8px 26px rgba(0, 0, 0, 0.6)',
       }}
     >
-      {/* Exact Uploaded Broadcast PNG Graphic (cropped seamlessly to bar region y=1523..1752) */}
-      <img
-        src={CARBON_RED_BAR_IMAGE}
-        alt="Carbon Red Pro Cricket Scoreboard Bar"
-        referrerPolicy="no-referrer"
-        aria-hidden="true"
-        className="pointer-events-none select-none absolute left-0 w-full max-w-none"
-        style={{
-          top: IMG_TOP_OFFSET,
-          height: IMG_FULL_HEIGHT,
-          objectFit: 'fill',
-        }}
-      />
+      {/* Exact Uploaded Broadcast PNG Graphic (hidden when custom Toss PNG strip is active) */}
+      {!isCustomTossBanner && (
+        <img
+          src={CARBON_RED_BAR_IMAGE}
+          alt="Carbon Red Pro Cricket Scoreboard Bar"
+          referrerPolicy="no-referrer"
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute left-0 w-full max-w-none"
+          style={{
+            top: IMG_TOP_OFFSET,
+            height: IMG_FULL_HEIGHT,
+            objectFit: 'fill',
+          }}
+        />
+      )}
 
       {/* ================= LIVE SCORE SLOTS OR PATI BANNER (ALWAYS MOUNTED UNDER EVENT CURTAIN) ================= */}
-      {activeBanner ? (
-        /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOSS / MESSAGE) ================= */
+      {activeBanner && isCustomTossBanner ? (
+        /* ================= BLACK & WHITE CUSTOM TOSS PNG BANNER (CARBON RED PRO ONLY) ================= */
+        <div
+          key={`cr-toss-png-${tossCenterText}`}
+          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden cr-anim-panel-enter"
+          style={{
+            height: TOSS_STRIP_HEIGHT,
+            boxShadow: '0 8px 26px rgba(0, 0, 0, 0.55)',
+          }}
+        >
+          {/* Original Uploaded 1920x1080 Black & White Halftone Toss Graphic cropped to strip y=976..1064 */}
+          <img
+            src={CARBON_RED_TOSS_BAR_IMAGE}
+            alt="Black and White Toss Banner"
+            referrerPolicy="no-referrer"
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute left-0 w-full max-w-none"
+            style={{
+              top: TOSS_IMG_TOP_OFFSET,
+              height: TOSS_IMG_FULL_HEIGHT,
+              objectFit: 'fill',
+            }}
+          />
+
+          {/* Left Grey Wing Mask + Dynamic Left Team Name */}
+          <div
+            className="absolute inset-y-0 left-0 flex items-center justify-center px-3"
+            style={{
+              width: '15.6%',
+              background:
+                'linear-gradient(90deg, #626262 0%, #626262 91%, rgba(98,98,98,0) 100%)',
+              paddingBottom: '9%',
+            }}
+          >
+            <span
+              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+              style={{
+                fontSize:
+                  tossLeftTeamName.length > 16
+                    ? 13.5
+                    : tossLeftTeamName.length > 12
+                      ? 16
+                      : tossLeftTeamName.length > 9
+                        ? 19
+                        : 22,
+                textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+              }}
+            >
+              {tossLeftTeamName}
+            </span>
+          </div>
+
+          {/* Left Circular Logo Slot (aligned strictly to PNG circle center x=340.5, y=1016.5) */}
+          <div
+            className="absolute rounded-full flex items-center justify-center overflow-hidden"
+            style={{
+              left: '17.73%',
+              top: '45.51%',
+              width: 44,
+              height: 44,
+              transform: 'translate(-50%, -50%)',
+              background: '#050505',
+              border: '2px solid #FFFFFF',
+              boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
+            }}
+          >
+            {batTeamLogo ? (
+              <img
+                src={batTeamLogo}
+                alt={tossLeftTeamName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain p-[2px]"
+              />
+            ) : (
+              <span
+                className="font-black uppercase text-white leading-none tracking-tight"
+                style={{ fontSize: (batTeamCode || 'T1').length > 3 ? 10 : 12.5 }}
+              >
+                {(batTeamCode || tossLeftTeamName).slice(0, 4).toUpperCase()}
+              </span>
+            )}
+          </div>
+
+          {/* Center Pure Black Text Zone (preserves 100% of left/right halftone dot curves) */}
+          <div
+            className="absolute flex items-center justify-center px-3"
+            style={{
+              left: '25.55%',
+              right: '25.30%',
+              top: '2%',
+              bottom: '10%',
+              background: '#000000',
+            }}
+          >
+            <span
+              className="font-black uppercase text-white text-center leading-none truncate w-full"
+              style={{
+                fontSize:
+                  tossCenterText.length > 52
+                    ? 13.5
+                    : tossCenterText.length > 44
+                      ? 15.5
+                      : tossCenterText.length > 36
+                        ? 17.5
+                        : 19.5,
+                letterSpacing: '0.03em',
+              }}
+            >
+              {tossCenterText}
+            </span>
+          </div>
+
+          {/* Right Circular Logo Slot (aligned strictly to PNG circle center x=1585.5, y=1016.5) */}
+          <div
+            className="absolute rounded-full flex items-center justify-center overflow-hidden"
+            style={{
+              left: '82.58%',
+              top: '45.51%',
+              width: 44,
+              height: 44,
+              transform: 'translate(-50%, -50%)',
+              background: '#050505',
+              border: '2px solid #FFFFFF',
+              boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
+            }}
+          >
+            {bowlTeamLogo ? (
+              <img
+                src={bowlTeamLogo}
+                alt={tossRightTeamName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain p-[2px]"
+              />
+            ) : (
+              <span
+                className="font-black uppercase text-white leading-none tracking-tight"
+                style={{ fontSize: (bowlTeamCode || 'T2').length > 3 ? 10 : 12.5 }}
+              >
+                {(bowlTeamCode || tossRightTeamName).slice(0, 4).toUpperCase()}
+              </span>
+            )}
+          </div>
+
+          {/* Right Grey Wing Mask + Dynamic Right Team Name */}
+          <div
+            className="absolute inset-y-0 right-0 flex items-center justify-center px-3"
+            style={{
+              width: '15.2%',
+              background:
+                'linear-gradient(270deg, #626262 0%, #626262 90%, rgba(98,98,98,0) 100%)',
+              paddingBottom: '9%',
+            }}
+          >
+            <span
+              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+              style={{
+                fontSize:
+                  tossRightTeamName.length > 16
+                    ? 13.5
+                    : tossRightTeamName.length > 12
+                      ? 16
+                      : tossRightTeamName.length > 9
+                        ? 19
+                        : 22,
+                textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+              }}
+            >
+              {tossRightTeamName}
+            </span>
+          </div>
+        </div>
+      ) : activeBanner ? (
+        /* ================= FULL-BAR PATI BANNER (WINNER / VERSUS / TOURNAMENT / MESSAGE) ================= */
         <div
           key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
           className="absolute inset-0 z-20 flex items-center justify-between px-8 cr-anim-panel-enter"

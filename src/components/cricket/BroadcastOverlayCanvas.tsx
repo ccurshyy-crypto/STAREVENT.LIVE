@@ -1684,7 +1684,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         patiBanner = {
           kind: 'TOSS',
           badge: 'TOSS',
-          headline: `${(tossWinnerTeam?.name || 'TEAM').toUpperCase()} WON TOSS & CHOSE TO ${match.tossDecision.toUpperCase()}`,
+          headline: `${(tossWinnerTeam?.name || 'TEAM').toUpperCase()} WON THE TOSS AND CHOSE TO ${match.tossDecision.toUpperCase()}`,
+          leftTeamName: (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase(),
+          rightTeamName: (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase(),
           subline: `${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()} • ${(match.venue || tournament?.name || state.user.channelTitle || 'LIVE').toUpperCase()}`,
         };
       } else if (mode === 'Tournament Name') {
