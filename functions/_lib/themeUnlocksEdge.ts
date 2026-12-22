@@ -15,7 +15,7 @@ export interface ThemeUnlockEntry {
   amountInr: number;
   qrCodeId?: string;
   paymentId?: string;
-  source: 'razorpay_qr_webhook' | 'razorpay_qr_poll' | 'razorpay_order_checkout';
+  source: 'razorpay_qr_webhook' | 'razorpay_qr_poll' | 'razorpay_order_checkout' | 'admin_grant';
 }
 
 export type ThemeUnlocksMap = Partial<Record<ScoreboardThemeId, ThemeUnlockEntry>>;
@@ -64,6 +64,10 @@ export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';
 export const AUCTION_UNLOCK_PRICE_INR = 3500;
 export const AUCTION_UNLOCK_PRICE_PAISE = AUCTION_UNLOCK_PRICE_INR * 100;
 export const AUCTION_UNLOCK_LIFETIME_DAYS = 3650;
+
+export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
+  'TENNISCRICKETIN',
+]);
 
 export const ALLOWED_UNLOCK_DAYS = [1, 3, 7] as const;
 export const THEME_PRICE_PER_DAY_INR = 1;
@@ -688,6 +692,23 @@ export async function getUserThemeUnlocksEdge(
   ]);
   combined = mergeUnlockMaps(combined, firestoreMap);
   combined = mergeUnlockMaps(combined, rtdbMap);
+
+  if (ADMIN_GRANTED_AUCTION_IDS.has(userId)) {
+    const nowMs = Date.now();
+    const adminEntry: ThemeUnlockEntry = {
+      themeId: AUCTION_UNLOCK_THEME_ID,
+      unlockedAt: combined[AUCTION_UNLOCK_THEME_ID]?.unlockedAt || nowMs,
+      expiresAt: nowMs + AUCTION_UNLOCK_LIFETIME_DAYS * DAY_MS,
+      days: AUCTION_UNLOCK_LIFETIME_DAYS,
+      amountInr: 0,
+      source: 'admin_grant',
+    };
+    combined = {
+      ...combined,
+      [AUCTION_UNLOCK_THEME_ID]: adminEntry,
+    };
+  }
+
   memoryUnlockStore.set(userId, combined);
 
   return combined;
@@ -710,25 +731,49 @@ export async function saveUserThemeUnlockEdge(
   const existing = await getUserThemeUnlocksEdge(env, userId);
   const prevEntry = existing[params.themeId];
 
-  // Idempotent: if same qrCodeId already unlocked, preserve original expiry
+  // Idempotent: if same paymentId or qrCodeId already credited, preserve existing record
   if (
     prevEntry &&
-    params.qrCodeId &&
-    prevEntry.qrCodeId === params.qrCodeId &&
-    prevEntry.expiresAt >= params.expiresAt
+    ((params.paymentId && prevEntry.paymentId === params.paymentId) ||
+      (params.qrCodeId && prevEntry.qrCodeId === params.qrCodeId))
   ) {
     return existing;
   }
 
   const pricing = getExpectedUnlockPricing(params.themeId, params.days);
+  const isAuction = params.themeId === AUCTION_UNLOCK_THEME_ID;
+  const hasActiveRemaining = Boolean(
+    prevEntry &&
+      Number.isFinite(prevEntry.expiresAt) &&
+      prevEntry.expiresAt > params.unlockedAt
+  );
+
+  // Stack purchased duration on top of existing remaining time (e.g., 23h 9m + 1D = 1d 23h 9m)
+  const stackedExpiresAt = isAuction
+    ? Math.max(params.expiresAt, prevEntry?.expiresAt || 0)
+    : (hasActiveRemaining ? prevEntry!.expiresAt : params.unlockedAt) +
+      pricing.days * DAY_MS;
+
+  const totalDays = isAuction
+    ? pricing.days
+    : hasActiveRemaining
+      ? (Number.isFinite(prevEntry?.days) ? prevEntry!.days : 0) + pricing.days
+      : pricing.days;
+
+  const totalAmountInr = isAuction
+    ? pricing.amountInr
+    : hasActiveRemaining
+      ? (Number.isFinite(prevEntry?.amountInr) ? prevEntry!.amountInr : 0) + pricing.amountInr
+      : pricing.amountInr;
+
   const nextEntry: ThemeUnlockEntry = {
     themeId: params.themeId,
     unlockedAt: params.unlockedAt,
-    expiresAt: Math.max(params.expiresAt, prevEntry?.expiresAt || 0),
-    days: pricing.days,
-    amountInr: pricing.amountInr,
-    qrCodeId: params.qrCodeId,
-    paymentId: params.paymentId,
+    expiresAt: stackedExpiresAt,
+    days: totalDays,
+    amountInr: totalAmountInr,
+    qrCodeId: params.qrCodeId ?? prevEntry?.qrCodeId,
+    paymentId: params.paymentId ?? prevEntry?.paymentId,
     source: params.source,
   };
 

@@ -120,7 +120,7 @@ export async function onRequestPost(
   const unlockedAt = Date.now();
   const expiresAt = unlockedAt + effectiveDays * DAY_MS;
 
-  await saveUserThemeUnlockEdge(context.env, {
+  const updatedMap = await saveUserThemeUnlockEdge(context.env, {
     userId,
     themeId,
     days: effectiveDays,
@@ -130,14 +130,15 @@ export async function onRequestPost(
     paymentId: typeof paymentEntity?.id === 'string' ? paymentEntity.id : undefined,
     source: 'razorpay_qr_webhook',
   });
+  const savedEntry = updatedMap[themeId];
 
   return jsonResponse({
     ok: true,
     unlocked: true,
     userId,
     themeId,
-    days: effectiveDays,
-    unlockedAt,
-    expiresAt,
+    days: savedEntry?.days ?? effectiveDays,
+    unlockedAt: savedEntry?.unlockedAt ?? unlockedAt,
+    expiresAt: savedEntry?.expiresAt ?? expiresAt,
   });
 }

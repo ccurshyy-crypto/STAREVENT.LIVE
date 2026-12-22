@@ -9,6 +9,13 @@ export type ThemeUnlockDays = 1 | 3 | 7;
 
 export const AUCTION_UNLOCK_THEME_ID = 'auction-scoreboard' as const;
 export const AUCTION_UNLOCK_PRICE_INR = 3500;
+export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
+  'TENNISCRICKETIN',
+]);
+
+export function isAdminGrantedAuctionUser(userId: string | null | undefined): boolean {
+  return ADMIN_GRANTED_AUCTION_IDS.has(normalizeThemeUnlockUserId(userId));
+}
 
 export interface ThemeDurationOption {
   days: ThemeUnlockDays;
@@ -194,11 +201,7 @@ function mergeUnlockMaps(
     if (!entry) continue;
     const themeKey = key as UnlockItemId;
     const existing = merged[themeKey];
-    if (
-      !existing ||
-      entry.expiresAt > existing.expiresAt ||
-      entry.unlockedAt > existing.unlockedAt
-    ) {
+    if (!existing || entry.expiresAt > existing.expiresAt) {
       merged[themeKey] = entry;
       changed = true;
     }
@@ -478,15 +481,38 @@ export function useThemeQrUnlocks(rawUserId: string) {
     };
   }, [userId, mergeIncoming]);
 
+  const isAuctionAdminGranted = useMemo(
+    () => isAdminGrantedAuctionUser(userId),
+    [userId]
+  );
+
   const isThemeActive = useCallback(
-    (themeId: UnlockItemId): boolean =>
-      isThemeUnlockActive(unlockedThemes[themeId], nowMs),
-    [unlockedThemes, nowMs]
+    (themeId: UnlockItemId): boolean => {
+      if (themeId === AUCTION_UNLOCK_THEME_ID && isAuctionAdminGranted) {
+        return true;
+      }
+      return isThemeUnlockActive(unlockedThemes[themeId], nowMs);
+    },
+    [unlockedThemes, nowMs, isAuctionAdminGranted]
   );
 
   const getThemeEntry = useCallback(
-    (themeId: UnlockItemId): ThemeUnlockRecord | null => unlockedThemes[themeId] || null,
-    [unlockedThemes]
+    (themeId: UnlockItemId): ThemeUnlockRecord | null => {
+      if (themeId === AUCTION_UNLOCK_THEME_ID && isAuctionAdminGranted) {
+        return (
+          unlockedThemes[themeId] || {
+            themeId: AUCTION_UNLOCK_THEME_ID,
+            unlockedAt: nowMs,
+            expiresAt: nowMs + 3650 * 86_400_000,
+            days: 3650,
+            amountInr: 0,
+            source: 'admin_grant',
+          }
+        );
+      }
+      return unlockedThemes[themeId] || null;
+    },
+    [unlockedThemes, isAuctionAdminGranted, nowMs]
   );
 
   return {

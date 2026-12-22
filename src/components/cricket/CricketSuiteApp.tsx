@@ -51,6 +51,7 @@ import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
 import { AuctionLockGate } from './AuctionLockGate';
 import {
   AUCTION_UNLOCK_THEME_ID,
+  isAdminGrantedAuctionUser,
   useThemeQrUnlocks,
 } from '../../lib/themeQrUnlock';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
@@ -107,7 +108,11 @@ export function CricketSuiteApp({
     getThemeEntry: getUnlockItemEntry,
     refreshUnlocks: refreshAuctionUnlocks,
   } = useThemeQrUnlocks(auctionUnlockScopeId);
-  const isAuctionUnlocked = isUnlockItemActive(AUCTION_UNLOCK_THEME_ID);
+  const isAuctionAdminGranted = isAdminGrantedAuctionUser(
+    auctionUnlockUserId || auctionUnlockScopeId || session.accessId
+  );
+  const isAuctionUnlocked =
+    isAuctionAdminGranted || isUnlockItemActive(AUCTION_UNLOCK_THEME_ID);
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
     () => [
@@ -472,11 +477,18 @@ export function CricketSuiteApp({
             />
             <span className="truncate">AUCTION SCOREBOARD</span>
           </span>
-          {!auctionUnlockLoading && !isAuctionUnlocked && (
-            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[#FBBF24] text-[10px] font-black shrink-0 tabular-nums">
-              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-              ₹3,500
+          {isAuctionAdminGranted ? (
+            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9px] font-black uppercase tracking-wide shrink-0 whitespace-nowrap">
+              Access to Admin
             </span>
+          ) : (
+            !auctionUnlockLoading &&
+            !isAuctionUnlocked && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[#FBBF24] text-[10px] font-black shrink-0 tabular-nums">
+                <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                ₹3,500
+              </span>
+            )
           )}
         </button>
 
@@ -974,6 +986,7 @@ export function CricketSuiteApp({
                     onOpenScoring={handleOpenScoring}
                     onOpenAuction={() => navigateTo('tournament-auction')}
                     auctionLocked={!auctionUnlockLoading && !isAuctionUnlocked}
+                    auctionAdminGranted={isAuctionAdminGranted}
                     onOpenOnlinePayment={openOnlinePayment}
                     onFlushCloudSave={flushCloudSave}
                     onToast={showToast}
@@ -984,6 +997,7 @@ export function CricketSuiteApp({
                   (isAuctionUnlocked ? (
                     <AuctionScoreboardStudioView
                       uid={uid}
+                      adminGrantedAccess={isAuctionAdminGranted}
                       onToast={showToast}
                     />
                   ) : (

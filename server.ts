@@ -1371,15 +1371,16 @@ export function createApiApp(): express.Express {
       });
 
       broadcastThemeUnlockUpdate(userId, updatedMap);
+      const savedEntry = updatedMap[themeId];
 
       res.status(200).json({
         ok: true,
         unlocked: true,
         userId,
         themeId,
-        days: effectiveDays,
-        unlockedAt,
-        expiresAt,
+        days: savedEntry?.days ?? effectiveDays,
+        unlockedAt: savedEntry?.unlockedAt ?? unlockedAt,
+        expiresAt: savedEntry?.expiresAt ?? expiresAt,
       });
     }
   );

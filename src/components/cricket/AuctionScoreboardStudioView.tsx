@@ -77,6 +77,7 @@ import { AuctionScoreboardStage } from './AuctionScoreboardStage';
 
 interface AuctionScoreboardStudioViewProps {
   uid: string;
+  adminGrantedAccess?: boolean;
   onToast: (msg: string) => void;
 }
 
@@ -123,6 +124,7 @@ function parseImportedLines(
 
 export function AuctionScoreboardStudioView({
   uid,
+  adminGrantedAccess = false,
   onToast,
 }: AuctionScoreboardStudioViewProps) {
   useOverlayAccess();
@@ -1822,9 +1824,16 @@ export function AuctionScoreboardStudioView({
               <Gavel className="w-5 h-5 text-[#FFD700]" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="font-display font-black text-base sm:text-xl text-slate-900">
-                Auction Scoreboard
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display font-black text-base sm:text-xl text-slate-900">
+                  Auction Scoreboard
+                </h2>
+                {adminGrantedAccess && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-300 text-emerald-700 text-[11px] font-black uppercase tracking-wider whitespace-nowrap">
+                    Access to Admin
+                  </span>
+                )}
+              </div>
               <p className="text-xs sm:text-sm text-slate-600">
                 Bottom-docked Big PNG Auction Scoreboard with instant theme switching, Photo Folder Name Lock sync, vMix/OBS overlay, and separate Live Fullscreen TV Display link.
               </p>
