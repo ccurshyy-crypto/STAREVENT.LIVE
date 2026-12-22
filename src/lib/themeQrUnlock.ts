@@ -4,7 +4,11 @@ import { db } from '../firebase';
 import { subscribeUserThemeUnlocksRtdb } from './rtdbDatabase';
 import type { OverlayThemeId } from '../types/cricketSuite';
 
+export type UnlockItemId = OverlayThemeId | 'auction-scoreboard';
 export type ThemeUnlockDays = 1 | 3 | 7;
+
+export const AUCTION_UNLOCK_THEME_ID = 'auction-scoreboard' as const;
+export const AUCTION_UNLOCK_PRICE_INR = 3500;
 
 export interface ThemeDurationOption {
   days: ThemeUnlockDays;
@@ -37,7 +41,7 @@ export const THEME_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
 ] as const;
 
 export interface ThemeUnlockRecord {
-  themeId: OverlayThemeId;
+  themeId: UnlockItemId;
   unlockedAt: number;
   expiresAt: number;
   days: number;
@@ -47,7 +51,7 @@ export interface ThemeUnlockRecord {
   source?: string;
 }
 
-export type UserUnlockedThemesMap = Partial<Record<OverlayThemeId, ThemeUnlockRecord>>;
+export type UserUnlockedThemesMap = Partial<Record<UnlockItemId, ThemeUnlockRecord>>;
 
 export interface CreateThemeQrResponse {
   ok: boolean;
@@ -61,9 +65,9 @@ export interface CreateThemeQrResponse {
   closeBy?: number;
   expiresAtMs?: number;
   userId?: string;
-  themeId?: OverlayThemeId;
+  themeId?: UnlockItemId;
   themeName?: string;
-  days?: ThemeUnlockDays;
+  days?: number;
 }
 
 const VALID_THEME_IDS: ReadonlySet<string> = new Set([
@@ -73,6 +77,7 @@ const VALID_THEME_IDS: ReadonlySet<string> = new Set([
   'star-navy-orange',
   'carbon-red-pro',
   'royal-hex-pro',
+  AUCTION_UNLOCK_THEME_ID,
 ]);
 
 export function normalizeThemeUnlockUserId(raw: string | null | undefined): string {
@@ -132,10 +137,15 @@ function sanitizeUnlockMap(raw: unknown): UserUnlockedThemesMap {
     const unlockedAt = Number(rec.unlockedAt ?? 0);
     const expiresAt = Number(rec.expiresAt ?? 0);
     const days = Number(rec.days ?? 1);
-    const amountInr = Number(rec.amountInr ?? days * THEME_PRICE_PER_DAY_INR);
+    const amountInr = Number(
+      rec.amountInr ??
+        (key === AUCTION_UNLOCK_THEME_ID
+          ? AUCTION_UNLOCK_PRICE_INR
+          : days * THEME_PRICE_PER_DAY_INR)
+    );
     if (!Number.isFinite(expiresAt) || expiresAt <= 0) continue;
-    result[key as OverlayThemeId] = {
-      themeId: key as OverlayThemeId,
+    result[key as UnlockItemId] = {
+      themeId: key as UnlockItemId,
       unlockedAt: Number.isFinite(unlockedAt) ? unlockedAt : 0,
       expiresAt,
       days: Number.isFinite(days) && days > 0 ? days : 1,
@@ -156,7 +166,7 @@ function mergeUnlockMaps(
   let changed = false;
   for (const [key, entry] of Object.entries(incoming)) {
     if (!entry) continue;
-    const themeKey = key as OverlayThemeId;
+    const themeKey = key as UnlockItemId;
     const existing = merged[themeKey];
     if (
       !existing ||
@@ -172,7 +182,7 @@ function mergeUnlockMaps(
 
 export async function createThemeUpiQr(params: {
   userId: string;
-  themeId: OverlayThemeId;
+  themeId: UnlockItemId;
   days: ThemeUnlockDays;
 }): Promise<CreateThemeQrResponse> {
   const res = await fetch('/api/create-theme-qr', {
@@ -382,13 +392,13 @@ export function useThemeQrUnlocks(rawUserId: string) {
   }, [userId, mergeIncoming]);
 
   const isThemeActive = useCallback(
-    (themeId: OverlayThemeId): boolean =>
+    (themeId: UnlockItemId): boolean =>
       isThemeUnlockActive(unlockedThemes[themeId], nowMs),
     [unlockedThemes, nowMs]
   );
 
   const getThemeEntry = useCallback(
-    (themeId: OverlayThemeId): ThemeUnlockRecord | null => unlockedThemes[themeId] || null,
+    (themeId: UnlockItemId): ThemeUnlockRecord | null => unlockedThemes[themeId] || null,
     [unlockedThemes]
   );
 

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Maximize2, Minimize2, Tv } from 'lucide-react';
 import { useAuctionStore } from '../../types/auction';
+import {
+  AUCTION_UNLOCK_THEME_ID,
+  useThemeQrUnlocks,
+} from '../../lib/themeQrUnlock';
+import { AuctionLockGate } from './AuctionLockGate';
 import { AuctionScoreboardStage } from './AuctionScoreboardStage';
 
 interface StandaloneAuctionTvPageProps {
@@ -14,6 +19,15 @@ interface StandaloneAuctionTvPageProps {
  */
 export function StandaloneAuctionTvPage({ uid }: StandaloneAuctionTvPageProps) {
   const { state } = useAuctionStore(uid, { readOnly: true });
+  const {
+    userId: unlockUserId,
+    loading: unlockLoading,
+    isThemeActive,
+    getThemeEntry,
+    refreshUnlocks,
+  } = useThemeQrUnlocks(uid);
+  const isUnlocked = isThemeActive(AUCTION_UNLOCK_THEME_ID);
+
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
 
@@ -64,6 +78,26 @@ export function StandaloneAuctionTvPage({ uid }: StandaloneAuctionTvPageProps) {
       // Browser blocked fullscreen request (user can press F11 on TV/laptop)
     }
   };
+
+  if (unlockLoading || !isUnlocked) {
+    return (
+      <div
+        className="fixed inset-0 w-screen h-screen overflow-y-auto flex items-center justify-center p-4"
+        style={{
+          background:
+            'radial-gradient(ellipse at 50% 35%, #1d2538 0%, #0b1020 55%, #05070e 100%)',
+        }}
+      >
+        <AuctionLockGate
+          userId={unlockUserId || uid}
+          loading={unlockLoading}
+          currentUnlockEntry={getThemeEntry(AUCTION_UNLOCK_THEME_ID)}
+          refreshUnlocks={refreshUnlocks}
+          compact
+        />
+      </div>
+    );
+  }
 
   return (
     <div

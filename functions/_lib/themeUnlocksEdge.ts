@@ -4,7 +4,8 @@ export type ScoreboardThemeId =
   | 'lightning-pro'
   | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro';
+  | 'royal-hex-pro'
+  | 'auction-scoreboard';
 
 export interface ThemeUnlockEntry {
   themeId: ScoreboardThemeId;
@@ -56,11 +57,36 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'star-navy-orange': 'Star Navy Orange',
   'carbon-red-pro': 'Carbon Red Pro',
   'royal-hex-pro': 'Royal Hex Pro',
+  'auction-scoreboard': 'Auction Scoreboard Studio',
 };
+
+export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';
+export const AUCTION_UNLOCK_PRICE_INR = 3500;
+export const AUCTION_UNLOCK_PRICE_PAISE = AUCTION_UNLOCK_PRICE_INR * 100;
+export const AUCTION_UNLOCK_LIFETIME_DAYS = 3650;
 
 export const ALLOWED_UNLOCK_DAYS = [1, 3, 7] as const;
 export const THEME_PRICE_PER_DAY_INR = 1;
 export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function getExpectedUnlockPricing(
+  themeId: ScoreboardThemeId,
+  days: number
+): { amountInr: number; amountPaise: number; days: number } {
+  if (themeId === AUCTION_UNLOCK_THEME_ID) {
+    return {
+      amountInr: AUCTION_UNLOCK_PRICE_INR,
+      amountPaise: AUCTION_UNLOCK_PRICE_PAISE,
+      days: AUCTION_UNLOCK_LIFETIME_DAYS,
+    };
+  }
+  const safeDays = Number.isFinite(days) && days > 0 ? days : 1;
+  return {
+    amountInr: safeDays * THEME_PRICE_PER_DAY_INR,
+    amountPaise: Math.round(safeDays * 100),
+    days: safeDays,
+  };
+}
 
 const DEFAULT_FIREBASE_PROJECT_ID = 'quirky-pride-xf900';
 const DEFAULT_FIREBASE_DATABASE_ID =
@@ -660,12 +686,13 @@ export async function saveUserThemeUnlockEdge(
     return existing;
   }
 
+  const pricing = getExpectedUnlockPricing(params.themeId, params.days);
   const nextEntry: ThemeUnlockEntry = {
     themeId: params.themeId,
     unlockedAt: params.unlockedAt,
     expiresAt: Math.max(params.expiresAt, prevEntry?.expiresAt || 0),
-    days: params.days,
-    amountInr: params.days * THEME_PRICE_PER_DAY_INR,
+    days: pricing.days,
+    amountInr: pricing.amountInr,
     qrCodeId: params.qrCodeId,
     paymentId: params.paymentId,
     source: params.source,
@@ -735,12 +762,13 @@ export async function checkRazorpayQrCreditedEdge(
     const notes = qrData.notes || {};
     const userId = normalizeThemeUserId(notes.userId);
     const themeId = notes.themeId;
-    const days = parseAllowedUnlockDays(notes.days);
+    const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+    const days = isAuction ? AUCTION_UNLOCK_LIFETIME_DAYS : parseAllowedUnlockDays(notes.days);
     if (!userId || !isValidScoreboardThemeId(themeId) || !days) {
       return { credited: false };
     }
 
-    const expectedPaise = days * 100;
+    const expectedPaise = getExpectedUnlockPricing(themeId, days).amountPaise;
     const amountReceived = Number(qrData.payments_amount_received || 0);
     const countReceived = Number(qrData.payments_count_received || 0);
 

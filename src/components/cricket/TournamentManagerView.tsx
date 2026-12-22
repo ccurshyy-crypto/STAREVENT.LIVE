@@ -116,6 +116,7 @@ interface TournamentManagerViewProps {
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onOpenScoring?: (matchId: string) => void;
   onOpenAuction?: () => void;
+  auctionLocked?: boolean;
   onOpenOnlinePayment?: () => void;
   onFlushCloudSave?: () => Promise<CloudSaveResult>;
   onToast: (msg: string) => void;
@@ -139,6 +140,7 @@ export function TournamentManagerView({
   updateState,
   onOpenScoring,
   onOpenAuction,
+  auctionLocked = false,
   onOpenOnlinePayment,
   onFlushCloudSave,
   onToast,
@@ -702,8 +704,12 @@ export function TournamentManagerView({
                 onClick={onOpenAuction}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-[#FFD700]/70 text-[#FFD700] text-xs font-extrabold uppercase tracking-wider whitespace-nowrap shadow-xs"
               >
-                <Gavel className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>AUCTION SCOREBOARD</span>
+                {auctionLocked ? (
+                  <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Gavel className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{auctionLocked ? 'AUCTION (₹3,500)' : 'AUCTION SCOREBOARD'}</span>
               </button>
             )}
 

@@ -7,15 +7,17 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
+  AUCTION_UNLOCK_LIFETIME_DAYS,
+  AUCTION_UNLOCK_THEME_ID,
   checkRazorpayQrCreditedEdge,
   DAY_MS as THEME_QR_DAY_MS,
   encodeBasicAuthHeader as encodeThemeRzpBasicAuth,
+  getExpectedUnlockPricing,
   getUserThemeUnlocksEdge,
   isValidScoreboardThemeId,
   normalizeThemeUserId,
   parseAllowedUnlockDays,
   saveUserThemeUnlockEdge,
-  THEME_PRICE_PER_DAY_INR,
   VALID_SCOREBOARD_THEMES,
   type CloudflareThemeEnv,
   type ThemeUnlocksMap,
@@ -1328,12 +1330,13 @@ export function createApiApp(): express.Express {
       const themeId = notes?.themeId;
       const daysNum = Number(notes?.days);
 
+      const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+      const effectiveDays = isAuction ? AUCTION_UNLOCK_LIFETIME_DAYS : daysNum;
+
       if (
         !userId ||
         !isValidScoreboardThemeId(themeId) ||
-        !Number.isFinite(daysNum) ||
-        daysNum < 1 ||
-        daysNum > 30
+        (!isAuction && (!Number.isFinite(effectiveDays) || effectiveDays < 1 || effectiveDays > 30))
       ) {
         res.status(400).json({
           ok: false,
@@ -1342,7 +1345,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const expectedPaise = Math.round(daysNum * 100);
+      const expectedPaise = getExpectedUnlockPricing(themeId, effectiveDays).amountPaise;
       const receivedPaise = Number(
         paymentEntity?.amount ?? qrEntity?.payments_amount_received ?? qrEntity?.payment_amount ?? 0
       );
@@ -1355,11 +1358,11 @@ export function createApiApp(): express.Express {
       }
 
       const unlockedAt = Date.now();
-      const expiresAt = unlockedAt + daysNum * THEME_QR_DAY_MS;
+      const expiresAt = unlockedAt + effectiveDays * THEME_QR_DAY_MS;
       const updatedMap = await saveUserThemeUnlockEdge(nodeEnv, {
         userId,
         themeId,
-        days: daysNum,
+        days: effectiveDays,
         unlockedAt,
         expiresAt,
         qrCodeId: typeof qrEntity?.id === 'string' ? qrEntity.id : undefined,
@@ -1374,7 +1377,7 @@ export function createApiApp(): express.Express {
         unlocked: true,
         userId,
         themeId,
-        days: daysNum,
+        days: effectiveDays,
         unlockedAt,
         expiresAt,
       });
@@ -1410,7 +1413,6 @@ export function createApiApp(): express.Express {
     const body = (req.body || {}) as Record<string, unknown>;
     const userId = normalizeThemeUserId(body.userId);
     const themeId = body.themeId;
-    const days = parseAllowedUnlockDays(body.days);
 
     if (!userId) {
       res.status(400).json({ ok: false, error: 'Valid userId is required.' });
@@ -1420,15 +1422,19 @@ export function createApiApp(): express.Express {
       res.status(400).json({ ok: false, error: 'Invalid scoreboard themeId.' });
       return;
     }
-    if (!days) {
+    const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+    const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+    if (!parsedDays) {
       res
         .status(400)
         .json({ ok: false, error: 'Duration must be 1, 3, or 7 days (₹1 per 24 hours).' });
       return;
     }
 
-    const amountInr = days * THEME_PRICE_PER_DAY_INR;
-    const paymentAmountPaise = days * 100;
+    const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+    const amountInr = pricing.amountInr;
+    const paymentAmountPaise = pricing.amountPaise;
+    const days = pricing.days;
     const closeBy = Math.floor(Date.now() / 1000) + 600;
     const themeName = VALID_SCOREBOARD_THEMES[themeId];
 
@@ -1445,7 +1451,9 @@ export function createApiApp(): express.Express {
           usage: 'single_use',
           fixed_amount: true,
           payment_amount: paymentAmountPaise,
-          description: `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
+          description: isAuction
+            ? `Unlock ${themeName} (One-Time Lifetime Access)`
+            : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
           close_by: closeBy,
           notes: {
             userId,

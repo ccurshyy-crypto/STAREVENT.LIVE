@@ -9,25 +9,27 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { OverlayThemeId } from '../../types/cricketSuite';
 import {
   createThemeUpiQr,
   isThemeUnlockActive,
   type ThemeUnlockDays,
   type ThemeUnlockRecord,
+  type UnlockItemId,
   type UserUnlockedThemesMap,
 } from '../../lib/themeQrUnlock';
 
 interface ThemeUpiQrModalProps {
   open: boolean;
   userId: string;
-  themeId: OverlayThemeId;
+  themeId: UnlockItemId;
   themeName: string;
   days: ThemeUnlockDays;
+  fixedAmountInr?: number;
+  lifetime?: boolean;
   currentUnlockEntry: ThemeUnlockRecord | null;
   refreshUnlocks: (qrCodeId?: string) => Promise<UserUnlockedThemesMap>;
   onClose: () => void;
-  onUnlocked: (themeId: OverlayThemeId, entry: ThemeUnlockRecord) => void;
+  onUnlocked: (themeId: UnlockItemId, entry: ThemeUnlockRecord) => void;
 }
 
 interface ActiveQrState {
@@ -52,6 +54,8 @@ export function ThemeUpiQrModal({
   themeId,
   themeName,
   days,
+  fixedAmountInr,
+  lifetime = false,
   currentUnlockEntry,
   refreshUnlocks,
   onClose,
@@ -86,7 +90,7 @@ export function ThemeUpiQrModal({
       setActiveQr({
         qrCodeId: res.qrCodeId,
         imageUrl: res.imageUrl,
-        amountInr: res.amountInr ?? days,
+        amountInr: res.amountInr ?? fixedAmountInr ?? days,
         expiresAtMs: res.expiresAtMs ?? Date.now() + 10 * 60 * 1000,
         createdAtMs: Date.now(),
       });
@@ -186,9 +190,14 @@ export function ThemeUpiQrModal({
 
   const remainingMs = activeQr ? Math.max(0, activeQr.expiresAtMs - nowMs) : 0;
   const qrExpired = Boolean(activeQr && remainingMs <= 0 && !unlockSuccess);
-  const amountInr = activeQr?.amountInr ?? days;
-  const durationTitle =
-    days === 1 ? '1 Day (24 Hours)' : days === 3 ? '3 Days (72 Hours)' : '7 Days (168 Hours)';
+  const amountInr = activeQr?.amountInr ?? fixedAmountInr ?? days;
+  const durationTitle = lifetime
+    ? 'One-Time Payment · Lifetime Unlock'
+    : days === 1
+      ? '1 Day (24 Hours)'
+      : days === 3
+        ? '3 Days (72 Hours)'
+        : '7 Days (168 Hours)';
 
   return (
     <div
@@ -210,7 +219,9 @@ export function ThemeUpiQrModal({
         <div className="px-5 pt-4 pb-3.5 border-b border-red-900/50 flex items-start justify-between gap-3 bg-[#111116]">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#FBBF24]">
-              Star Event Live · ₹1 Dynamic UPI QR
+              {lifetime
+                ? `Star Event Live · ₹${amountInr.toLocaleString('en-IN')} Dynamic UPI QR`
+                : 'Star Event Live · ₹1 Dynamic UPI QR'}
             </p>
             <h3
               id="theme-upi-qr-title"
@@ -266,10 +277,14 @@ export function ThemeUpiQrModal({
                 <CheckCircle2 className="w-7 h-7" aria-hidden="true" />
               </div>
               <h4 className="font-display text-base font-extrabold text-white">
-                Payment Received · Theme Unlocked!
+                {lifetime
+                  ? 'Payment Received · Auction Unlocked!'
+                  : 'Payment Received · Theme Unlocked!'}
               </h4>
               <p className="text-xs text-emerald-200">
-                Activating {themeName} on your scoreboard now...
+                {lifetime
+                  ? `Opening ${themeName} now...`
+                  : `Activating ${themeName} on your scoreboard now...`}
               </p>
             </div>
           ) : loadingQr ? (

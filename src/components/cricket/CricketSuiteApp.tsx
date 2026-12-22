@@ -11,6 +11,7 @@ import {
   Gavel,
   Home,
   Loader2,
+  Lock,
   LogOut,
   Menu,
   Palette,
@@ -47,6 +48,11 @@ import type { AccountSectionTab } from './UserAccountBillingView';
 import { TeamManagerView } from './TeamManagerView';
 import { TournamentManagerView } from './TournamentManagerView';
 import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
+import { AuctionLockGate } from './AuctionLockGate';
+import {
+  AUCTION_UNLOCK_THEME_ID,
+  useThemeQrUnlocks,
+} from '../../lib/themeQrUnlock';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
 import { MatchSummaryStudioView } from './MatchSummaryStudioView';
 import { KabaddiControlDashboard } from '../kabaddi/KabaddiControlDashboard';
@@ -92,6 +98,16 @@ export function CricketSuiteApp({
     getSessionCloudUserKey(session),
     session.email ? [session.email] : undefined
   );
+
+  const auctionUnlockScopeId = getSessionCloudUserKey(session) || uid;
+  const {
+    userId: auctionUnlockUserId,
+    loading: auctionUnlockLoading,
+    isThemeActive: isUnlockItemActive,
+    getThemeEntry: getUnlockItemEntry,
+    refreshUnlocks: refreshAuctionUnlocks,
+  } = useThemeQrUnlocks(auctionUnlockScopeId);
+  const isAuctionUnlocked = isUnlockItemActive(AUCTION_UNLOCK_THEME_ID);
 
   const VALID_ROUTES: readonly SidebarRoute[] = useMemo(
     () => [
@@ -445,15 +461,23 @@ export function CricketSuiteApp({
         <button
           type="button"
           onClick={() => navigateTo('tournament-auction')}
-          className={navItemClass(activeRoute === 'tournament-auction')}
+          className={`${navItemClass(activeRoute === 'tournament-auction')} justify-between`}
         >
-          <Gavel
-            className={`w-4 h-4 shrink-0 ${
-              activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#60A5FA]'
-            }`}
-            aria-hidden="true"
-          />
-          <span>AUCTION SCOREBOARD</span>
+          <span className="flex items-center gap-3 min-w-0">
+            <Gavel
+              className={`w-4 h-4 shrink-0 ${
+                activeRoute === 'tournament-auction' ? 'text-white' : 'text-[#60A5FA]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">AUCTION SCOREBOARD</span>
+          </span>
+          {!auctionUnlockLoading && !isAuctionUnlocked && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-[#FBBF24] text-[10px] font-black shrink-0 tabular-nums">
+              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+              ₹3,500
+            </span>
+          )}
         </button>
 
         {/* Expandable TOURNAMENT Menu */}
@@ -934,18 +958,28 @@ export function CricketSuiteApp({
                     updateState={updateState}
                     onOpenScoring={handleOpenScoring}
                     onOpenAuction={() => navigateTo('tournament-auction')}
+                    auctionLocked={!auctionUnlockLoading && !isAuctionUnlocked}
                     onOpenOnlinePayment={openOnlinePayment}
                     onFlushCloudSave={flushCloudSave}
                     onToast={showToast}
                   />
                 )}
 
-                {activeRoute === 'tournament-auction' && (
-                  <AuctionScoreboardStudioView
-                    uid={uid}
-                    onToast={showToast}
-                  />
-                )}
+                {activeRoute === 'tournament-auction' &&
+                  (isAuctionUnlocked ? (
+                    <AuctionScoreboardStudioView
+                      uid={uid}
+                      onToast={showToast}
+                    />
+                  ) : (
+                    <AuctionLockGate
+                      userId={auctionUnlockUserId || auctionUnlockScopeId}
+                      loading={auctionUnlockLoading}
+                      currentUnlockEntry={getUnlockItemEntry(AUCTION_UNLOCK_THEME_ID)}
+                      refreshUnlocks={refreshAuctionUnlocks}
+                      onToast={showToast}
+                    />
+                  ))}
 
                 {activeRoute === 'team' && (
                   <TeamManagerView

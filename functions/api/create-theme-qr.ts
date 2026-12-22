@@ -1,12 +1,13 @@
 import {
+  AUCTION_UNLOCK_THEME_ID,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
   encodeBasicAuthHeader,
+  getExpectedUnlockPricing,
   isValidScoreboardThemeId,
   jsonResponse,
   normalizeThemeUserId,
   parseAllowedUnlockDays,
-  THEME_PRICE_PER_DAY_INR,
   VALID_SCOREBOARD_THEMES,
 } from '../_lib/themeUnlocksEdge';
 
@@ -41,7 +42,6 @@ export async function onRequestPost(
 
   const userId = normalizeThemeUserId(body.userId);
   const themeId = body.themeId;
-  const days = parseAllowedUnlockDays(body.days);
 
   if (!userId) {
     return jsonResponse(
@@ -54,15 +54,19 @@ export async function onRequestPost(
     return jsonResponse({ ok: false, error: 'Invalid scoreboard themeId.' }, 400);
   }
 
-  if (!days) {
+  const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+  const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+  if (!parsedDays) {
     return jsonResponse(
       { ok: false, error: 'Duration must be 1, 3, or 7 days (₹1 per 24 hours).' },
       400
     );
   }
 
-  const amountInr = days * THEME_PRICE_PER_DAY_INR;
-  const paymentAmountPaise = days * 100;
+  const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+  const amountInr = pricing.amountInr;
+  const paymentAmountPaise = pricing.amountPaise;
+  const days = pricing.days;
   const closeBy = Math.floor(Date.now() / 1000) + 600;
   const themeName = VALID_SCOREBOARD_THEMES[themeId];
 
@@ -79,7 +83,9 @@ export async function onRequestPost(
         usage: 'single_use',
         fixed_amount: true,
         payment_amount: paymentAmountPaise,
-        description: `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
+        description: isAuction
+          ? `Unlock ${themeName} (One-Time Lifetime Access)`
+          : `Unlock ${themeName} (${days} ${days === 1 ? 'Day' : 'Days'})`,
         close_by: closeBy,
         notes: {
           userId,

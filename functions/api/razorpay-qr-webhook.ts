@@ -1,7 +1,10 @@
 import {
+  AUCTION_UNLOCK_LIFETIME_DAYS,
+  AUCTION_UNLOCK_THEME_ID,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
   DAY_MS,
+  getExpectedUnlockPricing,
   isValidScoreboardThemeId,
   jsonResponse,
   normalizeThemeUserId,
@@ -83,12 +86,13 @@ export async function onRequestPost(
   const themeId = notes?.themeId;
   const daysNum = Number(notes?.days);
 
+  const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+  const effectiveDays = isAuction ? AUCTION_UNLOCK_LIFETIME_DAYS : daysNum;
+
   if (
     !userId ||
     !isValidScoreboardThemeId(themeId) ||
-    !Number.isFinite(daysNum) ||
-    daysNum < 1 ||
-    daysNum > 30
+    (!isAuction && (!Number.isFinite(effectiveDays) || effectiveDays < 1 || effectiveDays > 30))
   ) {
     return jsonResponse(
       {
@@ -99,7 +103,7 @@ export async function onRequestPost(
     );
   }
 
-  const expectedPaise = Math.round(daysNum * 100);
+  const expectedPaise = getExpectedUnlockPricing(themeId, effectiveDays).amountPaise;
   const receivedPaise = Number(
     paymentEntity?.amount ?? qrEntity?.payments_amount_received ?? qrEntity?.payment_amount ?? 0
   );
@@ -114,12 +118,12 @@ export async function onRequestPost(
   }
 
   const unlockedAt = Date.now();
-  const expiresAt = unlockedAt + daysNum * DAY_MS;
+  const expiresAt = unlockedAt + effectiveDays * DAY_MS;
 
   await saveUserThemeUnlockEdge(context.env, {
     userId,
     themeId,
-    days: daysNum,
+    days: effectiveDays,
     unlockedAt,
     expiresAt,
     qrCodeId: typeof qrEntity?.id === 'string' ? qrEntity.id : undefined,
@@ -132,7 +136,7 @@ export async function onRequestPost(
     unlocked: true,
     userId,
     themeId,
-    days: daysNum,
+    days: effectiveDays,
     unlockedAt,
     expiresAt,
   });
