@@ -36,6 +36,7 @@ import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import {
   CarbonRedBattingCardOverlay,
   CarbonRedMatchSummaryOverlay,
+  CarbonRedNeedCardOverlay,
   CarbonRedPlayingXIOverlay,
   CarbonRedVersusWithLogoOverlay,
 } from './CarbonRedThemeOverlays';
@@ -367,6 +368,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const isCarbonRedVersusWithLogoActive = Boolean(
     useCarbonRedProPatti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
+  );
+  const isCarbonRedNeedCardActive = Boolean(
+    useCarbonRedProPatti &&
+      match &&
+      overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
@@ -1340,6 +1348,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           tournament={activeMatchTournament ?? tournament}
           match={match}
           channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+        />
+      );
+    }
+
+    if (isCarbonRedNeedCardActive) {
+      const needOversDisplay =
+        target !== null && activeInn
+          ? formatOvers(remBalls)
+          : String(activeInn?.maxOvers ?? match?.oversPerInnings ?? 0);
+      const needRateDisplay =
+        needRuns !== null && remBalls > 0 ? rrr : '0.00';
+      return (
+        <CarbonRedNeedCardOverlay
+          team={batTeam ?? team1}
+          target={target}
+          oversText={needOversDisplay}
+          requireRate={needRateDisplay}
         />
       );
     }
@@ -2523,6 +2548,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isMatchSummaryActive ||
       isCarbonRedFullScreenCardActive ||
       isCarbonRedVersusWithLogoActive ||
+      isCarbonRedNeedCardActive ||
       isCarbonRedFullScreenEventActive
     ) {
       return null;

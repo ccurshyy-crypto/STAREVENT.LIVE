@@ -17,6 +17,7 @@ const MATCH_SUMMARY_BG = '/assets/aistudio/match_summery_79797bab.png';
 const BATTING_CARD_BG = '/assets/aistudio/1st_innings_batting_card_9071b6c4.png';
 const VERSUS_LOGO_BG = '/assets/aistudio/verius_with_logo_e8f159cc.png';
 const PLAYING_XI_BG = '/assets/aistudio/Playing_xi_9de161e1.png';
+const NEED_CARD_BG = '/assets/aistudio/need_13a77d5d.png';
 
 const STAGE_WIDTH = 1280;
 const STAGE_HEIGHT = 720;
@@ -1270,5 +1271,252 @@ export function CarbonRedPlayingXIOverlay({
         </span>
       </div>
     </CarbonRedOverlayStage>
+  );
+}
+
+/* ============================================================================
+ * 5. NEED CARD OVERLAY (need_13a77d5d.png) — Shown on "Need" button press
+ * ============================================================================ */
+export interface CarbonRedNeedCardOverlayProps {
+  team?: Team;
+  target: number | null;
+  oversText: string;
+  requireRate: string;
+}
+
+export function CarbonRedNeedCardOverlay({
+  team,
+  target,
+  oversText,
+  requireRate,
+}: CarbonRedNeedCardOverlayProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateScale = () => {
+      const w = el.clientWidth;
+      const h = el.clientHeight;
+      if (w > 0 && h > 0) {
+        setScale(Math.min(w / STAGE_WIDTH, h / STAGE_HEIGHT));
+      }
+    };
+    updateScale();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(updateScale);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', updateScale);
+    return () => window.removeEventListener('resize', updateScale);
+  }, []);
+
+  // Exact bounding box inside 5556x3125 PNG: x=1825..3829 (w=2005), y=2323..2761 (h=439)
+  const CARD_WIDTH = 560;
+  const CARD_HEIGHT = Math.round((439 / 2005) * CARD_WIDTH); // 123px
+  const IMG_SCALE = CARD_WIDTH / 2005;
+  const IMG_WIDTH = Math.round(5556 * IMG_SCALE);
+  const IMG_HEIGHT = Math.round(3125 * IMG_SCALE);
+  const IMG_LEFT = -Math.round(1825 * IMG_SCALE);
+  const IMG_TOP = -Math.round(2323 * IMG_SCALE);
+
+  const teamLabel = (team?.name || team?.shortName || 'TEAM')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const teamShort = (team?.shortName || teamLabel.slice(0, 3) || 'TM')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const targetDisplay = target !== null && target > 0 ? String(target) : '00';
+  const oversDisplay = oversText && oversText.trim() ? oversText.trim() : '00';
+  const rrrDisplay = requireRate && requireRate.trim() ? requireRate.trim() : '0.00';
+
+  return (
+    <div
+      ref={containerRef}
+      className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden pointer-events-none select-none"
+    >
+      <div
+        className="relative shrink-0 overflow-hidden"
+        style={{
+          width: STAGE_WIDTH,
+          height: STAGE_HEIGHT,
+          transform: `scale(${scale})`,
+          transformOrigin: 'center center',
+        }}
+      >
+        <div
+          className="absolute left-1/2 -translate-x-1/2 overflow-hidden cr-anim-panel-enter"
+          style={{
+            bottom: 22,
+            width: CARD_WIDTH,
+            height: CARD_HEIGHT,
+            fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
+            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.65)',
+          }}
+        >
+        {/* Original Uploaded 5556x3125 Need Card Graphic cropped to exact card region */}
+        <img
+          src={NEED_CARD_BG}
+          alt="Need Target Card"
+          referrerPolicy="no-referrer"
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute max-w-none"
+          style={{
+            left: IMG_LEFT,
+            top: IMG_TOP,
+            width: IMG_WIDTH,
+            height: IMG_HEIGHT,
+            objectFit: 'fill',
+          }}
+        />
+
+        {/* Top Team Name Plate (masks baked-in "CRUSHYY XI" cleanly, preserves top-right wave & bottom divider) */}
+        <div
+          className="absolute flex items-center px-2"
+          style={{
+            left: '10.6%',
+            width: '36%',
+            top: '6%',
+            height: '32%',
+            background:
+              'linear-gradient(90deg, rgba(24,25,28,0) 0%, #1d1e21 6%, #1f2023 86%, rgba(28,29,33,0) 100%)',
+          }}
+        >
+          <span
+            className="font-black uppercase text-white truncate leading-none tracking-wide"
+            style={{
+              fontSize:
+                teamLabel.length > 18
+                  ? 18
+                  : teamLabel.length > 14
+                    ? 21
+                    : teamLabel.length > 11
+                      ? 24
+                      : 27,
+              textShadow: '0 2px 6px rgba(0,0,0,0.55)',
+            }}
+          >
+            {teamLabel}
+          </span>
+        </div>
+
+        {/* Left Circular Logo Slot (aligned strictly to halftone ring center x=7.93%, y=69.93%) */}
+        <div
+          className="absolute rounded-full flex items-center justify-center overflow-hidden"
+          style={{
+            left: '7.93%',
+            top: '69.93%',
+            width: 54,
+            height: 54,
+            transform: 'translate(-50%, -50%)',
+            background: '#050505',
+            border: '2px solid #FFFFFF',
+            boxShadow: '0 0 0 1px rgba(0,0,0,0.5)',
+          }}
+        >
+          {team?.logoUrl ? (
+            <img
+              src={team.logoUrl}
+              alt={teamLabel}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain p-[2px]"
+            />
+          ) : (
+            <span
+              className="font-black uppercase text-white leading-none tracking-tight"
+              style={{ fontSize: teamShort.length > 3 ? 11.5 : 14.5 }}
+            >
+              {teamShort.slice(0, 4)}
+            </span>
+          )}
+        </div>
+
+        {/* Column 1: TARGET (between logo ring and vertical divider at 39.25%) */}
+        <div
+          className="absolute flex flex-col items-center justify-center text-center px-1"
+          style={{
+            left: '18.2%',
+            width: '20.4%',
+            top: '45.5%',
+            bottom: '6%',
+            background:
+              'linear-gradient(90deg, rgba(35,36,40,0) 0%, #26272b 12%, #2c2d31 94%, rgba(44,45,49,0) 100%)',
+          }}
+        >
+          <span
+            className="font-black uppercase text-white tracking-wider leading-none"
+            style={{ fontSize: 13 }}
+          >
+            TARGET
+          </span>
+          <span
+            className="font-black text-white tabular-nums leading-none mt-1.5"
+            style={{ fontSize: 28, letterSpacing: '-0.02em' }}
+          >
+            {targetDisplay}
+          </span>
+        </div>
+
+        {/* Column 2: OVERS (between vertical dividers 39.35% and 61.50%) */}
+        <div
+          className="absolute flex flex-col items-center justify-center text-center px-1"
+          style={{
+            left: '40.1%',
+            width: '20.8%',
+            top: '45.5%',
+            bottom: '6%',
+            background:
+              'linear-gradient(90deg, rgba(44,45,49,0.2) 0%, #2f3034 10%, #2f3034 90%, rgba(44,45,49,0.2) 100%)',
+          }}
+        >
+          <span
+            className="font-black uppercase text-white tracking-wider leading-none"
+            style={{ fontSize: 13 }}
+          >
+            OVERS
+          </span>
+          <span
+            className="font-black text-white tabular-nums leading-none mt-1.5"
+            style={{ fontSize: 28, letterSpacing: '-0.02em' }}
+          >
+            {oversDisplay}
+          </span>
+        </div>
+
+        {/* Column 3: REQUIRE RATE (after vertical divider at 61.60%, leaves right wave + red accent bar visible) */}
+        <div
+          className="absolute flex flex-col items-center justify-center text-center px-1"
+          style={{
+            left: '62.2%',
+            width: '28.5%',
+            top: '45.5%',
+            bottom: '6%',
+            background:
+              'linear-gradient(90deg, rgba(44,45,49,0) 0%, #2c2d31 8%, #28292d 84%, rgba(36,37,40,0) 100%)',
+          }}
+        >
+          <span
+            className="font-black uppercase text-white tracking-wider leading-none whitespace-nowrap"
+            style={{ fontSize: 13 }}
+          >
+            REQUIRE RATE
+          </span>
+          <span
+            className="font-black text-white tabular-nums leading-none mt-1.5"
+            style={{
+              fontSize: rrrDisplay.length > 5 ? 23 : 28,
+              letterSpacing: '-0.02em',
+            }}
+          >
+            {rrrDisplay}
+          </span>
+        </div>
+      </div>
+      </div>
+    </div>
   );
 }
