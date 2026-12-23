@@ -127,8 +127,8 @@ export function StandaloneOverlayPage({
   // Scale canonical 1280x720 broadcast canvas proportionally to fit 1920x1080,
   // 1280x720, or any custom OBS Browser Source / vMix input resolution cleanly.
   const scale = useMemo(() => {
-    const targetW = viewport.w > 0 ? viewport.w : requestedWidth ?? 1920;
-    const targetH = viewport.h > 0 ? viewport.h : requestedHeight ?? 1080;
+    const targetW = viewport.w >= 160 ? viewport.w : requestedWidth ?? 1920;
+    const targetH = viewport.h >= 90 ? viewport.h : requestedHeight ?? 1080;
     return Math.min(targetW / CANONICAL_STAGE_W, targetH / CANONICAL_STAGE_H);
   }, [viewport.w, viewport.h, requestedWidth, requestedHeight]);
 

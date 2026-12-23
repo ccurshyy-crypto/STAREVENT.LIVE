@@ -637,7 +637,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   : theme.accent,
               }}
             >
-              {tournament?.shortName || state.user.channelTitle || 'LIVE'}
+              {tournament?.shortName || safeUser?.channelTitle || 'LIVE'}
             </span>
           </div>
           <div className="relative z-10 p-5 text-white">{children}</div>
@@ -1168,7 +1168,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               rightTeam={rightXiTeam}
               tournament={activeMatchTournament ?? tournament}
               tossWinnerTeam={teamMap.get(match.tossWinnerId)}
-              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
             />
           );
         }
@@ -1221,7 +1221,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               match={match}
               tournament={activeMatchTournament ?? tournament}
               teamMap={teamMap}
-              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
             />
           );
         }
@@ -1235,7 +1235,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               tournament={activeMatchTournament}
               group={matchGroup}
               teamMap={teamMap}
-              channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
               compact
               disableAnimation
             />
@@ -1323,7 +1323,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             }
             tournament={activeMatchTournament ?? tournament}
             teamMap={teamMap}
-            channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+            channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
           />
         );
       }
@@ -1383,7 +1383,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           team2={team2 ?? bowlTeam}
           tournament={activeMatchTournament ?? tournament}
           match={match}
-          channelTitle={state.user.channelTitle || 'STAR EVENT LIVE'}
+          channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
         />
       );
     }
@@ -1429,7 +1429,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             subline: (
               overlay.mainCard.heading && overlay.mainCard.description
                 ? overlay.mainCard.description
-                : tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE'
+                : tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE'
             )
               .replace(/!+/g, '')
               .toUpperCase(),
@@ -1468,7 +1468,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               bowlerFigs="0-0"
               bowlerOvers="0.0"
               balls={[]}
-              tickerTitle={(tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              tickerTitle={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
             />
@@ -1502,7 +1502,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               bowlerFigs="0-0"
               bowlerOvers="0.0"
               balls={[]}
-              tickerTitle={(tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              tickerTitle={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
             />
@@ -1603,7 +1603,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               balls={[]}
               showBalls={false}
               targetText="CRR 0.00"
-              matchTitle={(tournament?.name || state.user.channelTitle || 'LIVE CRICKET').toUpperCase()}
+              matchTitle={(tournament?.name || safeUser?.channelTitle || 'LIVE CRICKET').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
             />
@@ -1627,8 +1627,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               bowlerName="BOWLER"
               bowlerFigures="0-0 (0.0)"
               balls={[]}
-              infoStrip={(tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
-              footerRight={state.user.watermarkText || 'STAREVENT.LIVE'}
+              infoStrip={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+              footerRight={safeUser?.watermarkText || 'STAREVENT.LIVE'}
               accentColor={theme.accent}
               primaryColor={theme.primary}
               patiBanner={customMsgPatiBanner}
@@ -1653,7 +1653,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   className="px-2.5 py-0.5 rounded font-display font-black text-xs uppercase tracking-widest text-slate-950"
                   style={{ background: theme.accent }}
                 >
-                  {state.user.channelTitle || 'LIVE'}
+                  {safeUser?.channelTitle || 'LIVE'}
                 </span>
                 <span
                   className="font-display font-black text-2xl uppercase tracking-wider"
@@ -1685,7 +1685,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             ) : (
               <>
                 <span className="font-display font-black text-base tracking-wide">
-                  {tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE'}
+                  {tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE'}
                 </span>
                 <span className="text-xs font-bold uppercase" style={{ color: theme.accent }}>
                   READY FOR LIVE MATCH
@@ -1741,7 +1741,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           headline: `${(team1?.name || 'TEAM 1').toUpperCase()} VS ${(team2?.name || 'TEAM 2').toUpperCase()}`,
           leftTeamName: (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase(),
           rightTeamName: (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase(),
-          subline: `${(tournament?.name || state.user.channelTitle || 'LIVE CRICKET').toUpperCase()}${match.matchLabel ? ` • ${match.matchLabel.toUpperCase()}` : ''}`,
+          subline: `${(tournament?.name || safeUser?.channelTitle || 'LIVE CRICKET').toUpperCase()}${match.matchLabel ? ` • ${match.matchLabel.toUpperCase()}` : ''}`,
           forceShowLogos: mode === 'Versus With Logo',
         };
       } else if (mode === 'Toss') {
@@ -1751,13 +1751,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           headline: `${(tossWinnerTeam?.name || 'TEAM').toUpperCase()} WON THE TOSS AND CHOSE TO ${(match.tossDecision || 'BAT').toUpperCase()}`,
           leftTeamName: (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase(),
           rightTeamName: (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase(),
-          subline: `${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()} • ${(match.venue || tournament?.name || state.user.channelTitle || 'LIVE').toUpperCase()}`,
+          subline: `${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()} • ${(match.venue || tournament?.name || safeUser?.channelTitle || 'LIVE').toUpperCase()}`,
         };
       } else if (mode === 'Tournament Name') {
         patiBanner = {
           kind: 'TOURNAMENT',
           badge: (match.stageBadge || 'TOURNAMENT').toUpperCase(),
-          headline: (tournament?.name || state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase(),
+          headline: (tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase(),
           subline: `${(team1?.name || 'TEAM 1').toUpperCase()} VS ${(team2?.name || 'TEAM 2').toUpperCase()}${match.venue ? ` • ${match.venue.toUpperCase()}` : ''}`,
         };
       }
@@ -1805,7 +1805,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const fours = activeInn.balls.filter((b) => b.isBoundary4).length;
       infoStrip = `INNINGS FOURS: ${fours}`;
     } else if (mode === 'Mini Match Comparison') {
-      infoStrip = `${teamMap.get(inn1!.battingTeamId)?.shortName}: ${inn1!.runs}/${inn1!.wickets} vs ${teamMap.get(inn2!.battingTeamId)?.shortName}: ${inn2!.runs}/${inn2!.wickets}`;
+      infoStrip = `${(inn1 ? teamMap.get(inn1.battingTeamId)?.shortName : undefined) || 'T1'}: ${inn1?.runs ?? 0}/${inn1?.wickets ?? 0} vs ${(inn2 ? teamMap.get(inn2.battingTeamId)?.shortName : undefined) || 'T2'}: ${inn2?.runs ?? 0}/${inn2?.wickets ?? 0}`;
     } else if (mode === 'Mini Player Position') {
       infoStrip = `FIELDING: ${bowlTeam?.shortName || 'BOWL'} · ${safeFieldPositions.slice(0, 4).map((s) => s.label).join(' · ')}`;
     }
@@ -1827,7 +1827,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       const pattiMatchTitle = `${(
         tournament?.name ||
-        state.user.channelTitle ||
+        safeUser?.channelTitle ||
         'LIVE CRICKET'
       ).toUpperCase()}${match.stageBadge ? ` - ${match.stageBadge}` : ''}`;
 
@@ -2015,7 +2015,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         mode === 'Score'
           ? (
               tournament?.name ||
-              state.user.channelTitle ||
+              safeUser?.channelTitle ||
               'STAR EVENT LIVE'
             ).toUpperCase()
           : infoStrip;
@@ -2120,7 +2120,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           ? (
               tournament?.shortName ||
               tournament?.name ||
-              state.user.channelTitle ||
+              safeUser?.channelTitle ||
               'STAR EVENT LIVE'
             ).toUpperCase()
           : infoStrip;
@@ -2134,7 +2134,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON (${(match.tossDecision || 'BAT').toUpperCase()})`
         : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
       const carbonBrandTitle = (
-        state.user.channelTitle || 'STAR EVENT LIVE'
+        safeUser?.channelTitle || 'STAR EVENT LIVE'
       ).toUpperCase();
 
       const carbonPatiBanner: ScoreboardPatiBanner | null =
@@ -2230,7 +2230,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         mode === 'Score'
           ? (
               tournament?.name ||
-              state.user.channelTitle ||
+              safeUser?.channelTitle ||
               'STAR EVENT LIVE'
             ).toUpperCase()
           : infoStrip;
@@ -2352,7 +2352,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerFigures={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0} (${bowler?.overs ?? '0.0'})`}
             balls={ballList}
             infoStrip={infoStrip}
-            footerRight={`${match.matchLabel} · ${state.user.watermarkText || 'STAREVENT.LIVE'}`}
+            footerRight={`${match.matchLabel} · ${safeUser?.watermarkText || 'STAREVENT.LIVE'}`}
             accentColor={theme.accent}
             primaryColor={theme.primary}
             leftBadgeExtra={renderProBadge(displayLeftTeam)}
@@ -2374,7 +2374,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           if (u.includes('NO')) return { badge: 'EXTRA', label: 'NO BALL', caption: 'FREE HIT COMING UP', bg: `linear-gradient(90deg, ${theme.primary}, #EA580C, ${theme.primary})` };
           if (u.includes('WIDE')) return { badge: 'EXTRA', label: 'WIDE BALL', caption: '+1 EXTRA RUN', bg: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary}, ${theme.primary})` };
           if (u.includes('FREE')) return { badge: 'BONUS', label: 'FREE HIT', caption: 'NO DISMISSAL OFF BAT', bg: `linear-gradient(90deg, #065F46, #059669, #065F46)` };
-          return { badge: 'LIVE', label: u, caption: (state.user.channelTitle || 'STAR EVENT LIVE').replace(/!+/g, ''), bg: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary}, ${theme.primary})` };
+          return { badge: 'LIVE', label: u, caption: (safeUser?.channelTitle || 'STAR EVENT LIVE').replace(/!+/g, ''), bg: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary}, ${theme.primary})` };
         })()
       : null;
 
@@ -2596,7 +2596,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           >
             <span className="truncate">{patiBanner?.subline || infoStrip}</span>
             <span className="uppercase shrink-0 ml-4" style={{ color: theme.accent }}>
-              {match.matchLabel} · {state.user.watermarkText || 'STAREVENT.LIVE'}
+              {match.matchLabel} · {safeUser?.watermarkText || 'STAREVENT.LIVE'}
             </span>
           </div>
         </div>
