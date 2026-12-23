@@ -8,6 +8,7 @@ import {
   computeOversBreakdown,
   computePointTableRows,
   computeTournamentStats,
+  ensureMatchInningsIntegrity,
   formatOvers,
   getBallPillLabel,
   getTeamColorHex,
@@ -224,21 +225,25 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
   const match = useMemo(() => {
     if (!state) return undefined;
+    const matchesList = Array.isArray(state.matches) ? state.matches : [];
+    if (matchesList.length === 0) return undefined;
+    let resolved: (typeof matchesList)[number] | undefined;
     if (matchId) {
       const targetLower = matchId.trim().toLowerCase();
-      const exact =
-        state.matches.find((m) => m.id === matchId) ??
-        state.matches.find((m) => m.id.toLowerCase() === targetLower);
-      if (exact) return exact;
+      resolved =
+        matchesList.find((m) => m?.id === matchId) ??
+        matchesList.find((m) => m?.id?.toLowerCase() === targetLower);
     }
-    const activeLower = (state.activeMatchId || '').trim().toLowerCase();
-    return (
-      state.matches.find((m) => m.id === state.activeMatchId) ??
-      (activeLower
-        ? state.matches.find((m) => m.id.toLowerCase() === activeLower)
-        : undefined) ??
-      state.matches[0]
-    );
+    if (!resolved) {
+      const activeLower = (state.activeMatchId || '').trim().toLowerCase();
+      resolved =
+        matchesList.find((m) => m?.id === state.activeMatchId) ??
+        (activeLower
+          ? matchesList.find((m) => m?.id?.toLowerCase() === activeLower)
+          : undefined) ??
+        matchesList[0];
+    }
+    return resolved ? ensureMatchInningsIntegrity(resolved) : undefined;
   }, [state, matchId]);
 
   const teamMap = useMemo(
