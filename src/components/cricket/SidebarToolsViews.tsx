@@ -41,7 +41,6 @@ import {
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
-import { IsplScoreboardBar } from './IsplScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -1196,36 +1195,13 @@ export function SidebarToolsViews({
                   }}
                 >
                   {isIsplPro ? (
-                    <IsplScoreboardBar
-                      batTeamName="TEAM A"
-                      batTeamCode="TMA"
-                      bowlTeamName="TEAM B"
-                      bowlTeamCode="TMB"
-                      runs={26}
-                      wickets={1}
-                      oversText="0.5"
-                      maxOvers={10}
-                      inningsNumber={1}
-                      crr="5.20"
-                      batter1Name="BATTER 1"
-                      batter1Runs={11}
-                      batter1Balls={8}
-                      batter2Name="BATTER 2"
-                      batter2Runs={15}
-                      batter2Balls={6}
-                      strikerIndex={2}
-                      bowlerName="BOWLER"
-                      bowlerFigs="1-26"
-                      bowlerOvers="0.5"
-                      balls={[
-                        { id: 'ispl-1', label: '1' },
-                        { id: 'ispl-2', label: '4', isBoundary4: true },
-                        { id: 'ispl-3', label: 'W', isWicket: true },
-                        { id: 'ispl-4', label: '1' },
-                      ]}
-                      tickerTitle="ISPL LIVE"
-                      compact
-                    />
+                    <div className="w-full flex items-center justify-center">
+                      <img
+                        src="/assets/ispl/ispl-preview-exact.png"
+                        alt="ISPL Scoreboard Design"
+                        className="w-full h-auto block select-none pointer-events-none"
+                      />
+                    </div>
                   ) : isLightningPro ? (
                     <LightningProScoreboardBar
                       batTeamName="MAMDAPURWADI"
