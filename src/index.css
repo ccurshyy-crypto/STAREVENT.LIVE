@@ -370,8 +370,8 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 @keyframes crBarReveal {
   0% {
-    transform: translate3d(0, 26px, 0) scaleX(0.94);
-    opacity: 0;
+    transform: translate3d(0, 18px, 0) scaleX(0.96);
+    opacity: 1;
   }
   100% {
     transform: translate3d(0, 0, 0) scaleX(1);

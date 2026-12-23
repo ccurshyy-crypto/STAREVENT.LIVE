@@ -171,7 +171,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const lastSeenTransitionKeyRef = useRef<string>('');
 
   const hasState = Boolean(state);
-  const activeTransition = state?.overlay.activeTransition ?? null;
+  const activeTransition = state?.overlay?.activeTransition ?? null;
   const activeTransitionId = activeTransition?.id ?? 0;
   const activeTransitionNonce = activeTransition?.nonce ?? '';
   const activeTransitionType = activeTransition?.type ?? '';
@@ -246,25 +246,27 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     return resolved ? ensureMatchInningsIntegrity(resolved) : undefined;
   }, [state, matchId]);
 
-  const teamMap = useMemo(
-    () => new Map((state?.teams ?? []).map((t) => [t.id, t])),
-    [state?.teams]
-  );
+  const teamMap = useMemo(() => {
+    const safeTeams = Array.isArray(state?.teams) ? state.teams : [];
+    return new Map(safeTeams.filter((t) => t && t.id).map((t) => [t.id, t]));
+  }, [state?.teams]);
 
   const playerByIdMap = useMemo(() => {
     const map = new Map<string, { player?: Player; team?: Team }>();
-    const teamsList = state?.teams ?? [];
+    const teamsList = Array.isArray(state?.teams) ? state.teams : [];
     for (let i = 0; i < teamsList.length; i++) {
       const t = teamsList[i];
-      const players = t.players ?? [];
+      const players = Array.isArray(t?.players) ? t.players : [];
       for (let j = 0; j < players.length; j++) {
-        map.set(players[j].id, { player: players[j], team: t });
+        const p = players[j];
+        if (p?.id) map.set(p.id, { player: p, team: t });
       }
     }
     return map;
   }, [state?.teams]);
 
-  const activeInn = match ? match.innings[match.currentInningsIndex] : undefined;
+  const activeInnIdx = match?.currentInningsIndex === 1 ? 1 : 0;
+  const activeInn = match ? match.innings[activeInnIdx] : undefined;
   const inn1 = match?.innings[0];
   const inn2 = match?.innings[1];
   const batTeam = activeInn ? teamMap.get(activeInn.battingTeamId) : undefined;
@@ -319,10 +321,25 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   }
 
+  const safeTournaments = Array.isArray(state.tournaments) ? state.tournaments : [];
+  const safeMatches = Array.isArray(state.matches) ? state.matches : [];
+  const safeFieldPositions = Array.isArray(state.fieldPositions) ? state.fieldPositions : [];
+  const safeUser = state.user;
+  const rawOverlay = state.overlay;
+  const overlay = {
+    ...rawOverlay,
+    bottomScoreMode: rawOverlay?.bottomScoreMode || 'Score',
+    mainCard: rawOverlay?.mainCard ?? { kind: 'NONE' as const },
+  };
+
   const activeMatchTournament = match
-    ? state.tournaments.find((t) => t.id === match.tournamentId)
+    ? safeTournaments.find((t) => t?.id === match.tournamentId)
     : undefined;
-  if (activeMatchTournament && isTournamentExpired(activeMatchTournament)) {
+  if (
+    activeMatchTournament &&
+    isTournamentExpired(activeMatchTournament) &&
+    match?.status !== 'live'
+  ) {
     return (
       <div
         className="w-full h-full select-none overflow-hidden"
@@ -332,29 +349,28 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   }
 
-  const { overlay } = state;
   const effectiveThemeId =
-    state.user.userTheme === 'carbon-red-pro' && carbonRedUnlocked === false
+    safeUser?.userTheme === 'carbon-red-pro' && carbonRedUnlocked === false
       ? 'lightning-pro'
-      : state.user.userTheme;
-  const theme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
+      : safeUser?.userTheme;
+  const theme = getThemePalette(effectiveThemeId, safeUser?.customThemeColors);
   const useTataIplPatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'tata-ipl-2022' || Boolean(theme.barStyle?.isTataIpl2022));
   const useWorldCupPatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'worldcup' || Boolean(theme.barStyle?.isWorldCup));
   const useLightningProPatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'lightning-pro' || Boolean(theme.barStyle?.isLightningPro));
   const useStarNavyOrangePatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'star-navy-orange' || Boolean(theme.barStyle?.isStarNavyOrange));
   const useCarbonRedProPatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'carbon-red-pro' || Boolean(theme.barStyle?.isCarbonRedPro));
   const useRoyalHexProPatti =
-    !state.user.customThemeColors?.enabled &&
+    !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'royal-hex-pro' || Boolean(theme.barStyle?.isRoyalHexPro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
@@ -409,8 +425,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   }
 
-  const tournament = state.tournaments.find(
-    (t) => t.id === (match?.tournamentId || state.activeTournamentId)
+  const tournament = safeTournaments.find(
+    (t) => t?.id === (match?.tournamentId || state.activeTournamentId)
   );
 
   const striker = battingCard.find((b) => b.playerId === activeInn?.strikerId);
@@ -766,8 +782,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (card.kind === 'DAY_WISE') {
-      const dayMatches = state.matches.filter(
-        (m) => m.dayLabel.toLowerCase() === card.day.toLowerCase()
+      const dayMatches = safeMatches.filter(
+        (m) => (m?.dayLabel || '').toLowerCase() === (card.day || '').toLowerCase()
       );
       return (
         <CardShell title={`DAYWISE STATS — ${card.day}`} subtitle={tournament?.name}>
@@ -1046,7 +1062,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         return (
           <CardShell title={card.mode.toUpperCase()} subtitle={targetTeam?.name}>
             <div className="flex flex-wrap gap-2.5 py-2">
-              {targetInn.fallOfWickets.length === 0 ? (
+              {(!Array.isArray(targetInn.fallOfWickets) || targetInn.fallOfWickets.length === 0) ? (
                 <p className="text-white/70">No wickets fallen.</p>
               ) : (
                 targetInn.fallOfWickets.map((f) => (
@@ -1104,7 +1120,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               <svg viewBox="0 0 260 220" className="w-72 h-60">
                 <ellipse cx="130" cy="110" rx="115" ry="98" fill="#15803D" stroke="#FFF" strokeWidth="2.5" />
                 <rect x="125" y="92" width="10" height="36" rx="2" fill="#E5C07B" />
-                {state.fieldPositions.map((spot) => (
+                {safeFieldPositions.map((spot) => (
                   <g key={spot.id}>
                     <circle
                       cx={spot.x * 2.6}
@@ -1732,7 +1748,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         patiBanner = {
           kind: 'TOSS',
           badge: 'TOSS',
-          headline: `${(tossWinnerTeam?.name || 'TEAM').toUpperCase()} WON THE TOSS AND CHOSE TO ${match.tossDecision.toUpperCase()}`,
+          headline: `${(tossWinnerTeam?.name || 'TEAM').toUpperCase()} WON THE TOSS AND CHOSE TO ${(match.tossDecision || 'BAT').toUpperCase()}`,
           leftTeamName: (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase(),
           rightTeamName: (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase(),
           subline: `${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()} • ${(match.venue || tournament?.name || state.user.channelTitle || 'LIVE').toUpperCase()}`,
@@ -1791,7 +1807,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     } else if (mode === 'Mini Match Comparison') {
       infoStrip = `${teamMap.get(inn1!.battingTeamId)?.shortName}: ${inn1!.runs}/${inn1!.wickets} vs ${teamMap.get(inn2!.battingTeamId)?.shortName}: ${inn2!.runs}/${inn2!.wickets}`;
     } else if (mode === 'Mini Player Position') {
-      infoStrip = `FIELDING: ${bowlTeam?.shortName || 'BOWL'} · ${state.fieldPositions.slice(0, 4).map((s) => s.label).join(' · ')}`;
+      infoStrip = `FIELDING: ${bowlTeam?.shortName || 'BOWL'} · ${safeFieldPositions.slice(0, 4).map((s) => s.label).join(' · ')}`;
     }
 
     if (useTataIplPatti) {
@@ -2115,7 +2131,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         'TOURNAMENT'
       ).toUpperCase();
       const carbonTossText = tossWinnerTeam
-        ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON (${match.tossDecision.toUpperCase()})`
+        ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON (${(match.tossDecision || 'BAT').toUpperCase()})`
         : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
       const carbonBrandTitle = (
         state.user.channelTitle || 'STAR EVENT LIVE'
@@ -2607,7 +2623,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     const isWicketMode = mode === 'Last Wicket';
-    const lastW = activeInn.fallOfWickets[activeInn.fallOfWickets.length - 1];
+    const safeFow = Array.isArray(activeInn.fallOfWickets) ? activeInn.fallOfWickets : [];
+    const lastW = safeFow[safeFow.length - 1];
     const lastWicketBatterStats = lastW
       ? battingCard.find((b) => b.playerId === lastW.playerId)
       : undefined;
