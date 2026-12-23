@@ -336,15 +336,35 @@ function assembleStateFromRtdbNode(
     Boolean(ws.activeTournamentId);
   if (!hasContent) return null;
 
-  // Hydrate any missing player details from normalized `players/` collection
+  // Hydrate any missing player details AND recover players linked via teamId from normalized `players/` collection
   const playerMap = new Map(playersList.map((p) => [p.id, p]));
-  const hydratedTeams = teams.map((team) => ({
-    ...team,
-    players: (Array.isArray(team.players) ? team.players : []).map((p) => {
+  const playersByTeamId = new Map<string, Player[]>();
+  for (const p of playersList as Array<Player & { teamId?: string }>) {
+    if (!p?.id || !p.teamId) continue;
+    const list = playersByTeamId.get(p.teamId) || [];
+    list.push(p);
+    playersByTeamId.set(p.teamId, list);
+  }
+  const hydratedTeams = teams.map((team) => {
+    const mergedMap = new Map<string, Player>();
+    for (const p of Array.isArray(team.players) ? team.players : []) {
+      if (!p?.id) continue;
       const fromMap = playerMap.get(p.id);
-      return fromMap ? { ...fromMap, ...p, photoUrl: p.photoUrl || fromMap.photoUrl } : p;
-    }),
-  }));
+      mergedMap.set(
+        p.id,
+        fromMap ? { ...fromMap, ...p, photoUrl: p.photoUrl || fromMap.photoUrl } : p
+      );
+    }
+    for (const linked of playersByTeamId.get(team.id) || []) {
+      if (linked?.id && !mergedMap.has(linked.id)) {
+        mergedMap.set(linked.id, linked);
+      }
+    }
+    return {
+      ...team,
+      players: Array.from(mergedMap.values()),
+    };
+  });
 
   const base = createInitialCricketSuiteState(roomId, userLabel);
   const revision = Math.max(0, Number(ws.revision) || 0);

@@ -769,18 +769,26 @@ export function applyRtdbPayloadToSuiteState(
     const prevPlayerPhotoMap = new Map(
       (prevTeam.players || []).map((p) => [p.id, p.photoUrl])
     );
-    const mergedPlayers = Array.isArray(incomingTeam.players)
-      ? incomingTeam.players.map((p) => ({
-          ...p,
-          photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
-        }))
-      : Array.isArray(prevTeam.players)
-        ? prevTeam.players
-        : [];
+    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
+    const incomingPlayers = Array.isArray(incomingTeam.players) ? incomingTeam.players : [];
+    const playerMap = new Map<string, Team['players'][number]>();
+    for (const pp of prevPlayers) {
+      if (pp?.id) playerMap.set(pp.id, pp);
+    }
+    for (const p of incomingPlayers) {
+      if (!p?.id) continue;
+      const prevP = playerMap.get(p.id);
+      playerMap.set(p.id, {
+        ...(prevP || {}),
+        ...p,
+        photoUrl: p.photoUrl || prevP?.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+      });
+    }
     nextTeamsMap.set(incomingTeam.id, {
+      ...prevTeam,
       ...incomingTeam,
       logoUrl: incomingTeam.logoUrl || prevTeam.logoUrl,
-      players: mergedPlayers,
+      players: Array.from(playerMap.values()),
     });
   }
 

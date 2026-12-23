@@ -81,6 +81,7 @@ const LIVE_SCORE_BACKUP_PREFIX = 'starevent_live_score_v1:';
 const LIVE_SEQ_PREFIX = 'starevent_live_seq_v1:';
 const DELETED_TOURNAMENTS_PREFIX = 'starevent_deleted_tournaments_v1:';
 const DELETED_MATCHES_PREFIX = 'starevent_deleted_matches_v1:';
+const DELETED_TEAMS_PREFIX = 'starevent_deleted_teams_v1:';
 const CHANNEL_PREFIX = 'starevent_cricket_overlay_v2:';
 
 // Stable per-tab device identifier persisted in sessionStorage (survives page refresh
@@ -229,6 +230,53 @@ function updateDeletedMatchIds(
   for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
     try {
       window.localStorage.setItem(`${DELETED_MATCHES_PREFIX}${key}`, serialized);
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+}
+
+function loadDeletedTeamIds(cloudUserKey: string, uid: string): Set<string> {
+  const result = new Set<string>();
+  if (typeof window === 'undefined') return result;
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      const raw = window.localStorage.getItem(`${DELETED_TEAMS_PREFIX}${key}`);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === 'string' && id.trim()) {
+            result.add(id.trim());
+          }
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return result;
+}
+
+function updateDeletedTeamIds(
+  cloudUserKey: string,
+  uid: string,
+  addIds: string[],
+  removeIds: string[] = []
+): void {
+  if (typeof window === 'undefined') return;
+  if (addIds.length === 0 && removeIds.length === 0) return;
+  const current = loadDeletedTeamIds(cloudUserKey, uid);
+  for (const id of addIds) {
+    if (id) current.add(id);
+  }
+  for (const id of removeIds) {
+    if (id) current.delete(id);
+  }
+  const serialized = JSON.stringify(Array.from(current).slice(-300));
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      window.localStorage.setItem(`${DELETED_TEAMS_PREFIX}${key}`, serialized);
     } catch {
       // ignore storage quota errors
     }
@@ -1278,6 +1326,62 @@ function mergeById<T extends { id: string }>(remoteList: T[], localList: T[]): T
 }
 
 /**
+ * Non-destructively merges two team lists while preserving every unique team ID
+ * (except explicitly deleted IDs), retaining non-empty logos, and unioning squad players by ID.
+ */
+function mergeTeamsNonDestructively(
+  primaryTeams: CricketSuiteState['teams'],
+  secondaryTeams: CricketSuiteState['teams'],
+  deletedTeamIds?: Set<string>
+): { teams: CricketSuiteState['teams']; addedFromSecondary: boolean } {
+  const byId = new Map<string, CricketSuiteState['teams'][number]>();
+  let addedFromSecondary = false;
+
+  for (const team of Array.isArray(primaryTeams) ? primaryTeams : []) {
+    if (!team?.id || deletedTeamIds?.has(team.id)) continue;
+    byId.set(team.id, team);
+  }
+
+  for (const sec of Array.isArray(secondaryTeams) ? secondaryTeams : []) {
+    if (!sec?.id || deletedTeamIds?.has(sec.id)) continue;
+    const pri = byId.get(sec.id);
+    if (!pri) {
+      byId.set(sec.id, sec);
+      addedFromSecondary = true;
+      continue;
+    }
+    const priPlayers = Array.isArray(pri.players) ? pri.players : [];
+    const secPlayers = Array.isArray(sec.players) ? sec.players : [];
+    const playerMap = new Map<string, CricketSuiteState['teams'][number]['players'][number]>();
+    let playersAdded = false;
+    for (const p of priPlayers) {
+      if (p?.id) playerMap.set(p.id, p);
+    }
+    for (const sp of secPlayers) {
+      if (!sp?.id) continue;
+      const pp = playerMap.get(sp.id);
+      if (!pp) {
+        playerMap.set(sp.id, sp);
+        playersAdded = true;
+      } else if (!pp.photoUrl && sp.photoUrl) {
+        playerMap.set(sp.id, { ...pp, photoUrl: sp.photoUrl });
+        playersAdded = true;
+      }
+    }
+    if (playersAdded || (!pri.logoUrl && sec.logoUrl)) {
+      addedFromSecondary = true;
+      byId.set(sec.id, {
+        ...pri,
+        logoUrl: pri.logoUrl || sec.logoUrl || '',
+        players: Array.from(playerMap.values()),
+      });
+    }
+  }
+
+  return { teams: Array.from(byId.values()), addedFromSecondary };
+}
+
+/**
  * Keeps persisted state compact & fast for IndexedDB, localStorage, and Supabase cloud upsert:
  * - Only the single currently active live match keeps up to 5 undo snapshots
  * - All completed matches and all non-active matches strip undoStack to []
@@ -1431,8 +1535,8 @@ function mergeStatesNonDestructively(
   const mergedGroups = mergeById(remote.groups, hydratedLocal.groups);
   // Prefer the newer state's team & player names while preserving any unique teams/players from both
   const mergedTeams = remoteIsNewer
-    ? mergeById(hydratedLocal.teams, remote.teams)
-    : mergeById(remote.teams, hydratedLocal.teams);
+    ? mergeTeamsNonDestructively(remote.teams, hydratedLocal.teams).teams
+    : mergeTeamsNonDestructively(hydratedLocal.teams, remote.teams).teams;
 
   // For matches, keep every match from both remote & local pending (newest-first order)
   // and for matching IDs, always prefer the more progressed / completed copy!
@@ -2626,11 +2730,26 @@ export function useCricketSuiteStore(
     // Single Source of Truth on page load/refresh! Only adopt `localBackup` ahead of cloud
     // if NO cloud record exists yet, OR if this exact device has a strictly newer unflushed
     // local edit (e.g. user refreshed 100ms after editing before the HTTP write finished).
-    const cloudCandidates = [supabaseState, serverState, firebaseState, rtdbHydratedState].filter(
+    // Full workspaces (RTDB workspace, Server Hub, Firestore) are authoritative sources.
+    // The partial RTDB live snapshot (`rtdbHydratedState`) only holds 1 match & 2 playing teams,
+    // so NEVER let it replace a real full workspace as `primaryState` — only use it as a fallback
+    // or to union missing live match progress/teams afterwards.
+    const fullCloudCandidates = [supabaseState, serverState, firebaseState].filter(
       (s): s is CricketSuiteState => Boolean(s && hasMeaningfulUserData(s))
     );
-    cloudCandidates.sort(compareCloudStatesDesc);
-    const bestCloudState = cloudCandidates[0] ?? null;
+    fullCloudCandidates.sort(compareCloudStatesDesc);
+    const cloudCandidates =
+      fullCloudCandidates.length > 0
+        ? [
+            ...fullCloudCandidates,
+            ...(rtdbHydratedState && hasMeaningfulUserData(rtdbHydratedState)
+              ? [rtdbHydratedState]
+              : []),
+          ]
+        : rtdbHydratedState && hasMeaningfulUserData(rtdbHydratedState)
+          ? [rtdbHydratedState]
+          : [];
+    const bestCloudState = fullCloudCandidates[0] ?? cloudCandidates[0] ?? null;
 
     const localHasStrictlyNewerUnflushedEdit = Boolean(
       localBackup &&
@@ -2690,6 +2809,33 @@ export function useCricketSuiteStore(
         }
       }
 
+      // Non-destructively union teams & players across ALL cloud backends (and strictly newer local
+      // edits) so a partial live snapshot or lagging backend can NEVER make added teams disappear!
+      const deletedTeamIds = loadDeletedTeamIds(cloudUserKey, uid);
+      let unionTeams = (Array.isArray(mergedState.teams) ? mergedState.teams : []).filter(
+        (t) => t?.id && !deletedTeamIds.has(t.id)
+      );
+      let teamsChangedByUnion = unionTeams.length !== mergedState.teams.length;
+      for (const candidate of allCandidates) {
+        if (candidate === primaryState) continue;
+        const mergeTeamsRes = mergeTeamsNonDestructively(
+          unionTeams,
+          candidate.teams,
+          deletedTeamIds
+        );
+        if (mergeTeamsRes.addedFromSecondary) {
+          unionTeams = mergeTeamsRes.teams;
+          teamsChangedByUnion = true;
+        }
+      }
+      if (teamsChangedByUnion) {
+        mergedState = {
+          ...mergedState,
+          teams: unionTeams,
+        };
+        needsCanonicalBackfill = true;
+      }
+
       // Non-destructively union matches across ALL cloud backends (and strictly newer local edits)
       // so a lagging backend snapshot can NEVER make matches disappear on refresh,
       // while still respecting explicitly deleted match IDs.
@@ -2723,17 +2869,20 @@ export function useCricketSuiteStore(
         localBackup !== primaryState &&
         (!bestCloudState || localHasStrictlyNewerUnflushedEdit)
       ) {
-        const existingTeamIds = new Set(mergedState.teams.map((t) => t.id));
-        const extraTeams = localBackup.teams.filter((t) => t?.id && !existingTeamIds.has(t.id));
+        const localTeamMerge = mergeTeamsNonDestructively(
+          mergedState.teams,
+          localBackup.teams,
+          deletedTeamIds
+        );
         const localMatchMerge = mergeMatchesNonDestructively(
           mergedState.matches,
           localBackup.matches,
           deletedMatchIds
         );
-        if (extraTeams.length > 0 || localMatchMerge.addedFromSecondary) {
+        if (localTeamMerge.addedFromSecondary || localMatchMerge.addedFromSecondary) {
           mergedState = {
             ...mergedState,
-            teams: [...mergedState.teams, ...extraTeams],
+            teams: localTeamMerge.teams,
             matches: localMatchMerge.matches,
           };
           needsCanonicalBackfill = true;
@@ -4171,13 +4320,19 @@ export function useCricketSuiteStore(
         }
         applied = true;
         const deletedMatchIds = loadDeletedMatchIds(cloudUserKey, uid);
+        const deletedTeamIds = loadDeletedTeamIds(cloudUserKey, uid);
         const safeMatches = explicitDeletion
           ? incoming.matches.filter((m) => m?.id && !deletedMatchIds.has(m.id))
           : mergeMatchesNonDestructively(incoming.matches, prev.matches, deletedMatchIds).matches;
-        const incomingWithMatches =
-          safeMatches === incoming.matches ? incoming : { ...incoming, matches: safeMatches };
+        const safeTeams = explicitDeletion
+          ? incoming.teams.filter((t) => t?.id && !deletedTeamIds.has(t.id))
+          : mergeTeamsNonDestructively(incoming.teams, prev.teams, deletedTeamIds).teams;
+        const incomingWithSafeData =
+          safeMatches === incoming.matches && safeTeams === incoming.teams
+            ? incoming
+            : { ...incoming, matches: safeMatches, teams: safeTeams };
         const withLocalMedia = preserveNewerTheme(
-          restoreMissingMedia(incomingWithMatches, prev),
+          restoreMissingMedia(incomingWithSafeData, prev),
           prev,
           uid
         );
@@ -4706,6 +4861,19 @@ export function useCricketSuiteStore(
         .map((m) => m.id);
       if (removedMatchIds.length > 0 || addedMatchIds.length > 0) {
         updateDeletedMatchIds(cloudUserKey, uid, removedMatchIds, addedMatchIds);
+      }
+
+      // Track explicitly deleted vs newly created team IDs so unioning teams across backends never resurrects deleted ones
+      const nextTeamIds = new Set(next.teams.map((t) => t.id));
+      const prevTeamIds = new Set(prev.teams.map((t) => t.id));
+      const removedTeamIds = prev.teams
+        .filter((t) => t?.id && !nextTeamIds.has(t.id))
+        .map((t) => t.id);
+      const addedTeamIds = next.teams
+        .filter((t) => t?.id && !prevTeamIds.has(t.id))
+        .map((t) => t.id);
+      if (removedTeamIds.length > 0 || addedTeamIds.length > 0) {
+        updateDeletedTeamIds(cloudUserKey, uid, removedTeamIds, addedTeamIds);
       }
 
       // Detect undo (ball count decreased) so Undo always broadcasts a full compact snapshot
