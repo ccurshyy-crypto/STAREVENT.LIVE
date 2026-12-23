@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, ExternalLink, Instagram, Phone, Play, Video, Youtube } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Instagram, Phone, Play, Video, Youtube } from 'lucide-react';
 import { Language, STUDIO_CONTACT, UI_COPY } from '../data/content';
 
 interface HeroSectionProps {
@@ -7,8 +7,35 @@ interface HeroSectionProps {
   onOpenOverlays: () => void;
 }
 
+const HERO_BANNERS = [
+  {
+    id: 'live-events',
+    src: STUDIO_CONTACT.bannerPath,
+    alt: 'Star Event Live official banner — Cricket, Kabaddi, Haldi, Birthday, Wedding & All Events Live on YouTube (@stareventlive01). Contact 9890175727.',
+    bgClass: 'bg-[#FFF7ED]',
+  },
+  {
+    id: 'graphic-design',
+    src: '/assets/aistudio/Star_Event_Live_Graphic_Design_Banner_15259dcb.png',
+    alt: 'Star Event Live Graphic Design Banner — Banner, Poster, Logo, Social Media Post, Thumbnail, Wedding Card & Event Graphics. Contact 9890175727.',
+    bgClass: 'bg-[#09090D]',
+  },
+] as const;
+
 export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
-  const [bannerError, setBannerError] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const [failedSlides, setFailedSlides] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    if (isPaused || HERO_BANNERS.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_BANNERS.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [isPaused]);
+
+  const allFailed = HERO_BANNERS.every((b) => failedSlides[b.id]);
 
   return (
     <section id="hero" className="relative pt-4 pb-10 sm:pt-8 sm:pb-16 lg:pb-20 border-b border-orange-200/70 bg-transparent">
@@ -136,20 +163,100 @@ export function HeroSection({ lang, onOpenOverlays }: HeroSectionProps) {
           </div>
         </div>
 
-        {/* FULL-WIDTH OFFICIAL STAR EVENT LIVE BANNER */}
-        <figure className="w-full bg-white border border-orange-200 rounded-2xl p-1.5 sm:p-3.5 lg:p-4 shadow-[0_18px_48px_rgba(15,23,42,0.10)]">
-          {!bannerError ? (
-            <div className="overflow-hidden rounded-xl bg-[#FFF7ED] border border-orange-100">
-              <img
-                src={STUDIO_CONTACT.bannerPath}
-                alt="Star Event Live official banner — Cricket, Kabaddi, Haldi, Birthday, Wedding & All Events Live on YouTube (@stareventlive01). Contact 9890175727."
-                referrerPolicy="no-referrer"
-                loading="eager"
-                decoding="async"
-                fetchPriority="high"
-                onError={() => setBannerError(true)}
-                className="w-full h-auto block object-contain"
-              />
+        {/* FULL-WIDTH ANIMATED OFFICIAL STAR EVENT LIVE BANNER CAROUSEL */}
+        <figure
+          className="w-full bg-white border border-orange-200 rounded-2xl p-1.5 sm:p-3.5 lg:p-4 shadow-[0_18px_48px_rgba(15,23,42,0.10)]"
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+        >
+          {!allFailed ? (
+            <div className="group relative overflow-hidden rounded-xl bg-[#09090D] border border-orange-100 aspect-[16/9]">
+              {HERO_BANNERS.map((banner, index) => {
+                const isActive = index === activeSlide;
+                const isFailed = Boolean(failedSlides[banner.id]);
+                if (isFailed) return null;
+                return (
+                  <div
+                    key={banner.id}
+                    aria-hidden={!isActive}
+                    className={`absolute inset-0 transition-all duration-700 ease-out will-change-transform ${banner.bgClass} ${
+                      isActive
+                        ? 'opacity-100 scale-100 z-10'
+                        : 'opacity-0 scale-[1.035] z-0 pointer-events-none'
+                    }`}
+                  >
+                    {/* Subtle blurred fill so 2:1 and 16:9 banners blend seamlessly edge-to-edge */}
+                    <img
+                      src={banner.src}
+                      alt=""
+                      aria-hidden="true"
+                      referrerPolicy="no-referrer"
+                      className="absolute inset-0 w-full h-full object-cover blur-xl opacity-45 scale-105 pointer-events-none select-none"
+                    />
+                    <img
+                      src={banner.src}
+                      alt={banner.alt}
+                      referrerPolicy="no-referrer"
+                      loading={index === 0 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      fetchPriority={index === 0 ? 'high' : 'auto'}
+                      onError={() =>
+                        setFailedSlides((prev) => ({ ...prev, [banner.id]: true }))
+                      }
+                      className="relative z-10 w-full h-full block object-contain"
+                    />
+                  </div>
+                );
+              })}
+
+              {/* Prev / Next Controls */}
+              {HERO_BANNERS.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous banner"
+                    onClick={() =>
+                      setActiveSlide(
+                        (prev) => (prev - 1 + HERO_BANNERS.length) % HERO_BANNERS.length
+                      )
+                    }
+                    className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-[#FF8C00] text-white border border-white/25 backdrop-blur-xs flex items-center justify-center transition-all opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next banner"
+                    onClick={() =>
+                      setActiveSlide((prev) => (prev + 1) % HERO_BANNERS.length)
+                    }
+                    className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-black/55 hover:bg-[#FF8C00] text-white border border-white/25 backdrop-blur-xs flex items-center justify-center transition-all opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
+                  </button>
+
+                  {/* Slide Indicators */}
+                  <div className="absolute bottom-2.5 sm:bottom-3.5 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-2.5 py-1.5 rounded-full bg-black/45 backdrop-blur-xs border border-white/20">
+                    {HERO_BANNERS.map((banner, index) => {
+                      const isActive = index === activeSlide;
+                      return (
+                        <button
+                          key={banner.id}
+                          type="button"
+                          aria-label={`Show banner ${index + 1}`}
+                          aria-pressed={isActive}
+                          onClick={() => setActiveSlide(index)}
+                          className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
+                            isActive
+                              ? 'w-6 bg-[#FF8C00]'
+                              : 'w-2 bg-white/60 hover:bg-white'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="aspect-[2/1] rounded-xl bg-gradient-to-br from-[#FFF7ED] via-[#FFEDD5] to-white border border-orange-200 flex flex-col items-center justify-center p-8 text-center">
