@@ -460,7 +460,7 @@ function IsplScoreboardBarInner({
         <div
           key={`ispl-banner-${activeBanner.kind}-${activeBanner.headline}`}
           className={`absolute z-20 flex items-center justify-between gap-4 px-5 rounded-[7px] overflow-hidden ${
-            compact ? '' : 'cr-anim-lw-card'
+            compact ? '' : 'ispl-anim-banner-in'
           }`}
           style={{
             left: '6.6%',
@@ -517,14 +517,16 @@ function IsplScoreboardBarInner({
 
           {/* Batter 1 Card (exact PNG slot x_bar=474..761, y_bar=4..109) */}
           <div
+            key={`ispl-b1-${batter1Name || 'b1'}`}
             className={`absolute z-10 flex items-center overflow-visible ${
               showPlayerPhoto ? 'pr-2.5' : 'px-3.5'
-            }`}
+            } ${compact ? '' : 'ispl-anim-slot-in'}`}
             style={{
               left: '25.01%',
               width: '15.15%',
               top: '3.54%',
               height: '92.92%',
+              animationDelay: compact ? undefined : '0.18s',
             }}
           >
             {!compact && (
@@ -592,14 +594,16 @@ function IsplScoreboardBarInner({
 
           {/* Batter 2 Card (exact PNG slot x_bar=781..1085, y_bar=4..109) */}
           <div
+            key={`ispl-b2-${batter2Name || 'b2'}`}
             className={`absolute z-10 flex items-center overflow-visible ${
               showPlayerPhoto ? 'pr-2.5' : 'px-3.5'
-            }`}
+            } ${compact ? '' : 'ispl-anim-slot-in'}`}
             style={{
               left: '41.21%',
               width: '16.04%',
               top: '3.54%',
               height: '92.92%',
+              animationDelay: compact ? undefined : '0.32s',
             }}
           >
             {!compact && (
@@ -693,14 +697,16 @@ function IsplScoreboardBarInner({
 
           {/* Bowler Card (exact PNG slot x_bar=1276..1791, y_bar=4..109) */}
           <div
+            key={`ispl-bowl-${bowlerName || 'bowl'}`}
             className={`absolute z-10 flex items-center overflow-visible ${
               showPlayerPhoto ? 'pr-2.5' : 'px-4'
-            }`}
+            } ${compact ? '' : 'ispl-anim-slot-in'}`}
             style={{
               left: '67.34%',
               width: '27.18%',
               top: '3.54%',
               height: '92.92%',
+              animationDelay: compact ? undefined : '0.46s',
             }}
           >
             {!compact && (
@@ -836,15 +842,34 @@ function IsplScoreboardBarInner({
         />
       </div>
 
-      {/* Full-Bar Event Curtain (4 / 6 / Wicket / NB / WD / Free Hit) */}
+      {/* Full-Bar Event Curtain with repeating kinetic marquee ribbon matching ISPL video frame 01:09 */}
       {eventPreset && (
         <div
           key={`ispl-event-${activeEvent?.id ?? eventPreset.label}`}
           className={`absolute inset-0 z-30 rounded-[9px] overflow-hidden flex items-center justify-between gap-4 px-4 ${
-            compact ? 'cr-anim-curtain-instant' : 'cr-anim-curtain'
+            compact ? 'cr-anim-curtain-instant' : 'ispl-anim-event-ribbon'
           }`}
           style={{ background: eventPreset.bg }}
         >
+          {/* Repeating kinetic background word ribbon (FOUR / SIX / WICKET) */}
+          {!compact && (
+            <div
+              className="absolute inset-0 overflow-hidden flex items-center pointer-events-none opacity-25"
+              aria-hidden="true"
+            >
+              <div className="ispl-anim-marquee flex whitespace-nowrap items-center shrink-0">
+                {Array.from({ length: 16 }).map((_, idx) => (
+                  <span
+                    key={`mq-${idx}`}
+                    className="font-black uppercase tracking-[0.14em] text-white text-[52px] leading-none mx-6"
+                  >
+                    {eventPreset.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <IsplTeamEmblem
             code={batTeamCode}
             name={batTeamName}

@@ -548,15 +548,76 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 /* ================= ISPL BROADCAST SCOREBOARD ANIMATIONS ================= */
 /* Enabled inside .overlay-instant-render; always start visible (opacity: 1) for vMix CEF safety */
-/* Slow, silky TV-broadcast tempo matching the ISPL broadcast reference */
+/* Exact ISPL broadcast video motion at a smooth, slightly slower TV tempo */
 @keyframes isplBarReveal {
   0% {
-    transform: translate3d(0, 12px, 0) scaleX(0.99);
+    clip-path: inset(0 46% 0 46% round 9px);
+    transform: translate3d(0, 6px, 0) scale(0.985);
+    opacity: 1;
+  }
+  18% {
+    clip-path: inset(0 44% 0 44% round 9px);
+    transform: translate3d(0, 4px, 0) scale(0.99);
     opacity: 1;
   }
   100% {
-    transform: translate3d(0, 0, 0) scaleX(1);
+    clip-path: inset(-24px -10px -8px -10px round 9px);
+    transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
+  }
+}
+
+@keyframes isplSlotReveal {
+  0% {
+    clip-path: inset(-20px 100% -4px 0);
+    transform: translate3d(-14px, 0, 0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(-20px 0% -4px 0);
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes isplBannerWipe {
+  0% {
+    clip-path: inset(0 46% 0 46% round 7px);
+    transform: scaleX(0.96);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0% 0 0% round 7px);
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@keyframes isplEventCurtainWipe {
+  0% {
+    clip-path: inset(0 100% 0 0 round 9px);
+    opacity: 1;
+  }
+  14% {
+    clip-path: inset(0 0% 0 0 round 9px);
+    opacity: 1;
+  }
+  84% {
+    clip-path: inset(0 0% 0 0 round 9px);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0 0% 0 100% round 9px);
+    opacity: 1;
+  }
+}
+
+@keyframes isplMarqueeScroll {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
   }
 }
 
@@ -669,8 +730,8 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 @keyframes isplBallPopIn {
   0% {
-    transform: translate3d(12px, 0, 0) scale(0.6);
-    opacity: 0.8;
+    transform: translate3d(14px, 0, 0) scale(0.65);
+    opacity: 0.85;
   }
   65% {
     transform: translate3d(0, 0, 0) scale(1.08);
@@ -694,11 +755,47 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-bar-in,
 .overlay-instant-render .ispl-anim-bar-in {
   animation-name: isplBarReveal, isplAmbientEdgePulse !important;
-  animation-duration: 720ms, 6.4s !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease-in-out !important;
-  animation-delay: 0s, 0.7s !important;
+  animation-duration: 920ms, 6.4s !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1), ease-in-out !important;
+  animation-delay: 0s, 0.9s !important;
   animation-iteration-count: 1, infinite !important;
   animation-fill-mode: both, none !important;
+}
+
+.ispl-anim-slot-in,
+.overlay-instant-render .ispl-anim-slot-in {
+  animation-name: isplSlotReveal !important;
+  animation-duration: 680ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+.ispl-anim-banner-in,
+.overlay-instant-render .ispl-anim-banner-in {
+  animation-name: isplBannerWipe !important;
+  animation-duration: 780ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+}
+
+.ispl-anim-event-ribbon,
+.overlay-instant-render .ispl-anim-event-ribbon {
+  animation-name: isplEventCurtainWipe !important;
+  animation-duration: 3600ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: both !important;
+}
+
+.ispl-anim-marquee,
+.overlay-instant-render .ispl-anim-marquee {
+  animation-name: isplMarqueeScroll !important;
+  animation-duration: 9.5s !important;
+  animation-timing-function: linear !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
 }
 
 .ispl-anim-capsule-sheen,
