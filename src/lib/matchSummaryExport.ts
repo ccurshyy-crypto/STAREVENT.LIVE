@@ -243,14 +243,20 @@ export function computeBroadcastMatchResult(
     2,
     inn2Team?.players?.length ||
       (inn2.battingTeamId === match.team1Id
-        ? match.playingXI1.length
-        : match.playingXI2.length) ||
+        ? Array.isArray(match.playingXI1)
+          ? match.playingXI1.length
+          : 0
+        : Array.isArray(match.playingXI2)
+          ? match.playingXI2.length
+          : 0) ||
       11
   );
   const maxWickets = Math.max(1, Math.min(10, playingCount - 1));
 
+  const inn2Balls = Array.isArray(inn2.balls) ? inn2.balls : [];
+  const inn1Balls = Array.isArray(inn1.balls) ? inn1.balls : [];
   const inn2HasStarted =
-    inn2.balls.length > 0 || inn2.runs > 0 || inn2.wickets > 0 || inn2.completed;
+    inn2Balls.length > 0 || inn2.runs > 0 || inn2.wickets > 0 || inn2.completed;
   const isFinished =
     match.status === 'completed' || (inn1.completed && inn2.completed);
 
@@ -291,7 +297,7 @@ export function computeBroadcastMatchResult(
   }
 
   // Live 1st innings status
-  if (inn1.balls.length > 0 || inn1.runs > 0) {
+  if (inn1Balls.length > 0 || inn1.runs > 0) {
     return `${t1Name} ${inn1.runs}/${inn1.wickets} (${formatBroadcastOvers(
       inn1.legalBalls
     )} OV) · 1ST INNINGS IN PROGRESS`;
@@ -309,7 +315,7 @@ function buildInningsSummary(
   const bowlingTeam = teamMap.get(inn.bowlingTeamId);
 
   const hasScore =
-    inn.balls.length > 0 || inn.runs > 0 || inn.wickets > 0 || inn.completed;
+    (Array.isArray(inn.balls) ? inn.balls.length : 0) > 0 || inn.runs > 0 || inn.wickets > 0 || inn.completed;
 
   const topBatters: SummaryBatterRow[] = computeBattingCard(inn, battingTeam)
     .filter((b) => b.balls > 0 || b.runs > 0 || b.isOut)
@@ -481,19 +487,22 @@ function computePartnershipsFromBalls(
   inn: InningsState,
   battingTeam: Team | undefined
 ): PartnershipRow[] {
-  if (inn.balls.length === 0) return [];
+  const safeBalls = Array.isArray(inn.balls) ? inn.balls : [];
+  if (safeBalls.length === 0) return [];
   const playerMap = new Map<string, string>();
-  battingTeam?.players.forEach((p) => playerMap.set(p.id, p.name));
+  (Array.isArray(battingTeam?.players) ? battingTeam.players : []).forEach((p) =>
+    playerMap.set(p.id, p.name)
+  );
 
   const rows: PartnershipRow[] = [];
   let wicketNumber = 1;
   let currentRuns = 0;
   let currentBalls = 0;
-  let b1 = inn.balls[0]?.strikerId || inn.strikerId || '';
-  let b2 = inn.balls[0]?.nonStrikerId || inn.nonStrikerId || '';
+  let b1 = safeBalls[0]?.strikerId || inn.strikerId || '';
+  let b2 = safeBalls[0]?.nonStrikerId || inn.nonStrikerId || '';
   let hasActivity = false;
 
-  for (const ball of inn.balls) {
+  for (const ball of safeBalls) {
     if (!b1 && ball.strikerId) b1 = ball.strikerId;
     if (!b2 && ball.nonStrikerId) b2 = ball.nonStrikerId;
     if (b1 && b2 && b1 === b2 && ball.nonStrikerId && ball.nonStrikerId !== b1) {
@@ -575,11 +584,12 @@ function computePowerplayScore(
   inn: InningsState,
   ppOvers: number
 ): { runs: number; wickets: number } | null {
-  if (inn.balls.length === 0 || ppOvers <= 0) return null;
+  const safeBalls = Array.isArray(inn.balls) ? inn.balls : [];
+  if (safeBalls.length === 0 || ppOvers <= 0) return null;
   let runs = 0;
   let wickets = 0;
   let hasBallInPp = false;
-  for (const b of inn.balls) {
+  for (const b of safeBalls) {
     if (b.over < ppOvers) {
       hasBallInPp = true;
       runs += b.totalRuns;
@@ -606,12 +616,12 @@ function buildFullInningsReport(
   );
 
   const battedIds = new Set(battingCard.map((b) => b.playerId));
-  const xiIds =
-    (inn.battingTeamId === match.team1Id ? match.playingXI1 : match.playingXI2) ?? [];
-  const squadPool =
-    battingTeam?.players.filter((p) =>
-      xiIds.length > 0 ? xiIds.includes(p.id) : true
-    ) ?? [];
+  const rawXiIds =
+    inn.battingTeamId === match.team1Id ? match.playingXI1 : match.playingXI2;
+  const xiIds = Array.isArray(rawXiIds) ? rawXiIds : [];
+  const squadPool = (Array.isArray(battingTeam?.players) ? battingTeam.players : []).filter((p) =>
+    xiIds.length > 0 ? xiIds.includes(p.id) : true
+  );
   const didNotBat = squadPool.filter((p) => !battedIds.has(p.id));
 
   const extrasObj = inn.extras ?? { bye: 0, lb: 0, wd: 0, nb: 0, penalty: 0 };
@@ -626,7 +636,7 @@ function buildFullInningsReport(
   const sixes = battingCard.reduce((acc, b) => acc + b.sixes, 0);
   const ppOvers = getPowerplayOversCount(inn.maxOvers || match.oversPerInnings || 20);
   const hasScore =
-    inn.balls.length > 0 || inn.runs > 0 || inn.wickets > 0 || inn.completed;
+    (Array.isArray(inn.balls) ? inn.balls.length : 0) > 0 || inn.runs > 0 || inn.wickets > 0 || inn.completed;
 
   return {
     inningsIndex,
@@ -1585,11 +1595,12 @@ function renderDetailedScorecardPageCanvas(
 
   ctx.fillStyle = '#0A1C4E';
   ctx.font = '700 18px "DM Sans", system-ui, sans-serif';
-  if (inn.fallOfWickets.length === 0) {
+  const safeFow = Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets : [];
+  if (safeFow.length === 0) {
     ctx.fillStyle = '#64748B';
     ctx.fillText('No wickets fell in this innings.', rightX + 16, fowY + 80);
   } else {
-    inn.fallOfWickets.slice(0, 10).forEach((f, idx) => {
+    safeFow.slice(0, 10).forEach((f, idx) => {
       const col = idx % 2;
       const row = Math.floor(idx / 2);
       const fx = rightX + 16 + col * (rightW / 2 - 8);

@@ -774,7 +774,9 @@ export function applyRtdbPayloadToSuiteState(
           ...p,
           photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
         }))
-      : prevTeam.players;
+      : Array.isArray(prevTeam.players)
+        ? prevTeam.players
+        : [];
     nextTeamsMap.set(incomingTeam.id, {
       ...incomingTeam,
       logoUrl: incomingTeam.logoUrl || prevTeam.logoUrl,
@@ -787,13 +789,14 @@ export function applyRtdbPayloadToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    const prevMatch = nextMatchesMap.get(liveMatch.id);
-    nextMatchesMap.set(liveMatch.id, {
-      ...liveMatch,
+    const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
+    const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
+    nextMatchesMap.set(safeLiveMatch.id, {
+      ...safeLiveMatch,
       undoStack:
-        Array.isArray(prevMatch?.undoStack) && (!liveMatch.undoStack || liveMatch.undoStack.length === 0)
+        Array.isArray(prevMatch?.undoStack) && safeLiveMatch.undoStack.length === 0
           ? prevMatch.undoStack
-          : liveMatch.undoStack || [],
+          : safeLiveMatch.undoStack,
     });
   }
 

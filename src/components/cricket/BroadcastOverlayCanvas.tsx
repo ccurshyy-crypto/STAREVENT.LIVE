@@ -1840,10 +1840,10 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const proj = Math.round(Number(crr) * activeInn.maxOvers);
       infoStrip = `PROJECTED @ CRR (${crr}): ${proj} · @8 RPO: ${Math.round(activeInn.runs + (remBalls / 6) * 8)} · @10 RPO: ${Math.round(activeInn.runs + (remBalls / 6) * 10)}`;
     } else if (mode === "6's") {
-      const sixes = activeInn.balls.filter((b) => b.isBoundary6).length;
+      const sixes = (Array.isArray(activeInn.balls) ? activeInn.balls : []).filter((b) => b.isBoundary6).length;
       infoStrip = `INNINGS SIXES: ${sixes}`;
     } else if (mode === "4's") {
-      const fours = activeInn.balls.filter((b) => b.isBoundary4).length;
+      const fours = (Array.isArray(activeInn.balls) ? activeInn.balls : []).filter((b) => b.isBoundary4).length;
       infoStrip = `INNINGS FOURS: ${fours}`;
     } else if (mode === 'Mini Match Comparison') {
       infoStrip = `${(inn1 ? teamMap.get(inn1.battingTeamId)?.shortName : undefined) || 'T1'}: ${inn1?.runs ?? 0}/${inn1?.wickets ?? 0} vs ${(inn2 ? teamMap.get(inn2.battingTeamId)?.shortName : undefined) || 'T2'}: ${inn2?.runs ?? 0}/${inn2?.wickets ?? 0}`;

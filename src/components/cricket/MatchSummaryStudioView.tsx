@@ -425,11 +425,11 @@ function FullMatchScorecardSections({
             <h4 className="font-display font-bold text-xs uppercase tracking-wider text-[#0A1C4E]">
               Fall of Wickets
             </h4>
-            {inn.fallOfWickets.length === 0 ? (
+            {(!Array.isArray(inn.fallOfWickets) || inn.fallOfWickets.length === 0) ? (
               <p className="text-xs text-slate-500 py-2">No wickets fell in this innings.</p>
             ) : (
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
-                {inn.fallOfWickets.map((f) => (
+                {(Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets : []).map((f) => (
                   <div
                     key={`fow-${inn.inningsIndex}-${f.wicketNumber}`}
                     className="px-3 py-2 flex items-center justify-between gap-2"

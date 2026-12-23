@@ -223,7 +223,10 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
 
   return {
     ...match,
+    currentInningsIndex: match.currentInningsIndex === 1 ? 1 : 0,
     innings: [inn1, inn2],
+    playingXI1: Array.isArray(match.playingXI1) ? match.playingXI1 : [],
+    playingXI2: Array.isArray(match.playingXI2) ? match.playingXI2 : [],
     undoStack: Array.isArray(match.undoStack) ? match.undoStack : [],
   };
 }
@@ -1433,7 +1436,7 @@ export function applyDeliveryToMatch(
   const ballInOver = isLegal ? (inn.legalBalls % 6) + 1 : inn.legalBalls % 6;
 
   // Deterministic wagon wheel coordinates
-  const angleSeed = (inn.balls.length * 67 + runsOffBat * 43 + 35) % 360;
+  const angleSeed = ((Array.isArray(inn.balls) ? inn.balls.length : 0) * 67 + runsOffBat * 43 + 35) % 360;
   const distSeed =
     runsOffBat >= 6 ? 0.94 : runsOffBat === 4 ? 0.88 : runsOffBat > 0 ? 0.56 : 0.28;
 
@@ -1649,8 +1652,9 @@ export function applyDeliveryToMatch(
 }
 
 export function undoLastDelivery(match: CricketMatch): CricketMatch {
-  if (!match.undoStack.length) return match;
-  const last = match.undoStack[match.undoStack.length - 1];
+  const undoStack = Array.isArray(match.undoStack) ? match.undoStack : [];
+  if (!undoStack.length) return match;
+  const last = undoStack[undoStack.length - 1];
   return {
     ...match,
     currentInningsIndex: last.currentInningsIndex,
@@ -1658,7 +1662,7 @@ export function undoLastDelivery(match: CricketMatch): CricketMatch {
     status: last.status,
     matchCompletedConfirmed: last.status === 'completed' ? match.matchCompletedConfirmed : false,
     resultText: last.resultText,
-    undoStack: match.undoStack.slice(0, -1),
+    undoStack: undoStack.slice(0, -1),
   };
 }
 
@@ -1760,7 +1764,7 @@ export function computeTournamentStats(
     }
 
     for (const inn of m.innings) {
-      if (!inn.balls.length) continue;
+      if (!Array.isArray(inn.balls) || !inn.balls.length) continue;
       const batTeam = teamMap.get(inn.battingTeamId);
       const bowlTeam = teamMap.get(inn.bowlingTeamId);
 
@@ -1853,7 +1857,7 @@ export function computePlayerBattingPositions(
 
   for (const m of matches) {
     for (const inn of m.innings) {
-      if (!inn.balls.length) continue;
+      if (!Array.isArray(inn.balls) || !inn.balls.length) continue;
       const batTeam = teamMap.get(inn.battingTeamId);
       const batCard = computeBattingCard(inn, batTeam);
       for (const row of batCard) {

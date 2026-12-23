@@ -2065,7 +2065,7 @@ export function TournamentManagerView({
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 tabular-nums">
-                    {tm.place || 'No venue'} · {tm.players.length} players
+                    {tm.place || 'No venue'} · {Array.isArray(tm.players) ? tm.players.length : 0} players
                   </p>
                   <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                     <span className="text-[11px] font-semibold text-slate-600">Assigned Group</span>
@@ -2112,7 +2112,7 @@ export function TournamentManagerView({
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600">{tm.place || '—'}</td>
                         <td className="px-4 py-3 text-xs font-mono tabular-nums text-slate-700">
-                          {tm.players.length} players
+                          {Array.isArray(tm.players) ? tm.players.length : 0} players
                         </td>
                         <td className="px-4 py-3">
                           <select

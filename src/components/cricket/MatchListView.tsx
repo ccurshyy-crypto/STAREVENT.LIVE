@@ -680,7 +680,8 @@ export function MatchListView({
         matches: prev.matches.map((m) => {
           if (m.id !== targetUpdateId) return m;
           const canUpdateInningsOrder =
-            m.innings[0].balls.length === 0 && m.innings[1].balls.length === 0;
+            (!Array.isArray(m.innings?.[0]?.balls) || m.innings[0].balls.length === 0) &&
+            (!Array.isArray(m.innings?.[1]?.balls) || m.innings[1].balls.length === 0);
           const nextInnings = [
             structuredClone(m.innings[0]),
             structuredClone(m.innings[1]),
@@ -827,8 +828,8 @@ export function MatchListView({
           completed: false,
         },
       ],
-      playingXI1: t1?.players.slice(0, 11).map((p) => p.id) || [],
-      playingXI2: t2?.players.slice(0, 11).map((p) => p.id) || [],
+      playingXI1: Array.isArray(t1?.players) ? t1.players.slice(0, 11).map((p) => p.id) : [],
+      playingXI2: Array.isArray(t2?.players) ? t2.players.slice(0, 11).map((p) => p.id) : [],
       playerOfMatchId: '',
       undoStack: [],
       createdAt: Date.now(),

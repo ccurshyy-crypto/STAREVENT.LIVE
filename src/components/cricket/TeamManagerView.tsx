@@ -396,7 +396,7 @@ export function TeamManagerView({
       ...prev,
       teams: prev.teams.map((tm) => {
         if (tm.id !== playersModalTeamId) return tm;
-        let updatedPlayers: Player[] = tm.players.map((p) => ({
+        let updatedPlayers: Player[] = (Array.isArray(tm.players) ? tm.players : []).map((p) => ({
           ...p,
           isCaptain: isCaptain ? false : p.isCaptain,
         }));
@@ -452,7 +452,7 @@ export function TeamManagerView({
       ...prev,
       teams: prev.teams.map((tm) =>
         tm.id === teamId
-          ? { ...tm, players: tm.players.filter((p) => p.id !== playerId) }
+          ? { ...tm, players: (Array.isArray(tm.players) ? tm.players : []).filter((p) => p.id !== playerId) }
           : tm
       ),
     }));
@@ -611,7 +611,7 @@ export function TeamManagerView({
                       </div>
                       <p className="text-[11px] text-slate-500 truncate">
                         {tourMap.get(team.tournamentId) || 'Unassigned Tournament'} ·{' '}
-                        {team.players.length} Players{team.place ? ` · ${team.place}` : ''}
+                        {(Array.isArray(team.players) ? team.players.length : 0)} Players{team.place ? ` · ${team.place}` : ''}
                       </p>
                       <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-slate-600">
                         <span
@@ -646,7 +646,7 @@ export function TeamManagerView({
                       ) : (
                         <UserPlus className="w-3.5 h-3.5" />
                       )}
-                      {expired ? 'Tournament Expired' : `Add Players (${team.players.length})`}
+                      {expired ? 'Tournament Expired' : `Add Players (${Array.isArray(team.players) ? team.players.length : 0})`}
                     </button>
                     <button
                       type="button"
@@ -736,7 +736,7 @@ export function TeamManagerView({
                           </div>
                           <p className="text-xs text-slate-500">
                             {tourMap.get(team.tournamentId) || 'Unassigned Tournament'} ·{' '}
-                            {team.players.length} Players
+                            {Array.isArray(team.players) ? team.players.length : 0} Players
                           </p>
                         </td>
                         <td className="px-4 py-3 font-mono text-xs font-bold text-slate-700">
@@ -835,7 +835,7 @@ export function TeamManagerView({
                               ) : (
                                 <UserPlus className="w-3.5 h-3.5" />
                               )}
-                              {expired ? 'Expired' : `Add Players (${team.players.length})`}
+                              {expired ? 'Expired' : `Add Players (${Array.isArray(team.players) ? team.players.length : 0})`}
                             </button>
                             {deleteConfirmId !== team.id ? (
                               <button
@@ -1374,7 +1374,7 @@ export function TeamManagerView({
                   Squad Players · {activePlayersTeam.name}
                 </h3>
                 <p className="text-xs text-orange-100">
-                  {activePlayersTeam.players.length} players registered
+                  {Array.isArray(activePlayersTeam.players) ? activePlayersTeam.players.length : 0} players registered
                 </p>
               </div>
               <button
@@ -1562,14 +1562,14 @@ export function TeamManagerView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {activePlayersTeam.players.length === 0 ? (
+                    {(!Array.isArray(activePlayersTeam.players) || activePlayersTeam.players.length === 0) ? (
                       <tr>
                         <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
                           No players added yet. Use the form above to add squad members.
                         </td>
                       </tr>
                     ) : (
-                      activePlayersTeam.players.map((p) => (
+                      (Array.isArray(activePlayersTeam.players) ? activePlayersTeam.players : []).map((p) => (
                         <tr key={p.id} className="hover:bg-slate-50">
                           <td className="px-3 py-2.5 font-mono font-bold text-slate-600">
                             {p.jerseyNo || '—'}

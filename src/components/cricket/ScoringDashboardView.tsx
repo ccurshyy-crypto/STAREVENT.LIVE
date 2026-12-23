@@ -41,6 +41,7 @@ import {
   computeOversBreakdown,
   computePartnershipsList,
   DeliveryInput,
+  ensureMatchInningsIntegrity,
   expandDateRange,
   formatOvers,
   formatSingleDateHuman,
@@ -337,11 +338,12 @@ export function ScoringDashboardView({
   const match: CricketMatch | undefined = useMemo(() => {
     const activeTourId = currentActiveTour?.id || '';
     if (!activeTourId) return undefined;
-    return (
-      state.matches.find(
+    const matchesList = Array.isArray(state.matches) ? state.matches : [];
+    const found =
+      matchesList.find(
         (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
-      ) ?? state.matches.find((m) => m.tournamentId === activeTourId)
-    );
+      ) ?? matchesList.find((m) => m.tournamentId === activeTourId);
+    return found ? ensureMatchInningsIntegrity(found) : undefined;
   }, [state.matches, state.activeMatchId, currentActiveTour?.id]);
 
   const tournament = useMemo(
@@ -358,18 +360,19 @@ export function ScoringDashboardView({
   );
 
   const activeInnSafe = match ? match.innings[match.currentInningsIndex] : undefined;
+  const activeInnSafeBallsLen = Array.isArray(activeInnSafe?.balls) ? activeInnSafe.balls.length : 0;
   const isPendingNewBatterSafe = Boolean(
     match &&
       activeInnSafe &&
       !activeInnSafe.completed &&
       match.status !== 'completed' &&
       (activeInnSafe.pendingNewBatter ||
-        (activeInnSafe.balls.length > 0 &&
+        (activeInnSafeBallsLen > 0 &&
           (!activeInnSafe.strikerId || !activeInnSafe.nonStrikerId)))
   );
   const newBatterPromptKey =
     isPendingNewBatterSafe && match && activeInnSafe
-      ? `${match.id}:${match.currentInningsIndex}:newbat:${activeInnSafe.wickets}:${activeInnSafe.balls.length}`
+      ? `${match.id}:${match.currentInningsIndex}:newbat:${activeInnSafe.wickets}:${activeInnSafeBallsLen}`
       : '';
 
   const isPendingBowlerChangeSafe = Boolean(
@@ -403,7 +406,7 @@ export function ScoringDashboardView({
       match.currentInningsIndex === 1 &&
       !match.innings[1].completed &&
       match.status !== 'completed' &&
-      match.innings[1].balls.length === 0 &&
+      (!Array.isArray(match.innings[1].balls) || match.innings[1].balls.length === 0) &&
       (!match.innings[1].strikerId ||
         !match.innings[1].nonStrikerId ||
         !match.innings[1].bowlerId)
@@ -609,13 +612,13 @@ export function ScoringDashboardView({
     targetInn: InningsState,
     oppositeInn?: InningsState
   ): Player[] => {
-    const allPlayers = team?.players ?? [];
+    const allPlayers = Array.isArray(team?.players) ? team.players : [];
     const activeBatterIds = new Set<string>(
       [
         targetInn.strikerId,
         targetInn.nonStrikerId,
-        ...targetInn.battingOrder,
-        ...targetInn.fallOfWickets.map((f) => f.playerId),
+        ...(Array.isArray(targetInn.battingOrder) ? targetInn.battingOrder : []),
+        ...(Array.isArray(targetInn.fallOfWickets) ? targetInn.fallOfWickets : []).map((f) => f.playerId),
       ].filter(Boolean)
     );
     const oppositeBatterIds = new Set<string>(
@@ -623,13 +626,13 @@ export function ScoringDashboardView({
         ? [
             oppositeInn.strikerId,
             oppositeInn.nonStrikerId,
-            ...oppositeInn.battingOrder,
-            ...oppositeInn.fallOfWickets.map((f) => f.playerId),
+            ...(Array.isArray(oppositeInn.battingOrder) ? oppositeInn.battingOrder : []),
+            ...(Array.isArray(oppositeInn.fallOfWickets) ? oppositeInn.fallOfWickets : []).map((f) => f.playerId),
           ].filter(Boolean)
         : []
     );
     const bowledIds = new Set<string>(
-      [targetInn.bowlerId, ...targetInn.balls.map((b) => b.bowlerId)].filter(Boolean)
+      [targetInn.bowlerId, ...(Array.isArray(targetInn.balls) ? targetInn.balls : []).map((b) => b.bowlerId)].filter(Boolean)
     );
 
     return allPlayers.filter((p) => {
@@ -649,16 +652,20 @@ export function ScoringDashboardView({
 
   const oversBreakdown = useMemo(() => computeOversBreakdown(activeInn), [activeInn]);
   const currentOverNumber = Math.floor(activeInn.legalBalls / 6);
+  const safeActiveBalls = useMemo(
+    () => (Array.isArray(activeInn.balls) ? activeInn.balls : []),
+    [activeInn.balls]
+  );
   const thisOverBalls = useMemo(
-    () => activeInn.balls.filter((b) => b.over === currentOverNumber),
-    [activeInn.balls, currentOverNumber]
+    () => safeActiveBalls.filter((b) => b.over === currentOverNumber),
+    [safeActiveBalls, currentOverNumber]
   );
   const prevOverBalls = useMemo(
     () =>
       currentOverNumber > 0
-        ? activeInn.balls.filter((b) => b.over === currentOverNumber - 1)
+        ? safeActiveBalls.filter((b) => b.over === currentOverNumber - 1)
         : [],
-    [activeInn.balls, currentOverNumber]
+    [safeActiveBalls, currentOverNumber]
   );
 
   const partnership = useMemo(() => computeCurrentPartnership(activeInn), [activeInn]);
@@ -738,7 +745,7 @@ export function ScoringDashboardView({
     !activeInn.completed &&
       match.status !== 'completed' &&
       (activeInn.pendingNewBatter ||
-        (activeInn.balls.length > 0 && (!activeInn.strikerId || !activeInn.nonStrikerId)))
+        (safeActiveBalls.length > 0 && (!activeInn.strikerId || !activeInn.nonStrikerId)))
   );
   const needsOpeningSetup =
     !activeInn.completed &&
@@ -769,7 +776,7 @@ export function ScoringDashboardView({
       (prev) => ({
         ...prev,
         matches: prev.matches.map((item) =>
-          item.id === match.id ? updater(item, prev.teams) : item
+          item.id === match.id ? updater(ensureMatchInningsIntegrity(item), prev.teams) : item
         ),
         overlay:
           transitionType &&
@@ -900,7 +907,8 @@ export function ScoringDashboardView({
     }
     lastUndoActionTsRef.current = nowTs;
 
-    if (!match.undoStack.length) {
+    const undoStack = Array.isArray(match.undoStack) ? match.undoStack : [];
+    if (!undoStack.length) {
       onToast('Nothing to undo.');
       return;
     }
@@ -943,7 +951,7 @@ export function ScoringDashboardView({
       nextInnings[1].previousOverBowlerId = undefined;
       nextInnings[1].lastCompletedOverNumber = undefined;
       // Never auto-assign players or bowler on 2nd innings switch — scorer selects them via inline red buttons
-      if (nextInnings[1].balls.length === 0) {
+      if (!Array.isArray(nextInnings[1].balls) || nextInnings[1].balls.length === 0) {
         nextInnings[1].strikerId = '';
         nextInnings[1].nonStrikerId = '';
         nextInnings[1].bowlerId = '';
@@ -991,6 +999,7 @@ export function ScoringDashboardView({
       secondInn.pendingNewBatter = false;
       secondInn.pendingBatterSlot = undefined;
       secondInn.pendingBowlerChange = false;
+      if (!Array.isArray(secondInn.battingOrder)) secondInn.battingOrder = [];
       if (!secondInn.battingOrder.includes(inn2StrikerId)) {
         secondInn.battingOrder.push(inn2StrikerId);
       }
@@ -1308,7 +1317,9 @@ export function ScoringDashboardView({
       onToast('Please select or add the next batter before continuing.');
       return;
     }
-    const isAlreadyOut = activeInn.fallOfWickets.some((f) => f.playerId === batterId);
+    const isAlreadyOut = (Array.isArray(activeInn.fallOfWickets) ? activeInn.fallOfWickets : []).some(
+      (f) => f.playerId === batterId
+    );
     if (isAlreadyOut) {
       onToast('This player is already OUT. Please select another batter.');
       return;
@@ -1317,7 +1328,9 @@ export function ScoringDashboardView({
       onToast('This player is already at the crease. Please select a different batter.');
       return;
     }
-    const chosenPlayer = battingTeam?.players.find((p) => p.id === batterId);
+    const chosenPlayer = (Array.isArray(battingTeam?.players) ? battingTeam.players : []).find(
+      (p) => p.id === batterId
+    );
     updateCurrentMatch((m) => {
       const nextInnings = [
         structuredClone(m.innings[0]),
@@ -1331,6 +1344,7 @@ export function ScoringDashboardView({
       } else {
         cur.nonStrikerId = batterId;
       }
+      if (!Array.isArray(cur.battingOrder)) cur.battingOrder = [];
       if (!cur.battingOrder.includes(batterId)) {
         cur.battingOrder.push(batterId);
       }
@@ -1378,7 +1392,9 @@ export function ScoringDashboardView({
     if (!playerPickerSlot) return;
     if (
       (playerPickerSlot === 'striker' || playerPickerSlot === 'nonStriker') &&
-      activeInn.fallOfWickets.some((f) => f.playerId === playerId)
+      (Array.isArray(activeInn.fallOfWickets) ? activeInn.fallOfWickets : []).some(
+        (f) => f.playerId === playerId
+      )
     ) {
       onToast('This player is already OUT and cannot bat again.');
       return;
@@ -1668,8 +1684,9 @@ export function ScoringDashboardView({
     // When assigning a bowler, prefer reusing an existing eligible teammate with the same name
     // (e.g. batted in 1st innings and now bowls in 2nd innings), upgrading them to All-Rounder.
     // If the only matching teammate bowled the previous over, allow adding a distinct bowler entry.
+    const safeTeamPlayers = Array.isArray(teamObj.players) ? teamObj.players : [];
     const existingPlayer = isBowlerSlot
-      ? teamObj.players.find(
+      ? safeTeamPlayers.find(
           (p) =>
             p.name.trim().toLowerCase() === normalized &&
             !(
@@ -1679,7 +1696,7 @@ export function ScoringDashboardView({
               p.id === previousOverBowlerId
             )
         )
-      : teamObj.players.find((p) => p.name.trim().toLowerCase() === normalized);
+      : safeTeamPlayers.find((p) => p.name.trim().toLowerCase() === normalized);
 
     if (existingPlayer) {
       if (isBowlerSlot) {
@@ -1741,7 +1758,9 @@ export function ScoringDashboardView({
           (assignToSlot === 'nonStriker' && activeInn.strikerId === existingPlayer.id);
         const alreadyDismissed =
           assignToSlot !== 'inn2Bat' &&
-          activeInn.fallOfWickets.some((f) => f.playerId === existingPlayer.id);
+          (Array.isArray(activeInn.fallOfWickets) ? activeInn.fallOfWickets : []).some(
+            (f) => f.playerId === existingPlayer.id
+          );
 
         if (!alreadyOnCrease && !alreadyDismissed) {
           const nextRole: Player['role'] =
@@ -1752,7 +1771,7 @@ export function ScoringDashboardView({
               t.id === targetTeamId
                 ? {
                     ...t,
-                    players: t.players.map((p) =>
+                    players: (Array.isArray(t.players) ? t.players : []).map((p) =>
                       p.id === existingPlayer.id ? { ...p, role: nextRole } : p
                     ),
                   }
@@ -1824,13 +1843,15 @@ export function ScoringDashboardView({
             : 'All-Rounder',
       battingStyle: 'Right-Hand Bat',
       bowlingStyle: 'Right-Arm Medium',
-      jerseyNo: teamObj.players.length + 1,
+      jerseyNo: safeTeamPlayers.length + 1,
     };
     const wasPendingOverChange = assignToSlot === 'bowler' && isPendingBowlerChange;
 
     updateState((prev) => {
       const updatedTeams = prev.teams.map((t) =>
-        t.id === targetTeamId ? { ...t, players: [...t.players, newPlayer] } : t
+        t.id === targetTeamId
+          ? { ...t, players: [...(Array.isArray(t.players) ? t.players : []), newPlayer] }
+          : t
       );
       const updatedMatches = prev.matches.map((m) => {
         if (m.id !== match.id) return m;
@@ -1841,6 +1862,7 @@ export function ScoringDashboardView({
         const cur = nextInnings[m.currentInningsIndex];
         if (assignToSlot === 'striker') {
           cur.strikerId = newPlayer.id;
+          if (!Array.isArray(cur.battingOrder)) cur.battingOrder = [];
           if (!cur.battingOrder.includes(newPlayer.id)) cur.battingOrder.push(newPlayer.id);
           if (cur.strikerId && cur.nonStrikerId) {
             cur.pendingNewBatter = false;
@@ -1848,6 +1870,7 @@ export function ScoringDashboardView({
           }
         } else if (assignToSlot === 'nonStriker') {
           cur.nonStrikerId = newPlayer.id;
+          if (!Array.isArray(cur.battingOrder)) cur.battingOrder = [];
           if (!cur.battingOrder.includes(newPlayer.id)) cur.battingOrder.push(newPlayer.id);
           if (cur.strikerId && cur.nonStrikerId) {
             cur.pendingNewBatter = false;
@@ -2083,18 +2106,21 @@ export function ScoringDashboardView({
 
     updateCurrentMatch((m) => {
       const canSwapInningsOrder =
-        m.innings[0].balls.length === 0 && m.innings[1].balls.length === 0;
+        (!Array.isArray(m.innings[0].balls) || m.innings[0].balls.length === 0) &&
+        (!Array.isArray(m.innings[1].balls) || m.innings[1].balls.length === 0);
       const nextInnings = [
         structuredClone(m.innings[0]),
         structuredClone(m.innings[1]),
       ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
 
       if (canSwapInningsOrder) {
+        const batFirstPlayers = Array.isArray(batFirstTeam?.players) ? batFirstTeam.players : [];
+        const bowlFirstPlayers = Array.isArray(bowlFirstTeam?.players) ? bowlFirstTeam.players : [];
         nextInnings[0].battingTeamId = batFirstId;
         nextInnings[0].bowlingTeamId = bowlFirstId;
-        nextInnings[0].strikerId = batFirstTeam?.players[0]?.id || '';
-        nextInnings[0].nonStrikerId = batFirstTeam?.players[1]?.id || '';
-        nextInnings[0].bowlerId = bowlFirstTeam?.players[0]?.id || '';
+        nextInnings[0].strikerId = batFirstPlayers[0]?.id || '';
+        nextInnings[0].nonStrikerId = batFirstPlayers[1]?.id || '';
+        nextInnings[0].bowlerId = bowlFirstPlayers[0]?.id || '';
         nextInnings[0].battingOrder = [
           nextInnings[0].strikerId,
           nextInnings[0].nonStrikerId,
@@ -2102,9 +2128,9 @@ export function ScoringDashboardView({
 
         nextInnings[1].battingTeamId = bowlFirstId;
         nextInnings[1].bowlingTeamId = batFirstId;
-        nextInnings[1].strikerId = bowlFirstTeam?.players[0]?.id || '';
-        nextInnings[1].nonStrikerId = bowlFirstTeam?.players[1]?.id || '';
-        nextInnings[1].bowlerId = batFirstTeam?.players[0]?.id || '';
+        nextInnings[1].strikerId = bowlFirstPlayers[0]?.id || '';
+        nextInnings[1].nonStrikerId = bowlFirstPlayers[1]?.id || '';
+        nextInnings[1].bowlerId = batFirstPlayers[0]?.id || '';
         nextInnings[1].battingOrder = [
           nextInnings[1].strikerId,
           nextInnings[1].nonStrikerId,
@@ -2422,7 +2448,10 @@ export function ScoringDashboardView({
                 const batTeam = idx === 0 ? inn1Team : inn2Team;
                 const isCurrent = innIdx === idx;
                 const isYetToBat =
-                  idx === 1 && innIdx === 0 && inn.balls.length === 0 && !inn.completed;
+                  idx === 1 &&
+                  innIdx === 0 &&
+                  (!Array.isArray(inn.balls) || inn.balls.length === 0) &&
+                  !inn.completed;
 
                 return (
                   <div
@@ -3192,10 +3221,10 @@ export function ScoringDashboardView({
                       type="button"
                       title="Undo Last Ball"
                       aria-label="Undo Last Ball"
-                      disabled={!match.undoStack.length || isSecondInningEnded}
-                      aria-disabled={!match.undoStack.length || isSecondInningEnded ? 'true' : undefined}
-                      whileHover={!match.undoStack.length || isSecondInningEnded ? undefined : { scale: 1.04, y: -1 }}
-                      whileTap={!match.undoStack.length || isSecondInningEnded ? undefined : { scale: 0.94 }}
+                      disabled={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded}
+                      aria-disabled={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? 'true' : undefined}
+                      whileHover={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? undefined : { scale: 1.04, y: -1 }}
+                      whileTap={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={handleUndo}
                       className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center"
@@ -4073,11 +4102,11 @@ export function ScoringDashboardView({
               <h3 className="font-display font-bold text-sm text-slate-900">
                 Fall of Wickets
               </h3>
-              {scorecardInn.fallOfWickets.length === 0 ? (
+              {(!Array.isArray(scorecardInn.fallOfWickets) || scorecardInn.fallOfWickets.length === 0) ? (
                 <p className="text-xs text-slate-400">No wickets fallen in this innings.</p>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {scorecardInn.fallOfWickets.map((fow) => (
+                  {(Array.isArray(scorecardInn.fallOfWickets) ? scorecardInn.fallOfWickets : []).map((fow) => (
                     <span
                       key={fow.wicketNumber}
                       className="px-3 py-1.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-900"
@@ -4136,13 +4165,15 @@ export function ScoringDashboardView({
         const inn2BowlTeamObj = teamMap.get(inn2.bowlingTeamId);
         const inn2BowlSummary = computeBowlingCard(inn2, inn2BowlTeamObj);
 
-        const inn1Fours = inn1.balls.filter((b) => b.isBoundary4).length;
-        const inn1Sixes = inn1.balls.filter((b) => b.isBoundary6).length;
+        const inn1BallsSafe = Array.isArray(inn1.balls) ? inn1.balls : [];
+        const inn1Fours = inn1BallsSafe.filter((b) => b.isBoundary4).length;
+        const inn1Sixes = inn1BallsSafe.filter((b) => b.isBoundary6).length;
         const inn1ExtrasTotal =
           inn1.extras.wd + inn1.extras.nb + inn1.extras.lb + inn1.extras.bye + inn1.extras.penalty;
 
-        const inn2Fours = inn2.balls.filter((b) => b.isBoundary4).length;
-        const inn2Sixes = inn2.balls.filter((b) => b.isBoundary6).length;
+        const inn2BallsSafe = Array.isArray(inn2.balls) ? inn2.balls : [];
+        const inn2Fours = inn2BallsSafe.filter((b) => b.isBoundary4).length;
+        const inn2Sixes = inn2BallsSafe.filter((b) => b.isBoundary6).length;
         const inn2ExtrasTotal =
           inn2.extras.wd + inn2.extras.nb + inn2.extras.lb + inn2.extras.bye + inn2.extras.penalty;
 
@@ -4165,7 +4196,9 @@ export function ScoringDashboardView({
             )
           : undefined;
         const pomTeam = match.playerOfMatchId
-          ? team1?.players.some((p) => p.id === match.playerOfMatchId)
+          ? (Array.isArray(team1?.players) ? team1.players : []).some(
+              (p) => p.id === match.playerOfMatchId
+            )
             ? team1
             : team2
           : undefined;
@@ -4571,9 +4604,10 @@ export function ScoringDashboardView({
                         .slice()
                         .reverse()
                         .map((ov) => {
-                          const bowlerObj = selectedOverBowlTeam?.players.find(
-                            (p) => p.id === ov.bowlerId
-                          );
+                          const bowlerObj = (Array.isArray(selectedOverBowlTeam?.players)
+                            ? selectedOverBowlTeam.players
+                            : []
+                          ).find((p) => p.id === ov.bowlerId);
                           return (
                             <tr key={ov.overNumber} className="hover:bg-slate-50/70">
                               <td className="px-4 py-3 font-bold text-[#FF8C00]">
@@ -5002,9 +5036,10 @@ export function ScoringDashboardView({
                                   const isAlreadyOutBatter =
                                     (playerPickerSlot === 'striker' ||
                                       playerPickerSlot === 'nonStriker') &&
-                                    activeInn.fallOfWickets.some(
-                                      (f) => f.playerId === p.id
-                                    );
+                                    (Array.isArray(activeInn.fallOfWickets)
+                                      ? activeInn.fallOfWickets
+                                      : []
+                                    ).some((f) => f.playerId === p.id);
                                   const isOptionDisabled =
                                     isDisabledPrevBowler || isAlreadyOutBatter;
                                   const isEditingRow = inlineEditPlayerId === p.id;
@@ -6043,9 +6078,10 @@ export function ScoringDashboardView({
                 {/* Available Batters */}
                 <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
                   {(battingTeam?.players ?? []).map((p) => {
-                    const isAlreadyOut = activeInn.fallOfWickets.some(
-                      (f) => f.playerId === p.id
-                    );
+                    const isAlreadyOut = (Array.isArray(activeInn.fallOfWickets)
+                      ? activeInn.fallOfWickets
+                      : []
+                    ).some((f) => f.playerId === p.id);
                     const isCurrentlyBatting =
                       p.id === activeInn.strikerId || p.id === activeInn.nonStrikerId;
                     const isDisabled = isAlreadyOut || isCurrentlyBatting;
@@ -6149,7 +6185,7 @@ export function ScoringDashboardView({
                   >
                     CANCEL
                   </button>
-                  {match.undoStack.length > 0 && (
+                  {Array.isArray(match.undoStack) && match.undoStack.length > 0 && (
                     <button
                       type="button"
                       onClick={() => {
