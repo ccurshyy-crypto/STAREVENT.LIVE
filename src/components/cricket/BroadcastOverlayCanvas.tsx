@@ -340,6 +340,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     : undefined;
   if (
     activeMatchTournament &&
+    activeMatchTournament.status === 'expired' &&
     isTournamentExpired(activeMatchTournament) &&
     match?.status !== 'live'
   ) {

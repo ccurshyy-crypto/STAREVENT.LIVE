@@ -744,7 +744,7 @@ export function applyRtdbPayloadToSuiteState(
     Math.max(
       toSafeTimestampMs(unwrapped.updatedAtMs, 0),
       toSafeTimestampMs(unwrapped.updatedAt, 0)
-    ) || Date.now();
+    ) || base.updatedAt || 0;
   const prevRev = typeof base.revision === 'number' ? base.revision : 0;
   const incomingRev = Math.max(
     Number(unwrapped.revision) || 0,

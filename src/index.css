@@ -560,8 +560,13 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     transform: translate3d(0, 4px, 0) scale(0.99);
     opacity: 1;
   }
+  98% {
+    clip-path: inset(0 0% 0 0% round 9px);
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
   100% {
-    clip-path: inset(-24px -10px -8px -10px round 9px);
+    clip-path: none;
     transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
   }
@@ -569,13 +574,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 @keyframes isplSlotReveal {
   0% {
-    clip-path: inset(-20px 100% -4px 0);
-    transform: translate3d(-14px, 0, 0);
+    transform: translate3d(-16px, 0, 0) scale(0.98);
     opacity: 1;
   }
   100% {
-    clip-path: inset(-20px 0% -4px 0);
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
     opacity: 1;
   }
 }
@@ -759,7 +762,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1), ease-in-out !important;
   animation-delay: 0s, 0.9s !important;
   animation-iteration-count: 1, infinite !important;
-  animation-fill-mode: both, none !important;
+  animation-fill-mode: backwards, none !important;
 }
 
 .ispl-anim-slot-in,
@@ -767,7 +770,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   animation-name: isplSlotReveal !important;
   animation-duration: 680ms !important;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
-  animation-fill-mode: both !important;
+  animation-fill-mode: backwards !important;
 }
 
 .ispl-anim-banner-in,
@@ -776,7 +779,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   animation-duration: 780ms !important;
   animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
   animation-delay: 0s !important;
-  animation-fill-mode: both !important;
+  animation-fill-mode: backwards !important;
 }
 
 .ispl-anim-event-ribbon,

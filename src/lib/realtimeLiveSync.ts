@@ -821,7 +821,7 @@ export function applyCompactLiveSnapshotToSuiteState(
     version: 2,
     uid: sanitizeLiveRoomId(roomId),
     revision: adoptedRevision,
-    updatedAt: Math.max(base.updatedAt || 0, snap.updatedAt || Date.now()),
+    updatedAt: Math.max(base.updatedAt || 0, snap.updatedAt || 0),
     lastModifiedByDevice: snap.deviceId || base.lastModifiedByDevice,
     activeMatchId: finalActiveMatchId,
     activeTournamentId: resolvedActiveTournamentId,

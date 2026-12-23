@@ -65,7 +65,7 @@ export function StandaloneOverlayPage({
   );
   const carbonRedUnlocked =
     hasCarbonRedEarlyAccess(canonicalRoomId || uid) ||
-    (themeUnlockLoading ? false : isThemeActive('carbon-red-pro'));
+    (themeUnlockLoading ? undefined : isThemeActive('carbon-red-pro'));
   const isplUnlocked = hasIsplThemeAccess(canonicalRoomId || uid);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {

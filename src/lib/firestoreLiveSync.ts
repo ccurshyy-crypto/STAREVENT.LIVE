@@ -617,7 +617,7 @@ export function applyLiveDocToSuiteState(
 ): CricketSuiteState {
   const canonicalRoom = sanitizeLiveFirestoreRoomId(roomId);
   const base = prevState ?? createInitialCricketSuiteState(canonicalRoom);
-  const updatedAtMs = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+  const updatedAtMs = toSafeTimestampMs(liveDoc.updatedAt, 0);
   const unwrapped = unwrapFirestoreValues(liveDoc) as
     | FirestoreLiveScoreboardDoc
     | FirestoreLiveMatchDoc;

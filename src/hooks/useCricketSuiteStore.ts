@@ -5086,8 +5086,16 @@ function computeOverlayContentFingerprint(
     formatStatOffsetsSig(inn?.bowlingStatOffsets),
     state.user?.userTheme ?? '',
     state.overlay?.bottomScoreMode ?? '',
+    state.overlay?.showTeamLogo === false ? '0' : '1',
+    state.overlay?.showPlayerPhoto ? '1' : '0',
+    match?.tossWinnerId ?? '',
+    match?.tossDecision ?? '',
+    match?.oversPerInnings ?? 0,
+    batTeam?.logoUrl ? '1' : '0',
+    bowlTeam?.logoUrl ? '1' : '0',
     mainCardKey,
     tr ? `${tr.id}:${tr.type}` : '',
+    state.overlay?.fullScreenEventOverlay ? '1' : '0',
     state.overlay?.customMsgHeading ?? '',
     state.overlay?.customMsgDescription ?? '',
   ].join('|');
@@ -5126,7 +5134,12 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   const lastAppliedActionIdRef = useRef<string>('');
   const lastAppliedFingerprintRef = useRef<string>('');
   const lastAppliedSeqRef = useRef<number>(0);
+  const lastAppliedTimestampRef = useRef<number>(0);
   const lastAppliedMatchIdRef = useRef<string>('');
+  const lastAppliedSourceRef = useRef<
+    'supabase' | 'sse' | 'firestore' | 'rtdb' | 'local' | 'none'
+  >('none');
+  const lastRtdbFrameAtRef = useRef<number>(0);
   const supabaseActiveRef = useRef(false);
   const firestoreActiveRef = useRef(false);
   const rtdbActiveRef = useRef(false);
@@ -5137,12 +5150,24 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       lastAppliedActionIdRef.current = '';
       lastAppliedFingerprintRef.current = '';
       lastAppliedSeqRef.current = 0;
+      lastAppliedTimestampRef.current = 0;
       lastAppliedMatchIdRef.current = '';
+      lastAppliedSourceRef.current = 'none';
+      lastRtdbFrameAtRef.current = 0;
       setState(null);
       setLastUpdatedAt(null);
       setLastSyncSource('none');
       return;
     }
+
+    currentStateRef.current = null;
+    lastAppliedActionIdRef.current = '';
+    lastAppliedFingerprintRef.current = '';
+    lastAppliedSeqRef.current = 0;
+    lastAppliedTimestampRef.current = 0;
+    lastAppliedMatchIdRef.current = '';
+    lastAppliedSourceRef.current = 'none';
+    lastRtdbFrameAtRef.current = 0;
 
     let mounted = true;
     supabaseActiveRef.current = false;
@@ -5208,9 +5233,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     const shouldAcceptOverlayUpdate = (
       prev: CricketSuiteState | null,
       meta: {
+        source: 'supabase' | 'sse' | 'firestore' | 'rtdb' | 'local';
         seq?: number;
         revision: number;
         updatedAt: number;
+        hasRealTimestamp: boolean;
         deviceId?: string;
         actionId?: string;
         activeMatchId?: string;
@@ -5228,70 +5255,115 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return { accept: false, allowRevisionAdopt: false };
       }
 
+      const prevUpdatedAt = Math.max(
+        getUpdatedAt(prev),
+        lastAppliedTimestampRef.current
+      );
+      const prevRev = getRevision(prev);
+      const prevSeq = Math.max(lastAppliedSeqRef.current, prevRev);
+      const incomingSeq = Math.max(0, Number(meta.seq) || meta.revision || 0);
+      const incomingTs = meta.hasRealTimestamp ? Math.max(0, meta.updatedAt) : 0;
+
       if (meta.forceReset) {
+        const isFreshForceReset =
+          (incomingTs > 0 && (prevUpdatedAt === 0 || incomingTs >= prevUpdatedAt)) ||
+          (incomingTs === 0 && meta.revision >= prevRev);
+        if (!isFreshForceReset) {
+          return { accept: false, allowRevisionAdopt: false };
+        }
         return { accept: true, allowRevisionAdopt: true };
       }
 
+      // If a packet carries a real timestamp strictly older than what is currently on screen,
+      // ALWAYS reject it — never let a lagging channel (Firestore/SSE/local/old RTDB) revert
+      // the scoreboard or ping-pong overlays back and forth.
+      if (incomingTs > 0 && prevUpdatedAt > 0 && incomingTs < prevUpdatedAt) {
+        return { accept: false, allowRevisionAdopt: false };
+      }
+
+      const isRtdbRecentlyActive =
+        lastRtdbFrameAtRef.current > 0 &&
+        Date.now() - lastRtdbFrameAtRef.current < 15_000;
+      const isSecondarySource = meta.source !== 'rtdb';
+
+      // Match switch: require strictly newer real timestamp (or higher revision/seq if equal/missing).
+      // Never switch matches backwards just because the stale packet arrived within a few seconds.
       if (
         meta.activeMatchId &&
         meta.activeMatchId.toLowerCase() !== (prev.activeMatchId || '').toLowerCase()
       ) {
-        const prevUpdatedAtCheck = getUpdatedAt(prev);
+        if (incomingTs > 0 && prevUpdatedAt > 0) {
+          if (incomingTs <= prevUpdatedAt) {
+            return { accept: false, allowRevisionAdopt: false };
+          }
+          // Protect active RTDB stream against minor (<1.5s) clock-skewed secondary packets
+          if (
+            isSecondarySource &&
+            isRtdbRecentlyActive &&
+            lastAppliedSourceRef.current === 'rtdb' &&
+            incomingTs - prevUpdatedAt < 1_500 &&
+            incomingSeq > 0 &&
+            prevSeq > 0 &&
+            incomingSeq < prevSeq
+          ) {
+            return { accept: false, allowRevisionAdopt: false };
+          }
+          return { accept: true, allowRevisionAdopt: true };
+        }
+        if (incomingSeq > prevSeq || meta.revision > prevRev) {
+          return { accept: true, allowRevisionAdopt: true };
+        }
+        return { accept: false, allowRevisionAdopt: false };
+      }
+
+      // Never accept a strictly older sequence number from a lagging/secondary channel.
+      if (incomingSeq > 0 && prevSeq > 0 && incomingSeq < prevSeq) {
+        const isClearlyNewerTimestamp =
+          incomingTs > 0 && prevUpdatedAt > 0 && incomingTs > prevUpdatedAt + 1_500;
+        const isSameDevice =
+          Boolean(meta.deviceId) &&
+          Boolean(prev.lastModifiedByDevice) &&
+          meta.deviceId === prev.lastModifiedByDevice;
+        // Allow only a genuinely newer (>1.5s) update from a different device (e.g. scorer switched phones)
+        // when the secondary source isn't fighting an active RTDB stream.
         if (
-          meta.updatedAt > 0 &&
-          prevUpdatedAtCheck > 0 &&
-          meta.updatedAt < prevUpdatedAtCheck - 5_000
+          !isClearlyNewerTimestamp ||
+          isSameDevice ||
+          (isSecondarySource && isRtdbRecentlyActive && lastAppliedSourceRef.current === 'rtdb')
         ) {
           return { accept: false, allowRevisionAdopt: false };
         }
         return { accept: true, allowRevisionAdopt: true };
       }
 
-      const prevRev = getRevision(prev);
-      const prevSeq = Math.max(lastAppliedSeqRef.current, prevRev);
-      const incomingSeq = Math.max(0, Number(meta.seq) || meta.revision || 0);
-      const prevUpdatedAt = getUpdatedAt(prev);
-
-      const isSameDevice =
-        Boolean(meta.deviceId) &&
-        Boolean(prev.lastModifiedByDevice) &&
-        meta.deviceId === prev.lastModifiedByDevice;
-      if (incomingSeq > 0 && prevSeq > 0 && incomingSeq < prevSeq) {
-        // Only drop on older seq if it came from the SAME device without a newer timestamp,
-        // or if another device's packet is clearly older (>2s stale) and matches the existing view.
+      // Strictly newer real timestamp wins (with clock-skew protection when RTDB is active).
+      if (incomingTs > 0 && prevUpdatedAt > 0 && incomingTs > prevUpdatedAt) {
+        const withinClockSkew = incomingTs - prevUpdatedAt <= 1_000;
         if (
-          (isSameDevice && meta.updatedAt <= prevUpdatedAt) ||
-          (!isSameDevice && meta.updatedAt > 0 && meta.updatedAt < prevUpdatedAt - 2_000)
+          withinClockSkew &&
+          isSecondarySource &&
+          isRtdbRecentlyActive &&
+          lastAppliedSourceRef.current === 'rtdb' &&
+          incomingSeq <= prevSeq
         ) {
           return { accept: false, allowRevisionAdopt: false };
         }
+        return { accept: true, allowRevisionAdopt: true };
       }
 
+      // Higher sequence or revision with equal/missing timestamp.
       if (incomingSeq > prevSeq || meta.revision > prevRev) {
         return { accept: true, allowRevisionAdopt: false };
       }
 
-      if (isSameDevice && meta.revision < prevRev && meta.updatedAt <= prevUpdatedAt) {
-        return { accept: false, allowRevisionAdopt: false };
-      }
-
-      if (meta.updatedAt > prevUpdatedAt) {
-        return { accept: true, allowRevisionAdopt: true };
-      }
-
-      if (
-        meta.nextFingerprint &&
-        meta.nextFingerprint !== lastAppliedFingerprintRef.current &&
-        meta.updatedAt >= prevUpdatedAt - 2_000
-      ) {
-        return { accept: true, allowRevisionAdopt: true };
-      }
-
+      // Identical revision & timestamp: accept only if a brand-new actionId actually changed the view.
       if (
         meta.revision === prevRev &&
         meta.actionId &&
         meta.actionId !== lastAppliedActionIdRef.current &&
-        meta.updatedAt >= prevUpdatedAt
+        meta.nextFingerprint &&
+        meta.nextFingerprint !== lastAppliedFingerprintRef.current &&
+        (incomingTs === 0 || incomingTs >= prevUpdatedAt)
       ) {
         return { accept: true, allowRevisionAdopt: false };
       }
@@ -5305,11 +5377,21 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         source: 'supabase' | 'sse' | 'firestore' | 'rtdb' | 'local';
         seq?: number;
         updatedAt: number;
+        hasRealTimestamp?: boolean;
         actionId?: string;
         fingerprint: string;
       }
     ) => {
-      currentStateRef.current = nextState;
+      const hasPrev = Boolean(currentStateRef.current);
+      const effectiveUpdatedAt =
+        meta.hasRealTimestamp === false ? 0 : Math.max(0, meta.updatedAt || 0);
+      if (meta.source === 'rtdb') {
+        lastRtdbFrameAtRef.current = Date.now();
+      }
+      if (meta.actionId) {
+        lastAppliedActionIdRef.current = meta.actionId;
+        rememberAppliedActionId(meta.actionId);
+      }
       const matchIdChanged =
         Boolean(nextState.activeMatchId) &&
         nextState.activeMatchId.toLowerCase() !== lastAppliedMatchIdRef.current.toLowerCase();
@@ -5323,14 +5405,29 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
           getRevision(nextState)
         );
       }
-      if (meta.actionId) {
-        lastAppliedActionIdRef.current = meta.actionId;
-        rememberAppliedActionId(meta.actionId);
+      if (effectiveUpdatedAt > 0) {
+        lastAppliedTimestampRef.current = Math.max(
+          lastAppliedTimestampRef.current,
+          effectiveUpdatedAt
+        );
       }
-      lastAppliedFingerprintRef.current = meta.fingerprint;
+      lastAppliedSourceRef.current = meta.source;
       lastDataFrameAt = Date.now();
+
+      // Skip redundant React state updates when visual output is identical (eliminates vMix blinks).
+      if (hasPrev && meta.fingerprint === lastAppliedFingerprintRef.current) {
+        currentStateRef.current = nextState;
+        if (effectiveUpdatedAt > 0) {
+          setLastUpdatedAt(effectiveUpdatedAt);
+        }
+        setLastSyncSource(meta.source);
+        return;
+      }
+
+      currentStateRef.current = nextState;
+      lastAppliedFingerprintRef.current = meta.fingerprint;
       setState(nextState);
-      setLastUpdatedAt(meta.updatedAt || Date.now());
+      setLastUpdatedAt(effectiveUpdatedAt || Date.now());
       setLastSyncSource(meta.source);
     };
 
@@ -5382,10 +5479,13 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       }
       const candidate = mergedRes.state;
       const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
+      const rawDeltaTs = Number(delta.updatedAt) || 0;
       const decision = shouldAcceptOverlayUpdate(prev, {
+        source,
         seq: delta.seq,
         revision: delta.revision || delta.seq || 1,
-        updatedAt: delta.updatedAt || Date.now(),
+        updatedAt: rawDeltaTs,
+        hasRealTimestamp: rawDeltaTs > 0,
         deviceId: delta.deviceId,
         actionId: delta.actionId,
         activeMatchId: delta.matchId,
@@ -5396,7 +5496,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       commitOverlayState(candidate, {
         source,
         seq: delta.seq,
-        updatedAt: delta.updatedAt || Date.now(),
+        updatedAt: rawDeltaTs,
+        hasRealTimestamp: rawDeltaTs > 0,
         actionId: delta.actionId,
         fingerprint: nextFingerprint,
       });
@@ -5415,15 +5516,27 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return;
       }
       const prev = currentStateRef.current;
+      const rawSnapTs = Number(snap.updatedAt) || 0;
+      const snapTourStatus = snap.tournamentSummary?.status;
+      if (snapTourStatus === 'expired') {
+        const prevHasActive = Boolean(
+          prev?.tournaments?.some((t) => t?.status === 'active' || (t?.isActive && t?.status !== 'expired'))
+        );
+        if (prevHasActive || (prev && rawSnapTs > 0 && getUpdatedAt(prev) > rawSnapTs)) {
+          return;
+        }
+      }
       const candidate = applyCompactLiveSnapshotToSuiteState(prev, snap, canonicalRoomId, {
         allowRevisionAdopt: true,
       });
       const nextFingerprint = computeOverlayContentFingerprint(candidate, requestedMatchId);
 
       const decision = shouldAcceptOverlayUpdate(prev, {
+        source,
         seq: snap.seq || snap.revision || 1,
         revision: snap.revision || 1,
-        updatedAt: snap.updatedAt || Date.now(),
+        updatedAt: rawSnapTs,
+        hasRealTimestamp: rawSnapTs > 0,
         deviceId: snap.deviceId,
         actionId: snap.actionId,
         activeMatchId: snap.activeMatchId || snap.matchState?.id,
@@ -5441,7 +5554,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       commitOverlayState(resolvedState, {
         source,
         seq: snap.seq || snap.revision || 1,
-        updatedAt: snap.updatedAt || Date.now(),
+        updatedAt: rawSnapTs,
+        hasRealTimestamp: rawSnapTs > 0,
         actionId: snap.actionId,
         fingerprint: nextFingerprint,
       });
@@ -5457,13 +5571,13 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return;
       }
       const prev = currentStateRef.current;
-      const docUpdatedAt = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+      const rawDocTs = toSafeTimestampMs(liveDoc.updatedAt, 0);
       const docTourStatus = liveDoc.tournamentSummary?.status;
       if (docTourStatus === 'expired') {
         const prevHasActive = Boolean(
           prev?.tournaments?.some((t) => t?.status === 'active' || (t?.isActive && t?.status !== 'expired'))
         );
-        if (prevHasActive || (prev && docUpdatedAt > 0 && getUpdatedAt(prev) > docUpdatedAt)) {
+        if (prevHasActive || (prev && rawDocTs > 0 && getUpdatedAt(prev) > rawDocTs)) {
           return;
         }
       }
@@ -5474,9 +5588,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       const docRev = Math.max(1, Number(liveDoc.revision) || 1);
 
       const decision = shouldAcceptOverlayUpdate(prev, {
+        source: 'firestore',
         seq: docRev,
         revision: docRev,
-        updatedAt: docUpdatedAt,
+        updatedAt: rawDocTs,
+        hasRealTimestamp: rawDocTs > 0,
         deviceId: liveDoc.deviceId,
         actionId: liveDoc.lastActionId,
         activeMatchId: docActiveMatchId,
@@ -5493,7 +5609,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       commitOverlayState(resolvedState, {
         source: 'firestore',
         seq: docRev,
-        updatedAt: docUpdatedAt,
+        updatedAt: rawDocTs,
+        hasRealTimestamp: rawDocTs > 0,
         actionId: liveDoc.lastActionId,
         fingerprint: nextFingerprint,
       });
@@ -5505,7 +5622,19 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         return;
       }
       const prev = currentStateRef.current;
-      const payloadUpdatedAt = payload.updatedAtMs || Date.now();
+      const rawPayloadTs = Math.max(
+        toSafeTimestampMs(payload.updatedAtMs, 0),
+        toSafeTimestampMs(payload.updatedAt, 0)
+      );
+      const rtdbTourStatus = payload.tournamentSummary?.status;
+      if (rtdbTourStatus === 'expired') {
+        const prevHasActive = Boolean(
+          prev?.tournaments?.some((t) => t?.status === 'active' || (t?.isActive && t?.status !== 'expired'))
+        );
+        if (prevHasActive || (prev && rawPayloadTs > 0 && getUpdatedAt(prev) > rawPayloadTs)) {
+          return;
+        }
+      }
       const candidate = applyRtdbPayloadToSuiteState(prev, payload, canonicalRoomId, {
         allowRevisionAdopt: true,
       });
@@ -5514,9 +5643,11 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       const docSeq = Math.max(docRev, Number(payload.seq) || 1);
 
       const decision = shouldAcceptOverlayUpdate(prev, {
+        source: 'rtdb',
         seq: docSeq,
         revision: docRev,
-        updatedAt: payloadUpdatedAt,
+        updatedAt: rawPayloadTs,
+        hasRealTimestamp: rawPayloadTs > 0,
         deviceId: payload.deviceId,
         actionId: payload.lastActionId,
         activeMatchId: payload.activeMatchId || payload.matchId,
@@ -5534,7 +5665,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       commitOverlayState(resolvedState, {
         source: 'rtdb',
         seq: docSeq,
-        updatedAt: payloadUpdatedAt,
+        updatedAt: rawPayloadTs,
+        hasRealTimestamp: rawPayloadTs > 0,
         actionId: payload.lastActionId,
         fingerprint: nextFingerprint,
       });
@@ -5661,10 +5793,13 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         const prev = currentStateRef.current;
         const nextFingerprint = computeOverlayContentFingerprint(incoming, requestedMatchId);
         const rev = getRevision(incoming);
+        const rawIncomingTs = getUpdatedAt(incoming);
         const decision = shouldAcceptOverlayUpdate(prev, {
+          source: 'local',
           seq: rev,
           revision: rev,
-          updatedAt: getUpdatedAt(incoming) || Date.now(),
+          updatedAt: rawIncomingTs,
+          hasRealTimestamp: rawIncomingTs > 0,
           deviceId: incoming.lastModifiedByDevice,
           activeMatchId: incoming.activeMatchId,
           nextFingerprint,
@@ -5674,7 +5809,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         commitOverlayState(merged, {
           source: 'local',
           seq: rev,
-          updatedAt: merged.updatedAt || Date.now(),
+          updatedAt: rawIncomingTs,
+          hasRealTimestamp: rawIncomingTs > 0,
           fingerprint: nextFingerprint,
         });
       };
