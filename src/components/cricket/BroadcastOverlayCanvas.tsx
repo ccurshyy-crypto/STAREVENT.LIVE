@@ -36,12 +36,22 @@ import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import {
-  CarbonRedBattingCardOverlay,
   CarbonRedMatchSummaryOverlay,
   CarbonRedNeedCardOverlay,
   CarbonRedPlayingXIOverlay,
   CarbonRedVersusWithLogoOverlay,
 } from './CarbonRedThemeOverlays';
+import {
+  CarbonRedClassicBattingCard,
+  CarbonRedClassicBowlingCard,
+  CarbonRedClassicVersusBar,
+  CarbonRedMatchComparisonCard,
+  CarbonRedMiniBattingCard,
+  CarbonRedMiniBowlingCard,
+  CarbonRedMiniPartnershipBar,
+  CarbonRedStadiumOverlay,
+  CarbonRedTournamentRibbon,
+} from './CarbonRedBroadcastSuite';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
 import { CarbonRedFullScreenEventOverlay } from './CarbonRedFullScreenEventOverlay';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
@@ -394,6 +404,18 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       (overlay.mainCard.mode === 'Match Summary' ||
         overlay.mainCard.mode === '1st inn Batting card' ||
         overlay.mainCard.mode === 'Batting card' ||
+        overlay.mainCard.mode === 'Mini Batting card' ||
+        overlay.mainCard.mode === '1st inn Bowling card' ||
+        overlay.mainCard.mode === 'Bowling card' ||
+        overlay.mainCard.mode === 'Mini Bowling card' ||
+        overlay.mainCard.mode === '1st Inn Wagonwheel' ||
+        overlay.mainCard.mode === '2nd Inn Wagonwheel' ||
+        overlay.mainCard.mode === 'Player Position' ||
+        overlay.mainCard.mode === '1st Inn Runs Map' ||
+        overlay.mainCard.mode === '2nd Inn Runs Map' ||
+        overlay.mainCard.mode === '1st Inn Runs Wagonwheel' ||
+        overlay.mainCard.mode === '2nd Inn Runs Wagonwheel' ||
+        overlay.mainCard.mode === 'Match Comparison' ||
         overlay.mainCard.mode === 'Both Playing XI' ||
         overlay.mainCard.mode === 'Batting Playing XI' ||
         overlay.mainCard.mode === 'Bowling Playing XI')
@@ -1110,6 +1132,21 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       if (mMode.includes('Wagonwheel') || mMode.includes('Runs Map')) {
         const useInn2 = mMode.startsWith('2nd');
         const targetInn = useInn2 ? match.innings[1] : match.innings[0];
+        if (useCarbonRedProPatti) {
+          const stadiumMode = mMode.includes('Runs Wagonwheel')
+            ? 'runs-wagonwheel'
+            : mMode.includes('Runs Map')
+              ? 'runs-map'
+              : 'wagonwheel';
+          return (
+            <CarbonRedStadiumOverlay
+              mode={stadiumMode}
+              innings={targetInn}
+              team={teamMap.get(targetInn.battingTeamId)}
+              fieldPositions={safeFieldPositions}
+            />
+          );
+        }
         return (
           <CardShell
             title={mMode.toUpperCase()}
@@ -1122,6 +1159,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Player Position') {
+        if (useCarbonRedProPatti) {
+          return (
+            <CarbonRedStadiumOverlay
+              mode="player-position"
+              innings={activeInn ?? match.innings[0]}
+              team={bowlTeam}
+              fieldPositions={safeFieldPositions}
+            />
+          );
+        }
         return (
           <CardShell title="FIELDING POSITIONS" subtitle={bowlTeam?.name} wide={false}>
             <div className="flex justify-center">
@@ -1252,6 +1299,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Comparison') {
+        if (useCarbonRedProPatti) {
+          return <CarbonRedMatchComparisonCard match={match} teamMap={teamMap} />;
+        }
         return (
           <CardShell title={mMode.toUpperCase()} subtitle={match.resultText}>
             <div className="grid grid-cols-2 gap-4">
@@ -1279,6 +1329,31 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode.includes('Bowling')) {
+        if (useCarbonRedProPatti) {
+          const useFirstInn =
+            mMode === '1st inn Bowling card' || match.currentInningsIndex === 0;
+          const targetInn = useFirstInn
+            ? match.innings[0]
+            : activeInn ?? match.innings[0];
+          if (mMode === 'Mini Bowling card') {
+            return (
+              <CarbonRedMiniBowlingCard
+                match={match}
+                innings={activeInn ?? match.innings[0]}
+                teamMap={teamMap}
+              />
+            );
+          }
+          return (
+            <CarbonRedClassicBowlingCard
+              match={match}
+              innings={targetInn}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+            />
+          );
+        }
         const rows = mMode.startsWith('1st') ? inn1BowlCard : bowlingCard;
         return (
           <CardShell title={mMode.toUpperCase()} subtitle={bowlTeam?.name}>
@@ -1315,20 +1390,28 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       // Default Match Stats: Batting card / Mini Batting card / 1st inn Batting card
       if (
         useCarbonRedProPatti &&
-        (mMode === '1st inn Batting card' || mMode === 'Batting card')
+        (mMode === '1st inn Batting card' ||
+          mMode === 'Batting card' ||
+          mMode === 'Mini Batting card')
       ) {
+        if (mMode === 'Mini Batting card') {
+          return (
+            <CarbonRedMiniBattingCard
+              match={match}
+              innings={activeInn ?? match.innings[0]}
+              teamMap={teamMap}
+            />
+          );
+        }
         const useFirstInn =
           mMode === '1st inn Batting card' || match.currentInningsIndex === 0;
         const targetInn = useFirstInn
           ? match.innings[0]
           : activeInn ?? match.innings[0];
         return (
-          <CarbonRedBattingCardOverlay
+          <CarbonRedClassicBattingCard
             match={match}
             innings={targetInn}
-            inningsLabel={
-              useFirstInn ? '1st Innings Batting Card' : '2nd Innings Batting Card'
-            }
             tournament={activeMatchTournament ?? tournament}
             teamMap={teamMap}
             channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
@@ -2127,6 +2210,47 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useCarbonRedProPatti) {
+      if (overlay.mainCard.kind === 'NONE' && !showTransition) {
+        if (mode === 'Mini Curr. Partnership') {
+          return (
+            <CarbonRedMiniPartnershipBar
+              match={match}
+              innings={activeInn}
+              teamMap={teamMap}
+              crr={crr}
+              rrr={rrr}
+            />
+          );
+        }
+        if (mode === 'Tournament Name') {
+          return (
+            <CarbonRedTournamentRibbon
+              tournamentName={(
+                activeMatchTournament?.name ||
+                tournament?.name ||
+                safeUser?.channelTitle ||
+                'STAR EVENT LIVE'
+              ).toUpperCase()}
+            />
+          );
+        }
+        if (mode === 'Versus') {
+          const venueLabel = (
+            match.venue ||
+            activeMatchTournament?.location ||
+            tournament?.location ||
+            safeUser?.channelTitle ||
+            'LIVE BROADCAST'
+          ).toUpperCase();
+          return (
+            <CarbonRedClassicVersusBar
+              team1={team1 ?? batTeam}
+              team2={team2 ?? bowlTeam}
+              venueText={`LIVE FROM ${venueLabel}`}
+            />
+          );
+        }
+      }
       const isOverCompletedWaitingBowler = Boolean(
         mode !== 'Last 15 Balls' &&
           thisOverBalls.length === 0 &&
