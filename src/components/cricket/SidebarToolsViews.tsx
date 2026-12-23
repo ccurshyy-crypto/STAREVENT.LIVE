@@ -48,6 +48,7 @@ import {
 
 import {
   formatThemeRemainingTime,
+  hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
   THEME_DURATION_OPTIONS,
   type ThemeUnlockDays,
@@ -939,7 +940,12 @@ export function SidebarToolsViews({
   // ================= 4. THEME SETUP (LIGHTNING FREE · CARBON RED PRO ₹1/DAY · ISPL COMING SOON) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
-    const isCarbonRedUnlocked = isThemeUnlocked ? isThemeUnlocked('carbon-red-pro') : false;
+    const hasCarbonEarlyAccess =
+      hasCarbonRedEarlyAccess(themeUnlockUserId) ||
+      hasCarbonRedEarlyAccess(roomUserId) ||
+      hasCarbonRedEarlyAccess(state.uid);
+    const isCarbonRedUnlocked =
+      hasCarbonEarlyAccess || (isThemeUnlocked ? isThemeUnlocked('carbon-red-pro') : false);
     const carbonRedEntry = getThemeUnlockEntry ? getThemeUnlockEntry('carbon-red-pro') : null;
     const resolvedThemeUserId = themeUnlockUserId || roomUserId || state.uid;
     const hasIsplAccess =
@@ -1152,22 +1158,34 @@ export function SidebarToolsViews({
                         </>
                       )
                     ) : isCarbonRedPro ? (
-                      <>
-                        <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
-                          ₹1 / Day
-                        </span>
-                        {isLocked ? (
-                          <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
-                            <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                            {themeUnlockLoading ? 'Checking...' : 'Locked'}
+                      hasCarbonEarlyAccess ? (
+                        <>
+                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
+                            Early Access
                           </span>
-                        ) : (
                           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                             Unlocked
                           </span>
-                        )}
-                      </>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
+                            ₹1 / Day
+                          </span>
+                          {isLocked ? (
+                            <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+                              <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                              {themeUnlockLoading ? 'Checking...' : 'Locked'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                              Unlocked
+                            </span>
+                          )}
+                        </>
+                      )
                     ) : (
                       <>
                         <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
@@ -1293,6 +1311,11 @@ export function SidebarToolsViews({
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
                           <span>Early Access Enabled · Ready for Live Broadcast</span>
                         </p>
+                      ) : isCarbonRedPro && hasCarbonEarlyAccess ? (
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>Early Access Enabled · Ready for Live Broadcast</span>
+                        </p>
                       ) : isCarbonRedPro && isLocked ? (
                         <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
                           <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
@@ -1313,7 +1336,7 @@ export function SidebarToolsViews({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isCarbonRedPro && (
+                      {isCarbonRedPro && !hasCarbonEarlyAccess && (
                         <div className="flex items-center gap-1 bg-[#09090D] p-1 rounded-lg border border-red-900/50">
                           {THEME_DURATION_OPTIONS.map((opt) => (
                             <button
@@ -1352,7 +1375,7 @@ export function SidebarToolsViews({
                         </button>
                       ) : (
                         <>
-                          {isCarbonRedPro && (
+                          {isCarbonRedPro && !hasCarbonEarlyAccess && (
                             <button
                               type="button"
                               onClick={() => setCarbonQrOpen(true)}

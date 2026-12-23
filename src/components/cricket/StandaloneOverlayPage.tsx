@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
-import { hasIsplThemeAccess, useThemeQrUnlocks } from '../../lib/themeQrUnlock';
+import {
+  hasCarbonRedEarlyAccess,
+  hasIsplThemeAccess,
+  useThemeQrUnlocks,
+} from '../../lib/themeQrUnlock';
 import { SyncDebugHud } from '../SyncDebugHud';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
 
@@ -59,7 +63,9 @@ export function StandaloneOverlayPage({
   const { loading: themeUnlockLoading, isThemeActive } = useThemeQrUnlocks(
     canonicalRoomId || uid
   );
-  const carbonRedUnlocked = themeUnlockLoading ? false : isThemeActive('carbon-red-pro');
+  const carbonRedUnlocked =
+    hasCarbonRedEarlyAccess(canonicalRoomId || uid) ||
+    (themeUnlockLoading ? false : isThemeActive('carbon-red-pro'));
   const isplUnlocked = hasIsplThemeAccess(canonicalRoomId || uid);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {

@@ -17,10 +17,20 @@ export const ISPL_THEME_ID = 'ispl-pro' as const;
 export const ISPL_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'STAREVENTLIVE2652',
   'TENNISCRICKETIN',
+  'SAHYADRIEVENTLIVE',
 ]);
 
 export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
   return ISPL_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+}
+
+export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
+export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
+  'SAHYADRIEVENTLIVE',
+]);
+
+export function hasCarbonRedEarlyAccess(userId: string | null | undefined): boolean {
+  return CARBON_RED_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
 }
 
 export function isAdminGrantedAuctionUser(userId: string | null | undefined): boolean {
@@ -497,14 +507,22 @@ export function useThemeQrUnlocks(rawUserId: string) {
     [userId]
   );
 
+  const isCarbonRedEarlyAccess = useMemo(
+    () => hasCarbonRedEarlyAccess(userId),
+    [userId]
+  );
+
   const isThemeActive = useCallback(
     (themeId: UnlockItemId): boolean => {
       if (themeId === AUCTION_UNLOCK_THEME_ID && isAuctionAdminGranted) {
         return true;
       }
+      if (themeId === CARBON_RED_PRO_THEME_ID && isCarbonRedEarlyAccess) {
+        return true;
+      }
       return isThemeUnlockActive(unlockedThemes[themeId], nowMs);
     },
-    [unlockedThemes, nowMs, isAuctionAdminGranted]
+    [unlockedThemes, nowMs, isAuctionAdminGranted, isCarbonRedEarlyAccess]
   );
 
   const getThemeEntry = useCallback(
@@ -521,9 +539,21 @@ export function useThemeQrUnlocks(rawUserId: string) {
           }
         );
       }
+      if (themeId === CARBON_RED_PRO_THEME_ID && isCarbonRedEarlyAccess) {
+        return (
+          unlockedThemes[themeId] || {
+            themeId: CARBON_RED_PRO_THEME_ID,
+            unlockedAt: nowMs,
+            expiresAt: nowMs + 3650 * 86_400_000,
+            days: 3650,
+            amountInr: 0,
+            source: 'early_access',
+          }
+        );
+      }
       return unlockedThemes[themeId] || null;
     },
-    [unlockedThemes, isAuctionAdminGranted, nowMs]
+    [unlockedThemes, isAuctionAdminGranted, isCarbonRedEarlyAccess, nowMs]
   );
 
   return {
