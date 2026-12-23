@@ -548,9 +548,10 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 /* ================= ISPL BROADCAST SCOREBOARD ANIMATIONS ================= */
 /* Enabled inside .overlay-instant-render; always start visible (opacity: 1) for vMix CEF safety */
+/* Slow, silky TV-broadcast tempo matching the ISPL broadcast reference */
 @keyframes isplBarReveal {
   0% {
-    transform: translate3d(0, 14px, 0) scaleX(0.985);
+    transform: translate3d(0, 12px, 0) scaleX(0.99);
     opacity: 1;
   }
   100% {
@@ -561,74 +562,104 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 @keyframes isplCapsuleSheen {
   0% {
-    transform: translate3d(-130%, 0, 0) skewX(-24deg);
+    transform: translate3d(-140%, 0, 0) skewX(-24deg);
     opacity: 0;
   }
-  12% {
-    opacity: 0.42;
+  10% {
+    opacity: 0.44;
   }
-  44% {
-    transform: translate3d(260%, 0, 0) skewX(-24deg);
-    opacity: 0.32;
+  38% {
+    transform: translate3d(380%, 0, 0) skewX(-24deg);
+    opacity: 0.36;
   }
-  52% {
-    transform: translate3d(280%, 0, 0) skewX(-24deg);
+  48% {
+    transform: translate3d(420%, 0, 0) skewX(-24deg);
     opacity: 0;
   }
   100% {
-    transform: translate3d(280%, 0, 0) skewX(-24deg);
+    transform: translate3d(420%, 0, 0) skewX(-24deg);
     opacity: 0;
   }
 }
 
 @keyframes isplCardSheen {
   0% {
-    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+    transform: translate3d(-160%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
-  14% {
-    opacity: 0.52;
+  12% {
+    opacity: 0.56;
   }
-  46% {
-    transform: translate3d(260%, 0, 0) skewX(-22deg);
-    opacity: 0.25;
+  40% {
+    transform: translate3d(300%, 0, 0) skewX(-22deg);
+    opacity: 0.28;
   }
-  54% {
-    transform: translate3d(290%, 0, 0) skewX(-22deg);
+  50% {
+    transform: translate3d(340%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
   100% {
-    transform: translate3d(290%, 0, 0) skewX(-22deg);
+    transform: translate3d(340%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
 
 @keyframes isplBorderSweep {
   0% {
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0.9;
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0.3;
+  }
+  15% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.95;
   }
   100% {
-    transform: translate3d(260%, 0, 0);
-    opacity: 0.9;
+    transform: translate3d(330%, 0, 0);
+    opacity: 0.3;
   }
 }
 
 @keyframes isplBorderSweepReverse {
   0% {
-    transform: translate3d(260%, 0, 0);
-    opacity: 0.85;
+    transform: translate3d(330%, 0, 0);
+    opacity: 0.3;
+  }
+  15% {
+    opacity: 0.92;
+  }
+  85% {
+    opacity: 0.92;
   }
   100% {
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0.85;
+    transform: translate3d(-110%, 0, 0);
+    opacity: 0.3;
+  }
+}
+
+@keyframes isplAmbientEdgePulse {
+  0%, 100% {
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), inset 0 0 0 0 rgba(255, 255, 255, 0);
+  }
+  50% {
+    box-shadow: 0 3px 16px rgba(0, 0, 0, 0.45), inset 0 0 12px rgba(255, 255, 255, 0.09);
+  }
+}
+
+@keyframes isplPortraitBreathe {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -1.5px, 0) scale(1.015);
   }
 }
 
 @keyframes isplRateFlipIn {
   0% {
-    transform: translate3d(0, 12px, 0);
-    opacity: 0.35;
+    transform: translate3d(0, 14px, 0);
+    opacity: 0.25;
   }
   100% {
     transform: translate3d(0, 0, 0);
@@ -638,11 +669,11 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 @keyframes isplBallPopIn {
   0% {
-    transform: translate3d(10px, 0, 0) scale(0.55);
-    opacity: 0.85;
+    transform: translate3d(12px, 0, 0) scale(0.6);
+    opacity: 0.8;
   }
-  68% {
-    transform: translate3d(0, 0, 0) scale(1.1);
+  65% {
+    transform: translate3d(0, 0, 0) scale(1.08);
     opacity: 1;
   }
   100% {
@@ -662,18 +693,19 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .ispl-anim-bar-in,
 .overlay-instant-render .ispl-anim-bar-in {
-  animation-name: isplBarReveal !important;
-  animation-duration: 420ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
-  animation-fill-mode: both !important;
+  animation-name: isplBarReveal, isplAmbientEdgePulse !important;
+  animation-duration: 720ms, 6.4s !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1), ease-in-out !important;
+  animation-delay: 0s, 0.7s !important;
+  animation-iteration-count: 1, infinite !important;
+  animation-fill-mode: both, none !important;
 }
 
 .ispl-anim-capsule-sheen,
 .overlay-instant-render .ispl-anim-capsule-sheen {
   animation-name: isplCapsuleSheen !important;
-  animation-duration: 4.4s !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-duration: 8.2s !important;
+  animation-timing-function: cubic-bezier(0.25, 0.85, 0.35, 1) !important;
   animation-delay: 0s !important;
   animation-iteration-count: infinite !important;
   will-change: transform, opacity;
@@ -682,8 +714,8 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-card-sheen,
 .overlay-instant-render .ispl-anim-card-sheen {
   animation-name: isplCardSheen !important;
-  animation-duration: 4.8s !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-duration: 8.6s !important;
+  animation-timing-function: cubic-bezier(0.25, 0.85, 0.35, 1) !important;
   animation-iteration-count: infinite !important;
   will-change: transform, opacity;
 }
@@ -691,7 +723,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-border-top,
 .overlay-instant-render .ispl-anim-border-top {
   animation-name: isplBorderSweep !important;
-  animation-duration: 3.6s !important;
+  animation-duration: 7.2s !important;
   animation-timing-function: linear !important;
   animation-delay: 0s !important;
   animation-iteration-count: infinite !important;
@@ -701,17 +733,26 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-border-bottom,
 .overlay-instant-render .ispl-anim-border-bottom {
   animation-name: isplBorderSweepReverse !important;
-  animation-duration: 4.1s !important;
+  animation-duration: 7.8s !important;
   animation-timing-function: linear !important;
   animation-delay: 0s !important;
   animation-iteration-count: infinite !important;
   will-change: transform, opacity;
 }
 
+.ispl-anim-portrait-breathe,
+.overlay-instant-render .ispl-anim-portrait-breathe {
+  animation-name: isplPortraitBreathe !important;
+  animation-duration: 5.6s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
+}
+
 .ispl-anim-rate-flip,
 .overlay-instant-render .ispl-anim-rate-flip {
   animation-name: isplRateFlipIn !important;
-  animation-duration: 360ms !important;
+  animation-duration: 680ms !important;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
   animation-delay: 0s !important;
   animation-fill-mode: both !important;
@@ -720,7 +761,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-ball-pop,
 .overlay-instant-render .ispl-anim-ball-pop {
   animation-name: isplBallPopIn !important;
-  animation-duration: 340ms !important;
+  animation-duration: 580ms !important;
   animation-timing-function: cubic-bezier(0.18, 0.9, 0.32, 1.15) !important;
   animation-delay: 0s !important;
   animation-fill-mode: both !important;
@@ -729,7 +770,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ispl-anim-logo-glow,
 .overlay-instant-render .ispl-anim-logo-glow {
   animation-name: isplLogoPulseRing !important;
-  animation-duration: 3.2s !important;
+  animation-duration: 4.8s !important;
   animation-timing-function: ease-in-out !important;
   animation-delay: 0s !important;
   animation-iteration-count: infinite !important;

@@ -215,22 +215,30 @@ function IsplPlayerPortrait({
   name,
   photoUrl,
   showPlayerPhoto,
+  animated = false,
+  delay = '0s',
 }: {
   name: string;
   photoUrl?: string;
   showPlayerPhoto?: boolean;
+  animated?: boolean;
+  delay?: string;
 }) {
-  const src = showPlayerPhoto && photoUrl ? photoUrl : ISPL_ASSETS.avatar;
+  if (!showPlayerPhoto) return null;
+  const src = photoUrl || ISPL_ASSETS.avatar;
   return (
     <div
-      className="relative z-10 shrink-0 w-[81px] h-[82px] -mt-[13px] ml-[1px] self-end flex items-end justify-center overflow-visible pointer-events-none select-none"
+      className="relative z-10 shrink-0 w-[76px] h-[82px] -mt-[13px] ml-[1px] self-end flex items-end justify-center overflow-visible pointer-events-none select-none"
       aria-hidden="true"
     >
       <img
         src={src}
         alt={name}
         referrerPolicy="no-referrer"
-        className="w-full h-full object-contain object-bottom"
+        className={`w-full h-full object-contain object-bottom ${
+          animated ? 'ispl-anim-portrait-breathe' : ''
+        }`}
+        style={animated ? { animationDelay: delay } : undefined}
       />
     </div>
   );
@@ -338,7 +346,7 @@ function IsplScoreboardBarInner({
     if (compact || rateSlides.length <= 1) return;
     const id = window.setInterval(() => {
       setRateIdx((prev) => (prev + 1) % rateSlides.length);
-    }, 4500);
+    }, 6500);
     return () => window.clearInterval(id);
   }, [compact, rateSlides.length]);
 
@@ -392,6 +400,7 @@ function IsplScoreboardBarInner({
       style={{
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
+        borderRadius: 9,
         fontFamily: FONT_CONDENSED,
       }}
     >
@@ -403,31 +412,31 @@ function IsplScoreboardBarInner({
         className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none z-0"
       />
 
-      {/* Subtle live broadcast light sheen (only on live overlay, never on static website preview) */}
+      {/* Subtle slow live broadcast light sheen & racing edge glints (live overlay only) */}
       {!compact && (
         <div
           className="absolute inset-0 rounded-[9px] overflow-hidden pointer-events-none z-[1]"
           aria-hidden="true"
         >
           <div
-            className="ispl-anim-capsule-sheen absolute inset-y-[-20%] w-[240px]"
+            className="ispl-anim-capsule-sheen absolute inset-y-[-25%] w-[290px]"
             style={{
               background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 50%, rgba(255,255,255,0) 100%)',
+                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
             }}
           />
           <div
-            className="ispl-anim-border-top absolute top-0 left-0 h-[1.5px] w-[32%]"
+            className="ispl-anim-border-top absolute top-0 left-0 h-[2px] w-[36%]"
             style={{
               background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%)',
+                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.85) 50%, rgba(255,255,255,0) 100%)',
             }}
           />
           <div
-            className="ispl-anim-border-bottom absolute bottom-0 left-0 h-[1.5px] w-[32%]"
+            className="ispl-anim-border-bottom absolute bottom-0 left-0 h-[2px] w-[36%]"
             style={{
               background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.55) 50%, rgba(255,255,255,0) 100%)',
+                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.78) 50%, rgba(255,255,255,0) 100%)',
             }}
           />
         </div>
@@ -508,7 +517,9 @@ function IsplScoreboardBarInner({
 
           {/* Batter 1 Card (exact PNG slot x_bar=474..761, y_bar=4..109) */}
           <div
-            className="absolute z-10 flex items-center pr-3 overflow-visible"
+            className={`absolute z-10 flex items-center overflow-visible ${
+              showPlayerPhoto ? 'pr-2.5' : 'px-3.5'
+            }`}
             style={{
               left: '25.01%',
               width: '15.15%',
@@ -522,11 +533,11 @@ function IsplScoreboardBarInner({
                 aria-hidden="true"
               >
                 <div
-                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[90px]"
+                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[105px]"
                   style={{
-                    animationDelay: '0.2s',
+                    animationDelay: '0.4s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.58) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.64) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
@@ -535,9 +546,19 @@ function IsplScoreboardBarInner({
               name={batter1Name}
               photoUrl={batter1Photo}
               showPlayerPhoto={showPlayerPhoto}
+              animated={!compact}
+              delay="0s"
             />
-            <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center items-end text-right leading-none -ml-2">
-              <div className="flex items-center justify-end gap-1 max-w-full">
+            <div
+              className={`relative z-10 min-w-0 flex-1 flex flex-col justify-center leading-none ${
+                showPlayerPhoto ? 'items-end text-right -ml-3' : 'items-center text-center'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-1 max-w-full ${
+                  showPlayerPhoto ? 'justify-end' : 'justify-center'
+                }`}
+              >
                 {strikerIndex === 1 && (
                   <img
                     src={ISPL_ASSETS.bat}
@@ -546,11 +567,19 @@ function IsplScoreboardBarInner({
                     className="w-[18px] h-[18px] object-contain shrink-0"
                   />
                 )}
-                <span className="font-black uppercase text-[#09090B] text-[18px] truncate tracking-tight leading-none">
+                <span
+                  className={`font-black uppercase text-[#09090B] truncate tracking-tight leading-none ${
+                    showPlayerPhoto ? 'text-[20px]' : 'text-[21px]'
+                  }`}
+                >
                   {batter1Name || 'BATTER 1'}
                 </span>
               </div>
-              <div className="flex items-baseline justify-end gap-1.5 mt-1.5 tabular-nums">
+              <div
+                className={`flex items-baseline gap-1.5 mt-1 tabular-nums ${
+                  showPlayerPhoto ? 'justify-end' : 'justify-center'
+                }`}
+              >
                 <span className="font-bold text-[#09090B] text-[31px] leading-none">
                   {compact ? batter1Runs : <RollingScoreText value={String(batter1Runs)} />}
                 </span>
@@ -563,7 +592,9 @@ function IsplScoreboardBarInner({
 
           {/* Batter 2 Card (exact PNG slot x_bar=781..1085, y_bar=4..109) */}
           <div
-            className="absolute z-10 flex items-center pr-3 overflow-visible"
+            className={`absolute z-10 flex items-center overflow-visible ${
+              showPlayerPhoto ? 'pr-2.5' : 'px-3.5'
+            }`}
             style={{
               left: '41.21%',
               width: '16.04%',
@@ -577,11 +608,11 @@ function IsplScoreboardBarInner({
                 aria-hidden="true"
               >
                 <div
-                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[90px]"
+                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[105px]"
                   style={{
-                    animationDelay: '1.1s',
+                    animationDelay: '2.1s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.58) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.64) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
@@ -590,9 +621,19 @@ function IsplScoreboardBarInner({
               name={batter2Name}
               photoUrl={batter2Photo}
               showPlayerPhoto={showPlayerPhoto}
+              animated={!compact}
+              delay="1.4s"
             />
-            <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center items-end text-right leading-none -ml-2">
-              <div className="flex items-center justify-end gap-1 max-w-full">
+            <div
+              className={`relative z-10 min-w-0 flex-1 flex flex-col justify-center leading-none ${
+                showPlayerPhoto ? 'items-end text-right -ml-3' : 'items-center text-center'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-1 max-w-full ${
+                  showPlayerPhoto ? 'justify-end' : 'justify-center'
+                }`}
+              >
                 {strikerIndex === 2 && (
                   <img
                     src={ISPL_ASSETS.bat}
@@ -601,11 +642,19 @@ function IsplScoreboardBarInner({
                     className="w-[18px] h-[18px] object-contain shrink-0"
                   />
                 )}
-                <span className="font-black uppercase text-[#09090B] text-[18px] truncate tracking-tight leading-none">
+                <span
+                  className={`font-black uppercase text-[#09090B] truncate tracking-tight leading-none ${
+                    showPlayerPhoto ? 'text-[20px]' : 'text-[21px]'
+                  }`}
+                >
                   {batter2Name || 'BATTER 2'}
                 </span>
               </div>
-              <div className="flex items-baseline justify-end gap-1.5 mt-1.5 tabular-nums">
+              <div
+                className={`flex items-baseline gap-1.5 mt-1 tabular-nums ${
+                  showPlayerPhoto ? 'justify-end' : 'justify-center'
+                }`}
+              >
                 <span className="font-bold text-[#09090B] text-[31px] leading-none">
                   {compact ? batter2Runs : <RollingScoreText value={String(batter2Runs)} />}
                 </span>
@@ -644,7 +693,9 @@ function IsplScoreboardBarInner({
 
           {/* Bowler Card (exact PNG slot x_bar=1276..1791, y_bar=4..109) */}
           <div
-            className="absolute z-10 flex items-center pr-2.5 overflow-visible"
+            className={`absolute z-10 flex items-center overflow-visible ${
+              showPlayerPhoto ? 'pr-2.5' : 'px-4'
+            }`}
             style={{
               left: '67.34%',
               width: '27.18%',
@@ -658,11 +709,11 @@ function IsplScoreboardBarInner({
                 aria-hidden="true"
               >
                 <div
-                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[115px]"
+                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[135px]"
                   style={{
-                    animationDelay: '2.0s',
+                    animationDelay: '3.8s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.52) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
@@ -687,10 +738,20 @@ function IsplScoreboardBarInner({
                   name={bowlerName}
                   photoUrl={bowlerPhoto}
                   showPlayerPhoto={showPlayerPhoto}
+                  animated={!compact}
+                  delay="2.8s"
                 />
-                <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center gap-[5px] -ml-1">
+                <div
+                  className={`relative z-10 min-w-0 flex-1 flex flex-col justify-center gap-[5px] ${
+                    showPlayerPhoto ? '-ml-1' : 'items-center'
+                  }`}
+                >
                   {/* Top Row INLINE left-to-right: exact PNG red ball + Bowler Name + Figures + Overs */}
-                  <div className="flex items-center justify-start gap-2 leading-none min-w-0">
+                  <div
+                    className={`flex items-center gap-2 leading-none min-w-0 ${
+                      showPlayerPhoto ? 'justify-start' : 'justify-center'
+                    }`}
+                  >
                     <div className="flex items-center gap-1 min-w-0 shrink">
                       <img
                         src={ISPL_ASSETS.ball}
@@ -698,7 +759,7 @@ function IsplScoreboardBarInner({
                         aria-hidden="true"
                         className="w-[15px] h-[15px] object-contain shrink-0"
                       />
-                      <span className="font-black uppercase text-[#09090B] text-[18px] truncate tracking-tight leading-none">
+                      <span className="font-black uppercase text-[#09090B] text-[19px] truncate tracking-tight leading-none">
                         {bowlerName || 'BOWLER'}
                       </span>
                     </div>
@@ -713,7 +774,11 @@ function IsplScoreboardBarInner({
                   </div>
 
                   {/* Bottom Row: 6 exact PNG rounded-square ball slots (28x28px, 4px gap) */}
-                  <div className="flex items-center gap-[4px] overflow-hidden pl-[20px]">
+                  <div
+                    className={`flex items-center gap-[4px] overflow-hidden ${
+                      showPlayerPhoto ? 'pl-[20px]' : 'justify-center'
+                    }`}
+                  >
                     {recentBalls.map((b, idx) => {
                       const style = getBallStyle(b);
                       const isNewest = !compact && idx === recentBalls.length - 1;
