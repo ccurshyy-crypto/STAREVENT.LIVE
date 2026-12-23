@@ -444,13 +444,14 @@ export function buildRtdbLiveMatchPayload(params: {
   };
 
   // Strip oversized inline data URIs so RTDB updates stay ~4-14KB and sync in milliseconds
-  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const MAX_INLINE_LOGO_CHARS = 36_000;
+  const MAX_INLINE_PLAYER_PHOTO_CHARS = 36_000;
   const leanTeams: Team[] = playingTeams.map((team) => ({
     ...team,
     logoUrl:
       typeof team.logoUrl === 'string' &&
       team.logoUrl.startsWith('data:image/') &&
-      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+      team.logoUrl.length > MAX_INLINE_LOGO_CHARS
         ? ''
         : team.logoUrl || '',
     players: Array.isArray(team.players)
@@ -459,7 +460,7 @@ export function buildRtdbLiveMatchPayload(params: {
           photoUrl:
             typeof p.photoUrl === 'string' &&
             p.photoUrl.startsWith('data:image/') &&
-            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+            p.photoUrl.length > MAX_INLINE_PLAYER_PHOTO_CHARS
               ? ''
               : p.photoUrl || '',
         }))

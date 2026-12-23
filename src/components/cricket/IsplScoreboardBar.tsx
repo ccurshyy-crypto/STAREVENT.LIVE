@@ -158,7 +158,6 @@ function IsplTeamEmblem({
   name,
   logo,
   showTeamLogo,
-  animated = false,
 }: {
   code: string;
   name: string;
@@ -167,22 +166,22 @@ function IsplTeamEmblem({
   animated?: boolean;
 }) {
   const short = (code || name || 'TM').slice(0, 4).toUpperCase();
+  const hasLogo = Boolean(showTeamLogo && logo);
   return (
     <div
-      className={`relative z-10 w-[70px] h-[70px] rounded-full flex items-center justify-center overflow-hidden shrink-0 ${
-        animated ? 'ispl-anim-logo-glow' : ''
-      }`}
-      style={{
-        background: '#000000',
-        border: '1.5px solid #FFFFFF',
-      }}
+      className="relative z-10 w-[70px] h-[70px] flex items-center justify-center overflow-hidden shrink-0"
+      style={
+        hasLogo
+          ? { background: 'transparent' }
+          : { background: '#18181B', borderRadius: '9999px' }
+      }
     >
-      {showTeamLogo && logo ? (
+      {hasLogo ? (
         <img
           src={logo}
           alt={name || short}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-contain p-1.5"
+          className="w-full h-full object-contain"
         />
       ) : (
         <span

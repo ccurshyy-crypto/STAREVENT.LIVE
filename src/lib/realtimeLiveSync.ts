@@ -3,6 +3,7 @@ import {
   computeBattingCard,
   computeBowlingCard,
   createInitialCricketSuiteState,
+  ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
 } from '../data/cricketSampleData';
@@ -222,13 +223,14 @@ export function buildCompactLiveSnapshot(params: {
   // Keep payload ultra-lean (~4-10 KB) so every ball pushes in <50ms across mobile 4G & OBS/vMix.
   // Large inline base64 logos/photos are omitted from rapid live ball packets; overlay receivers
   // preserve already-loaded logos/photos automatically when merging snapshots.
-  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const MAX_INLINE_LOGO_CHARS = 36_000;
+  const MAX_INLINE_PLAYER_PHOTO_CHARS = 36_000;
   const leanTeams: Team[] = playingTeams.map((team) => ({
     ...team,
     logoUrl:
       typeof team.logoUrl === 'string' &&
       team.logoUrl.startsWith('data:image/') &&
-      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+      team.logoUrl.length > MAX_INLINE_LOGO_CHARS
         ? ''
         : team.logoUrl,
     players: Array.isArray(team.players)
@@ -237,7 +239,7 @@ export function buildCompactLiveSnapshot(params: {
           photoUrl:
             typeof p.photoUrl === 'string' &&
             p.photoUrl.startsWith('data:image/') &&
-            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+            p.photoUrl.length > MAX_INLINE_PLAYER_PHOTO_CHARS
               ? ''
               : p.photoUrl,
         }))
@@ -714,7 +716,7 @@ export function applyCompactLiveSnapshotToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    nextMatchesMap.set(liveMatch.id, liveMatch);
+    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
   }
 
   const nextTournaments = [...base.tournaments];

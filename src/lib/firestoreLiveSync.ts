@@ -11,6 +11,7 @@ import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   calcRunRate,
   createInitialCricketSuiteState,
+  ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
 } from '../data/cricketSampleData';
@@ -235,13 +236,14 @@ function buildCoreScoreboardPayload(
 
   // Keep Firestore live doc ultra-compact (<15KB) for fast broadcast sync
   // while preserving cached logos/photos on overlay receivers.
-  const MAX_INLINE_DATA_URI_CHARS = 6_000;
+  const MAX_INLINE_LOGO_CHARS = 36_000;
+  const MAX_INLINE_PLAYER_PHOTO_CHARS = 36_000;
   const leanTeams: Team[] = playingTeams.map((team) => ({
     ...team,
     logoUrl:
       typeof team.logoUrl === 'string' &&
       team.logoUrl.startsWith('data:image/') &&
-      team.logoUrl.length > MAX_INLINE_DATA_URI_CHARS
+      team.logoUrl.length > MAX_INLINE_LOGO_CHARS
         ? ''
         : team.logoUrl,
     players: Array.isArray(team.players)
@@ -250,7 +252,7 @@ function buildCoreScoreboardPayload(
           photoUrl:
             typeof p.photoUrl === 'string' &&
             p.photoUrl.startsWith('data:image/') &&
-            p.photoUrl.length > MAX_INLINE_DATA_URI_CHARS
+            p.photoUrl.length > MAX_INLINE_PLAYER_PHOTO_CHARS
               ? ''
               : p.photoUrl,
         }))
@@ -654,7 +656,7 @@ export function applyLiveDocToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    nextMatchesMap.set(liveMatch.id, liveMatch);
+    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
   }
 
   const nextTournaments = [...base.tournaments];

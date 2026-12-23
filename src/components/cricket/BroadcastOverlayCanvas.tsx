@@ -844,7 +844,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           wide={false}
         >
           <div className="flex items-center gap-5 py-3">
-            {overlay.showPlayerPhoto && player?.photoUrl ? (
+            {useIsplProPatti && overlay.showPlayerPhoto && player?.photoUrl ? (
               <img
                 src={player.photoUrl}
                 alt={player.name}
@@ -919,7 +919,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           wide={false}
         >
           <div className="flex items-center gap-5">
-            {overlay.showPlayerPhoto && player?.photoUrl ? (
+            {useIsplProPatti && overlay.showPlayerPhoto && player?.photoUrl ? (
               <img
                 src={player.photoUrl}
                 alt={player.name}
@@ -2313,7 +2313,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
             bowlerOvers={bowler?.overs ?? '0.0'}
             bowlerPhoto={bowlerPhoto}
-            showPlayerPhoto={Boolean(overlay.showPlayerPhoto)}
+            showPlayerPhoto={Boolean(strikerPhoto || nonStrikerPhoto || bowlerPhoto)}
             balls={isplBallList}
             tickerTitle={isplTickerTitle}
             winnerInfo={winnerInfo}
@@ -2801,13 +2801,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? '#FFE600'
         : theme.accent;
 
-    const activePhotoUrl = isWicketMode
-      ? overlay.showPlayerPhoto
+    const activePhotoUrl = useIsplProPatti && overlay.showPlayerPhoto
+      ? isWicketMode
         ? lastWicketPlayer?.photoUrl
-        : undefined
-      : overlay.showPlayerPhoto
-        ? lastBowlerPlayer?.photoUrl
-        : undefined;
+        : lastBowlerPlayer?.photoUrl
+      : undefined;
 
     // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler
     if (useCarbonRedProPatti) {

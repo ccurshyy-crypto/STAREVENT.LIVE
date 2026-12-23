@@ -5068,6 +5068,14 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         meta.activeMatchId &&
         meta.activeMatchId.toLowerCase() !== (prev.activeMatchId || '').toLowerCase()
       ) {
+        const prevUpdatedAtCheck = getUpdatedAt(prev);
+        if (
+          meta.updatedAt > 0 &&
+          prevUpdatedAtCheck > 0 &&
+          meta.updatedAt < prevUpdatedAtCheck - 5_000
+        ) {
+          return { accept: false, allowRevisionAdopt: false };
+        }
         return { accept: true, allowRevisionAdopt: true };
       }
 
@@ -5282,6 +5290,15 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       }
       const prev = currentStateRef.current;
       const docUpdatedAt = toSafeTimestampMs(liveDoc.updatedAt, Date.now());
+      const docTourStatus = liveDoc.tournamentSummary?.status;
+      if (docTourStatus === 'expired') {
+        const prevHasActive = Boolean(
+          prev?.tournaments?.some((t) => t?.status === 'active' || (t?.isActive && t?.status !== 'expired'))
+        );
+        if (prevHasActive || (prev && docUpdatedAt > 0 && getUpdatedAt(prev) > docUpdatedAt)) {
+          return;
+        }
+      }
       const candidate = applyLiveDocToSuiteState(prev, liveDoc, canonicalRoomId, {
         allowRevisionAdopt: true,
       });
