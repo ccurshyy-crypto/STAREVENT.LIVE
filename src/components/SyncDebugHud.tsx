@@ -113,13 +113,15 @@ export function SyncDebugHud({
     return hud === '0' || hud === 'false' || clean === '1' || clean === 'true';
   });
 
-  const [dismissed, setDismissed] = useState(false);
-  const [expanded, setExpanded] = useState<boolean>(() => {
+  const [enabledByDebugParam] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     const params = new URLSearchParams(window.location.search);
     const dbg = params.get('debug')?.toLowerCase();
     return dbg === '1' || dbg === 'true' || dbg === 'yes';
   });
+
+  const [dismissed, setDismissed] = useState<boolean>(() => !enabledByDebugParam);
+  const [expanded, setExpanded] = useState<boolean>(() => enabledByDebugParam);
   const [minimized, setMinimized] = useState(false);
 
   const effectiveStatus: LiveSyncConnectionStatus =
@@ -130,6 +132,7 @@ export function SyncDebugHud({
         : status;
 
   useEffect(() => {
+    if (!enabledByDebugParam && dismissed) return undefined;
     if (effectiveStatus === 'connected' && !rtdbError) {
       const timer = window.setTimeout(() => {
         setMinimized(true);
@@ -138,13 +141,14 @@ export function SyncDebugHud({
     }
     setMinimized(false);
     if (
-      effectiveStatus === 'permission-error' ||
-      effectiveStatus === 'network-error'
+      enabledByDebugParam &&
+      (effectiveStatus === 'permission-error' ||
+        effectiveStatus === 'network-error')
     ) {
       setExpanded(true);
     }
     return undefined;
-  }, [effectiveStatus, rtdbError]);
+  }, [effectiveStatus, rtdbError, enabledByDebugParam, dismissed]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;

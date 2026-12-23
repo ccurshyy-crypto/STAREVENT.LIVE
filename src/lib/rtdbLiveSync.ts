@@ -801,13 +801,21 @@ export function applyRtdbPayloadToSuiteState(
     const existingIdx = nextTournaments.findIndex((t) => t.id === sum.id);
     if (existingIdx >= 0) {
       const existing = nextTournaments[existingIdx];
+      const nextStatus =
+        sum.status === 'active'
+          ? 'active'
+          : sum.status === 'completed' || sum.status === 'upcoming' || sum.status === 'expired'
+            ? sum.status
+            : existing.status;
       nextTournaments[existingIdx] = {
         ...existing,
         name: sum.name || existing.name,
         oversPerInnings: sum.oversPerInnings || existing.oversPerInnings,
         location: sum.venue || existing.location,
-        status: existing.status,
-        isActive: existing.status === 'expired' ? false : existing.isActive,
+        startDate: sum.startDate || existing.startDate,
+        endDate: sum.endDate || existing.endDate,
+        status: nextStatus,
+        isActive: nextStatus === 'expired' ? false : existing.isActive || sum.status === 'active',
       };
     } else {
       const incomingTourStatus =
