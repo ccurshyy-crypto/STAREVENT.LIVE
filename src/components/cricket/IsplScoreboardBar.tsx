@@ -50,8 +50,18 @@ export interface IsplScoreboardBarProps {
   compact?: boolean;
 }
 
-const BASE_WIDTH = 1280;
-const BASE_HEIGHT = 76;
+/**
+ * Exact 1280px stage measurements derived directly from the reference 1920x1080 PNG (÷ 1.5):
+ * - Visible bar width: 1895px → 1264px (centered on 1280px stage)
+ * - Bar height: 113px → 75px
+ * - Logo rings: 106px → 70px pure black circles with crisp 1.5px white border
+ * - Silver cards: h=104px → 69px, cool gray #C0C6CA top → bright pearl #F2F0EF bottom
+ * - Batter 1 card: 191px | Batter 2 card: 202px | Center CRR zone: 125px | Bowler card: 343px
+ * - 6 ball slots: 42px → 28px squares, 7px → 4.5px gap, flat #B9B9B9 fill (no dark border)
+ */
+const BASE_WIDTH = 1264;
+const BASE_HEIGHT = 75;
+const FONT_CONDENSED = "'Roboto Condensed', 'Oswald', 'Montserrat', system-ui, sans-serif";
 
 function resolveIsplEvent(
   type: string,
@@ -159,13 +169,12 @@ function IsplTeamEmblem({
   const short = (code || name || 'TM').slice(0, 4).toUpperCase();
   return (
     <div
-      className={`relative z-10 w-[62px] h-[62px] rounded-full flex items-center justify-center overflow-hidden shrink-0 ${
+      className={`relative z-10 w-[70px] h-[70px] rounded-full flex items-center justify-center overflow-hidden shrink-0 ${
         animated ? 'ispl-anim-logo-glow' : ''
       }`}
       style={{
-        background: 'radial-gradient(circle at 35% 30%, #262629 0%, #09090B 72%)',
-        border: '2.5px solid #FFFFFF',
-        boxShadow: '0 2px 10px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.2)',
+        background: '#000000',
+        border: '1.5px solid #FFFFFF',
       }}
     >
       {showTeamLogo && logo ? (
@@ -173,12 +182,12 @@ function IsplTeamEmblem({
           src={logo}
           alt={name || short}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-contain p-1"
+          className="w-full h-full object-contain p-1.5"
         />
       ) : (
         <span
           className="font-black uppercase text-white leading-none tracking-tight text-center px-1"
-          style={{ fontSize: short.length > 3 ? 13 : 15 }}
+          style={{ fontSize: short.length > 3 ? 16 : 18 }}
         >
           {short}
         </span>
@@ -187,7 +196,11 @@ function IsplTeamEmblem({
   );
 }
 
-function IsplPlayerAvatar({
+/**
+ * Flush bottom-left portrait with NO circular container box, matching the exact PNG cutout feel.
+ * Pops cleanly ~12px above the card top edge when a real photo is supplied.
+ */
+function IsplPlayerPortrait({
   name,
   photoUrl,
   showPlayerPhoto,
@@ -199,16 +212,16 @@ function IsplPlayerAvatar({
   if (showPlayerPhoto && photoUrl) {
     return (
       <div
-        className="relative z-10 shrink-0 w-[64px] h-[84px] -mt-[20px] flex items-end justify-center overflow-hidden pointer-events-none select-none"
+        className="relative z-10 shrink-0 w-[68px] h-[84px] -mt-[15px] self-end flex items-end justify-center overflow-hidden pointer-events-none select-none"
         aria-hidden="true"
       >
         <img
           src={photoUrl}
           alt={name}
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover object-top rounded-b-md"
+          className="w-full h-full object-cover object-top"
           style={{
-            filter: 'drop-shadow(0 3px 8px rgba(0,0,0,0.42))',
+            filter: 'drop-shadow(0 2px 5px rgba(0,0,0,0.32))',
           }}
         />
       </div>
@@ -217,16 +230,25 @@ function IsplPlayerAvatar({
 
   return (
     <div
-      className="relative shrink-0 w-[52px] h-[54px] ml-1.5 rounded-full flex items-center justify-center overflow-hidden border border-white/85"
-      style={{
-        background: 'linear-gradient(180deg, #4B5563 0%, #1F2937 100%)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.35)',
-      }}
+      className="relative z-10 shrink-0 w-[62px] h-[69px] self-end flex items-end justify-center overflow-hidden pointer-events-none select-none"
       aria-hidden="true"
     >
-      <svg viewBox="0 0 40 40" className="w-10 h-10 text-white/85" fill="currentColor">
-        <circle cx="20" cy="14" r="7.5" />
-        <path d="M6 36c0-7.5 6.3-12 14-12s14 4.5 14 12v2H6v-2z" />
+      <svg
+        viewBox="0 0 64 72"
+        className="w-[62px] h-[66px]"
+        fill="none"
+      >
+        <defs>
+          <linearGradient id="isplBustGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#4B5563" stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#1F2937" stopOpacity="0.94" />
+          </linearGradient>
+        </defs>
+        <circle cx="32" cy="24" r="13.5" fill="url(#isplBustGrad)" />
+        <path
+          d="M7 72c0-15.5 11.2-25.5 25-25.5S57 56.5 57 72H7z"
+          fill="url(#isplBustGrad)"
+        />
       </svg>
     </div>
   );
@@ -236,21 +258,21 @@ function CricketBatIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="w-4 h-4 shrink-0 text-[#4B5563]"
+      className="w-[18px] h-[18px] shrink-0"
       fill="none"
       aria-hidden="true"
     >
       <path
-        d="M17.2 6.8 20.8 3.2"
-        stroke="#1F2937"
-        strokeWidth="2.4"
+        d="M17.5 6.5 21 3"
+        stroke="#3F3F46"
+        strokeWidth="2.5"
         strokeLinecap="round"
       />
       <path
-        d="M15.1 5.6a1.1 1.1 0 0 1 1.55 0l1.75 1.75a1.1 1.1 0 0 1 0 1.55L9.1 18.2a2.1 2.1 0 0 1-2.97 0l-0.93-0.93a2.1 2.1 0 0 1 0-2.97l9.9-8.7z"
-        fill="#A16207"
-        stroke="#451A03"
-        strokeWidth="1.2"
+        d="M15.1 5.4a1.1 1.1 0 0 1 1.55 0l1.95 1.95a1.1 1.1 0 0 1 0 1.55L8.9 18.6a2.1 2.1 0 0 1-2.97 0l-0.75-0.75a2.1 2.1 0 0 1 0-2.97l9.92-9.48z"
+        fill="#A8A29E"
+        stroke="#44403C"
+        strokeWidth="1.25"
       />
     </svg>
   );
@@ -260,14 +282,14 @@ function CricketBallIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="w-3.5 h-3.5 shrink-0"
+      className="w-[14px] h-[14px] shrink-0"
       aria-hidden="true"
     >
-      <circle cx="12" cy="12" r="10" fill="#DC2626" />
+      <circle cx="12" cy="12" r="10.5" fill="#DC2626" />
       <path
-        d="M7 5.5c3.2 4 3.2 9 0 13M17 5.5c-3.2 4-3.2 9 0 13"
+        d="M7.2 5.2c3 4.2 3 9.4 0 13.6M16.8 5.2c-3 4.2-3 9.4 0 13.6"
         stroke="#FFFFFF"
-        strokeWidth="1.3"
+        strokeWidth="1.4"
         strokeDasharray="2 1.6"
         fill="none"
       />
@@ -275,23 +297,13 @@ function CricketBallIcon() {
   );
 }
 
-function getBallStyle(b: ProScoreboardBallDot): { bg: string; color: string; border: string } {
-  if (b.isWicket) {
-    return { bg: '#DC2626', color: '#FFFFFF', border: '#991B1B' };
-  }
-  if (b.isBoundary6) {
-    return { bg: '#6D28D9', color: '#FFFFFF', border: '#4C1D95' };
-  }
-  if (b.isBoundary4) {
-    return { bg: '#1D4ED8', color: '#FFFFFF', border: '#1E3A8A' };
-  }
-  if (b.isExtra) {
-    return { bg: '#059669', color: '#FFFFFF', border: '#065F46' };
-  }
-  if (b.label === '0' || b.label === '.') {
-    return { bg: '#4B5563', color: '#FFFFFF', border: '#374151' };
-  }
-  return { bg: '#1F2937', color: '#FFFFFF', border: '#111827' };
+function getBallStyle(b: ProScoreboardBallDot): { bg: string; color: string } {
+  if (b.isWicket) return { bg: '#DC2626', color: '#FFFFFF' };
+  if (b.isBoundary6) return { bg: '#6D28D9', color: '#FFFFFF' };
+  if (b.isBoundary4) return { bg: '#1D4ED8', color: '#FFFFFF' };
+  if (b.isExtra) return { bg: '#059669', color: '#FFFFFF' };
+  if (b.label === '0' || b.label === '.') return { bg: '#52525B', color: '#FFFFFF' };
+  return { bg: '#18181B', color: '#FFFFFF' };
 }
 
 function IsplScoreboardBarInner({
@@ -359,7 +371,7 @@ function IsplScoreboardBarInner({
 
   const rateSlides = useMemo(() => {
     const list: Array<{ label: string; value: string }> = [
-      { label: 'CRR', value: crr || '0.00' },
+      { label: 'CRR', value: crr || '00.00' },
     ];
     if (inningsNumber === 2 && target !== null && target > 0) {
       list.push({ label: 'TARGET', value: String(target) });
@@ -367,15 +379,17 @@ function IsplScoreboardBarInner({
     } else if (needRuns !== null && needBalls !== null) {
       list.push({ label: `NEED ${needRuns}`, value: `${needBalls}B` });
     }
-    const cleanTitle = tickerTitle ? tickerTitle.replace(/!+/g, '').trim().toUpperCase() : '';
-    if (cleanTitle && cleanTitle !== 'CRR') {
-      const words = cleanTitle.split(/\s+/);
-      const top = words.slice(0, Math.min(2, words.length)).join(' ').slice(0, 14);
-      const bottom = words.slice(Math.min(2, words.length)).join(' ').slice(0, 14) || 'ISPL LIVE';
-      list.push({ label: top, value: bottom });
+    if (!compact && tickerTitle) {
+      const cleanTitle = tickerTitle.replace(/!+/g, '').trim().toUpperCase();
+      if (cleanTitle && cleanTitle !== 'CRR' && cleanTitle !== 'ISPL LIVE') {
+        const words = cleanTitle.split(/\s+/);
+        const top = words.slice(0, Math.min(2, words.length)).join(' ').slice(0, 14);
+        const bottom = words.slice(Math.min(2, words.length)).join(' ').slice(0, 14) || 'LIVE';
+        list.push({ label: top, value: bottom });
+      }
     }
     return list;
-  }, [crr, rrr, target, inningsNumber, needRuns, needBalls, tickerTitle]);
+  }, [crr, rrr, target, inningsNumber, needRuns, needBalls, tickerTitle, compact]);
 
   const [rateIdx, setRateIdx] = useState(0);
   useEffect(() => {
@@ -391,7 +405,7 @@ function IsplScoreboardBarInner({
 
   const activeRate = rateSlides[rateIdx % Math.max(1, rateSlides.length)] || {
     label: 'CRR',
-    value: crr || '0.00',
+    value: crr || '00.00',
   };
 
   const recentBalls = useMemo(() => {
@@ -433,62 +447,88 @@ function IsplScoreboardBarInner({
         }
       : null;
 
+  // Exact charcoal bar gradient sampled from reference PNG (#4A4A4A left -> #323232 center-right)
+  // No white outer border, crisp diagonal subtle sheen bands baked in.
   const capsuleStyle = {
     width: compact ? BASE_WIDTH : '100%',
     height: BASE_HEIGHT,
-    borderRadius: 12,
+    borderRadius: 9,
     background:
-      'linear-gradient(120deg, #3C3D40 0%, #525357 18%, #343538 38%, #4C4D51 58%, #2E2F32 78%, #47484C 100%)',
-    border: '1.5px solid rgba(255,255,255,0.22)',
-    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255,255,255,0.2)',
-    fontFamily: "'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif",
+      'linear-gradient(90deg, #4A4A4A 0%, #4A4A4A 54%, #353535 66%, #323232 100%)',
+    fontFamily: FONT_CONDENSED,
   };
 
+  // Exact metallic pearl-silver gradient sampled from reference PNG:
+  // Top cool gray #C0C6CA -> Mid #D7DADC -> Bottom bright pearl #F2F0EF
   const silverCardStyle = {
     background:
-      'linear-gradient(180deg, #E7EBEF 0%, #CDD3DB 52%, #B2BAC4 100%)',
-    border: '2px solid #FFFFFF',
-    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.85), 0 2px 6px rgba(0,0,0,0.32)',
+      'linear-gradient(180deg, #C0C6CA 0%, #CFD4D7 34%, #E3E5E6 70%, #F2F0EF 100%)',
+    borderRadius: 6,
   };
 
   const barContent = (
     <div
-      className={`relative w-full select-none flex items-center gap-2.5 px-2.5 ${
+      className={`relative w-full select-none flex items-center px-[3px] ${
         compact ? '' : 'ispl-anim-bar-in'
       }`}
       style={capsuleStyle}
     >
-      {/* Ambient Glossy Sheen & Animated White Border Sweep (live broadcast only) */}
-      {!compact && (
+      {/* Subtle static diagonal geometric facets matching the reference PNG charcoal texture */}
+      <div
+        className="absolute inset-0 rounded-[9px] overflow-hidden pointer-events-none z-0"
+        aria-hidden="true"
+      >
         <div
-          className="absolute inset-0 rounded-[12px] overflow-hidden pointer-events-none z-0"
-          aria-hidden="true"
-        >
-          <div
-            className="ispl-anim-capsule-sheen absolute inset-y-[-20%] w-[240px]"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
-            }}
-          />
-          <div
-            className="ispl-anim-border-top absolute top-0 left-0 h-[2.5px] w-[38%]"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.95) 50%, rgba(255,255,255,0) 100%)',
-            }}
-          />
-          <div
-            className="ispl-anim-border-bottom absolute bottom-0 left-0 h-[2.5px] w-[38%]"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.9) 50%, rgba(255,255,255,0) 100%)',
-            }}
-          />
-        </div>
-      )}
+          className="absolute inset-y-[-10px] left-[4%] w-[12%]"
+          style={{
+            background: 'rgba(255,255,255,0.045)',
+            transform: 'skewX(-34deg)',
+          }}
+        />
+        <div
+          className="absolute inset-y-[-10px] left-[58%] w-[9%]"
+          style={{
+            background: 'rgba(255,255,255,0.04)',
+            transform: 'skewX(-34deg)',
+          }}
+        />
+        <div
+          className="absolute inset-y-[-10px] left-[76%] w-[10%]"
+          style={{
+            background: 'rgba(0,0,0,0.12)',
+            transform: 'skewX(-34deg)',
+          }}
+        />
 
-      {/* Left Circular Team Logo Ring */}
+        {/* Subtle live broadcast light sheen & thin edge glint (live overlay only) */}
+        {!compact && (
+          <>
+            <div
+              className="ispl-anim-capsule-sheen absolute inset-y-[-20%] w-[240px]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.18) 50%, rgba(255,255,255,0) 100%)',
+              }}
+            />
+            <div
+              className="ispl-anim-border-top absolute top-0 left-0 h-[1.5px] w-[32%]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%)',
+              }}
+            />
+            <div
+              className="ispl-anim-border-bottom absolute bottom-0 left-0 h-[1.5px] w-[32%]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.55) 50%, rgba(255,255,255,0) 100%)',
+              }}
+            />
+          </>
+        )}
+      </div>
+
+      {/* Left Circular Team Logo Ring (70px, #000000 fill, 1.5px crisp white border) */}
       <IsplTeamEmblem
         code={batTeamCode}
         name={batTeamName}
@@ -501,7 +541,7 @@ function IsplScoreboardBarInner({
       {activeBanner ? (
         <div
           key={`ispl-banner-${activeBanner.kind}-${activeBanner.headline}`}
-          className={`relative z-10 flex-1 h-[58px] rounded-[9px] flex items-center justify-between gap-4 px-5 overflow-hidden ${
+          className={`relative z-10 flex-1 mx-2.5 h-[68px] flex items-center justify-between gap-4 px-5 overflow-hidden ${
             compact ? '' : 'cr-anim-lw-card'
           }`}
           style={silverCardStyle}
@@ -511,64 +551,67 @@ function IsplScoreboardBarInner({
               className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[160px] pointer-events-none"
               style={{
                 background:
-                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.58) 50%, rgba(255,255,255,0) 100%)',
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.55) 50%, rgba(255,255,255,0) 100%)',
               }}
               aria-hidden="true"
             />
           )}
-          <span className="relative z-10 px-3 py-1 rounded-md bg-[#27272A] text-white font-black uppercase text-[11px] tracking-widest shrink-0">
+          <span className="relative z-10 px-3 py-1 rounded bg-[#27272A] text-white font-black uppercase text-[13px] tracking-wider shrink-0">
             {activeBanner.badge}
           </span>
           <div className="relative z-10 min-w-0 flex-1 text-center">
-            <p className="font-black uppercase text-[#0F172A] text-xl leading-none truncate tracking-tight">
+            <p className="font-black uppercase text-[#09090B] text-[24px] leading-none truncate tracking-tight">
               {activeBanner.headline}
             </p>
             {activeBanner.subline && (
-              <p className="text-[11px] font-bold uppercase text-[#334155] truncate mt-1 tracking-wider">
+              <p className="text-[13px] font-bold uppercase text-[#334155] truncate mt-0.5 tracking-wide">
                 {activeBanner.subline}
               </p>
             )}
           </div>
-          <span className="relative z-10 text-[11px] font-black uppercase tracking-widest text-[#334155] shrink-0">
+          <span className="relative z-10 text-[13px] font-black uppercase tracking-widest text-[#334155] shrink-0">
             ISPL
           </span>
         </div>
       ) : (
-        <>
-          {/* Team Name + Score & Overs */}
-          <div className="relative z-10 flex items-center justify-between gap-3 w-[238px] shrink-0 px-1.5">
+        <div className="relative z-10 flex-1 min-w-0 flex items-center justify-between h-full pl-2.5 pr-2">
+          {/* Team Name + Score & Overs Zone (~236px) */}
+          <div className="flex items-center justify-between gap-2 w-[238px] shrink-0 pr-2">
             <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center">
               <span
-                className="font-black uppercase text-white leading-tight truncate w-full tracking-tight"
-                style={{ fontSize: displayTeamLabel.length > 12 ? 15 : 18 }}
+                className="font-black uppercase text-white leading-none truncate w-full tracking-wide"
+                style={{ fontSize: displayTeamLabel.length > 11 ? 18 : 22 }}
               >
                 {displayTeamLabel}
               </span>
-              <span className="mt-0.5 w-3 h-[3px] rounded-full bg-white/85" aria-hidden="true" />
+              <span
+                className="mt-1.5 w-2.5 h-[3px] bg-white"
+                aria-hidden="true"
+              />
             </div>
 
-            <div className="flex flex-col items-center justify-center shrink-0 tabular-nums leading-none">
-              <span className="font-black text-white text-[31px] tracking-tight">
+            <div className="flex flex-col items-center justify-center shrink-0 tabular-nums leading-none min-w-[92px]">
+              <span className="font-black text-white text-[36px] tracking-tight leading-none">
                 {compact ? (
                   `${runs}-${wickets}`
                 ) : (
                   <RollingScoreText value={`${runs}-${wickets}`} />
                 )}
               </span>
-              <span className="font-extrabold text-white/95 text-[16px] mt-1 tracking-wide">
+              <span className="font-bold text-white text-[18px] mt-0.5 leading-none">
                 {compact ? oversText : <RollingScoreText value={oversText} />}
               </span>
             </div>
           </div>
 
-          {/* Batter 1 Metallic Silver Card */}
+          {/* Batter 1 Silver Card (191px × 69px) */}
           <div
-            className="relative z-10 flex items-center gap-1.5 rounded-[9px] h-[60px] w-[198px] shrink-0 pr-2.5 overflow-visible"
+            className="relative flex items-center h-[69px] w-[191px] shrink-0 pr-3 overflow-visible"
             style={silverCardStyle}
           >
             {!compact && (
               <div
-                className="absolute inset-0 rounded-[7px] overflow-hidden pointer-events-none"
+                className="absolute inset-0 rounded-[6px] overflow-hidden pointer-events-none"
                 aria-hidden="true"
               >
                 <div
@@ -576,12 +619,12 @@ function IsplScoreboardBarInner({
                   style={{
                     animationDelay: '0.2s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.62) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
             )}
-            <IsplPlayerAvatar
+            <IsplPlayerPortrait
               name={batter1Name}
               photoUrl={batter1Photo}
               showPlayerPhoto={showPlayerPhoto}
@@ -589,29 +632,32 @@ function IsplScoreboardBarInner({
             <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center items-end text-right leading-none">
               <div className="flex items-center justify-end gap-1 max-w-full">
                 {strikerIndex === 1 && <CricketBatIcon />}
-                <span className="font-black uppercase text-[#0F172A] text-[15px] truncate tracking-tight">
+                <span className="font-black uppercase text-[#09090B] text-[18px] truncate tracking-tight leading-none">
                   {batter1Name || 'BATTER 1'}
                 </span>
               </div>
-              <div className="flex items-baseline justify-end gap-1.5 mt-1 tabular-nums">
-                <span className="font-black text-[#09090B] text-[25px] leading-none">
+              <div className="flex items-baseline justify-end gap-1.5 mt-1.5 tabular-nums">
+                <span className="font-bold text-[#09090B] text-[30px] leading-none">
                   {compact ? batter1Runs : <RollingScoreText value={String(batter1Runs)} />}
                 </span>
-                <span className="font-bold text-[#1E293B] text-[15px] leading-none">
+                <span className="font-semibold text-[#111827] text-[17px] leading-none">
                   {batter1Balls}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Batter 2 Metallic Silver Card */}
+          {/* 13px Dark Gap matching PNG */}
+          <div className="w-[12px] shrink-0" aria-hidden="true" />
+
+          {/* Batter 2 Silver Card (202px × 69px) */}
           <div
-            className="relative z-10 flex items-center gap-1.5 rounded-[9px] h-[60px] w-[198px] shrink-0 pr-2.5 overflow-visible"
+            className="relative flex items-center h-[69px] w-[202px] shrink-0 pr-3 overflow-visible"
             style={silverCardStyle}
           >
             {!compact && (
               <div
-                className="absolute inset-0 rounded-[7px] overflow-hidden pointer-events-none"
+                className="absolute inset-0 rounded-[6px] overflow-hidden pointer-events-none"
                 aria-hidden="true"
               >
                 <div
@@ -619,12 +665,12 @@ function IsplScoreboardBarInner({
                   style={{
                     animationDelay: '1.1s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.62) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
             )}
-            <IsplPlayerAvatar
+            <IsplPlayerPortrait
               name={batter2Name}
               photoUrl={batter2Photo}
               showPlayerPhoto={showPlayerPhoto}
@@ -632,23 +678,23 @@ function IsplScoreboardBarInner({
             <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center items-end text-right leading-none">
               <div className="flex items-center justify-end gap-1 max-w-full">
                 {strikerIndex === 2 && <CricketBatIcon />}
-                <span className="font-black uppercase text-[#0F172A] text-[15px] truncate tracking-tight">
+                <span className="font-black uppercase text-[#09090B] text-[18px] truncate tracking-tight leading-none">
                   {batter2Name || 'BATTER 2'}
                 </span>
               </div>
-              <div className="flex items-baseline justify-end gap-1.5 mt-1 tabular-nums">
-                <span className="font-black text-[#09090B] text-[25px] leading-none">
+              <div className="flex items-baseline justify-end gap-1.5 mt-1.5 tabular-nums">
+                <span className="font-bold text-[#09090B] text-[30px] leading-none">
                   {compact ? batter2Runs : <RollingScoreText value={String(batter2Runs)} />}
                 </span>
-                <span className="font-bold text-[#1E293B] text-[15px] leading-none">
+                <span className="font-semibold text-[#111827] text-[17px] leading-none">
                   {batter2Balls}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Center CRR / RR / TARGET / MATCH Dark Pill */}
-          <div className="relative z-10 w-[108px] shrink-0 overflow-hidden flex flex-col items-center justify-center text-center leading-none tabular-nums h-[50px]">
+          {/* Center CRR / RR / TARGET Dark Zone (125px) */}
+          <div className="w-[125px] shrink-0 overflow-hidden flex flex-col items-center justify-center text-center leading-none tabular-nums h-[54px] px-1">
             <div
               key={`ispl-rate-${activeRate.label}-${activeRate.value}`}
               className={`flex flex-col items-center justify-center w-full ${
@@ -656,97 +702,96 @@ function IsplScoreboardBarInner({
               }`}
             >
               <span
-                className="font-black uppercase text-white tracking-wide truncate max-w-full px-0.5"
-                style={{ fontSize: activeRate.label.length > 7 ? 12 : 17 }}
+                className="font-black uppercase text-white tracking-wide truncate max-w-full leading-none"
+                style={{ fontSize: activeRate.label.length > 7 ? 14 : 21 }}
               >
                 {activeRate.label}
               </span>
               <span
-                className="font-black text-white mt-1 tracking-wider truncate max-w-full px-0.5"
-                style={{ fontSize: activeRate.value.length > 8 ? 11 : 16 }}
+                className="font-bold text-white mt-1 tracking-wide truncate max-w-full leading-none"
+                style={{ fontSize: activeRate.value.length > 8 ? 13 : 19 }}
               >
                 {activeRate.value}
               </span>
             </div>
           </div>
 
-          {/* Bowler Metallic Silver Card OR Bottom Need Block */}
+          {/* Bowler Silver Card (343px × 69px) OR Bottom Need Block */}
           <div
-            className="relative z-10 flex-1 min-w-0 flex items-center gap-2 rounded-[9px] h-[60px] pr-2.5 overflow-visible"
+            className="relative flex-1 min-w-0 max-w-[348px] flex items-center h-[69px] pr-2.5 overflow-visible"
             style={silverCardStyle}
           >
             {!compact && (
               <div
-                className="absolute inset-0 rounded-[7px] overflow-hidden pointer-events-none"
+                className="absolute inset-0 rounded-[6px] overflow-hidden pointer-events-none"
                 aria-hidden="true"
               >
                 <div
-                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[110px]"
+                  className="ispl-anim-card-sheen absolute inset-y-[-10%] w-[115px]"
                   style={{
                     animationDelay: '2.0s',
                     background:
-                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0) 100%)',
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.58) 50%, rgba(255,255,255,0) 100%)',
                   }}
                 />
               </div>
             )}
             {bottomNeed ? (
               <div className="relative z-10 w-full h-full flex items-center justify-center gap-4 px-3 tabular-nums text-[#09090B]">
-                <span className="font-black text-3xl leading-none">{bottomNeed.runsValue}</span>
-                <div className="h-9 w-[1.5px] bg-[#475569]/50" aria-hidden="true" />
+                <span className="font-black text-[34px] leading-none">{bottomNeed.runsValue}</span>
+                <div className="h-9 w-[1.5px] bg-[#52525B]/50" aria-hidden="true" />
                 <div className="flex flex-col items-center leading-tight">
-                  <span className="font-black text-[11px] uppercase">{bottomNeed.middleTop}</span>
-                  <span className="font-black text-[11px] uppercase">{bottomNeed.middleBottom}</span>
+                  <span className="font-black text-[12px] uppercase">{bottomNeed.middleTop}</span>
+                  <span className="font-black text-[12px] uppercase">{bottomNeed.middleBottom}</span>
                 </div>
-                <div className="h-9 w-[1.5px] bg-[#475569]/50" aria-hidden="true" />
-                <span className="font-black text-3xl leading-none">{bottomNeed.ballsValue}</span>
-                <span className="font-black text-xs uppercase tracking-wider text-[#334155]">
+                <div className="h-9 w-[1.5px] bg-[#52525B]/50" aria-hidden="true" />
+                <span className="font-black text-[34px] leading-none">{bottomNeed.ballsValue}</span>
+                <span className="font-black text-[13px] uppercase tracking-wider text-[#334155]">
                   {bottomNeed.rightLabel}
                 </span>
               </div>
             ) : (
               <>
-                <IsplPlayerAvatar
+                <IsplPlayerPortrait
                   name={bowlerName}
                   photoUrl={bowlerPhoto}
                   showPlayerPhoto={showPlayerPhoto}
                 />
-                <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center gap-1">
+                <div className="relative z-10 min-w-0 flex-1 flex flex-col justify-center gap-1 pl-1">
                   {/* Top Row: Red Ball + Bowler Name + Figures + Overs */}
                   <div className="flex items-center justify-between gap-2 leading-none">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <CricketBallIcon />
-                      <span className="font-black uppercase text-[#0F172A] text-[15px] truncate tracking-tight">
+                      <span className="font-black uppercase text-[#09090B] text-[17px] truncate tracking-tight leading-none">
                         {bowlerName || 'BOWLER'}
                       </span>
                     </div>
                     <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
-                      <span className="font-black text-[#09090B] text-[19px]">
+                      <span className="font-bold text-[#09090B] text-[24px] leading-none">
                         {bowlerFigs || '0-0'}
                       </span>
-                      <span className="font-bold text-[#1E293B] text-[14px]">
-                        {bowlerOvers || '0.0'}
+                      <span className="font-semibold text-[#111827] text-[16px] leading-none">
+                        {bowlerOvers || '0'}
                       </span>
                     </div>
                   </div>
 
-                  {/* Bottom Row: 6 Rounded-Square Ball Slots */}
-                  <div className="flex items-center gap-1.5 overflow-hidden">
+                  {/* Bottom Row: 6 Flat #B9B9B9 Rounded-Square Ball Slots (28×28px) */}
+                  <div className="flex items-center gap-[5px] overflow-hidden pt-0.5">
                     {recentBalls.map((b, idx) => {
                       const style = getBallStyle(b);
                       const isNewest = !compact && idx === recentBalls.length - 1;
                       return (
                         <span
                           key={b.id}
-                          className={`inline-flex items-center justify-center rounded-[5px] font-black text-[11px] leading-none shrink-0 tabular-nums ${
+                          className={`inline-flex items-center justify-center rounded-[4px] font-black text-[12px] leading-none shrink-0 tabular-nums ${
                             isNewest ? 'ispl-anim-ball-pop' : ''
                           }`}
                           style={{
-                            width: recentBalls.length > 6 ? 24 : 29,
-                            height: 24,
+                            width: recentBalls.length > 6 ? 24 : 28,
+                            height: 28,
                             background: style.bg,
                             color: style.color,
-                            border: `1px solid ${style.border}`,
                           }}
                         >
                           {b.label}
@@ -756,12 +801,11 @@ function IsplScoreboardBarInner({
                     {Array.from({ length: emptySlotCount }).map((_, idx) => (
                       <span
                         key={`empty-${idx}`}
-                        className="inline-block rounded-[5px] shrink-0"
+                        className="inline-block rounded-[4px] shrink-0"
                         style={{
-                          width: 29,
-                          height: 24,
-                          background: 'rgba(130, 136, 144, 0.58)',
-                          border: '1px solid rgba(100, 108, 118, 0.42)',
+                          width: 28,
+                          height: 28,
+                          background: '#B9B9B9',
                         }}
                         aria-hidden="true"
                       />
@@ -771,10 +815,10 @@ function IsplScoreboardBarInner({
               </>
             )}
           </div>
-        </>
+        </div>
       )}
 
-      {/* Right Circular Team Logo Ring */}
+      {/* Right Circular Team Logo Ring (70px, #000000 fill, 1.5px crisp white border) */}
       <IsplTeamEmblem
         code={bowlTeamCode}
         name={bowlTeamName}
@@ -787,7 +831,7 @@ function IsplScoreboardBarInner({
       {eventPreset && (
         <div
           key={`ispl-event-${activeEvent?.id ?? eventPreset.label}`}
-          className={`absolute inset-0 z-30 rounded-[12px] overflow-hidden flex items-center justify-between gap-4 px-5 ${
+          className={`absolute inset-0 z-30 rounded-[9px] overflow-hidden flex items-center justify-between gap-4 px-4 ${
             compact ? 'cr-anim-curtain-instant' : 'cr-anim-curtain'
           }`}
           style={{ background: eventPreset.bg }}

@@ -1448,7 +1448,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (!match || !activeInn) {
       if (useIsplProPatti) {
         return (
-          <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
+          <div className="absolute bottom-3 inset-x-2 pointer-events-none">
             <IsplScoreboardBar
               batTeamName="TEAM A"
               batTeamCode="TMA"
@@ -2281,7 +2281,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : undefined;
 
       return (
-        <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
+        <div className="absolute bottom-3 inset-x-2 pointer-events-none">
           <IsplScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
