@@ -41,6 +41,7 @@ import {
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { IsplScoreboardBar } from './IsplScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -48,6 +49,7 @@ import {
 
 import {
   formatThemeRemainingTime,
+  hasIsplThemeAccess,
   THEME_DURATION_OPTIONS,
   type ThemeUnlockDays,
   type ThemeUnlockRecord,
@@ -935,20 +937,27 @@ export function SidebarToolsViews({
     );
   }
 
-  // ================= 4. THEME SETUP (LIGHTNING FREE · CARBON RED PRO ₹1/DAY) =================
+  // ================= 4. THEME SETUP (LIGHTNING FREE · CARBON RED PRO ₹1/DAY · ISPL COMING SOON) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
     const isCarbonRedUnlocked = isThemeUnlocked ? isThemeUnlocked('carbon-red-pro') : false;
     const carbonRedEntry = getThemeUnlockEntry ? getThemeUnlockEntry('carbon-red-pro') : null;
+    const resolvedThemeUserId = themeUnlockUserId || roomUserId || state.uid;
+    const hasIsplAccess =
+      hasIsplThemeAccess(themeUnlockUserId) ||
+      hasIsplThemeAccess(roomUserId) ||
+      hasIsplThemeAccess(state.uid);
     const effectiveActiveThemeId: OverlayThemeId =
-      state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked
+      (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
+      (state.user.userTheme === 'ispl-pro' && !hasIsplAccess)
         ? 'lightning-pro'
         : state.user.userTheme;
     const activePalette = getThemePalette(effectiveActiveThemeId, customColors);
-    const unlockedCount = BROADCAST_THEMES.filter((t) =>
-      t.id === 'carbon-red-pro' ? isCarbonRedUnlocked : true
-    ).length;
-    const resolvedThemeUserId = themeUnlockUserId || roomUserId || state.uid;
+    const unlockedCount = BROADCAST_THEMES.filter((t) => {
+      if (t.id === 'carbon-red-pro') return isCarbonRedUnlocked;
+      if (t.id === 'ispl-pro') return hasIsplAccess;
+      return true;
+    }).length;
     const safeRefreshUnlocks =
       refreshThemeUnlocks ?? (async () => ({}) as UserUnlockedThemesMap);
 
@@ -956,6 +965,10 @@ export function SidebarToolsViews({
       if (themeId === 'carbon-red-pro' && !isCarbonRedUnlocked) {
         setCarbonQrOpen(true);
         onToast('Unlock Carbon Red Pro for ₹1/day to apply it live.');
+        return;
+      }
+      if (themeId === 'ispl-pro' && !hasIsplAccess) {
+        onToast('ISPL Theme is Coming Soon (Early Access only).');
         return;
       }
       updateState((prev) => ({
@@ -1011,7 +1024,9 @@ export function SidebarToolsViews({
                   <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
                   <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
                   <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                  <span className="text-[#FBBF24] font-bold">₹1 / Day</span> — instant auto-unlock via UPI QR.
+                  <span className="text-[#FBBF24] font-bold">₹1 / Day</span> — instant auto-unlock via UPI QR.{' '}
+                  <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
+                  <span className="text-sky-300 font-bold">Coming Soon</span>.
                 </p>
               </div>
             </div>
@@ -1042,20 +1057,27 @@ export function SidebarToolsViews({
           {BROADCAST_THEMES.map((theme) => {
             const isLightningPro = theme.id === 'lightning-pro';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
-            const isLocked = isCarbonRedPro && !isCarbonRedUnlocked;
+            const isIsplPro = theme.id === 'ispl-pro';
+            const isLocked =
+              (isCarbonRedPro && !isCarbonRedUnlocked) ||
+              (isIsplPro && !hasIsplAccess);
             const isAppliedLive = !isLocked && effectiveActiveThemeId === theme.id;
 
             return (
               <div
                 key={theme.id}
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isCarbonRedPro
+                  isIsplPro
                     ? isAppliedLive
-                      ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
-                      : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
-                    : isAppliedLive
-                      ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
-                      : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
+                      ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
+                      : 'bg-[#121316] border-zinc-500/55 hover:border-zinc-300/80 shadow-[0_12px_36px_rgba(0,0,0,0.62)]'
+                    : isCarbonRedPro
+                      ? isAppliedLive
+                        ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
+                        : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                      : isAppliedLive
+                        ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
+                        : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
                 }`}
               >
                 {isCarbonRedPro && (
@@ -1067,19 +1089,36 @@ export function SidebarToolsViews({
                     }}
                   />
                 )}
+                {isIsplPro && (
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #3F3F46 0%, #E4E4E7 50%, #3F3F46 100%)',
+                    }}
+                  />
+                )}
 
                 {/* Top Metadata Strip */}
                 <div
                   className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
-                    isCarbonRedPro
-                      ? 'bg-[#111116] border-red-900/50'
-                      : 'bg-[#050E36] border-[#3B82F6]/25'
+                    isIsplPro
+                      ? 'bg-[#1B1C20] border-zinc-600/45'
+                      : isCarbonRedPro
+                        ? 'bg-[#111116] border-red-900/50'
+                        : 'bg-[#050E36] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isLocked ? 'bg-amber-400' : 'bg-emerald-400'
+                        isIsplPro
+                          ? isLocked
+                            ? 'bg-sky-400'
+                            : 'bg-emerald-400'
+                          : isLocked
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-400'
                       }`}
                     />
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
@@ -1091,7 +1130,29 @@ export function SidebarToolsViews({
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    {isCarbonRedPro ? (
+                    {isIsplPro ? (
+                      hasIsplAccess ? (
+                        <>
+                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
+                            Early Access
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            Unlocked
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
+                            Coming Soon
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
+                            <Lock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                            Locked
+                          </span>
+                        </>
+                      )
+                    ) : isCarbonRedPro ? (
                       <>
                         <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
                           ₹1 / Day
@@ -1127,12 +1188,45 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isLightningPro
-                      ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                      : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
+                    background: isIsplPro
+                      ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
+                      : isLightningPro
+                        ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
+                        : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isLightningPro ? (
+                  {isIsplPro ? (
+                    <IsplScoreboardBar
+                      batTeamName="TEAM A"
+                      batTeamCode="TMA"
+                      bowlTeamName="TEAM B"
+                      bowlTeamCode="TMB"
+                      runs={26}
+                      wickets={1}
+                      oversText="0.5"
+                      maxOvers={10}
+                      inningsNumber={1}
+                      crr="5.20"
+                      batter1Name="BATTER 1"
+                      batter1Runs={11}
+                      batter1Balls={8}
+                      batter2Name="BATTER 2"
+                      batter2Runs={15}
+                      batter2Balls={6}
+                      strikerIndex={2}
+                      bowlerName="BOWLER"
+                      bowlerFigs="1-26"
+                      bowlerOvers="0.5"
+                      balls={[
+                        { id: 'ispl-1', label: '1' },
+                        { id: 'ispl-2', label: '4', isBoundary4: true },
+                        { id: 'ispl-3', label: 'W', isWicket: true },
+                        { id: 'ispl-4', label: '1' },
+                      ]}
+                      tickerTitle="ISPL LIVE"
+                      compact
+                    />
+                  ) : isLightningPro ? (
                     <LightningProScoreboardBar
                       batTeamName="MAMDAPURWADI"
                       batTeamCode="MDPW"
@@ -1204,14 +1298,26 @@ export function SidebarToolsViews({
                 {/* Action Bar */}
                 <div
                   className={`p-4 border-t ${
-                    isCarbonRedPro
-                      ? 'bg-[#111116] border-red-900/50'
-                      : 'bg-[#071240] border-[#3B82F6]/25'
+                    isIsplPro
+                      ? 'bg-[#1B1C20] border-zinc-600/45'
+                      : isCarbonRedPro
+                        ? 'bg-[#111116] border-red-900/50'
+                        : 'bg-[#071240] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
-                      {isCarbonRedPro && isLocked ? (
+                      {isIsplPro && !hasIsplAccess ? (
+                        <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
+                          <Lock className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
+                          <span>Coming Soon · Public release opening shortly</span>
+                        </p>
+                      ) : isIsplPro && hasIsplAccess ? (
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>Early Access Enabled · Ready for Live Broadcast</span>
+                        </p>
+                      ) : isCarbonRedPro && isLocked ? (
                         <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
                           <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
                           <span>Unlock Black Scoreboard · ₹1 / Day via UPI QR</span>
@@ -1250,7 +1356,16 @@ export function SidebarToolsViews({
                         </div>
                       )}
 
-                      {isCarbonRedPro && isLocked ? (
+                      {isIsplPro && !hasIsplAccess ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 bg-zinc-700/70 text-zinc-200 border border-zinc-500/55 cursor-not-allowed opacity-90"
+                        >
+                          <Lock className="w-4 h-4" aria-hidden="true" />
+                          <span>Coming Soon</span>
+                        </button>
+                      ) : isCarbonRedPro && isLocked ? (
                         <button
                           type="button"
                           onClick={() => setCarbonQrOpen(true)}
@@ -1276,9 +1391,11 @@ export function SidebarToolsViews({
                             className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
                               isAppliedLive
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                                : isCarbonRedPro
-                                  ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
-                                  : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
+                                : isIsplPro
+                                  ? 'bg-gradient-to-r from-zinc-200 via-white to-zinc-300 hover:from-white hover:to-zinc-200 text-zinc-950 border border-white/80 shadow-[0_6px_20px_rgba(255,255,255,0.22)]'
+                                  : isCarbonRedPro
+                                    ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
+                                    : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
                             }`}
                           >
                             {isAppliedLive ? (

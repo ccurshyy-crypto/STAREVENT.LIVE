@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
-import { useThemeQrUnlocks } from '../../lib/themeQrUnlock';
+import { hasIsplThemeAccess, useThemeQrUnlocks } from '../../lib/themeQrUnlock';
 import { SyncDebugHud } from '../SyncDebugHud';
 import { BroadcastOverlayCanvas } from './BroadcastOverlayCanvas';
 
@@ -60,6 +60,7 @@ export function StandaloneOverlayPage({
     canonicalRoomId || uid
   );
   const carbonRedUnlocked = themeUnlockLoading ? false : isThemeActive('carbon-red-pro');
+  const isplUnlocked = hasIsplThemeAccess(canonicalRoomId || uid);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -152,6 +153,7 @@ export function StandaloneOverlayPage({
           matchId={resolvedMatchId}
           bgMode={bgMode}
           carbonRedUnlocked={carbonRedUnlocked}
+          isplUnlocked={isplUnlocked}
         />
       </div>
       <SyncDebugHud

@@ -13,6 +13,16 @@ export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
 ]);
 
+export const ISPL_THEME_ID = 'ispl-pro' as const;
+export const ISPL_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
+  'STAREVENTLIVE2652',
+  'TENNISCRICKETIN',
+]);
+
+export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
+  return ISPL_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+}
+
 export function isAdminGrantedAuctionUser(userId: string | null | undefined): boolean {
   return ADMIN_GRANTED_AUCTION_IDS.has(normalizeThemeUnlockUserId(userId));
 }
@@ -110,6 +120,7 @@ const VALID_THEME_IDS: ReadonlySet<string> = new Set([
   'star-navy-orange',
   'carbon-red-pro',
   'royal-hex-pro',
+  'ispl-pro',
   AUCTION_UNLOCK_THEME_ID,
 ]);
 

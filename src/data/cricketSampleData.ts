@@ -713,6 +713,7 @@ export interface ScoreboardBarStyle {
   isStarNavyOrange?: boolean;
   isCarbonRedPro?: boolean;
   isRoyalHexPro?: boolean;
+  isIsplPro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -915,11 +916,43 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isRoyalHexPro: true,
     },
   },
+  // ================= ISPL DARK CHARCOAL & METALLIC SILVER BROADCAST PATTI =================
+  {
+    id: 'ispl-pro',
+    name: 'ISPL',
+    subtitle: 'Coming Soon · Dark Charcoal Capsule, Metallic Silver Player Cards & 6-Ball Slot Strip',
+    primary: '#3F4043',
+    secondary: '#CBD5E1',
+    accent: '#FFFFFF',
+    surface: '#1F2023',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 6,
+      outerBorder: '#FFFFFF',
+      outerGlow: 'rgba(203, 213, 225, 0.35)',
+      leftBadgeBg: 'linear-gradient(180deg, #27272A, #09090B)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(180deg, #E7EBEF, #B2BAC4)',
+      batterPanelText: '#0F172A',
+      scorePillBg: '#3F4043',
+      scorePillText: '#FFFFFF',
+      scorePillBorder: '#FFFFFF',
+      bowlerPanelBg: 'linear-gradient(180deg, #E7EBEF, #B2BAC4)',
+      bowlerPanelText: '#0F172A',
+      rightBadgeBg: 'linear-gradient(180deg, #27272A, #09090B)',
+      rightBadgeText: '#FFFFFF',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isIsplPro: true,
+    },
+  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   ALL_BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'ispl-pro')!,
 ];
 
 export function getThemePalette(
