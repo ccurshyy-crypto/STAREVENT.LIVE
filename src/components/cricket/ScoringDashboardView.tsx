@@ -2170,12 +2170,8 @@ export function ScoringDashboardView({
 
   const allMatchPlayers = useMemo(() => {
     const list: Array<{ player: Player; teamShort: string }> = [];
-    (Array.isArray(team1?.players) ? team1.players : []).forEach((p) =>
-      list.push({ player: p, teamShort: team1!.shortName })
-    );
-    (Array.isArray(team2?.players) ? team2.players : []).forEach((p) =>
-      list.push({ player: p, teamShort: team2!.shortName })
-    );
+    team1?.players.forEach((p) => list.push({ player: p, teamShort: team1.shortName }));
+    team2?.players.forEach((p) => list.push({ player: p, teamShort: team2.shortName }));
     return list;
   }, [team1, team2]);
 

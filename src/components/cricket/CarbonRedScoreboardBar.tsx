@@ -613,23 +613,21 @@ function CarbonRedScoreboardBarInner({
         /* ================= BLACK & WHITE CUSTOM TOSS PNG BANNER (CARBON RED PRO ONLY) ================= */
         <div
           key={`cr-toss-png-${tossCenterText}`}
-          className={`absolute inset-x-0 bottom-0 z-20 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
+          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden cr-anim-lw-card"
           style={{
             height: TOSS_STRIP_HEIGHT,
             boxShadow: '0 8px 26px rgba(0, 0, 0, 0.55)',
           }}
         >
-          {/* Broadcast Entrance Wipe Sheen (live scoreboard only) */}
-          {!compact && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
-              }}
-            />
-          )}
+          {/* Broadcast Entrance Wipe Sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
+            }}
+          />
           {/* Original Uploaded 1920x1080 Black & White Halftone Toss Graphic cropped to strip y=976..1064 */}
           <img
             src={CARBON_RED_TOSS_BAR_IMAGE}
@@ -803,23 +801,21 @@ function CarbonRedScoreboardBarInner({
         /* ================= BLACK & WHITE CUSTOM WINNER PNG BANNER (CARBON RED PRO ONLY) ================= */
         <div
           key={`cr-winner-png-${winnerCenterText}`}
-          className={`absolute inset-x-0 bottom-0 z-20 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
+          className="absolute inset-x-0 bottom-0 z-20 overflow-hidden cr-anim-lw-card"
           style={{
             height: WINNER_STRIP_HEIGHT,
             boxShadow: '0 8px 26px rgba(0, 0, 0, 0.55)',
           }}
         >
-          {/* Broadcast Entrance Wipe Sheen (live scoreboard only) */}
-          {!compact && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
-              }}
-            />
-          )}
+          {/* Broadcast Entrance Wipe Sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
+            }}
+          />
           {/* Original Uploaded 5556x3125 Black & White Wavy Winner Graphic cropped to strip y=2768..3076 */}
           <img
             src={CARBON_RED_WINNER_BAR_IMAGE}
@@ -902,7 +898,7 @@ function CarbonRedScoreboardBarInner({
         /* ================= FULL-BAR PATI BANNER (VERSUS / TOURNAMENT / MESSAGE) ================= */
         <div
           key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
-          className={`absolute inset-0 z-20 flex items-center justify-between px-8 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
+          className="absolute inset-0 z-20 flex items-center justify-between px-8 overflow-hidden cr-anim-lw-card"
           style={{
             background:
               'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
@@ -910,17 +906,15 @@ function CarbonRedScoreboardBarInner({
             borderBottom: '3px solid #ef4444',
           }}
         >
-          {/* Broadcast Entrance Wipe Sheen (live scoreboard only) */}
-          {!compact && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
-              }}
-            />
-          )}
+          {/* Broadcast Entrance Wipe Sheen */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
+            }}
+          />
           <TeamCircleEmblem
             code={batTeamCode}
             name={activeBanner.leftTeamName || batTeamName}
@@ -1374,8 +1368,8 @@ function CarbonRedScoreboardBarInner({
         </div>
       )}
 
-      {/* Continuous Looping Broadcast Wipe Sheen across the Live Black & White Scoreboard Bar only (disabled on website previews) */}
-      {!compact && !eventPreset && !isCustomTossBanner && !isCustomWinnerBanner && (
+      {/* Continuous Looping Broadcast Wipe Sheen across the Black & White Scoreboard Bar */}
+      {!eventPreset && !isCustomTossBanner && !isCustomWinnerBanner && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"

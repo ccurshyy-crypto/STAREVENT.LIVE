@@ -189,7 +189,6 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
     fallbackBatId: string,
     fallbackBowlId: string
   ): InningsState => ({
-    ...(raw && typeof raw === 'object' ? raw : {}),
     battingTeamId: raw?.battingTeamId || fallbackBatId,
     bowlingTeamId: raw?.bowlingTeamId || fallbackBowlId,
     maxOvers: Math.max(1, Number(raw?.maxOvers) || Number(match.oversPerInnings) || 6),
@@ -1019,27 +1018,20 @@ export function computeBattingCard(
   battingTeam: Team | undefined
 ): BattingRowStats[] {
   const playerMap = new Map<string, string>();
-  const safePlayers = Array.isArray(battingTeam?.players) ? battingTeam.players : [];
-  safePlayers.forEach((p) => {
-    if (p?.id) playerMap.set(p.id, p.name);
-  });
-
-  const safeBattingOrder = Array.isArray(innings?.battingOrder) ? innings.battingOrder : [];
-  const safeBalls = Array.isArray(innings?.balls) ? innings.balls : [];
+  battingTeam?.players.forEach((p) => playerMap.set(p.id, p.name));
 
   const order: string[] = [];
   const pushUnique = (id: string) => {
     if (id && !order.includes(id)) order.push(id);
   };
 
-  safeBattingOrder.forEach(pushUnique);
-  safeBalls.forEach((b) => {
-    if (!b) return;
+  innings.battingOrder.forEach(pushUnique);
+  innings.balls.forEach((b) => {
     pushUnique(b.strikerId);
     pushUnique(b.nonStrikerId);
   });
-  pushUnique(innings?.strikerId || '');
-  pushUnique(innings?.nonStrikerId || '');
+  pushUnique(innings.strikerId);
+  pushUnique(innings.nonStrikerId);
 
   const statsMap = new Map<
     string,
@@ -1064,8 +1056,7 @@ export function computeBattingCard(
     })
   );
 
-  for (const b of safeBalls) {
-    if (!b) continue;
+  for (const b of innings.balls) {
     const rec = statsMap.get(b.strikerId);
     if (rec) {
       if (b.extraType !== 'WD' && b.extraType !== 'PENALTY') {
@@ -1120,21 +1111,14 @@ export function computeBowlingCard(
   bowlingTeam: Team | undefined
 ): BowlingRowStats[] {
   const playerMap = new Map<string, string>();
-  const safePlayers = Array.isArray(bowlingTeam?.players) ? bowlingTeam.players : [];
-  safePlayers.forEach((p) => {
-    if (p?.id) playerMap.set(p.id, p.name);
-  });
-
-  const safeBalls = Array.isArray(innings?.balls) ? innings.balls : [];
+  bowlingTeam?.players.forEach((p) => playerMap.set(p.id, p.name));
 
   const order: string[] = [];
   const pushUnique = (id: string) => {
     if (id && !order.includes(id)) order.push(id);
   };
-  safeBalls.forEach((b) => {
-    if (b) pushUnique(b.bowlerId);
-  });
-  pushUnique(innings?.bowlerId || '');
+  innings.balls.forEach((b) => pushUnique(b.bowlerId));
+  pushUnique(innings.bowlerId);
 
   const statsMap = new Map<
     string,
@@ -1159,8 +1143,7 @@ export function computeBowlingCard(
     })
   );
 
-  for (const b of safeBalls) {
-    if (!b) continue;
+  for (const b of innings.balls) {
     const rec = statsMap.get(b.bowlerId);
     if (!rec) continue;
     if (b.isLegal) rec.legalBalls += 1;
@@ -1233,9 +1216,7 @@ export function computeOversBreakdown(innings: InningsState): Array<{
   cumulativeWickets: number;
 }> {
   const byOver = new Map<number, BallEvent[]>();
-  const safeBalls = Array.isArray(innings?.balls) ? innings.balls : [];
-  for (const b of safeBalls) {
-    if (!b) continue;
+  for (const b of innings.balls) {
     const list = byOver.get(b.over) ?? [];
     list.push(b);
     byOver.set(b.over, list);
@@ -1277,12 +1258,7 @@ export function computePartnershipsList(
   isActive: boolean;
 }> {
   const playerMap = new Map<string, string>();
-  const safePlayers = Array.isArray(battingTeam?.players) ? battingTeam.players : [];
-  safePlayers.forEach((p) => {
-    if (p?.id) playerMap.set(p.id, p.name);
-  });
-  const safeOrder = Array.isArray(innings?.battingOrder) ? innings.battingOrder : [];
-  const safeBalls = Array.isArray(innings?.balls) ? innings.balls : [];
+  battingTeam?.players.forEach((p) => playerMap.set(p.id, p.name));
 
   const list: Array<{
     wicketNumber: number;
@@ -1296,11 +1272,10 @@ export function computePartnershipsList(
   let wicketIdx = 1;
   let runs = 0;
   let balls = 0;
-  let pairA = safeOrder[0] || innings?.strikerId || '';
-  let pairB = safeOrder[1] || innings?.nonStrikerId || '';
+  let pairA = innings.battingOrder[0] || innings.strikerId;
+  let pairB = innings.battingOrder[1] || innings.nonStrikerId;
 
-  for (const b of safeBalls) {
-    if (!b) continue;
+  for (const b of innings.balls) {
     if (!pairA) pairA = b.strikerId;
     if (!pairB) pairB = b.nonStrikerId;
     runs += b.totalRuns;
@@ -1323,7 +1298,7 @@ export function computePartnershipsList(
     }
   }
 
-  if (safeBalls.length > 0 || (innings?.strikerId && innings?.nonStrikerId)) {
+  if (innings.balls.length > 0 || (innings.strikerId && innings.nonStrikerId)) {
     list.push({
       wicketNumber: wicketIdx,
       batter1Name: playerMap.get(innings.strikerId) || 'Striker',
@@ -1639,10 +1614,8 @@ export function computeCurrentPartnership(innings: InningsState): {
   let balls = 0;
   let fours = 0;
   let sixes = 0;
-  const safeBalls = Array.isArray(innings?.balls) ? innings.balls : [];
-  for (let i = safeBalls.length - 1; i >= 0; i--) {
-    const b = safeBalls[i];
-    if (!b) continue;
+  for (let i = innings.balls.length - 1; i >= 0; i--) {
+    const b = innings.balls[i];
     if (b.isWicket && b.wicketType !== 'Retired Hurt') break;
     runs += b.totalRuns;
     if (b.isLegal) balls += 1;
