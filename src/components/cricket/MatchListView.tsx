@@ -1,7 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   ChevronDown,
   Clock,
   Coins,
@@ -904,32 +903,6 @@ export function MatchListView({
     commitCreateOrUpdateMatch(true);
   };
 
-  const handleMarkMatchCompleted = (matchId: string) => {
-    updateState((prev) => ({
-      ...prev,
-      matches: prev.matches.map((m) =>
-        m.id === matchId
-          ? reconcileMatchCompletion(
-              { ...m, matchCompletedConfirmed: true },
-              prev.teams,
-              { forceComplete: true, useNowForEndsAt: true }
-            )
-          : m
-      ),
-    }));
-    if (onFlushCloudSave) {
-      void onFlushCloudSave().then((res) => {
-        onToast(
-          res.ok
-            ? 'Match marked as Completed.'
-            : `Match marked as Completed locally — Sync error: ${res.error || 'Cloud save failed.'}`
-        );
-      });
-    } else {
-      onToast('Match marked as Completed.');
-    }
-  };
-
   const handleDeleteMatch = (id: string) => {
     updateState((prev) => {
       const nextMatches = prev.matches.filter((m) => m.id !== id);
@@ -956,8 +929,11 @@ export function MatchListView({
   const teamMap = new Map(state.teams.map((t) => [t.id, t]));
   const tourMap = new Map(state.tournaments.map((t) => [t.id, t]));
 
+  const fallbackTourId = activeTourId || state.tournaments[0]?.id || '';
   const filteredMatches = state.matches.filter((m) => {
-    if (!activeTourId || m.tournamentId !== activeTourId) return false;
+    if (fallbackTourId && m.tournamentId && m.tournamentId !== fallbackTourId) {
+      return false;
+    }
     const q = search.trim().toLowerCase();
     if (!q) return true;
     const t1 = teamMap.get(m.team1Id)?.name.toLowerCase() || '';
@@ -1080,7 +1056,6 @@ export function MatchListView({
               : isCompleted
                 ? finalResultText || 'Match Completed'
                 : 'Match is going on';
-            const canQuickComplete = !isCompleted && !isTourExpired;
             const isKnockoutPurple =
               isCompleted &&
               (m.stageBadge === 'FINAL' || m.stageBadge === 'SEMI FINAL');
@@ -1108,13 +1083,7 @@ export function MatchListView({
                 }`}
               >
                 {/* Row 1: Segmented Compact Header Strip + Edit + Delete */}
-                <div
-                  className={`grid items-stretch min-h-[38px] ${
-                    canQuickComplete
-                      ? 'grid-cols-[1fr_1fr_1fr_34px_34px_34px]'
-                      : 'grid-cols-[1fr_1fr_1fr_36px_36px]'
-                  }`}
-                >
+                <div className="grid items-stretch min-h-[38px] grid-cols-[1fr_1fr_1fr_36px_36px]">
                   <div
                     className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white border-r border-white/25 ${
                       isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
@@ -1136,19 +1105,6 @@ export function MatchListView({
                   >
                     <span className="truncate">{m.matchLabel}</span>
                   </div>
-
-                  {/* Quick Mark Completed Button (for unfinished matches) */}
-                  {canQuickComplete && (
-                    <button
-                      type="button"
-                      onClick={() => handleMarkMatchCompleted(m.id)}
-                      title={`Mark ${m.matchLabel} as Completed`}
-                      aria-label={`Mark ${m.matchLabel} as Completed`}
-                      className="flex items-center justify-center bg-[#16A34A] hover:bg-[#15803D] text-white transition-colors cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  )}
 
                   {/* Edit Button */}
                   <button

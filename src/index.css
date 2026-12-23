@@ -517,6 +517,38 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   will-change: transform, opacity;
 }
 
+@keyframes crScoreboardWipeLoop {
+  0% {
+    transform: translate3d(-115%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.55;
+  }
+  34% {
+    transform: translate3d(115%, 0, 0) skewX(-18deg);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translate3d(120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(120%, 0, 0) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.cr-anim-scoreboard-wipe-loop,
+.overlay-instant-render .cr-anim-scoreboard-wipe-loop {
+  animation-name: crScoreboardWipeLoop !important;
+  animation-duration: 3.6s !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
 .cr-anim-fs-shell,
 .overlay-instant-render .cr-anim-fs-shell {
   animation-name: crFullScreenShell !important;

@@ -88,7 +88,7 @@ function CarbonRedOverlayStage({
       className="absolute inset-0 z-20 flex items-center justify-center overflow-hidden pointer-events-none select-none"
     >
       <div
-        className="relative shrink-0 overflow-hidden"
+        className="relative shrink-0 overflow-hidden cr-anim-lw-card"
         style={{
           width: STAGE_WIDTH,
           height: STAGE_HEIGHT,
@@ -104,6 +104,15 @@ function CarbonRedOverlayStage({
           className="absolute inset-0 w-full h-full object-fill pointer-events-none select-none"
         />
         <div className="absolute inset-0 z-10">{children}</div>
+        {/* Broadcast Entrance Wipe Sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.75) 35%, rgba(255,255,255,0.85) 55%, transparent 100%)',
+          }}
+        />
       </div>
     </div>
   );
@@ -1349,7 +1358,7 @@ export function CarbonRedNeedCardOverlay({
         }}
       >
         <div
-          className="absolute left-1/2 -translate-x-1/2 overflow-hidden cr-anim-panel-enter"
+          className="absolute left-1/2 -translate-x-1/2 overflow-hidden cr-anim-lw-card"
           style={{
             bottom: 22,
             width: CARD_WIDTH,
@@ -1358,6 +1367,15 @@ export function CarbonRedNeedCardOverlay({
             boxShadow: '0 10px 30px rgba(0, 0, 0, 0.65)',
           }}
         >
+        {/* Broadcast Entrance Wipe Sheen */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+          style={{
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.85) 35%, rgba(255,255,255,0.9) 55%, transparent 100%)',
+          }}
+        />
         {/* Original Uploaded 5556x3125 Need Card Graphic cropped to exact card region */}
         <img
           src={NEED_CARD_BG}

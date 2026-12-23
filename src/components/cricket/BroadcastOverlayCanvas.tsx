@@ -555,14 +555,25 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }) => (
       <div className="absolute inset-0 flex items-center justify-center px-8 pb-24 pt-12 pointer-events-none">
         <div
-          className={`${wide ? 'w-full max-w-4xl' : 'w-full max-w-2xl'} rounded-2xl overflow-hidden shadow-2xl border-2 ${
+          key={useCarbonRedProPatti ? `cr-card-${title}` : undefined}
+          className={`relative ${wide ? 'w-full max-w-4xl' : 'w-full max-w-2xl'} rounded-2xl overflow-hidden shadow-2xl border-2 ${
             useTataIplPatti ? 'overlay-canvas-card' : ''
-          }`}
+          } ${useCarbonRedProPatti ? 'cr-anim-lw-card' : ''}`}
           style={{
             background: useTataIplPatti ? undefined : `${theme.surface}F2`,
             borderColor: useTataIplPatti ? '#FFE600' : theme.accent,
           }}
         >
+          {useCarbonRedProPatti && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.8) 35%, rgba(255,255,255,0.88) 55%, transparent 100%)',
+              }}
+            />
+          )}
           <div
             className={`relative overflow-hidden px-6 py-3.5 flex items-center justify-between gap-4 ${
               useTataIplPatti ? 'studio-strip-animated-bg border-b border-[#FFE600]/45' : ''
