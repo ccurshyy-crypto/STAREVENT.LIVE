@@ -15,10 +15,12 @@ import {
   encodeBasicAuthHeader as encodeThemeRzpBasicAuth,
   getCustomThemeFixedPriceInrEdge,
   getExpectedUnlockPricing,
+  getGoogleAccessTokenEdge,
   getUserThemeUnlocksEdge,
   isValidScoreboardThemeId,
   normalizeThemeUserId,
   parseAllowedUnlockDays,
+  parseServiceAccountFromEnv,
   saveUserThemeUnlockEdge,
   VALID_SCOREBOARD_THEMES,
   type CloudflareThemeEnv,
@@ -171,6 +173,281 @@ interface FirestoreAccessAccountDoc {
   isActive: boolean;
   passwordSalt: string;
   passwordHash: string;
+  workspaceUid?: string;
+  permissions?: string[];
+  expiresAtMs?: number | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+const ALLOWED_SERVER_ACCESS_PERMISSIONS = new Set<string>([
+  'scoreboard',
+  'overlay_control',
+  'scoring',
+  'match_setup',
+  'tournament_manage',
+]);
+
+function sanitizeAccessPermissions(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.length === 0) return ['scoreboard', 'overlay_control'];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && ALLOWED_SERVER_ACCESS_PERMISSIONS.has(item) && !out.includes(item)) {
+      out.push(item);
+      if (out.length >= 8) break;
+    }
+  }
+  return out.length > 0 ? out : ['scoreboard', 'overlay_control'];
+}
+
+function hashPasswordPbkdf2Sha256(password: string): { salt: string; hashHex: string } {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hashHex = crypto.pbkdf2Sync(password, salt, 100000, 32, 'sha256').toString('hex');
+  return { salt, hashHex };
+}
+
+function parseFirestoreAccessAccountFields(
+  fields: Record<string, {
+    stringValue?: string;
+    booleanValue?: boolean;
+    timestampValue?: string;
+    integerValue?: string;
+    arrayValue?: { values?: Array<{ stringValue?: string }> };
+    nullValue?: null;
+  }> | undefined,
+  fallbackId = ''
+): FirestoreAccessAccountDoc | null {
+  if (!fields) return null;
+  const rawAccessId =
+    typeof fields.accessId?.stringValue === 'string' ? fields.accessId.stringValue.trim() : fallbackId;
+  const accessId = rawAccessId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+  const label = typeof fields.label?.stringValue === 'string' ? fields.label.stringValue.trim() : '';
+  const isActive = fields.isActive?.booleanValue === true;
+  const passwordSalt =
+    typeof fields.passwordSalt?.stringValue === 'string' ? fields.passwordSalt.stringValue.trim() : '';
+  const passwordHash =
+    typeof fields.passwordHash?.stringValue === 'string' ? fields.passwordHash.stringValue.trim() : '';
+  if (!accessId || !passwordSalt || !passwordHash) return null;
+
+  const rawWs =
+    typeof fields.workspaceUid?.stringValue === 'string'
+      ? fields.workspaceUid.stringValue.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32)
+      : '';
+  const workspaceUid = rawWs.length >= 3 ? rawWs : accessId;
+
+  const permValues = Array.isArray(fields.permissions?.arrayValue?.values)
+    ? fields.permissions.arrayValue.values
+        .map((v) => v?.stringValue)
+        .filter((v): v is string => typeof v === 'string')
+    : null;
+  const permissions = sanitizeAccessPermissions(permValues);
+
+  let expiresAtMs: number | null = null;
+  if (typeof fields.expiresAt?.timestampValue === 'string') {
+    const ms = Date.parse(fields.expiresAt.timestampValue);
+    if (Number.isFinite(ms)) expiresAtMs = ms;
+  } else if (typeof fields.expiresAt?.integerValue === 'string') {
+    const ms = Number(fields.expiresAt.integerValue);
+    if (Number.isFinite(ms)) expiresAtMs = ms;
+  }
+
+  const createdAt =
+    typeof fields.createdAt?.timestampValue === 'string' ? fields.createdAt.timestampValue : undefined;
+  const updatedAt =
+    typeof fields.updatedAt?.timestampValue === 'string' ? fields.updatedAt.timestampValue : undefined;
+
+  return {
+    accessId,
+    label,
+    isActive,
+    passwordSalt,
+    passwordHash,
+    workspaceUid,
+    permissions,
+    expiresAtMs,
+    createdAt,
+    updatedAt,
+  };
+}
+
+function getServerFirestoreAccessEnv(): CloudflareThemeEnv {
+  const meta = getFirebaseAppletMeta();
+  return {
+    FIREBASE_SERVICE_ACCOUNT_JSON: process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim(),
+    FIREBASE_CLIENT_EMAIL: process.env.FIREBASE_CLIENT_EMAIL?.trim(),
+    FIREBASE_PRIVATE_KEY: process.env.FIREBASE_PRIVATE_KEY,
+    FIREBASE_PROJECT_ID: (process.env.FIREBASE_PROJECT_ID || meta?.projectId || '').trim(),
+    FIREBASE_DATABASE_ID: (process.env.FIREBASE_DATABASE_ID || meta?.firestoreDatabaseId || '(default)').trim(),
+    FIREBASE_DATABASE_URL: process.env.FIREBASE_DATABASE_URL?.trim(),
+    FIREBASE_DATABASE_AUTH_SECRET: process.env.FIREBASE_DATABASE_AUTH_SECRET?.trim(),
+  };
+}
+
+async function getServerFirestoreAdminAccess(): Promise<{
+  projectId: string;
+  databaseId: string;
+  accessToken: string;
+} | null> {
+  const meta = getFirebaseAppletMeta();
+  const env = getServerFirestoreAccessEnv();
+  const sa = parseServiceAccountFromEnv(env);
+  if (!sa) return null;
+  const projectId = (env.FIREBASE_PROJECT_ID || sa.project_id || meta?.projectId || '').trim();
+  const databaseId = (env.FIREBASE_DATABASE_ID || meta?.firestoreDatabaseId || '(default)').trim();
+  if (!projectId) return null;
+  const accessToken = await getGoogleAccessTokenEdge(sa);
+  if (!accessToken) return null;
+  return { projectId, databaseId, accessToken };
+}
+
+function serializeFirestoreAccessAccountToOverlayDTO(doc: FirestoreAccessAccountDoc) {
+  const nowIso = new Date().toISOString();
+  return {
+    loginId: doc.accessId,
+    assignedUser: doc.label || 'Authorized Operator',
+    uid: doc.workspaceUid || doc.accessId,
+    isActive: doc.isActive,
+    permissions: sanitizeAccessPermissions(doc.permissions),
+    expiresAtMs: typeof doc.expiresAtMs === 'number' ? doc.expiresAtMs : null,
+    createdAt: doc.createdAt || nowIso,
+    updatedAt: doc.updatedAt || doc.createdAt || nowIso,
+  };
+}
+
+async function listFirestoreAccessAccountsServer(): Promise<{
+  configured: boolean;
+  accounts: FirestoreAccessAccountDoc[];
+  error?: string;
+}> {
+  const admin = await getServerFirestoreAdminAccess();
+  if (!admin) return { configured: false, accounts: [] };
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    admin.projectId
+  )}/databases/${encodeURIComponent(admin.databaseId)}/documents/accessAccounts?pageSize=200`;
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${admin.accessToken}` },
+    });
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '');
+      return {
+        configured: true,
+        accounts: [],
+        error: `Firestore list failed (${resp.status})${txt ? `: ${txt.slice(0, 120)}` : ''}`,
+      };
+    }
+    const json = (await resp.json().catch(() => null)) as {
+      documents?: Array<{ name?: string; fields?: Record<string, unknown> }>;
+    } | null;
+    const list: FirestoreAccessAccountDoc[] = [];
+    for (const d of json?.documents || []) {
+      const docId = typeof d.name === 'string' ? d.name.split('/').pop() || '' : '';
+      const parsed = parseFirestoreAccessAccountFields(
+        d.fields as Parameters<typeof parseFirestoreAccessAccountFields>[0],
+        docId
+      );
+      if (parsed) list.push(parsed);
+    }
+    list.sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
+    return { configured: true, accounts: list };
+  } catch (err) {
+    return {
+      configured: true,
+      accounts: [],
+      error: err instanceof Error ? err.message : 'Failed to load accounts from Firestore.',
+    };
+  }
+}
+
+async function getFirestoreAccessAccountAdmin(
+  admin: { projectId: string; databaseId: string; accessToken: string },
+  cleanId: string
+): Promise<FirestoreAccessAccountDoc | null> {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    admin.projectId
+  )}/databases/${encodeURIComponent(admin.databaseId)}/documents/accessAccounts/${encodeURIComponent(cleanId)}`;
+  const resp = await fetch(url, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${admin.accessToken}` },
+  });
+  if (!resp.ok) return null;
+  const json = (await resp.json().catch(() => null)) as { fields?: Record<string, unknown> } | null;
+  return parseFirestoreAccessAccountFields(
+    json?.fields as Parameters<typeof parseFirestoreAccessAccountFields>[0],
+    cleanId
+  );
+}
+
+async function writeFirestoreAccessAccountAdmin(
+  admin: { projectId: string; databaseId: string; accessToken: string },
+  doc: FirestoreAccessAccountDoc,
+  createdByUid: string
+): Promise<{ ok: boolean; error?: string }> {
+  const nowIso = new Date().toISOString();
+  const createdAtIso = doc.createdAt || nowIso;
+  const updatedAtIso = nowIso;
+  const fields: Record<string, unknown> = {
+    accessId: { stringValue: doc.accessId },
+    label: { stringValue: (doc.label || 'Authorized Operator').slice(0, 80) },
+    isActive: { booleanValue: doc.isActive },
+    passwordSalt: { stringValue: doc.passwordSalt },
+    passwordHash: { stringValue: doc.passwordHash },
+    createdByUid: { stringValue: createdByUid },
+    workspaceUid: { stringValue: doc.workspaceUid || doc.accessId },
+    permissions: {
+      arrayValue: {
+        values: sanitizeAccessPermissions(doc.permissions).map((p) => ({ stringValue: p })),
+      },
+    },
+    expiresAt:
+      typeof doc.expiresAtMs === 'number' && Number.isFinite(doc.expiresAtMs)
+        ? { timestampValue: new Date(doc.expiresAtMs).toISOString() }
+        : { nullValue: null },
+    createdAt: { timestampValue: createdAtIso },
+    updatedAt: { timestampValue: updatedAtIso },
+  };
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    admin.projectId
+  )}/databases/${encodeURIComponent(admin.databaseId)}/documents/accessAccounts/${encodeURIComponent(doc.accessId)}`;
+  try {
+    const resp = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${admin.accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ fields }),
+    });
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '');
+      return { ok: false, error: `Firestore save failed (${resp.status})${txt ? `: ${txt.slice(0, 120)}` : ''}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Firestore write error.' };
+  }
+}
+
+async function deleteFirestoreAccessAccountAdmin(
+  admin: { projectId: string; databaseId: string; accessToken: string },
+  cleanId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    admin.projectId
+  )}/databases/${encodeURIComponent(admin.databaseId)}/documents/accessAccounts/${encodeURIComponent(cleanId)}`;
+  try {
+    const resp = await fetch(url, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${admin.accessToken}` },
+    });
+    if (!resp.ok && resp.status !== 404) {
+      return { ok: false, error: `Firestore delete failed (${resp.status}).` };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Firestore delete error.' };
+  }
 }
 
 // Server-side PBKDF2-SHA256 hashed access accounts (never plaintext passwords).
@@ -226,19 +503,12 @@ async function fetchFirestoreAccessAccount(
     const resp = await fetch(url, { method: 'GET' });
     if (!resp.ok) return null;
     const json = (await resp.json().catch(() => null)) as {
-      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+      fields?: Record<string, unknown>;
     } | null;
-    const f = json?.fields;
-    if (!f) return null;
-    const accessId = typeof f.accessId?.stringValue === 'string' ? f.accessId.stringValue.trim() : '';
-    const label = typeof f.label?.stringValue === 'string' ? f.label.stringValue.trim() : '';
-    const isActive = f.isActive?.booleanValue === true;
-    const passwordSalt =
-      typeof f.passwordSalt?.stringValue === 'string' ? f.passwordSalt.stringValue.trim() : '';
-    const passwordHash =
-      typeof f.passwordHash?.stringValue === 'string' ? f.passwordHash.stringValue.trim() : '';
-    if (!accessId || !passwordSalt || !passwordHash) return null;
-    return { accessId, label, isActive, passwordSalt, passwordHash };
+    return parseFirestoreAccessAccountFields(
+      json?.fields as Parameters<typeof parseFirestoreAccessAccountFields>[0],
+      cleanId
+    );
   } catch {
     return null;
   }
@@ -3511,24 +3781,47 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.get('/api/admin/overlay-accounts', requireOwnerAdmin, (_req, res) => {
-    ensureOverlayAccountsLoaded();
+  app.get('/api/admin/overlay-accounts', requireOwnerAdmin, async (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const fsResult = await listFirestoreAccessAccountsServer();
+    if (fsResult.configured) {
+      if (fsResult.error) {
+        res.status(502).json({
+          ok: false,
+          persistentStoreConfigured: true,
+          error: fsResult.error,
+        });
+        return;
+      }
+      res.json({
+        ok: true,
+        persistentStoreConfigured: true,
+        accounts: fsResult.accounts.map(serializeFirestoreAccessAccountToOverlayDTO),
+      });
+      return;
+    }
+
+    ensureOverlayAccountsLoaded();
     res.json({
       ok: true,
+      persistentStoreConfigured: false,
       accounts: Array.from(overlayAccounts.values()).map(serializeOverlayAccount),
     });
   });
 
-  app.post('/api/admin/overlay-accounts', requireOwnerAdmin, (req, res) => {
-    ensureOverlayAccountsLoaded();
+  app.post('/api/admin/overlay-accounts', requireOwnerAdmin, async (req, res) => {
     const loginId = sanitizeLoginId(req.body?.loginId);
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
     const assignedUser =
       typeof req.body?.assignedUser === 'string'
         ? req.body.assignedUser.trim().slice(0, 80)
         : '';
-    const uid = sanitizeLoginId(req.body?.uid || loginId);
+    const uid = sanitizeLoginId(req.body?.uid || loginId) || loginId;
+    const permissions = sanitizeAccessPermissions(req.body?.permissions);
+    const expiresAtMs =
+      typeof req.body?.expiresAtMs === 'number' && Number.isFinite(req.body.expiresAtMs)
+        ? req.body.expiresAtMs
+        : null;
 
     if (loginId.length < 3) {
       res.status(400).json({
@@ -3544,36 +3837,121 @@ export function createApiApp(): express.Express {
       });
       return;
     }
-    if (overlayAccounts.has(loginId)) {
+
+    const admin = await getServerFirestoreAdminAccess();
+    if (!admin) {
+      res.status(503).json({
+        ok: false,
+        code: 'PERSISTENT_DB_REQUIRED',
+        error:
+          'Connect your Owner Google account in the Admin Panel (or configure server Firebase service account credentials) so generated users are saved permanently to the database.',
+      });
+      return;
+    }
+
+    const existing = await getFirestoreAccessAccountAdmin(admin, loginId);
+    if (existing) {
       res.status(409).json({ ok: false, error: `Login ID "${loginId}" already exists.` });
       return;
     }
 
-    const { salt, hashHex } = hashPasswordScrypt(password);
+    const { salt, hashHex } = hashPasswordPbkdf2Sha256(password);
     const nowIso = new Date().toISOString();
-    const record: OverlayAccountRecord = {
-      loginId,
-      assignedUser: assignedUser || 'Authorized Operator',
-      uid,
-      salt,
-      hashHex,
+    const record: FirestoreAccessAccountDoc = {
+      accessId: loginId,
+      label: assignedUser || 'Authorized Operator',
+      workspaceUid: uid,
+      permissions,
+      expiresAtMs,
+      passwordSalt: salt,
+      passwordHash: hashHex,
       isActive: true,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    overlayAccounts.set(loginId, record);
-    persistOverlayAccountsToDisk();
+
+    const writeRes = await writeFirestoreAccessAccountAdmin(admin, record, 'owner_admin_server');
+    if (!writeRes.ok) {
+      res.status(502).json({
+        ok: false,
+        error: writeRes.error || 'Failed to save user account permanently to Firestore.',
+      });
+      return;
+    }
 
     res.setHeader('Cache-Control', 'no-store');
-    res.status(201).json({ ok: true, account: serializeOverlayAccount(record) });
+    res.status(201).json({
+      ok: true,
+      persisted: true,
+      account: serializeFirestoreAccessAccountToOverlayDTO(record),
+    });
   });
 
-  app.patch('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
-    ensureOverlayAccountsLoaded();
+  app.patch('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, async (req, res) => {
     const loginId = sanitizeLoginId(req.params.loginId);
+    const admin = await getServerFirestoreAdminAccess();
+    if (admin) {
+      const existingFs = await getFirestoreAccessAccountAdmin(admin, loginId);
+      if (!existingFs) {
+        res.status(404).json({ ok: false, error: 'Account not found in database.' });
+        return;
+      }
+      if (typeof req.body?.assignedUser === 'string') {
+        existingFs.label = req.body.assignedUser.trim().slice(0, 80) || existingFs.label;
+      }
+      if (typeof req.body?.uid === 'string' && sanitizeLoginId(req.body.uid).length >= 3) {
+        existingFs.workspaceUid = sanitizeLoginId(req.body.uid);
+      }
+      if (Array.isArray(req.body?.permissions)) {
+        existingFs.permissions = sanitizeAccessPermissions(req.body.permissions);
+      }
+      if (req.body?.expiresAtMs === null) {
+        existingFs.expiresAtMs = null;
+      } else if (typeof req.body?.expiresAtMs === 'number' && Number.isFinite(req.body.expiresAtMs)) {
+        existingFs.expiresAtMs = req.body.expiresAtMs;
+      }
+      if (typeof req.body?.isActive === 'boolean') {
+        existingFs.isActive = req.body.isActive;
+      }
+      if (typeof req.body?.newPassword === 'string' && req.body.newPassword.trim().length > 0) {
+        const nextPass = req.body.newPassword.trim();
+        if (nextPass.length < 4 || nextPass.length > 128) {
+          res.status(400).json({
+            ok: false,
+            error: 'New password must be between 4 and 128 characters.',
+          });
+          return;
+        }
+        const { salt, hashHex } = hashPasswordPbkdf2Sha256(nextPass);
+        existingFs.passwordSalt = salt;
+        existingFs.passwordHash = hashHex;
+      }
+      existingFs.updatedAt = new Date().toISOString();
+      const writeRes = await writeFirestoreAccessAccountAdmin(admin, existingFs, 'owner_admin_server');
+      if (!writeRes.ok) {
+        res.status(502).json({
+          ok: false,
+          error: writeRes.error || 'Failed to update account in database.',
+        });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        persisted: true,
+        account: serializeFirestoreAccessAccountToOverlayDTO(existingFs),
+      });
+      return;
+    }
+
+    ensureOverlayAccountsLoaded();
     const existing = overlayAccounts.get(loginId);
     if (!existing) {
-      res.status(404).json({ ok: false, error: 'Account not found.' });
+      res.status(503).json({
+        ok: false,
+        code: 'PERSISTENT_DB_REQUIRED',
+        error: 'Connect your Owner Google account in the Admin Panel to update accounts in Firebase.',
+      });
       return;
     }
 
@@ -3607,11 +3985,30 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, account: serializeOverlayAccount(existing) });
   });
 
-  app.delete('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, (req, res) => {
-    ensureOverlayAccountsLoaded();
+  app.delete('/api/admin/overlay-accounts/:loginId', requireOwnerAdmin, async (req, res) => {
     const loginId = sanitizeLoginId(req.params.loginId);
+    const admin = await getServerFirestoreAdminAccess();
+    if (admin) {
+      const delRes = await deleteFirestoreAccessAccountAdmin(admin, loginId);
+      if (!delRes.ok) {
+        res.status(502).json({
+          ok: false,
+          error: delRes.error || 'Failed to delete account from database.',
+        });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, persisted: true });
+      return;
+    }
+
+    ensureOverlayAccountsLoaded();
     if (!overlayAccounts.delete(loginId)) {
-      res.status(404).json({ ok: false, error: 'Account not found.' });
+      res.status(503).json({
+        ok: false,
+        code: 'PERSISTENT_DB_REQUIRED',
+        error: 'Connect your Owner Google account in the Admin Panel to delete accounts from Firebase.',
+      });
       return;
     }
     persistOverlayAccountsToDisk();
@@ -3998,7 +4395,7 @@ export function createApiApp(): express.Express {
     });
   });
 
-  app.post('/api/overlay-auth/login', (req, res) => {
+  app.post('/api/overlay-auth/login', async (req, res) => {
     const ip = getClientIp(req);
     if (isRateLimited(ip)) {
       res.status(429).json({ ok: false, error: 'Too many login attempts. Please wait.' });
@@ -4013,7 +4410,50 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    // 1. Check dedicated hashed overlay accounts first
+    // 1. Check persistent Firebase Firestore Access Accounts first
+    const firestoreAccount = await fetchFirestoreAccessAccount(loginId);
+    if (firestoreAccount) {
+      if (!verifyPbkdf2Sha256Password(password, firestoreAccount.passwordSalt, firestoreAccount.passwordHash)) {
+        res.status(401).json({ ok: false, error: 'Invalid Login ID or Password.' });
+        return;
+      }
+      if (!firestoreAccount.isActive) {
+        res.status(403).json({
+          ok: false,
+          error: 'This Scoreboard Overlay Control account has been deactivated.',
+        });
+        return;
+      }
+      if (
+        typeof firestoreAccount.expiresAtMs === 'number' &&
+        firestoreAccount.expiresAtMs <= Date.now()
+      ) {
+        res.status(403).json({
+          ok: false,
+          error: 'This Scoreboard Overlay Control account validity has expired.',
+        });
+        return;
+      }
+      resetRateLimit(ip);
+      const canonicalUid = sanitizeCustomerId(
+        firestoreAccount.workspaceUid || firestoreAccount.accessId
+      );
+      const token = issueSignedToken({
+        role: 'overlay_controller',
+        loginId: firestoreAccount.accessId,
+        assignedUser: firestoreAccount.label || canonicalUid,
+        uid: canonicalUid,
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        token,
+        account: serializeFirestoreAccessAccountToOverlayDTO(firestoreAccount),
+      });
+      return;
+    }
+
+    // 1.5. Legacy RAM overlay accounts fallback (if any exist)
     ensureOverlayAccountsLoaded();
     const account = overlayAccounts.get(loginId);
     if (account) {
@@ -4396,14 +4836,24 @@ export function createApiApp(): express.Express {
         res.status(403).json({ ok: false, error: 'This account is inactive.' });
         return;
       }
+      if (
+        typeof firestoreAccount.expiresAtMs === 'number' &&
+        firestoreAccount.expiresAtMs <= Date.now()
+      ) {
+        clearOwnerGateCookie(res);
+        res.status(403).json({ ok: false, error: 'This account validity has expired.' });
+        return;
+      }
 
       resetRateLimit(ip);
-      const canonicalUid = sanitizeCustomerId(firestoreAccount.accessId);
+      const canonicalUid = sanitizeCustomerId(
+        firestoreAccount.workspaceUid || firestoreAccount.accessId
+      );
       const label = firestoreAccount.label || canonicalUid;
       const token = issueSignedToken({
         role: 'customer_session',
         uid: canonicalUid,
-        loginId: canonicalUid,
+        loginId: firestoreAccount.accessId,
         assignedUser: label,
       });
       clearOwnerGateCookie(res);

@@ -280,7 +280,7 @@ function normalizePemPrivateKey(raw: string): string {
   return cleaned.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
 }
 
-function parseServiceAccountFromEnv(env: CloudflareThemeEnv): GoogleServiceAccount | null {
+export function parseServiceAccountFromEnv(env: CloudflareThemeEnv): GoogleServiceAccount | null {
   if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
     try {
       const rawJson = env.FIREBASE_SERVICE_ACCOUNT_JSON.trim();
@@ -333,7 +333,7 @@ function pemToArrayBuffer(pem: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-async function getGoogleAccessTokenEdge(
+export async function getGoogleAccessTokenEdge(
   sa: GoogleServiceAccount
 ): Promise<string | null> {
   const nowMs = Date.now();

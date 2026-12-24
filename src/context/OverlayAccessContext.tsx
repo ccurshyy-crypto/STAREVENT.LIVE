@@ -14,7 +14,9 @@ import {
   subscribeFirebaseAuth,
 } from '../firebase';
 import {
+  getAccessAccountWorkspaceUid,
   getFirebaseAccessAccountById,
+  isAccessAccountExpired,
   verifyPasswordAgainstFirebaseAccount,
 } from '../lib/firebaseAccessAccounts';
 
@@ -407,7 +409,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
             const fbAcct = await getFirebaseAccessAccountById(cleanId);
             if (!active) return;
             if (fbAcct) {
-              if (!fbAcct.isActive) {
+              if (!fbAcct.isActive || isAccessAccountExpired(fbAcct)) {
                 setSession(null);
                 persistSession(null);
               } else {
@@ -416,7 +418,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                   label: fbAcct.label || current.label,
                   unlockedAt: current.unlockedAt,
                   authType: 'access_key',
-                  normalizedUserKey: normalizeCloudUserKey(fbAcct.accessId),
+                  normalizedUserKey: normalizeCloudUserKey(getAccessAccountWorkspaceUid(fbAcct)),
                 };
                 setSession(refreshed);
                 persistSession(refreshed);
@@ -620,6 +622,12 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                   error: 'This account is currently inactive. Contact Star Event Live.',
                 };
               }
+              if (isAccessAccountExpired(fbAcct)) {
+                return {
+                  ok: false,
+                  error: 'This account validity has expired. Contact Star Event Live.',
+                };
+              }
               setIsOwnerAccount(false);
               setOwnerGateToken('');
               const nextSession: UnlockedOverlaySession = {
@@ -627,7 +635,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 label: fbAcct.label || fbAcct.accessId,
                 unlockedAt: Date.now(),
                 authType: 'access_key',
-                normalizedUserKey: normalizeCloudUserKey(fbAcct.accessId),
+                normalizedUserKey: normalizeCloudUserKey(getAccessAccountWorkspaceUid(fbAcct)),
               };
               setSession(nextSession);
               persistSession(nextSession);

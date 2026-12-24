@@ -342,7 +342,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'accessId', 'label', 'isActive', 'passwordSalt', 'passwordHash',
-          'createdByUid', 'createdAt', 'updatedAt'
+          'createdByUid', 'createdAt', 'updatedAt',
+          'workspaceUid', 'permissions', 'expiresAt'
         ]) &&
         isValidAccessAccountId(data.accessId) &&
         data.label is string && data.label.size() <= 80 &&
@@ -350,6 +351,13 @@ service cloud.firestore {
         data.passwordSalt is string && data.passwordSalt.size() >= 16 && data.passwordSalt.size() <= 64 && data.passwordSalt.matches('^[a-f0-9]+$') &&
         data.passwordHash is string && data.passwordHash.size() >= 64 && data.passwordHash.size() <= 128 && data.passwordHash.matches('^[a-f0-9]+$') &&
         isValidId(data.createdByUid) &&
+        (!('workspaceUid' in data) || isValidAccessAccountId(data.workspaceUid)) &&
+        (!('permissions' in data) || (
+          data.permissions is list &&
+          data.permissions.size() <= 8 &&
+          data.permissions.hasOnly(['scoreboard', 'overlay_control', 'scoring', 'match_setup', 'tournament_manage'])
+        )) &&
+        (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -839,7 +847,8 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'label', 'isActive', 'passwordSalt', 'passwordHash', 'updatedAt'
+          'label', 'isActive', 'passwordSalt', 'passwordHash',
+          'workspaceUid', 'permissions', 'expiresAt', 'updatedAt'
         ]);
 
       allow delete: if isAdmin() && isValidAccessAccountId(accessId);

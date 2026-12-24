@@ -18,10 +18,13 @@ import { auth, signInWithGooglePopup, subscribeFirebaseAuth } from '../firebase'
 import {
   createFirebaseAccessAccount,
   deleteFirebaseAccessAccount,
+  getAccountScoreboardUrls,
+  isAccessAccountExpired,
   listFirebaseAccessAccounts,
   normalizeAccessAccountId,
   resetFirebaseAccessAccountPassword,
   toggleFirebaseAccessAccount,
+  toEpochMillis,
   type FirebaseAccessAccount,
 } from '../lib/firebaseAccessAccounts';
 
@@ -33,6 +36,7 @@ interface NewlyCreatedCredential {
   accessId: string;
   password: string;
   label: string;
+  workspaceUid?: string;
 }
 
 function secureRandomInt(maxExclusive: number): number {
@@ -129,7 +133,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
           'Sign in with your Owner Google account (ccurshyy@gmail.com) to manage Firebase Access IDs.'
         );
       } else {
-        setErrorMsg('Could not load Access IDs from Firebase. Please retry.');
+        setErrorMsg(`Could not load Access IDs from Firebase: ${msg}`);
       }
     } finally {
       setLoadingKeys(false);
@@ -192,6 +196,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
         accessId: created.accessId,
         password: cleanPass,
         label: created.label,
+        workspaceUid: created.workspaceUid,
       });
       setLabelInput('');
       setAccessIdInput(generateRandomAccessId());
@@ -199,11 +204,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
       await fetchKeys();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save Access ID in Firebase.';
-      setErrorMsg(
-        msg.includes('already exists')
-          ? msg
-          : 'Could not save Access ID. Ensure you are signed in with your Owner Google account.'
-      );
+      setErrorMsg(msg);
     } finally {
       setSaving(false);
     }
@@ -220,8 +221,9 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
           item.accessId === row.accessId ? { ...item, isActive: nextActive } : item
         )
       );
-    } catch {
-      setErrorMsg('Failed to update account status.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update account status.';
+      setErrorMsg(msg);
     } finally {
       setBusyId(null);
     }
@@ -244,12 +246,14 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
         accessId: resetTarget.accessId,
         password: cleanPass,
         label: resetTarget.label,
+        workspaceUid: resetTarget.workspaceUid,
       });
       setResetTarget(null);
       setResetPasswordInput('');
       await fetchKeys();
-    } catch {
-      setErrorMsg('Failed to reset password.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to reset password.';
+      setErrorMsg(msg);
     } finally {
       setResetting(false);
     }
@@ -265,23 +269,26 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
       if (justCreated?.accessId === accessId) {
         setJustCreated(null);
       }
-    } catch {
-      setErrorMsg('Failed to delete Access ID.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete Access ID.';
+      setErrorMsg(msg);
     } finally {
       setBusyId(null);
     }
   };
 
   const formatShareBundle = (cred: NewlyCreatedCredential) => {
-    const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://starevent.live';
+    const urls = getAccountScoreboardUrls({
+      accessId: cred.accessId,
+      workspaceUid: cred.workspaceUid,
+    });
     return [
       'STAR EVENT LIVE — Overlay Access',
       cred.label ? `Client: ${cred.label}` : null,
       `Access ID: ${cred.accessId}`,
       `Password: ${cred.password}`,
-      `Scoreboard Control: ${origin}/control?id=${encodeURIComponent(cred.accessId)}`,
-      `vMix / OBS Overlay URL (1920x1080): ${origin}/overlay?id=${encodeURIComponent(cred.accessId)}`,
+      `Scoreboard Control: ${urls.controlUrl}`,
+      `vMix / OBS Overlay URL (1920x1080): ${urls.overlayUrl}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -539,8 +546,18 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
                       {row.label && <span className="text-zinc-200 font-medium">{row.label}</span>}
                       <span className="font-mono text-[11px] text-zinc-500">
-                        Password securely hashed
+                        Overlay: /overlay?id={getAccountScoreboardUrls(row).workspaceUid}
                       </span>
+                      {toEpochMillis(row.expiresAt) !== null && (
+                        <span
+                          className={`font-mono text-[11px] ${
+                            isAccessAccountExpired(row) ? 'text-red-400' : 'text-sky-300'
+                          }`}
+                        >
+                          {isAccessAccountExpired(row) ? 'Expired ' : 'Valid until '}
+                          {new Date(toEpochMillis(row.expiresAt)!).toLocaleDateString()}
+                        </span>
+                      )}
                     </div>
                   </div>
 

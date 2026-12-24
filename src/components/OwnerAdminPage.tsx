@@ -8,6 +8,7 @@ import {
   EyeOff,
   KeyRound,
   Lock,
+  LogIn,
   Plus,
   RefreshCw,
   ShieldCheck,
@@ -15,6 +16,21 @@ import {
   Tv,
   X,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
+import { auth, signInWithGooglePopup, subscribeFirebaseAuth } from '../firebase';
+import {
+  createFirebaseAccessAccount,
+  deleteFirebaseAccessAccount,
+  getAccountScoreboardUrls,
+  isAccessAccountExpired,
+  isOwnerGoogleUser,
+  listFirebaseAccessAccounts,
+  normalizeAccessAccountId,
+  toEpochMillis,
+  updateFirebaseAccessAccount,
+  type AccessAccountPermission,
+  type FirebaseAccessAccount,
+} from '../lib/firebaseAccessAccounts';
 import { AdminAccessKeysPanel } from './AdminAccessKeysPanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
 import { AdminTournamentCodesPanel } from './AdminTournamentCodesPanel';
@@ -30,8 +46,11 @@ interface OverlayAccountDTO {
   assignedUser: string;
   uid: string;
   isActive: boolean;
+  permissions: AccessAccountPermission[];
+  expiresAtMs: number | null;
   createdAt: string;
   updatedAt: string;
+  source: 'firestore' | 'rtdb' | 'server';
 }
 
 function randomAdminInt(maxExclusive: number): number {
@@ -57,6 +76,38 @@ function generateClientPassword(): string {
   return out;
 }
 
+function mapFirebaseAccountToDTO(acct: FirebaseAccessAccount): OverlayAccountDTO {
+  const createdMs = toEpochMillis(acct.createdAt) ?? Date.now();
+  const updatedMs = toEpochMillis(acct.updatedAt) ?? createdMs;
+  return {
+    loginId: acct.accessId,
+    assignedUser: acct.label || 'Authorized Operator',
+    uid: acct.workspaceUid || acct.accessId,
+    isActive: acct.isActive,
+    permissions: acct.permissions && acct.permissions.length > 0 ? acct.permissions : ['scoreboard', 'overlay_control'],
+    expiresAtMs: toEpochMillis(acct.expiresAt),
+    createdAt: new Date(createdMs).toISOString(),
+    updatedAt: new Date(updatedMs).toISOString(),
+    source: acct.storageSource || 'firestore',
+  };
+}
+
+function dateInputToEndOfDayMs(dateStr: string): number | null {
+  const clean = dateStr.trim();
+  if (!clean) return null;
+  const parsed = Date.parse(`${clean}T23:59:59.999Z`);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function msToDateInput(ms: number | null | undefined): string {
+  if (!ms || !Number.isFinite(ms)) return '';
+  try {
+    return new Date(ms).toISOString().slice(0, 10);
+  } catch {
+    return '';
+  }
+}
+
 function OverlayAccountsManager({
   adminToken,
   onLockAdmin,
@@ -64,6 +115,10 @@ function OverlayAccountsManager({
   adminToken: string;
   onLockAdmin: () => void;
 }) {
+  const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+  const [serverPersistent, setServerPersistent] = useState<boolean | null>(null);
+
   const [accounts, setAccounts] = useState<OverlayAccountDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -75,11 +130,13 @@ function OverlayAccountsManager({
   const [showCreatePass, setShowCreatePass] = useState(true);
   const [assignedUser, setAssignedUser] = useState('');
   const [uid, setUid] = useState('');
+  const [validUntilDate, setValidUntilDate] = useState('');
   const [saving, setSaving] = useState(false);
   const [justCreated, setJustCreated] = useState<{
     loginId: string;
     password: string;
     assignedUser: string;
+    uid: string;
   } | null>(null);
   const [copiedBundle, setCopiedBundle] = useState(false);
 
@@ -87,13 +144,41 @@ function OverlayAccountsManager({
   const [editingAccount, setEditingAccount] = useState<OverlayAccountDTO | null>(null);
   const [editAssignedUser, setEditAssignedUser] = useState('');
   const [editUid, setEditUid] = useState('');
+  const [editValidUntilDate, setEditValidUntilDate] = useState('');
   const [editNewPassword, setEditNewPassword] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeFirebaseAuth((user) => {
+      setFbUser(user);
+    });
+  }, []);
+
+  const ownerGoogleReady = isOwnerGoogleUser(fbUser);
+
+  const handleConnectGoogle = async () => {
+    setErrorMsg(null);
+    setConnectingGoogle(true);
+    try {
+      await signInWithGooglePopup();
+    } catch {
+      setErrorMsg('Google sign-in was cancelled or blocked. Allow popups and try again.');
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
 
   const loadAccounts = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
+    const merged = new Map<string, OverlayAccountDTO>();
+    let loadErrors: string[] = [];
+
+    // 1. Check server-side persistent store (uses Firestore Admin REST when configured)
+    let isServerPersistent = false;
     try {
       const res = await fetch('/api/admin/overlay-accounts', {
         credentials: 'include',
@@ -104,26 +189,80 @@ function OverlayAccountsManager({
         onLockAdmin();
         return;
       }
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         ok?: boolean;
-        accounts?: OverlayAccountDTO[];
+        accounts?: Array<Partial<OverlayAccountDTO> & { loginId?: string }>;
+        persistentStoreConfigured?: boolean;
         error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Failed to load generated user accounts.');
-        return;
+      } | null;
+      if (data && typeof data.persistentStoreConfigured === 'boolean') {
+        isServerPersistent = data.persistentStoreConfigured;
+        setServerPersistent(data.persistentStoreConfigured);
+      } else {
+        setServerPersistent(false);
       }
-      setAccounts(data.accounts || []);
+      if (!res.ok || !data?.ok) {
+        if (data?.error) {
+          loadErrors.push(data.error);
+        }
+      } else if (Array.isArray(data.accounts)) {
+        for (const item of data.accounts) {
+          if (!item?.loginId) continue;
+          const cleanId = normalizeAccessAccountId(item.loginId);
+          if (cleanId.length < 3) continue;
+          merged.set(cleanId, {
+            loginId: cleanId,
+            assignedUser: item.assignedUser || 'Authorized Operator',
+            uid: item.uid || cleanId,
+            isActive: item.isActive !== false,
+            permissions:
+              Array.isArray(item.permissions) && item.permissions.length > 0
+                ? (item.permissions as AccessAccountPermission[])
+                : ['scoreboard', 'overlay_control'],
+            expiresAtMs: typeof item.expiresAtMs === 'number' ? item.expiresAtMs : null,
+            createdAt: item.createdAt || new Date().toISOString(),
+            updatedAt: item.updatedAt || item.createdAt || new Date().toISOString(),
+            source: isServerPersistent ? 'firestore' : 'server',
+          });
+        }
+      }
     } catch {
-      setErrorMsg('Network error loading generated user accounts.');
-    } finally {
-      setLoading(false);
+      setServerPersistent(false);
+      loadErrors.push('Could not reach server to check account status.');
     }
+
+    // 2. Primary permanent database: Firebase Firestore accessAccounts (when Owner Google Auth is connected)
+    if (isOwnerGoogleUser(auth.currentUser)) {
+      try {
+        const fbAccounts = await listFirebaseAccessAccounts();
+        for (const fbAcct of fbAccounts) {
+          merged.set(fbAcct.accessId, mapFirebaseAccountToDTO(fbAcct));
+        }
+        loadErrors = [];
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to load users from database.';
+        loadErrors.push(msg);
+      }
+    }
+
+    if (merged.size > 0) {
+      const sorted = Array.from(merged.values()).sort(
+        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+      );
+      setAccounts(sorted);
+    } else if (loadErrors.length === 0 && (isOwnerGoogleUser(auth.currentUser) || isServerPersistent)) {
+      setAccounts([]);
+    }
+
+    if (loadErrors.length > 0) {
+      setErrorMsg(loadErrors[0]);
+    }
+    setLoading(false);
   }, [adminToken, onLockAdmin]);
 
   useEffect(() => {
     void loadAccounts();
-  }, [loadAccounts]);
+  }, [loadAccounts, fbUser]);
 
   const handleAutoGenerate = () => {
     setLoginId(generateClientLoginId());
@@ -134,89 +273,40 @@ function OverlayAccountsManager({
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    const cleanLoginId = normalizeAccessAccountId(loginId);
     const plainPassSnapshot = password.trim();
     const assignedSnapshot = assignedUser.trim() || 'Authorized Operator';
+    const cleanUid = normalizeAccessAccountId(uid || cleanLoginId) || cleanLoginId;
+    const expiresAtMs = dateInputToEndOfDayMs(validUntilDate);
+
+    if (cleanLoginId.length < 3) {
+      setErrorMsg('Login ID must be at least 3 characters (letters, numbers, - or _).');
+      return;
+    }
+    if (plainPassSnapshot.length < 4 || plainPassSnapshot.length > 128) {
+      setErrorMsg('Password must be between 4 and 128 characters.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const res = await fetch('/api/admin/overlay-accounts', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({
-          loginId,
+      let createdDTO: OverlayAccountDTO | null = null;
+
+      if (isOwnerGoogleUser(auth.currentUser)) {
+        // Primary permanent save to Firebase Firestore — waits for commit before returning
+        const saved = await createFirebaseAccessAccount({
+          accessId: cleanLoginId,
           password: plainPassSnapshot,
-          assignedUser: assignedSnapshot,
-          uid: uid || loginId,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        account?: OverlayAccountDTO;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Could not create user login.');
-        return;
-      }
-      const createdId = data.account?.loginId || loginId.trim().toUpperCase();
-      setJustCreated({
-        loginId: createdId,
-        password: plainPassSnapshot,
-        assignedUser: data.account?.assignedUser || assignedSnapshot,
-      });
-      setCopiedBundle(false);
-      setSuccessMsg(
-        `Created Login ID "${createdId}" — ready to use on the Login page.`
-      );
-      setLoginId(generateClientLoginId());
-      setPassword(generateClientPassword());
-      setAssignedUser('');
-      setUid('');
-      await loadAccounts();
-    } catch {
-      setErrorMsg('Network error creating user login.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleToggleActive = async (acct: OverlayAccountDTO) => {
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `/api/admin/overlay-accounts/${encodeURIComponent(acct.loginId)}`,
-        {
-          method: 'PATCH',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            Authorization: `Bearer ${adminToken}`,
-          },
-          body: JSON.stringify({ isActive: !acct.isActive }),
-        }
-      );
-      if (res.ok) {
-        await loadAccounts();
-      }
-    } catch {
-      setErrorMsg('Failed to update user account status.');
-    }
-  };
-
-  const handleSaveEdit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!editingAccount) return;
-    setErrorMsg(null);
-    try {
-      const res = await fetch(
-        `/api/admin/overlay-accounts/${encodeURIComponent(editingAccount.loginId)}`,
-        {
-          method: 'PATCH',
+          label: assignedSnapshot,
+          workspaceUid: cleanUid,
+          permissions: ['scoreboard', 'overlay_control'],
+          expiresAtMs,
+        });
+        createdDTO = mapFirebaseAccountToDTO(saved);
+      } else if (serverPersistent === true) {
+        const res = await fetch('/api/admin/overlay-accounts', {
+          method: 'POST',
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
@@ -224,43 +314,200 @@ function OverlayAccountsManager({
             Authorization: `Bearer ${adminToken}`,
           },
           body: JSON.stringify({
-            assignedUser: editAssignedUser,
-            uid: editUid,
-            ...(editNewPassword.trim() ? { newPassword: editNewPassword.trim() } : {}),
+            loginId: cleanLoginId,
+            password: plainPassSnapshot,
+            assignedUser: assignedSnapshot,
+            uid: cleanUid,
+            permissions: ['scoreboard', 'overlay_control'],
+            expiresAtMs,
           }),
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          account?: Partial<OverlayAccountDTO> & { loginId?: string };
+          error?: string;
+        } | null;
+        if (!res.ok || !data?.ok || !data.account?.loginId) {
+          setErrorMsg(data?.error || 'Could not save user account to the database.');
+          return;
         }
-      );
-      const data = (await res.json()) as { ok?: boolean; error?: string };
-      if (!res.ok || !data.ok) {
-        setErrorMsg(data.error || 'Failed to update account.');
+        createdDTO = {
+          loginId: data.account.loginId,
+          assignedUser: data.account.assignedUser || assignedSnapshot,
+          uid: data.account.uid || cleanUid,
+          isActive: data.account.isActive !== false,
+          permissions: ['scoreboard', 'overlay_control'],
+          expiresAtMs: data.account.expiresAtMs ?? expiresAtMs,
+          createdAt: data.account.createdAt || new Date().toISOString(),
+          updatedAt: data.account.updatedAt || new Date().toISOString(),
+          source: 'firestore',
+        };
+      } else {
+        setErrorMsg(
+          'Connect your Owner Google account (ccurshyy@gmail.com) above before generating users so they are saved permanently to Firebase.'
+        );
         return;
       }
-      setEditingAccount(null);
-      setEditNewPassword('');
-      setSuccessMsg(`Updated Login "${editingAccount.loginId}".`);
+
+      setJustCreated({
+        loginId: createdDTO.loginId,
+        password: plainPassSnapshot,
+        assignedUser: createdDTO.assignedUser,
+        uid: createdDTO.uid,
+      });
+      setCopiedBundle(false);
+      setSuccessMsg(
+        `Saved Login ID "${createdDTO.loginId}" permanently to the database.`
+      );
+      setLoginId(generateClientLoginId());
+      setPassword(generateClientPassword());
+      setAssignedUser('');
+      setUid('');
+      setValidUntilDate('');
       await loadAccounts();
-    } catch {
-      setErrorMsg('Network error updating account.');
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Failed to save user login to the database.';
+      setErrorMsg(msg);
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleToggleActive = async (acct: OverlayAccountDTO) => {
     setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusyId(acct.loginId);
     try {
-      const res = await fetch(`/api/admin/overlay-accounts/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        credentials: 'include',
-        headers: {
-          'X-Requested-With': 'XMLHttpRequest',
-          Authorization: `Bearer ${adminToken}`,
-        },
-      });
-      if (res.ok) {
-        setConfirmDeleteId(null);
-        await loadAccounts();
+      const nextActive = !acct.isActive;
+      if (isOwnerGoogleUser(auth.currentUser) && acct.source !== 'server') {
+        await updateFirebaseAccessAccount(acct.loginId, { isActive: nextActive });
+      } else {
+        const res = await fetch(
+          `/api/admin/overlay-accounts/${encodeURIComponent(acct.loginId)}`,
+          {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({ isActive: nextActive }),
+          }
+        );
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !data?.ok) {
+          setErrorMsg(data?.error || 'Failed to update user account status.');
+          return;
+        }
       }
-    } catch {
-      setErrorMsg('Failed to revoke user account.');
+      setSuccessMsg(
+        `Account "${acct.loginId}" is now ${nextActive ? 'Active' : 'Inactive'}.`
+      );
+      await loadAccounts();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to update user account status.'
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveEdit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingAccount) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    const nextPass = editNewPassword.trim();
+    if (nextPass && (nextPass.length < 4 || nextPass.length > 128)) {
+      setErrorMsg('New password must be between 4 and 128 characters.');
+      return;
+    }
+    const expiresAtMs = dateInputToEndOfDayMs(editValidUntilDate);
+    setSavingEdit(true);
+    try {
+      if (isOwnerGoogleUser(auth.currentUser) && editingAccount.source !== 'server') {
+        await updateFirebaseAccessAccount(editingAccount.loginId, {
+          label: editAssignedUser,
+          workspaceUid: editUid || editingAccount.loginId,
+          expiresAtMs,
+          ...(nextPass ? { newPassword: nextPass } : {}),
+        });
+      } else {
+        const res = await fetch(
+          `/api/admin/overlay-accounts/${encodeURIComponent(editingAccount.loginId)}`,
+          {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify({
+              assignedUser: editAssignedUser,
+              uid: editUid,
+              expiresAtMs,
+              ...(nextPass ? { newPassword: nextPass } : {}),
+            }),
+          }
+        );
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !data?.ok) {
+          setErrorMsg(data?.error || 'Failed to update account.');
+          return;
+        }
+      }
+      const editedId = editingAccount.loginId;
+      setEditingAccount(null);
+      setEditNewPassword('');
+      setEditValidUntilDate('');
+      setSuccessMsg(`Updated Login "${editedId}" in the database.`);
+      await loadAccounts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Network error updating account.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDelete = async (acct: OverlayAccountDTO) => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusyId(acct.loginId);
+    try {
+      if (isOwnerGoogleUser(auth.currentUser) && acct.source !== 'server') {
+        await deleteFirebaseAccessAccount(acct.loginId);
+      } else {
+        const res = await fetch(
+          `/api/admin/overlay-accounts/${encodeURIComponent(acct.loginId)}`,
+          {
+            method: 'DELETE',
+            credentials: 'include',
+            headers: {
+              'X-Requested-With': 'XMLHttpRequest',
+              Authorization: `Bearer ${adminToken}`,
+            },
+          }
+        );
+        const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+        if (!res.ok || !data?.ok) {
+          setErrorMsg(data?.error || 'Failed to revoke user account.');
+          return;
+        }
+      }
+      setConfirmDeleteId(null);
+      if (justCreated?.loginId === acct.loginId) {
+        setJustCreated(null);
+      }
+      setSuccessMsg(`Revoked Login "${acct.loginId}".`);
+      await loadAccounts();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke user account.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -280,7 +527,7 @@ function OverlayAccountsManager({
               Scoreboard Overlay Control Accounts
             </h3>
             <p className="text-[11px] font-mono text-zinc-400">
-              Server-side scrypt hashed · Zero plaintext storage
+              Firebase Firestore permanent storage · Hashed credentials
             </p>
           </div>
         </div>
@@ -304,6 +551,28 @@ function OverlayAccountsManager({
           </button>
         </div>
       </div>
+
+      {!ownerGoogleReady && serverPersistent === false && (
+        <div className="rounded-xl bg-[#071E36] border border-[#3B82F6]/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <p className="text-xs font-bold text-[#93C5FD]">
+              Connect Owner Google Account for Permanent Database Sync
+            </p>
+            <p className="text-[11px] text-zinc-300">
+              Sign in with ccurshyy@gmail.com so every generated user ID is saved permanently in Firebase Firestore and stays available across pages and reloads.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleConnectGoogle()}
+            disabled={connectingGoogle}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap shrink-0"
+          >
+            <LogIn className="w-3.5 h-3.5" />
+            <span>{connectingGoogle ? 'Connecting...' : 'Connect Google'}</span>
+          </button>
+        </div>
+      )}
 
       {errorMsg && (
         <div
@@ -329,7 +598,17 @@ function OverlayAccountsManager({
             <button
               type="button"
               onClick={() => {
-                const text = `Star Event Live Login\nID: ${justCreated.loginId}\nPassword: ${justCreated.password}`;
+                const urls = getAccountScoreboardUrls({
+                  accessId: justCreated.loginId,
+                  workspaceUid: justCreated.uid,
+                });
+                const text = [
+                  'Star Event Live Login',
+                  `ID: ${justCreated.loginId}`,
+                  `Password: ${justCreated.password}`,
+                  `Control URL: ${urls.controlUrl}`,
+                  `Overlay URL: ${urls.overlayUrl}`,
+                ].join('\n');
                 navigator.clipboard?.writeText(text).catch(() => {});
                 setCopiedBundle(true);
                 window.setTimeout(() => setCopiedBundle(false), 1800);
@@ -348,6 +627,12 @@ function OverlayAccountsManager({
             <div className="rounded-lg bg-[#040B2D] border border-[#3B82F6]/30 px-3 py-2">
               <span className="text-[#93C5FD]/70 block text-[10px]">PASSWORD</span>
               <span className="text-emerald-300 font-bold">{justCreated.password}</span>
+            </div>
+            <div className="sm:col-span-2 rounded-lg bg-[#040B2D] border border-[#3B82F6]/30 px-3 py-2 break-all">
+              <span className="text-[#93C5FD]/70 block text-[10px]">SCOREBOARD OVERLAY URL</span>
+              <span className="text-[#93C5FD]">
+                {getAccountScoreboardUrls({ accessId: justCreated.loginId, workspaceUid: justCreated.uid }).overlayUrl}
+              </span>
             </div>
           </div>
         </div>
@@ -431,6 +716,17 @@ function OverlayAccountsManager({
               className="w-full px-3 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs font-mono text-white uppercase"
             />
           </div>
+          <div className="space-y-1 sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-[#93C5FD]">
+              Valid Until (optional — leave blank for no expiry)
+            </label>
+            <input
+              type="date"
+              value={validUntilDate}
+              onChange={(e) => setValidUntilDate(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-[#071240] border border-[#3B82F6]/35 focus:border-[#60A5FA] focus:outline-none text-xs font-mono text-white"
+            />
+          </div>
         </div>
         <button
           type="submit"
@@ -438,7 +734,7 @@ function OverlayAccountsManager({
           className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white font-display font-bold text-xs uppercase tracking-wide shadow-[0_6px_20px_rgba(26,117,255,0.35)]"
         >
           <Plus className="w-4 h-4 text-white" />
-          <span>{saving ? 'Generating...' : 'Create User ID & Password'}</span>
+          <span>{saving ? 'Saving to Database...' : 'Create User ID & Password'}</span>
         </button>
       </form>
 
@@ -447,13 +743,24 @@ function OverlayAccountsManager({
           Authorized Overlay Accounts ({accounts.length})
         </h4>
 
-        {accounts.length === 0 ? (
+        {loading && accounts.length === 0 ? (
+          <div className="rounded-xl bg-[#09090D] border border-white/10 p-5 text-center text-xs text-zinc-400">
+            Loading saved user accounts from database...
+          </div>
+        ) : accounts.length === 0 ? (
           <div className="rounded-xl bg-[#09090D] border border-white/10 p-5 text-center text-xs text-zinc-400">
             No Overlay Controller accounts created yet. Create a dedicated controller account above for operators.
           </div>
         ) : (
           <div className="space-y-2 max-h-[320px] overflow-y-auto pr-1">
-            {accounts.map((acct) => (
+            {accounts.map((acct) => {
+              const expired = isAccessAccountExpired({ expiresAt: acct.expiresAtMs });
+              const urls = getAccountScoreboardUrls({
+                accessId: acct.loginId,
+                workspaceUid: acct.uid,
+              });
+              const isBusy = busyId === acct.loginId;
+              return (
               <div
                 key={acct.loginId}
                 className="rounded-xl border border-white/12 bg-[#0D0D13] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -471,14 +778,15 @@ function OverlayAccountsManager({
                     <span className="text-xs text-zinc-400">·</span>
                     <span
                       className={`text-[11px] font-bold ${
-                        acct.isActive ? 'text-emerald-400' : 'text-red-400'
+                        !acct.isActive || expired ? 'text-red-400' : 'text-emerald-400'
                       }`}
                     >
-                      {acct.isActive ? 'Active' : 'Revoked / Inactive'}
+                      {!acct.isActive ? 'Revoked / Inactive' : expired ? 'Expired' : 'Active'}
                     </span>
                   </div>
-                  <p className="text-[11px] font-mono text-zinc-400">
-                    Workspace UID: {acct.uid} · Password hashed (scrypt)
+                  <p className="text-[11px] font-mono text-zinc-400 break-all">
+                    UID: {urls.workspaceUid} · Overlay: /overlay?id={urls.workspaceUid}
+                    {acct.expiresAtMs ? ` · Valid until ${new Date(acct.expiresAtMs).toLocaleDateString()}` : ''}
                   </p>
                 </div>
 
@@ -497,21 +805,24 @@ function OverlayAccountsManager({
                   </button>
                   <button
                     type="button"
+                    disabled={isBusy}
                     onClick={() => {
                       setEditingAccount(acct);
                       setEditAssignedUser(acct.assignedUser);
                       setEditUid(acct.uid);
+                      setEditValidUntilDate(msToDateInput(acct.expiresAtMs));
                       setEditNewPassword('');
                     }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FF8C00]/20 hover:bg-[#FF8C00]/30 border border-[#FF8C00]/40 text-[11px] font-bold text-orange-200"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FF8C00]/20 hover:bg-[#FF8C00]/30 border border-[#FF8C00]/40 text-[11px] font-bold text-orange-200 disabled:opacity-50"
                   >
                     <Edit3 className="w-3 h-3" />
                     Edit / Reset Pass
                   </button>
                   <button
                     type="button"
+                    disabled={isBusy}
                     onClick={() => void handleToggleActive(acct)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold ${
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold disabled:opacity-50 ${
                       acct.isActive
                         ? 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-200'
                         : 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-200'
@@ -522,9 +833,10 @@ function OverlayAccountsManager({
                   {confirmDeleteId !== acct.loginId ? (
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => setConfirmDeleteId(acct.loginId)}
                       aria-label={`Revoke ${acct.loginId}`}
-                      className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 border border-red-500/35 text-red-200"
+                      className="p-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/80 border border-red-500/35 text-red-200 disabled:opacity-50"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -532,8 +844,9 @@ function OverlayAccountsManager({
                     <div className="inline-flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => void handleDelete(acct.loginId)}
-                        className="px-2 py-1.5 rounded-lg bg-red-600 text-[11px] font-bold text-white"
+                        disabled={isBusy}
+                        onClick={() => void handleDelete(acct)}
+                        className="px-2 py-1.5 rounded-lg bg-red-600 text-[11px] font-bold text-white disabled:opacity-50"
                       >
                         Revoke
                       </button>
@@ -548,7 +861,8 @@ function OverlayAccountsManager({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -592,13 +906,24 @@ function OverlayAccountsManager({
               </div>
               <div className="space-y-1">
                 <label className="block text-xs text-zinc-400">
+                  Valid Until (leave blank for no expiry)
+                </label>
+                <input
+                  type="date"
+                  value={editValidUntilDate}
+                  onChange={(e) => setEditValidUntilDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg bg-[#09090D] border border-white/15 text-xs font-mono text-white"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs text-zinc-400">
                   Reset Password (leave blank to keep current)
                 </label>
                 <input
                   type="password"
                   value={editNewPassword}
                   onChange={(e) => setEditNewPassword(e.target.value)}
-                  placeholder="Enter new password (min 6 chars)"
+                  placeholder="Enter new password (min 4 chars)"
                   className="w-full px-3 py-2 rounded-lg bg-[#09090D] border border-white/15 text-xs text-white"
                 />
               </div>
@@ -613,9 +938,10 @@ function OverlayAccountsManager({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-[#FFE600] text-[#09090D] text-xs font-black"
+                disabled={savingEdit}
+                className="px-4 py-2 rounded-lg bg-[#FFE600] text-[#09090D] text-xs font-black disabled:opacity-60"
               >
-                Save Changes
+                {savingEdit ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
           </form>
