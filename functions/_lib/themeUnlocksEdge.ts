@@ -70,6 +70,12 @@ export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
 ]);
 
+export const CARBON_RED_PRO_THEME_ID: ScoreboardThemeId = 'carbon-red-pro';
+export const CARBON_RED_FIXED_PRICE_INR = 99;
+export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
+  'SAHYADRIEVENTLIVE',
+]);
+
 export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<ScoreboardThemeId, number>>>>
 > = {
@@ -84,11 +90,18 @@ export function getCustomThemeFixedPriceInrEdge(
   themeId: ScoreboardThemeId
 ): number | null {
   const normalized = normalizeThemeUserId(userId);
-  if (!normalized) return null;
-  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
-  if (!userPricing) return null;
-  const price = userPricing[themeId];
-  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+  if (themeId === CARBON_RED_PRO_THEME_ID && CARBON_RED_EARLY_ACCESS_IDS.has(normalized)) {
+    return null;
+  }
+  const userPricing = normalized ? CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized] : undefined;
+  const customPrice = userPricing?.[themeId];
+  if (typeof customPrice === 'number' && Number.isFinite(customPrice) && customPrice > 0) {
+    return customPrice;
+  }
+  if (themeId === CARBON_RED_PRO_THEME_ID) {
+    return CARBON_RED_FIXED_PRICE_INR;
+  }
+  return null;
 }
 
 export const ALLOWED_UNLOCK_DAYS = [1, 3, 7] as const;

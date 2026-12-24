@@ -946,10 +946,11 @@ export function SidebarToolsViews({
       hasCarbonRedEarlyAccess(themeUnlockUserId) ||
       hasCarbonRedEarlyAccess(roomUserId) ||
       hasCarbonRedEarlyAccess(state.uid);
-    const carbonCustomPrice =
-      getCustomThemeFixedPriceInr(themeUnlockUserId, 'carbon-red-pro') ??
-      getCustomThemeFixedPriceInr(roomUserId, 'carbon-red-pro') ??
-      getCustomThemeFixedPriceInr(state.uid, 'carbon-red-pro');
+    const carbonCustomPrice = hasCarbonEarlyAccess
+      ? null
+      : (getCustomThemeFixedPriceInr(themeUnlockUserId, 'carbon-red-pro') ??
+          getCustomThemeFixedPriceInr(roomUserId, 'carbon-red-pro') ??
+          getCustomThemeFixedPriceInr(state.uid, 'carbon-red-pro'));
     const lightningCustomPrice =
       getCustomThemeFixedPriceInr(themeUnlockUserId, 'lightning-pro') ??
       getCustomThemeFixedPriceInr(roomUserId, 'lightning-pro') ??
@@ -1058,27 +1059,45 @@ export function SidebarToolsViews({
                   Scoreboard Themes
                 </h2>
                 <p className="text-xs text-white/85 mt-1">
-                  {hasAnyCustomPricing ? (
+                  {hasCarbonEarlyAccess ? (
+                    <>
+                      <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
+                      <span className="text-emerald-400 font-bold">
+                        {lightningCustomPrice !== null ? `₹${lightningCustomPrice}` : '100% Free & Unlocked'}
+                      </span>
+                      .{' '}
+                      <span className="text-sky-300 font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
+                      <span className="text-emerald-400 font-bold">Early Access (Unlocked)</span>.{' '}
+                      <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
+                      <span className="text-sky-300 font-bold">
+                        {hasIsplAccess ? 'Early Access (Unlocked)' : 'Coming Soon'}
+                      </span>
+                      .
+                    </>
+                  ) : hasAnyCustomPricing ? (
                     <>
                       <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
                       <span className="text-[#FBBF24] font-bold">
-                        {carbonCustomPrice !== null ? `₹${carbonCustomPrice}` : '₹1 / Day'}
+                        {carbonCustomPrice !== null ? `₹${carbonCustomPrice}` : '₹99'}
                       </span>
                       .{' '}
                       <span className="text-sky-300 font-bold">Lightning Premier Theme</span> is{' '}
-                      <span className="text-sky-300 font-bold">
+                      <span className="text-emerald-400 font-bold">
                         {lightningCustomPrice !== null ? `₹${lightningCustomPrice}` : 'Free'}
                       </span>
                       .{' '}
                       <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
-                      <span className="text-sky-300 font-bold">Coming Soon</span>.
+                      <span className="text-sky-300 font-bold">
+                        {hasIsplAccess ? 'Early Access (Unlocked)' : 'Coming Soon'}
+                      </span>
+                      .
                     </>
                   ) : (
                     <>
                       <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
                       <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
                       <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-[#FBBF24] font-bold">₹1 / Day</span> — instant auto-unlock via UPI QR.{' '}
+                      <span className="text-[#FBBF24] font-bold">₹99</span> — instant auto-unlock via UPI / Razorpay.{' '}
                       <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
                       <span className="text-sky-300 font-bold">Coming Soon</span>.
                     </>

@@ -25,6 +25,7 @@ export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
 }
 
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
+export const CARBON_RED_FIXED_PRICE_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
 ]);
@@ -47,11 +48,18 @@ export function getCustomThemeFixedPriceInr(
   themeId: UnlockItemId
 ): number | null {
   const normalized = normalizeThemeUnlockUserId(userId);
-  if (!normalized) return null;
-  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
-  if (!userPricing) return null;
-  const price = userPricing[themeId];
-  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+  if (themeId === CARBON_RED_PRO_THEME_ID && CARBON_RED_EARLY_ACCESS_IDS.has(normalized)) {
+    return null;
+  }
+  const userPricing = normalized ? CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized] : undefined;
+  const customPrice = userPricing?.[themeId];
+  if (typeof customPrice === 'number' && Number.isFinite(customPrice) && customPrice > 0) {
+    return customPrice;
+  }
+  if (themeId === CARBON_RED_PRO_THEME_ID) {
+    return CARBON_RED_FIXED_PRICE_INR;
+  }
+  return null;
 }
 
 export function isAdminGrantedAuctionUser(userId: string | null | undefined): boolean {
