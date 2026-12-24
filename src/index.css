@@ -546,6 +546,88 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   will-change: transform, opacity;
 }
 
+@keyframes crBoundaryBadgeIn {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(-14px, 12px, 0) scale(0.96);
+    opacity: 1;
+  }
+  70% {
+    clip-path: inset(0 0% 0 0);
+    transform: translate3d(2px, -1px, 0) scale(1.01);
+    opacity: 1;
+  }
+  98% {
+    clip-path: inset(0 0% 0 0);
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    clip-path: none;
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crBoundaryNumPop {
+  0% {
+    transform: translate3d(0, 14px, 0) scale(0.88);
+    opacity: 1;
+  }
+  65% {
+    transform: translate3d(0, -2px, 0) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes crBoundarySheen {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.45;
+  }
+  52% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0.15;
+  }
+  62%, 100% {
+    transform: translate3d(280%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.cr-anim-boundary-in,
+.overlay-instant-render .cr-anim-boundary-in {
+  animation-name: crBoundaryBadgeIn !important;
+  animation-duration: 560ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-delay: 0s !important;
+  animation-fill-mode: backwards !important;
+}
+
+.cr-anim-boundary-num,
+.overlay-instant-render .cr-anim-boundary-num {
+  animation-name: crBoundaryNumPop !important;
+  animation-duration: 520ms !important;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  animation-delay: 80ms !important;
+  animation-fill-mode: backwards !important;
+}
+
+.cr-anim-boundary-sheen,
+.overlay-instant-render .cr-anim-boundary-sheen {
+  animation-name: crBoundarySheen !important;
+  animation-duration: 4.2s !important;
+  animation-timing-function: cubic-bezier(0.25, 0.85, 0.35, 1) !important;
+  animation-iteration-count: infinite !important;
+}
+
 /* ================= ISPL BROADCAST SCOREBOARD ANIMATIONS ================= */
 /* Enabled inside .overlay-instant-render; always start visible (opacity: 1) for vMix CEF safety */
 /* Exact ISPL broadcast video motion at a smooth, slightly slower TV tempo */

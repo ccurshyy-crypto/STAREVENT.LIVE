@@ -1740,3 +1740,106 @@ export function CarbonRedClassicVersusBar({
     </CrScaledStage>
   );
 }
+
+/* ============================================================================
+ * 10. BOTTOM-LEFT 4's / 6's TOURNAMENT BOUNDARY BADGE (Video 00:03 – 00:09)
+ *     Flush above the left side of the Carbon Red Pro Black & White scoreboard bar
+ * ============================================================================ */
+export function CarbonRedTournamentBoundaryBadge({
+  kind,
+  count,
+}: {
+  kind: 'SIXES' | 'FOURS';
+  count: number;
+}) {
+  const isSix = kind === 'SIXES';
+  return (
+    <div
+      key={`cr-boundary-${kind}`}
+      className="absolute z-30 pointer-events-none select-none cr-anim-boundary-in"
+      style={{
+        left: 4,
+        bottom: 74,
+        width: 248,
+        fontFamily: CONDENSED_FONT,
+        boxShadow: '0 10px 28px rgba(0, 0, 0, 0.8)',
+      }}
+    >
+      {/* Top glossy Black/Carbon panel with diagonal White & Red geometric burst + Huge Number */}
+      <div
+        className="relative flex items-center justify-center overflow-hidden"
+        style={{
+          height: 66,
+          background:
+            'linear-gradient(140deg, #1E1E26 0%, #09090C 52%, #1D090C 100%)',
+          borderTop: `2px solid ${CR.white}`,
+          borderRight: '2px solid rgba(255,255,255,0.45)',
+          borderLeft: `5px solid ${CR.redBright}`,
+        }}
+      >
+        {/* Subtle diagonal geometric light rays matching Carbon Red Pro aesthetic */}
+        <svg
+          viewBox="0 0 248 66"
+          className="absolute inset-0 w-full h-full pointer-events-none"
+          preserveAspectRatio="none"
+        >
+          <polygon points="150,0 248,0 248,66 112,66" fill={CR.red} opacity="0.28" />
+          <polygon points="184,0 218,0 176,66 142,66" fill={CR.white} opacity="0.1" />
+          <polygon points="0,0 44,0 14,66 0,66" fill={CR.redBright} opacity="0.16" />
+        </svg>
+
+        {/* Continuous subtle specular sweep */}
+        <div
+          aria-hidden="true"
+          className="cr-anim-boundary-sheen absolute inset-y-[-10%] w-16 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.38) 50%, rgba(255,255,255,0) 100%)',
+          }}
+        />
+
+        {/* Metallic White Giant Counter Number */}
+        <span
+          className="relative z-10 font-black tabular-nums leading-none cr-anim-boundary-num"
+          style={{
+            fontSize: 56,
+            letterSpacing: '-0.02em',
+            color: CR.white,
+            textShadow: isSix
+              ? '0 3px 0 #DC2626, 0 6px 18px rgba(0, 0, 0, 0.85)'
+              : '0 3px 0 #991B1B, 0 6px 18px rgba(0, 0, 0, 0.85)',
+          }}
+        >
+          {count}
+        </span>
+      </div>
+
+      {/* Bottom White Metallic Ribbon matching the Black & White scoreboard bar */}
+      <div
+        className="relative flex items-center justify-center gap-1.5 px-3 overflow-hidden"
+        style={{
+          height: 30,
+          background: `linear-gradient(180deg, ${CR.silverTop} 0%, #E2E8F0 60%, ${CR.silverBot} 100%)`,
+          borderTop: `2.5px solid ${CR.red}`,
+          borderBottom: `2px solid ${CR.black}`,
+          borderLeft: `5px solid ${CR.black}`,
+          borderRight: `4px solid ${CR.red}`,
+        }}
+      >
+        <span
+          className="font-black uppercase tracking-[0.06em] leading-none"
+          style={{ fontSize: 16.5, color: CR.zincText }}
+        >
+          TOURNAMENT
+        </span>
+        <span
+          className="font-black uppercase tracking-[0.06em] leading-none"
+          style={{ fontSize: 16.5, color: CR.red }}
+        >
+          {kind}
+        </span>
+      </div>
+    </div>
+  );
+}
+

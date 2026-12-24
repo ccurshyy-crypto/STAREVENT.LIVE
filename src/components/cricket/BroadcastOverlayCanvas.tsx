@@ -50,6 +50,7 @@ import {
   CarbonRedMiniBowlingCard,
   CarbonRedMiniPartnershipBar,
   CarbonRedStadiumOverlay,
+  CarbonRedTournamentBoundaryBadge,
   CarbonRedTournamentRibbon,
 } from './CarbonRedBroadcastSuite';
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
@@ -2314,8 +2315,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             }
           : null);
 
+      const showBoundaryBadge =
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        (mode === "6's" || mode === "4's");
+      const boundaryBadgeCount = (() => {
+        if (!showBoundaryBadge) return 0;
+        const tourStats = computeTournamentStats(
+          state,
+          activeMatchTournament?.id ?? tournament?.id
+        );
+        return tourStats.reduce(
+          (sum, s) => sum + (mode === "6's" ? s.sixes : s.fours),
+          0
+        );
+      })();
+
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+          {showBoundaryBadge && (
+            <CarbonRedTournamentBoundaryBadge
+              kind={mode === "6's" ? 'SIXES' : 'FOURS'}
+              count={boundaryBadgeCount}
+            />
+          )}
           <CarbonRedScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}

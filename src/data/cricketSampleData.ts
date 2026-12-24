@@ -1651,18 +1651,118 @@ export function applyDeliveryToMatch(
   return nextMatch;
 }
 
+export function canUndoMatchDelivery(match?: CricketMatch | null): boolean {
+  if (!match) return false;
+  const safeMatch = ensureMatchInningsIntegrity(match);
+  if (safeMatch.undoStack.length > 0) return true;
+  const idx = safeMatch.currentInningsIndex === 1 ? 1 : 0;
+  if (safeMatch.innings[idx].balls.length > 0) return true;
+  if (idx === 1 && safeMatch.innings[0].balls.length > 0) return true;
+  return false;
+}
+
 export function undoLastDelivery(match: CricketMatch): CricketMatch {
-  const undoStack = Array.isArray(match.undoStack) ? match.undoStack : [];
-  if (!undoStack.length) return match;
-  const last = undoStack[undoStack.length - 1];
+  const safeMatch = ensureMatchInningsIntegrity(match);
+  const undoStack = safeMatch.undoStack;
+  if (undoStack.length > 0) {
+    const last = undoStack[undoStack.length - 1];
+    return {
+      ...safeMatch,
+      currentInningsIndex: last.currentInningsIndex,
+      innings: last.innings,
+      status: last.status,
+      matchCompletedConfirmed: last.status === 'completed' ? safeMatch.matchCompletedConfirmed : false,
+      resultText: last.resultText,
+      undoStack: undoStack.slice(0, -1),
+    };
+  }
+
+  // Fallback when undoStack was stripped (e.g. after refresh, device switch, or cloud sync):
+  // pop the last recorded BallEvent and reverse its score/extras/wicket/striker state cleanly.
+  const nextInnings: [InningsState, InningsState] = [
+    structuredClone(safeMatch.innings[0]),
+    structuredClone(safeMatch.innings[1]),
+  ];
+  let targetIdx: 0 | 1 = safeMatch.currentInningsIndex === 1 ? 1 : 0;
+  if (nextInnings[targetIdx].balls.length === 0) {
+    if (targetIdx === 1 && nextInnings[0].balls.length > 0) {
+      targetIdx = 0;
+    } else {
+      return safeMatch;
+    }
+  }
+
+  const inn = nextInnings[targetIdx];
+  const lastBall = inn.balls.pop();
+  if (!lastBall) return safeMatch;
+
+  inn.runs = Math.max(0, (Number(inn.runs) || 0) - (Number(lastBall.totalRuns) || 0));
+  if (lastBall.isLegal) {
+    inn.legalBalls = Math.max(0, (Number(inn.legalBalls) || 0) - 1);
+  }
+
+  const exRuns = Number(lastBall.extraRuns) || 0;
+  if (lastBall.extraType === 'WD') inn.extras.wd = Math.max(0, inn.extras.wd - exRuns);
+  if (lastBall.extraType === 'NB') inn.extras.nb = Math.max(0, inn.extras.nb - exRuns);
+  if (lastBall.extraType === 'LB') inn.extras.lb = Math.max(0, inn.extras.lb - exRuns);
+  if (lastBall.extraType === 'BYE') inn.extras.bye = Math.max(0, inn.extras.bye - exRuns);
+  if (lastBall.extraType === 'PENALTY') {
+    inn.extras.penalty = Math.max(0, inn.extras.penalty - exRuns);
+  }
+
+  const isActualDismissal = Boolean(
+    lastBall.isWicket && lastBall.wicketType !== 'Retired Hurt'
+  );
+  if (isActualDismissal) {
+    inn.wickets = Math.max(0, (Number(inn.wickets) || 0) - 1);
+    const fow = Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets : [];
+    const targetDismissedId = lastBall.dismissedPlayerId || lastBall.strikerId;
+    const matchIdx = [...fow]
+      .reverse()
+      .findIndex((f) => f.playerId === targetDismissedId);
+    if (matchIdx >= 0) {
+      const removeAt = fow.length - 1 - matchIdx;
+      fow.splice(removeAt, 1);
+    } else if (fow.length > 0) {
+      fow.pop();
+    }
+    inn.fallOfWickets = fow;
+  }
+
+  if (lastBall.strikerId) inn.strikerId = lastBall.strikerId;
+  if (lastBall.nonStrikerId) inn.nonStrikerId = lastBall.nonStrikerId;
+  if (lastBall.bowlerId) inn.bowlerId = lastBall.bowlerId;
+
+  inn.completed = false;
+  inn.pendingBowlerChange = false;
+  inn.pendingNewBatter = false;
+  inn.pendingBatterSlot = undefined;
+
+  if (targetIdx === 0) {
+    nextInnings[1].target = null;
+  }
+
+  let nextResultText = '';
+  if (targetIdx === 0) {
+    nextResultText = `1st Innings Live · ${inn.runs}/${inn.wickets} (${formatOvers(inn.legalBalls)})`;
+  } else {
+    const target =
+      typeof inn.target === 'number' && inn.target > 0
+        ? inn.target
+        : nextInnings[0].runs + 1;
+    const need = Math.max(0, target - inn.runs);
+    const remBalls = Math.max(0, inn.maxOvers * 6 - inn.legalBalls);
+    nextResultText = `Need ${need} Runs off ${remBalls}`;
+  }
+
   return {
-    ...match,
-    currentInningsIndex: last.currentInningsIndex,
-    innings: last.innings,
-    status: last.status,
-    matchCompletedConfirmed: last.status === 'completed' ? match.matchCompletedConfirmed : false,
-    resultText: last.resultText,
-    undoStack: undoStack.slice(0, -1),
+    ...safeMatch,
+    currentInningsIndex: targetIdx,
+    innings: nextInnings,
+    status: 'live',
+    matchCompletedConfirmed: false,
+    resultText: nextResultText,
+    undoStack: [],
   };
 }
 

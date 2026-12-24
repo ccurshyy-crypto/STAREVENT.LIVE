@@ -57,6 +57,7 @@ import {
   MATCH_LOCKED_MESSAGE,
   reconcileMatchCompletion,
   TOURNAMENT_EXPIRED_MESSAGE,
+  canUndoMatchDelivery,
   undoLastDelivery,
 } from '../../data/cricketSampleData';
 import {
@@ -899,19 +900,23 @@ export function ScoringDashboardView({
     onToast('Striker and Non-Striker swapped.');
   };
 
+  const canUndoBall = canUndoMatchDelivery(match) && !match.matchCompletedConfirmed;
+
   const handleUndo = () => {
-    if (isSecondInningEnded) return;
+    if (!canUndoBall) {
+      onToast('Nothing to undo.');
+      return;
+    }
     const nowTs = performance.now();
     if (nowTs - lastUndoActionTsRef.current < 80) {
       return;
     }
     lastUndoActionTsRef.current = nowTs;
 
-    const undoStack = Array.isArray(match.undoStack) ? match.undoStack : [];
-    if (!undoStack.length) {
-      onToast('Nothing to undo.');
-      return;
-    }
+    setNewBatterModalOpen(false);
+    setOverCompleteModalOpen(false);
+    setInningsSwitchModalOpen(false);
+    setKeypadPanel('main');
     updateCurrentMatch(
       (m) => undoLastDelivery(m),
       undefined,
@@ -2907,11 +2912,24 @@ export function ScoringDashboardView({
 
             {/* Row 3: THIS OVER / PREV OVER Compact Strip */}
             <div className="space-y-1.5 pt-0.5 px-0.5 text-[11px] sm:text-xs">
-              <div className="flex flex-wrap items-center gap-1.5 min-h-[22px]">
-                <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
-                  THIS OVER :
-                </span>
-                {thisOverBalls.length > 0 && thisOverBalls.map(renderBallChip)}
+              <div className="flex items-center justify-between gap-2 min-h-[26px]">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
+                  <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
+                    THIS OVER :
+                  </span>
+                  {thisOverBalls.length > 0 && thisOverBalls.map(renderBallChip)}
+                </div>
+                <button
+                  type="button"
+                  disabled={!canUndoBall}
+                  onClick={handleUndo}
+                  title="Undo Last Ball"
+                  aria-label="Undo Last Ball"
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF3E0] hover:bg-[#FFE0B2] border border-[#FF8C00]/50 text-[#D97706] font-display font-black text-[11px] sm:text-xs uppercase tracking-wide shadow-2xs transition-colors disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
+                >
+                  <Undo2 className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
+                  <span>UNDO</span>
+                </button>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 min-h-[22px]">
                 <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
@@ -3151,7 +3169,7 @@ export function ScoringDashboardView({
                   </div>
 
                   {/* Row 3: OUT, More, 7 8 9 10.., Edit, Undo, overlay — Single Non-Wrapping Row on Mobile */}
-                  <div className="grid grid-cols-[1fr_1.05fr_1.85fr_1fr_1fr_1.95fr] gap-1.5 sm:gap-2.5 items-center">
+                  <div className="grid grid-cols-[0.95fr_0.95fr_1.55fr_0.85fr_1.35fr_1.65fr] gap-1.5 sm:gap-2.5 items-center">
                     {/* OUT (Alert Red) */}
                     <motion.button
                       type="button"
@@ -3221,15 +3239,16 @@ export function ScoringDashboardView({
                       type="button"
                       title="Undo Last Ball"
                       aria-label="Undo Last Ball"
-                      disabled={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded}
-                      aria-disabled={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? 'true' : undefined}
-                      whileHover={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? undefined : { scale: 1.04, y: -1 }}
-                      whileTap={!(Array.isArray(match.undoStack) && match.undoStack.length) || isSecondInningEnded ? undefined : { scale: 0.94 }}
+                      disabled={!canUndoBall}
+                      aria-disabled={!canUndoBall ? 'true' : undefined}
+                      whileHover={!canUndoBall ? undefined : { scale: 1.04, y: -1 }}
+                      whileTap={!canUndoBall ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={handleUndo}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center"
+                      className="w-full h-[42px] sm:h-[48px] px-1.5 sm:px-2.5 rounded-[11px] bg-[#FFF3E0] hover:bg-[#FFE0B2] border border-[#FF8C00]/55 text-[#D97706] shadow-xs disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 font-display font-black text-[11px] sm:text-xs uppercase tracking-wide whitespace-nowrap transition-colors"
                     >
-                      <Undo2 className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.6]" aria-hidden="true" />
+                      <Undo2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.6] shrink-0" aria-hidden="true" />
+                      <span>UNDO</span>
                     </motion.button>
 
                     {/* Overlay Button right inside Number Keypad — ALWAYS active & clickable even after 2nd inning ends */}
@@ -6185,7 +6204,7 @@ export function ScoringDashboardView({
                   >
                     CANCEL
                   </button>
-                  {Array.isArray(match.undoStack) && match.undoStack.length > 0 && (
+                  {canUndoBall && (
                     <button
                       type="button"
                       onClick={() => {
