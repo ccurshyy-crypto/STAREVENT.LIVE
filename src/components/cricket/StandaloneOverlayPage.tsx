@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
 import {
+  getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
   useThemeQrUnlocks,
@@ -63,10 +64,17 @@ export function StandaloneOverlayPage({
   const { loading: themeUnlockLoading, isThemeActive } = useThemeQrUnlocks(
     canonicalRoomId || uid
   );
+  const overlayUserId = canonicalRoomId || uid;
   const carbonRedUnlocked =
-    hasCarbonRedEarlyAccess(canonicalRoomId || uid) ||
+    hasCarbonRedEarlyAccess(overlayUserId) ||
     (themeUnlockLoading ? undefined : isThemeActive('carbon-red-pro'));
-  const isplUnlocked = hasIsplThemeAccess(canonicalRoomId || uid);
+  const lightningPaid = getCustomThemeFixedPriceInr(overlayUserId, 'lightning-pro') !== null;
+  const lightningUnlocked = !lightningPaid
+    ? true
+    : themeUnlockLoading
+      ? undefined
+      : isThemeActive('lightning-pro');
+  const isplUnlocked = hasIsplThemeAccess(overlayUserId);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -159,6 +167,7 @@ export function StandaloneOverlayPage({
           matchId={resolvedMatchId}
           bgMode={bgMode}
           carbonRedUnlocked={carbonRedUnlocked}
+          lightningUnlocked={lightningUnlocked}
           isplUnlocked={isplUnlocked}
         />
       </div>

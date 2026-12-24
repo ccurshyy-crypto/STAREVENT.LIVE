@@ -33,6 +33,27 @@ export function hasCarbonRedEarlyAccess(userId: string | null | undefined): bool
   return CARBON_RED_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
 }
 
+export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
+  Record<string, Readonly<Partial<Record<UnlockItemId, number>>>>
+> = {
+  BROTHERSPORT221: {
+    'carbon-red-pro': 99,
+    'lightning-pro': 49,
+  },
+};
+
+export function getCustomThemeFixedPriceInr(
+  userId: string | null | undefined,
+  themeId: UnlockItemId
+): number | null {
+  const normalized = normalizeThemeUnlockUserId(userId);
+  if (!normalized) return null;
+  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
+  if (!userPricing) return null;
+  const price = userPricing[themeId];
+  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+}
+
 export function isAdminGrantedAuctionUser(userId: string | null | undefined): boolean {
   return ADMIN_GRANTED_AUCTION_IDS.has(normalizeThemeUnlockUserId(userId));
 }

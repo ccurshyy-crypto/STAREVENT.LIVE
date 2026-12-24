@@ -64,6 +64,7 @@ interface BroadcastOverlayCanvasProps {
   worldCupUnlocked?: boolean;
   unlockedThemes?: Record<PaidThemeId, boolean>;
   carbonRedUnlocked?: boolean;
+  lightningUnlocked?: boolean;
   isplUnlocked?: boolean;
 }
 
@@ -177,6 +178,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   matchId,
   bgMode = 'transparent',
   carbonRedUnlocked,
+  lightningUnlocked,
   isplUnlocked,
 }: BroadcastOverlayCanvasProps) {
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
@@ -364,11 +366,39 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   }
 
-  const effectiveThemeId =
-    (safeUser?.userTheme === 'carbon-red-pro' && carbonRedUnlocked === false) ||
-    (safeUser?.userTheme === 'ispl-pro' && isplUnlocked === false)
-      ? 'lightning-pro'
-      : safeUser?.userTheme;
+  const requestedThemeId = safeUser?.userTheme;
+  const isRequestedCarbonLocked =
+    requestedThemeId === 'carbon-red-pro' && carbonRedUnlocked === false;
+  const isRequestedLightningLocked =
+    requestedThemeId === 'lightning-pro' && lightningUnlocked === false;
+  const isRequestedIsplLocked =
+    requestedThemeId === 'ispl-pro' && isplUnlocked === false;
+
+  const effectiveThemeId = isRequestedCarbonLocked
+    ? lightningUnlocked === false
+      ? 'locked'
+      : 'lightning-pro'
+    : isRequestedLightningLocked
+      ? carbonRedUnlocked === true
+        ? 'carbon-red-pro'
+        : 'locked'
+      : isRequestedIsplLocked
+        ? lightningUnlocked === false
+          ? carbonRedUnlocked === true
+            ? 'carbon-red-pro'
+            : 'locked'
+          : 'lightning-pro'
+        : requestedThemeId;
+
+  if (effectiveThemeId === 'locked') {
+    return (
+      <div
+        className="w-full h-full select-none overflow-hidden"
+        style={bgStyle}
+        aria-label="Broadcast overlay canvas (theme locked)"
+      />
+    );
+  }
   const theme = getThemePalette(effectiveThemeId, safeUser?.customThemeColors);
   const useTataIplPatti =
     !safeUser?.customThemeColors?.enabled &&

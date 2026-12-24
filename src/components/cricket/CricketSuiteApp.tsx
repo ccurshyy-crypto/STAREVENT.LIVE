@@ -51,6 +51,8 @@ import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
 import { AuctionLockGate } from './AuctionLockGate';
 import {
   AUCTION_UNLOCK_THEME_ID,
+  getCustomThemeFixedPriceInr,
+  hasCarbonRedEarlyAccess,
   isAdminGrantedAuctionUser,
   useThemeQrUnlocks,
 } from '../../lib/themeQrUnlock';
@@ -1069,6 +1071,16 @@ export function CricketSuiteApp({
                   <TvOverlayControllerView
                     state={state}
                     overlayUrl={overlayUrl}
+                    carbonRedUnlocked={
+                      hasCarbonRedEarlyAccess(auctionUnlockUserId || auctionUnlockScopeId || state.uid) ||
+                      isUnlockItemActive('carbon-red-pro')
+                    }
+                    lightningUnlocked={
+                      getCustomThemeFixedPriceInr(
+                        auctionUnlockUserId || auctionUnlockScopeId || state.uid,
+                        'lightning-pro'
+                      ) === null || isUnlockItemActive('lightning-pro')
+                    }
                     updateState={updateState}
                     onCopyOverlayUrl={handleCopyOverlayUrl}
                     onGoToGroups={() => navigateTo('tournament-groups')}

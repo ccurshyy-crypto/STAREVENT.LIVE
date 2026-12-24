@@ -10,8 +10,10 @@ import {
   AUCTION_UNLOCK_LIFETIME_DAYS,
   AUCTION_UNLOCK_THEME_ID,
   checkRazorpayQrCreditedEdge,
+  CUSTOM_THEME_LIFETIME_DAYS,
   DAY_MS as THEME_QR_DAY_MS,
   encodeBasicAuthHeader as encodeThemeRzpBasicAuth,
+  getCustomThemeFixedPriceInrEdge,
   getExpectedUnlockPricing,
   getUserThemeUnlocksEdge,
   isValidScoreboardThemeId,
@@ -170,6 +172,17 @@ interface FirestoreAccessAccountDoc {
   passwordSalt: string;
   passwordHash: string;
 }
+
+// Server-side PBKDF2-SHA256 hashed access accounts (never plaintext passwords).
+const STATIC_ACCESS_ACCOUNTS: Readonly<Record<string, FirestoreAccessAccountDoc>> = {
+  BROTHERSPORT221: {
+    accessId: 'BROTHERSPORT221',
+    label: 'Brother Sport',
+    isActive: true,
+    passwordSalt: '6b60dd9b66c81faae0e1a52d3425211b',
+    passwordHash: 'e5afd82d90e3adf93699e15111d560add7e9b066783baa95ea97f805397e5702',
+  },
+};
 
 function verifyPbkdf2Sha256Password(
   password: string,
@@ -1331,12 +1344,19 @@ export function createApiApp(): express.Express {
       const daysNum = Number(notes?.days);
 
       const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
-      const effectiveDays = isAuction ? AUCTION_UNLOCK_LIFETIME_DAYS : daysNum;
+      const isCustomFixed =
+        isValidScoreboardThemeId(themeId) &&
+        getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
+      const effectiveDays = isAuction
+        ? AUCTION_UNLOCK_LIFETIME_DAYS
+        : isCustomFixed
+          ? CUSTOM_THEME_LIFETIME_DAYS
+          : daysNum;
 
       if (
         !userId ||
         !isValidScoreboardThemeId(themeId) ||
-        (!isAuction && (!Number.isFinite(effectiveDays) || effectiveDays < 1 || effectiveDays > 30))
+        (!isAuction && !isCustomFixed && (!Number.isFinite(effectiveDays) || effectiveDays < 1 || effectiveDays > 30))
       ) {
         res.status(400).json({
           ok: false,
@@ -1345,7 +1365,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const expectedPaise = getExpectedUnlockPricing(themeId, effectiveDays).amountPaise;
+      const expectedPaise = getExpectedUnlockPricing(themeId, effectiveDays, userId).amountPaise;
       const receivedPaise = Number(
         paymentEntity?.amount ?? qrEntity?.payments_amount_received ?? qrEntity?.payment_amount ?? 0
       );
@@ -1424,7 +1444,8 @@ export function createApiApp(): express.Express {
       return;
     }
     const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
-    const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+    const isCustomFixed = getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
+    const parsedDays = isAuction || isCustomFixed ? 1 : parseAllowedUnlockDays(body.days);
     if (!parsedDays) {
       res
         .status(400)
@@ -1432,13 +1453,13 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+    const pricing = getExpectedUnlockPricing(themeId, parsedDays, userId);
     const amountInr = pricing.amountInr;
     const paymentAmountPaise = pricing.amountPaise;
     const days = pricing.days;
     const closeBy = Math.floor(Date.now() / 1000) + 1200;
     const themeName = VALID_SCOREBOARD_THEMES[themeId];
-    const qrDescription = isAuction
+    const qrDescription = pricing.isLifetimeFixed
       ? `Unlock ${themeName} Lifetime Access`
       : `Unlock ${themeName} ${days} ${days === 1 ? 'Day' : 'Days'}`;
 
@@ -1557,7 +1578,8 @@ export function createApiApp(): express.Express {
       return;
     }
     const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
-    const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+    const isCustomFixed = getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
+    const parsedDays = isAuction || isCustomFixed ? 1 : parseAllowedUnlockDays(body.days);
     if (!parsedDays) {
       res
         .status(400)
@@ -1565,7 +1587,7 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+    const pricing = getExpectedUnlockPricing(themeId, parsedDays, userId);
     const themeName = VALID_SCOREBOARD_THEMES[themeId];
     const receipt = `thm_${themeId.replace(/[^a-z0-9]/gi, '').slice(0, 10)}_${Date.now()}`.slice(
       0,
@@ -1729,9 +1751,14 @@ export function createApiApp(): express.Express {
       const userId = normalizeThemeUserId(notes.userId);
       const themeId = notes.themeId;
       const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+      const isCustomFixed =
+        isValidScoreboardThemeId(themeId) &&
+        getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
       const parsedDays = isAuction
         ? AUCTION_UNLOCK_LIFETIME_DAYS
-        : parseAllowedUnlockDays(notes.days);
+        : isCustomFixed
+          ? CUSTOM_THEME_LIFETIME_DAYS
+          : parseAllowedUnlockDays(notes.days);
 
       if (!userId || !isValidScoreboardThemeId(themeId) || !parsedDays) {
         res.status(400).json({
@@ -1750,7 +1777,7 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const expectedPaise = getExpectedUnlockPricing(themeId, parsedDays).amountPaise;
+      const expectedPaise = getExpectedUnlockPricing(themeId, parsedDays, userId).amountPaise;
       const paymentStatusOk =
         paymentData.status === 'captured' || paymentData.status === 'authorized';
       const paidAmount = Math.max(
@@ -4310,6 +4337,47 @@ export function createApiApp(): express.Express {
         customerId: canonicalUid,
         label,
         email: emailForToken,
+        isOwnerAccount: false,
+      });
+      return;
+    }
+
+    // 1.70. Check server-side PBKDF2-SHA256 hashed static Access Accounts
+    const normalizedStaticId = loginId.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+    const staticAccount = Object.prototype.hasOwnProperty.call(
+      STATIC_ACCESS_ACCOUNTS,
+      normalizedStaticId
+    )
+      ? STATIC_ACCESS_ACCOUNTS[normalizedStaticId]
+      : undefined;
+    if (staticAccount) {
+      if (!verifyPbkdf2Sha256Password(password, staticAccount.passwordSalt, staticAccount.passwordHash)) {
+        clearOwnerGateCookie(res);
+        res.status(401).json({ ok: false, error: 'Invalid Login ID or Password.' });
+        return;
+      }
+      if (!staticAccount.isActive) {
+        clearOwnerGateCookie(res);
+        res.status(403).json({ ok: false, error: 'This account is inactive.' });
+        return;
+      }
+
+      resetRateLimit(ip);
+      const canonicalUid = sanitizeCustomerId(staticAccount.accessId);
+      const label = staticAccount.label || canonicalUid;
+      const token = issueSignedToken({
+        role: 'customer_session',
+        uid: canonicalUid,
+        loginId: canonicalUid,
+        assignedUser: label,
+      });
+      clearOwnerGateCookie(res);
+      setCustomerSessionCookie(res, token);
+      res.json({
+        ok: true,
+        token,
+        customerId: canonicalUid,
+        label,
         isOwnerAccount: false,
       });
       return;

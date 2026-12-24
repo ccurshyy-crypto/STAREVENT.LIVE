@@ -64,10 +64,32 @@ export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';
 export const AUCTION_UNLOCK_PRICE_INR = 3500;
 export const AUCTION_UNLOCK_PRICE_PAISE = AUCTION_UNLOCK_PRICE_INR * 100;
 export const AUCTION_UNLOCK_LIFETIME_DAYS = 3650;
+export const CUSTOM_THEME_LIFETIME_DAYS = 3650;
 
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
 ]);
+
+export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
+  Record<string, Readonly<Partial<Record<ScoreboardThemeId, number>>>>
+> = {
+  BROTHERSPORT221: {
+    'carbon-red-pro': 99,
+    'lightning-pro': 49,
+  },
+};
+
+export function getCustomThemeFixedPriceInrEdge(
+  userId: string | null | undefined,
+  themeId: ScoreboardThemeId
+): number | null {
+  const normalized = normalizeThemeUserId(userId);
+  if (!normalized) return null;
+  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
+  if (!userPricing) return null;
+  const price = userPricing[themeId];
+  return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+}
 
 export const ALLOWED_UNLOCK_DAYS = [1, 3, 7] as const;
 export const THEME_PRICE_PER_DAY_INR = 1;
@@ -75,13 +97,24 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export function getExpectedUnlockPricing(
   themeId: ScoreboardThemeId,
-  days: number
-): { amountInr: number; amountPaise: number; days: number } {
+  days: number,
+  userId?: string | null
+): { amountInr: number; amountPaise: number; days: number; isLifetimeFixed?: boolean } {
   if (themeId === AUCTION_UNLOCK_THEME_ID) {
     return {
       amountInr: AUCTION_UNLOCK_PRICE_INR,
       amountPaise: AUCTION_UNLOCK_PRICE_PAISE,
       days: AUCTION_UNLOCK_LIFETIME_DAYS,
+      isLifetimeFixed: true,
+    };
+  }
+  const customFixedInr = getCustomThemeFixedPriceInrEdge(userId, themeId);
+  if (customFixedInr !== null) {
+    return {
+      amountInr: customFixedInr,
+      amountPaise: Math.round(customFixedInr * 100),
+      days: CUSTOM_THEME_LIFETIME_DAYS,
+      isLifetimeFixed: true,
     };
   }
   const safeDays = Number.isFinite(days) && days > 0 ? days : 1;
@@ -740,8 +773,8 @@ export async function saveUserThemeUnlockEdge(
     return existing;
   }
 
-  const pricing = getExpectedUnlockPricing(params.themeId, params.days);
-  const isAuction = params.themeId === AUCTION_UNLOCK_THEME_ID;
+  const pricing = getExpectedUnlockPricing(params.themeId, params.days, userId);
+  const isLifetimeUnlock = Boolean(pricing.isLifetimeFixed);
   const hasActiveRemaining = Boolean(
     prevEntry &&
       Number.isFinite(prevEntry.expiresAt) &&
@@ -749,18 +782,18 @@ export async function saveUserThemeUnlockEdge(
   );
 
   // Stack purchased duration on top of existing remaining time (e.g., 23h 9m + 1D = 1d 23h 9m)
-  const stackedExpiresAt = isAuction
-    ? Math.max(params.expiresAt, prevEntry?.expiresAt || 0)
+  const stackedExpiresAt = isLifetimeUnlock
+    ? Math.max(params.expiresAt, prevEntry?.expiresAt || 0, params.unlockedAt + pricing.days * DAY_MS)
     : (hasActiveRemaining ? prevEntry!.expiresAt : params.unlockedAt) +
       pricing.days * DAY_MS;
 
-  const totalDays = isAuction
+  const totalDays = isLifetimeUnlock
     ? pricing.days
     : hasActiveRemaining
       ? (Number.isFinite(prevEntry?.days) ? prevEntry!.days : 0) + pricing.days
       : pricing.days;
 
-  const totalAmountInr = isAuction
+  const totalAmountInr = isLifetimeUnlock
     ? pricing.amountInr
     : hasActiveRemaining
       ? (Number.isFinite(prevEntry?.amountInr) ? prevEntry!.amountInr : 0) + pricing.amountInr
@@ -842,12 +875,19 @@ export async function checkRazorpayQrCreditedEdge(
     const userId = normalizeThemeUserId(notes.userId);
     const themeId = notes.themeId;
     const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
-    const days = isAuction ? AUCTION_UNLOCK_LIFETIME_DAYS : parseAllowedUnlockDays(notes.days);
+    const isCustomFixed =
+      isValidScoreboardThemeId(themeId) &&
+      getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
+    const days = isAuction
+      ? AUCTION_UNLOCK_LIFETIME_DAYS
+      : isCustomFixed
+        ? CUSTOM_THEME_LIFETIME_DAYS
+        : parseAllowedUnlockDays(notes.days);
     if (!userId || !isValidScoreboardThemeId(themeId) || !days) {
       return { credited: false };
     }
 
-    const expectedPaise = getExpectedUnlockPricing(themeId, days).amountPaise;
+    const expectedPaise = getExpectedUnlockPricing(themeId, days, userId).amountPaise;
     const amountReceived = Number(qrData.payments_amount_received || 0);
     const countReceived = Number(qrData.payments_count_received || 0);
 

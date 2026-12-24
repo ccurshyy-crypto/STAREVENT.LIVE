@@ -3,8 +3,10 @@ import {
   AUCTION_UNLOCK_THEME_ID,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
+  CUSTOM_THEME_LIFETIME_DAYS,
   DAY_MS,
   encodeBasicAuthHeader,
+  getCustomThemeFixedPriceInrEdge,
   getExpectedUnlockPricing,
   isValidScoreboardThemeId,
   jsonResponse,
@@ -125,9 +127,14 @@ export async function onRequestPost(
     const userId = normalizeThemeUserId(notes.userId);
     const themeId = notes.themeId;
     const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
+    const isCustomFixed =
+      isValidScoreboardThemeId(themeId) &&
+      getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
     const parsedDays = isAuction
       ? AUCTION_UNLOCK_LIFETIME_DAYS
-      : parseAllowedUnlockDays(notes.days);
+      : isCustomFixed
+        ? CUSTOM_THEME_LIFETIME_DAYS
+        : parseAllowedUnlockDays(notes.days);
 
     if (!userId || !isValidScoreboardThemeId(themeId) || !parsedDays) {
       return jsonResponse(
@@ -142,7 +149,7 @@ export async function onRequestPost(
       );
     }
 
-    const expectedPaise = getExpectedUnlockPricing(themeId, parsedDays).amountPaise;
+    const expectedPaise = getExpectedUnlockPricing(themeId, parsedDays, userId).amountPaise;
     const paymentStatusOk =
       paymentData.status === 'captured' || paymentData.status === 'authorized';
     const paidAmount = Math.max(Number(paymentData.amount || 0), Number(orderData.amount_paid || 0));

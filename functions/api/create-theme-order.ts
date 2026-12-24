@@ -3,6 +3,7 @@ import {
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
   encodeBasicAuthHeader,
+  getCustomThemeFixedPriceInrEdge,
   getExpectedUnlockPricing,
   isValidScoreboardThemeId,
   jsonResponse,
@@ -51,7 +52,8 @@ export async function onRequestPost(
   }
 
   const isAuction = themeId === AUCTION_UNLOCK_THEME_ID;
-  const parsedDays = isAuction ? 1 : parseAllowedUnlockDays(body.days);
+  const isCustomFixed = getCustomThemeFixedPriceInrEdge(userId, themeId) !== null;
+  const parsedDays = isAuction || isCustomFixed ? 1 : parseAllowedUnlockDays(body.days);
   if (!parsedDays) {
     return jsonResponse(
       { ok: false, error: 'Duration must be 1, 3, or 7 days (₹1 per 24 hours).' },
@@ -59,7 +61,7 @@ export async function onRequestPost(
     );
   }
 
-  const pricing = getExpectedUnlockPricing(themeId, parsedDays);
+  const pricing = getExpectedUnlockPricing(themeId, parsedDays, userId);
   const themeName = VALID_SCOREBOARD_THEMES[themeId];
   const receipt = `thm_${themeId.replace(/[^a-z0-9]/gi, '').slice(0, 10)}_${Date.now()}`.slice(
     0,

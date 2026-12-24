@@ -48,6 +48,8 @@ import { hasIsplThemeAccess } from '../../lib/themeQrUnlock';
 interface TvOverlayControllerViewProps {
   state: CricketSuiteState;
   overlayUrl: string;
+  carbonRedUnlocked?: boolean;
+  lightningUnlocked?: boolean;
   updateState: (updater: (prev: CricketSuiteState) => CricketSuiteState) => void;
   onCopyOverlayUrl: (url?: string, label?: string) => void;
   onGoToGroups: () => void;
@@ -58,6 +60,8 @@ interface TvOverlayControllerViewProps {
 export function TvOverlayControllerView({
   state,
   overlayUrl,
+  carbonRedUnlocked = true,
+  lightningUnlocked = true,
   updateState,
   onCopyOverlayUrl,
   onGoToGroups,
@@ -71,7 +75,6 @@ export function TvOverlayControllerView({
   const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
     useWorldCupServerUnlock();
-  const carbonRedUnlocked = true;
   const isplUnlocked =
     hasIsplThemeAccess(getSessionCloudUserKey(session)) ||
     hasIsplThemeAccess(session?.accessId) ||
@@ -621,6 +624,7 @@ export function TvOverlayControllerView({
                 worldCupUnlocked={worldCupStatus.unlocked}
                 unlockedThemes={worldCupStatus.unlockedThemes}
                 carbonRedUnlocked={carbonRedUnlocked}
+                lightningUnlocked={lightningUnlocked}
                 isplUnlocked={isplUnlocked}
               />
             </div>
