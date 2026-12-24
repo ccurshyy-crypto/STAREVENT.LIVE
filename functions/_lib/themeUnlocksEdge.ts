@@ -68,12 +68,14 @@ export const CUSTOM_THEME_LIFETIME_DAYS = 3650;
 
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
+  'STAREVENTLIVE2652',
 ]);
 
 export const CARBON_RED_PRO_THEME_ID: ScoreboardThemeId = 'carbon-red-pro';
 export const CARBON_RED_PRICE_PER_DAY_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
+  'STAREVENTLIVE2652',
 ]);
 
 export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<

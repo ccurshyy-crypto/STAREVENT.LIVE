@@ -110,9 +110,11 @@ export function CricketSuiteApp({
     getThemeEntry: getUnlockItemEntry,
     refreshUnlocks: refreshAuctionUnlocks,
   } = useThemeQrUnlocks(auctionUnlockScopeId);
-  const isAuctionAdminGranted = isAdminGrantedAuctionUser(
-    auctionUnlockUserId || auctionUnlockScopeId || session.accessId
-  );
+  const isAuctionAdminGranted =
+    isAdminGrantedAuctionUser(auctionUnlockUserId) ||
+    isAdminGrantedAuctionUser(auctionUnlockScopeId) ||
+    isAdminGrantedAuctionUser(session.accessId) ||
+    isAdminGrantedAuctionUser(state.uid);
   const isAuctionUnlocked =
     isAuctionAdminGranted || isUnlockItemActive(AUCTION_UNLOCK_THEME_ID);
 
@@ -1072,7 +1074,10 @@ export function CricketSuiteApp({
                     state={state}
                     overlayUrl={overlayUrl}
                     carbonRedUnlocked={
-                      hasCarbonRedEarlyAccess(auctionUnlockUserId || auctionUnlockScopeId || state.uid) ||
+                      hasCarbonRedEarlyAccess(auctionUnlockUserId) ||
+                      hasCarbonRedEarlyAccess(auctionUnlockScopeId) ||
+                      hasCarbonRedEarlyAccess(session.accessId) ||
+                      hasCarbonRedEarlyAccess(state.uid) ||
                       isUnlockItemActive('carbon-red-pro')
                     }
                     lightningUnlocked={
