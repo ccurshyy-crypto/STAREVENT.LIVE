@@ -47,11 +47,12 @@ import {
 } from './UserAccountBillingView';
 
 import {
+  CARBON_RED_DURATION_OPTIONS,
+  CARBON_RED_PRICE_PER_DAY_INR,
   formatThemeRemainingTime,
   getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
-  THEME_DURATION_OPTIONS,
   type ThemeUnlockDays,
   type ThemeUnlockRecord,
   type UnlockItemId,
@@ -993,11 +994,7 @@ export function SidebarToolsViews({
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       if (themeId === 'carbon-red-pro' && !isCarbonRedUnlocked) {
         setCarbonQrOpen(true);
-        onToast(
-          carbonCustomPrice !== null
-            ? `Unlock Carbon Red Pro for ₹${carbonCustomPrice} to apply it live.`
-            : 'Unlock Carbon Red Pro for ₹1/day to apply it live.'
-        );
+        onToast(`Unlock Carbon Red Pro for ₹${CARBON_RED_PRICE_PER_DAY_INR}/day to apply it live.`);
         return;
       }
       if (themeId === 'lightning-pro' && !isLightningUnlocked) {
@@ -1078,7 +1075,7 @@ export function SidebarToolsViews({
                     <>
                       <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
                       <span className="text-[#FBBF24] font-bold">
-                        {carbonCustomPrice !== null ? `₹${carbonCustomPrice}` : '₹99'}
+                        ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day
                       </span>
                       .{' '}
                       <span className="text-sky-300 font-bold">Lightning Premier Theme</span> is{' '}
@@ -1097,7 +1094,7 @@ export function SidebarToolsViews({
                       <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
                       <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
                       <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-[#FBBF24] font-bold">₹99</span> — instant auto-unlock via UPI / Razorpay.{' '}
+                      <span className="text-[#FBBF24] font-bold">₹{CARBON_RED_PRICE_PER_DAY_INR} / Day</span> — instant auto-unlock via UPI / Razorpay.{' '}
                       <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
                       <span className="text-sky-300 font-bold">Coming Soon</span>.
                     </>
@@ -1242,7 +1239,7 @@ export function SidebarToolsViews({
                       ) : (
                         <>
                           <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
-                            {carbonCustomPrice !== null ? `₹${carbonCustomPrice}` : '₹1 / Day'}
+                            ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day
                           </span>
                           {isLocked ? (
                             <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
@@ -1408,19 +1405,13 @@ export function SidebarToolsViews({
                         <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
                           <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
                           <span>
-                            {carbonCustomPrice !== null
-                              ? `Unlock Black Scoreboard · ₹${carbonCustomPrice} One-Time`
-                              : 'Unlock Black Scoreboard · ₹1 / Day via UPI QR'}
+                            Unlock Black Scoreboard · ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day via UPI / Razorpay
                           </span>
                         </p>
                       ) : isCarbonRedPro && carbonRedEntry ? (
                         <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>
-                            {carbonCustomPrice !== null
-                              ? 'Unlocked · Lifetime Access Enabled'
-                              : formatThemeRemainingTime(carbonRedEntry.expiresAt)}
-                          </span>
+                          <span>{formatThemeRemainingTime(carbonRedEntry.expiresAt)}</span>
                         </p>
                       ) : isLightningPro && lightningCustomPrice !== null && isLocked ? (
                         <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
@@ -1444,7 +1435,7 @@ export function SidebarToolsViews({
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {isCarbonRedPro && !hasCarbonEarlyAccess && carbonCustomPrice === null && (
                         <div className="flex items-center gap-1 bg-[#09090D] p-1 rounded-lg border border-red-900/50">
-                          {THEME_DURATION_OPTIONS.map((opt) => (
+                          {CARBON_RED_DURATION_OPTIONS.map((opt) => (
                             <button
                               key={opt.days}
                               type="button"
@@ -1478,7 +1469,7 @@ export function SidebarToolsViews({
                         >
                           <QrCode className="w-4 h-4" aria-hidden="true" />
                           <span>
-                            Unlock · ₹{carbonCustomPrice !== null ? carbonCustomPrice : carbonDays}
+                            Unlock · ₹{carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
                           </span>
                         </button>
                       ) : isLightningPro && isLocked && lightningCustomPrice !== null ? (
@@ -1498,7 +1489,7 @@ export function SidebarToolsViews({
                               onClick={() => setCarbonQrOpen(true)}
                               className="px-3 py-2.5 rounded-lg text-xs font-bold bg-[#1B1B24] hover:bg-[#2A2A38] border border-amber-400/40 text-amber-300 transition-colors cursor-pointer"
                             >
-                              Extend · ₹{carbonDays}
+                              Extend · ₹{carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
                             </button>
                           )}
                           <button
@@ -1542,8 +1533,8 @@ export function SidebarToolsViews({
           themeId="carbon-red-pro"
           themeName="Carbon Red Pro Theme"
           days={carbonDays}
-          fixedAmountInr={carbonCustomPrice ?? undefined}
-          lifetime={carbonCustomPrice !== null}
+          fixedAmountInr={carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
+          lifetime={false}
           currentUnlockEntry={carbonRedEntry}
           refreshUnlocks={safeRefreshUnlocks}
           onClose={() => setCarbonQrOpen(false)}

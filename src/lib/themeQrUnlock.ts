@@ -25,7 +25,7 @@ export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
 }
 
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
-export const CARBON_RED_FIXED_PRICE_INR = 99;
+export const CARBON_RED_PRICE_PER_DAY_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
 ]);
@@ -38,7 +38,6 @@ export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<UnlockItemId, number>>>>
 > = {
   BROTHERSPORT221: {
-    'carbon-red-pro': 99,
     'lightning-pro': 49,
   },
 };
@@ -48,16 +47,11 @@ export function getCustomThemeFixedPriceInr(
   themeId: UnlockItemId
 ): number | null {
   const normalized = normalizeThemeUnlockUserId(userId);
-  if (themeId === CARBON_RED_PRO_THEME_ID && CARBON_RED_EARLY_ACCESS_IDS.has(normalized)) {
-    return null;
-  }
-  const userPricing = normalized ? CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized] : undefined;
+  if (!normalized) return null;
+  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
   const customPrice = userPricing?.[themeId];
   if (typeof customPrice === 'number' && Number.isFinite(customPrice) && customPrice > 0) {
     return customPrice;
-  }
-  if (themeId === CARBON_RED_PRO_THEME_ID) {
-    return CARBON_RED_FIXED_PRICE_INR;
   }
   return null;
 }
@@ -74,6 +68,27 @@ export interface ThemeDurationOption {
 }
 
 export const THEME_PRICE_PER_DAY_INR = 1;
+
+export const CARBON_RED_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
+  {
+    days: 1,
+    shortTitle: '1 Day (24 Hours)',
+    label: '1 Day (24 Hours) - ₹99',
+    amountInr: 1 * CARBON_RED_PRICE_PER_DAY_INR,
+  },
+  {
+    days: 3,
+    shortTitle: '3 Days (72 Hours)',
+    label: '3 Days (72 Hours) - ₹297',
+    amountInr: 3 * CARBON_RED_PRICE_PER_DAY_INR,
+  },
+  {
+    days: 7,
+    shortTitle: '7 Days',
+    label: '7 Days - ₹693',
+    amountInr: 7 * CARBON_RED_PRICE_PER_DAY_INR,
+  },
+] as const;
 
 export const THEME_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
   {
@@ -224,7 +239,9 @@ function sanitizeUnlockMap(raw: unknown): UserUnlockedThemesMap {
       rec.amountInr ??
         (key === AUCTION_UNLOCK_THEME_ID
           ? AUCTION_UNLOCK_PRICE_INR
-          : days * THEME_PRICE_PER_DAY_INR)
+          : key === CARBON_RED_PRO_THEME_ID
+            ? days * CARBON_RED_PRICE_PER_DAY_INR
+            : days * THEME_PRICE_PER_DAY_INR)
     );
     if (!Number.isFinite(expiresAt) || expiresAt <= 0) continue;
     result[key as UnlockItemId] = {

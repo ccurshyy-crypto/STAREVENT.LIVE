@@ -223,12 +223,12 @@ export function NewThemesShowcaseSection({
 
   const kickerText =
     lang === 'mr'
-      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99 व LIGHTNING मोफत'
+      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99/दिवस व LIGHTNING मोफत'
       : lang === 'hi'
-        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99 और LIGHTNING फ्री'
+        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99/दिन और LIGHTNING फ्री'
         : lang === 'gu'
-          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · CARBON RED ₹99 અને LIGHTNING ફ્રી'
-          : 'NEW BROADCAST THEMES · CARBON RED PRO ₹99 & LIGHTNING FREE';
+          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · CARBON RED ₹99/દિવસ અને LIGHTNING ફ્રી'
+          : 'NEW BROADCAST THEMES · CARBON RED PRO ₹99/DAY & LIGHTNING FREE';
 
   const headingText =
     lang === 'mr'
@@ -330,7 +330,7 @@ export function NewThemesShowcaseSection({
                     </h3>
                   </div>
                   <span className="font-mono text-[11px] font-extrabold text-white/95 whitespace-nowrap shrink-0">
-                    {theme.id === 'carbon-red-pro' ? '₹99 · HD 16:9' : 'FREE · HD 16:9'}
+                    {theme.id === 'carbon-red-pro' ? '₹99 / DAY · HD 16:9' : 'FREE · HD 16:9'}
                   </span>
                 </div>
 

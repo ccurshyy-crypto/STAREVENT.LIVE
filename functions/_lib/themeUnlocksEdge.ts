@@ -71,7 +71,7 @@ export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
 ]);
 
 export const CARBON_RED_PRO_THEME_ID: ScoreboardThemeId = 'carbon-red-pro';
-export const CARBON_RED_FIXED_PRICE_INR = 99;
+export const CARBON_RED_PRICE_PER_DAY_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
 ]);
@@ -80,7 +80,6 @@ export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<ScoreboardThemeId, number>>>>
 > = {
   BROTHERSPORT221: {
-    'carbon-red-pro': 99,
     'lightning-pro': 49,
   },
 };
@@ -90,16 +89,11 @@ export function getCustomThemeFixedPriceInrEdge(
   themeId: ScoreboardThemeId
 ): number | null {
   const normalized = normalizeThemeUserId(userId);
-  if (themeId === CARBON_RED_PRO_THEME_ID && CARBON_RED_EARLY_ACCESS_IDS.has(normalized)) {
-    return null;
-  }
-  const userPricing = normalized ? CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized] : undefined;
+  if (!normalized) return null;
+  const userPricing = CUSTOM_THEME_FIXED_PRICE_BY_USER[normalized];
   const customPrice = userPricing?.[themeId];
   if (typeof customPrice === 'number' && Number.isFinite(customPrice) && customPrice > 0) {
     return customPrice;
-  }
-  if (themeId === CARBON_RED_PRO_THEME_ID) {
-    return CARBON_RED_FIXED_PRICE_INR;
   }
   return null;
 }
@@ -131,6 +125,14 @@ export function getExpectedUnlockPricing(
     };
   }
   const safeDays = Number.isFinite(days) && days > 0 ? days : 1;
+  if (themeId === CARBON_RED_PRO_THEME_ID) {
+    const amountInr = safeDays * CARBON_RED_PRICE_PER_DAY_INR;
+    return {
+      amountInr,
+      amountPaise: Math.round(amountInr * 100),
+      days: safeDays,
+    };
+  }
   return {
     amountInr: safeDays * THEME_PRICE_PER_DAY_INR,
     amountPaise: Math.round(safeDays * 100),
