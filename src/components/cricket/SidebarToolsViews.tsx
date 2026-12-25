@@ -1060,14 +1060,18 @@ export function SidebarToolsViews({
                     <>
                       <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
                       <span className="text-emerald-400 font-bold">
-                        {lightningCustomPrice !== null ? `₹${lightningCustomPrice}` : '100% Free & Unlocked'}
+                        {lightningCustomPrice !== null
+                          ? `₹${lightningCustomPrice}`
+                          : hasIsplAccess
+                            ? 'Free Early Access'
+                            : '100% Free & Unlocked'}
                       </span>
                       .{' '}
                       <span className="text-sky-300 font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-emerald-400 font-bold">Early Access (Unlocked)</span>.{' '}
+                      <span className="text-emerald-400 font-bold">Free Early Access</span>.{' '}
                       <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
                       <span className="text-sky-300 font-bold">
-                        {hasIsplAccess ? 'Early Access (Unlocked)' : 'Coming Soon'}
+                        {hasIsplAccess ? 'Free Early Access' : 'Coming Soon'}
                       </span>
                       .
                     </>
@@ -1207,7 +1211,7 @@ export function SidebarToolsViews({
                       hasIsplAccess ? (
                         <>
                           <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
-                            Early Access
+                            Free Early Access
                           </span>
                           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -1229,7 +1233,7 @@ export function SidebarToolsViews({
                       hasCarbonEarlyAccess ? (
                         <>
                           <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
-                            Early Access
+                            Free Early Access
                           </span>
                           <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -1274,7 +1278,7 @@ export function SidebarToolsViews({
                     ) : (
                       <>
                         <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                          Free
+                          {hasCarbonEarlyAccess && hasIsplAccess ? 'Free Early Access' : 'Free'}
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                           <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
@@ -1394,12 +1398,12 @@ export function SidebarToolsViews({
                       ) : isIsplPro && hasIsplAccess ? (
                         <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Early Access Enabled · Ready for Live Broadcast</span>
+                          <span>Free Early Access · Ready for Live Broadcast</span>
                         </p>
                       ) : isCarbonRedPro && hasCarbonEarlyAccess ? (
                         <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Early Access Enabled · Ready for Live Broadcast</span>
+                          <span>Free Early Access · Ready for Live Broadcast</span>
                         </p>
                       ) : isCarbonRedPro && isLocked ? (
                         <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
@@ -1426,7 +1430,11 @@ export function SidebarToolsViews({
                       ) : (
                         <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free &amp; Ready for Live Broadcast</span>
+                          <span>
+                            {hasCarbonEarlyAccess && hasIsplAccess
+                              ? 'Free Early Access · Ready for Live Broadcast'
+                              : 'Free & Ready for Live Broadcast'}
+                          </span>
                         </p>
                       )}
                       <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>

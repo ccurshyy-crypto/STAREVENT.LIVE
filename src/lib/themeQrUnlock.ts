@@ -30,6 +30,7 @@ export const CARBON_RED_PRICE_PER_DAY_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
   'STAREVENTLIVE2652',
+  'TENNISCRICKETIN',
 ]);
 
 export function hasCarbonRedEarlyAccess(userId: string | null | undefined): boolean {
