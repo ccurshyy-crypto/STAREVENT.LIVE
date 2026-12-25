@@ -293,6 +293,7 @@ export function ScoringDashboardView({
 
   // Match Completed -> Confirmation Popup & Match Summary in Overs tab
   const [matchCompleteModalOpen, setMatchCompleteModalOpen] = useState(false);
+  const [matchCompleteUndoStep, setMatchCompleteUndoStep] = useState(false);
   const [oversInningsTab, setOversInningsTab] = useState<0 | 1>(0);
   const lastPromptedMatchCompleteKeyRef = useRef<string>('');
   const quickTeamLogoInputRef = useRef<HTMLInputElement | null>(null);
@@ -532,12 +533,14 @@ export function ScoringDashboardView({
     if (matchCompletePromptKey && match) {
       if (lastPromptedMatchCompleteKeyRef.current !== matchCompletePromptKey) {
         lastPromptedMatchCompleteKeyRef.current = matchCompletePromptKey;
+        setMatchCompleteUndoStep(false);
         setMatchCompleteModalOpen(true);
         onToast('Match Completed');
       }
     } else {
       lastPromptedMatchCompleteKeyRef.current = '';
       if (match?.status !== 'completed') {
+        setMatchCompleteUndoStep(false);
         setMatchCompleteModalOpen(false);
       }
     }
@@ -611,9 +614,15 @@ export function ScoringDashboardView({
   const getEligibleBowlersForTeam = (
     team: Team | undefined,
     targetInn: InningsState,
-    oppositeInn?: InningsState
+    _oppositeInn?: InningsState
   ): Player[] => {
     const allPlayers = Array.isArray(team?.players) ? team.players : [];
+    const oppTeam = teamMap.get(targetInn.battingTeamId);
+    const opposingTeamIds = new Set<string>(
+      oppTeam && oppTeam.id !== team?.id
+        ? (Array.isArray(oppTeam.players) ? oppTeam.players : []).map((p) => p.id)
+        : []
+    );
     const activeBatterIds = new Set<string>(
       [
         targetInn.strikerId,
@@ -622,31 +631,15 @@ export function ScoringDashboardView({
         ...(Array.isArray(targetInn.fallOfWickets) ? targetInn.fallOfWickets : []).map((f) => f.playerId),
       ].filter(Boolean)
     );
-    const oppositeBatterIds = new Set<string>(
-      oppositeInn
-        ? [
-            oppositeInn.strikerId,
-            oppositeInn.nonStrikerId,
-            ...(Array.isArray(oppositeInn.battingOrder) ? oppositeInn.battingOrder : []),
-            ...(Array.isArray(oppositeInn.fallOfWickets) ? oppositeInn.fallOfWickets : []).map((f) => f.playerId),
-          ].filter(Boolean)
-        : []
-    );
-    const bowledIds = new Set<string>(
-      [targetInn.bowlerId, ...(Array.isArray(targetInn.balls) ? targetInn.balls : []).map((b) => b.bowlerId)].filter(Boolean)
-    );
 
+    // Every player belonging to this bowling team (including players added while batting in 1st innings)
+    // is eligible to bowl for their own team, while strictly excluding opposing-team players and current-innings batters.
+    const seenIds = new Set<string>();
     return allPlayers.filter((p) => {
+      if (!p?.id || seenIds.has(p.id)) return false;
+      seenIds.add(p.id);
+      if (opposingTeamIds.has(p.id)) return false;
       if (activeBatterIds.has(p.id)) return false;
-      if (p.role === 'Batsman' && !bowledIds.has(p.id)) return false;
-      if (
-        oppositeBatterIds.has(p.id) &&
-        p.role !== 'Bowler' &&
-        p.role !== 'All-Rounder' &&
-        !bowledIds.has(p.id)
-      ) {
-        return false;
-      }
       return true;
     });
   };
@@ -916,6 +909,8 @@ export function ScoringDashboardView({
     setNewBatterModalOpen(false);
     setOverCompleteModalOpen(false);
     setInningsSwitchModalOpen(false);
+    setMatchCompleteUndoStep(false);
+    setMatchCompleteModalOpen(false);
     setKeypadPanel('main');
     updateCurrentMatch(
       (m) => undoLastDelivery(m),
@@ -1028,6 +1023,7 @@ export function ScoringDashboardView({
         { forceComplete: true, useNowForEndsAt: true }
       )
     );
+    setMatchCompleteUndoStep(false);
     setMatchCompleteModalOpen(false);
     onToast('Match Completed');
   };
@@ -1045,6 +1041,7 @@ export function ScoringDashboardView({
       )
     );
     setKeypadPanel('main');
+    setMatchCompleteUndoStep(false);
     setMatchCompleteModalOpen(false);
     onToast('Match marked as Completed.');
   };
@@ -2912,24 +2909,11 @@ export function ScoringDashboardView({
 
             {/* Row 3: THIS OVER / PREV OVER Compact Strip */}
             <div className="space-y-1.5 pt-0.5 px-0.5 text-[11px] sm:text-xs">
-              <div className="flex items-center justify-between gap-2 min-h-[26px]">
-                <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-                  <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
-                    THIS OVER :
-                  </span>
-                  {thisOverBalls.length > 0 && thisOverBalls.map(renderBallChip)}
-                </div>
-                <button
-                  type="button"
-                  disabled={!canUndoBall}
-                  onClick={handleUndo}
-                  title="Undo Last Ball"
-                  aria-label="Undo Last Ball"
-                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFF3E0] hover:bg-[#FFE0B2] border border-[#FF8C00]/50 text-[#D97706] font-display font-black text-[11px] sm:text-xs uppercase tracking-wide shadow-2xs transition-colors disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
-                >
-                  <Undo2 className="w-3.5 h-3.5 stroke-[2.6]" aria-hidden="true" />
-                  <span>UNDO</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-1.5 min-h-[26px]">
+                <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
+                  THIS OVER :
+                </span>
+                {thisOverBalls.length > 0 && thisOverBalls.map(renderBallChip)}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 min-h-[22px]">
                 <span className="font-semibold text-slate-700 uppercase tracking-wide shrink-0">
@@ -4306,6 +4290,16 @@ export function ScoringDashboardView({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {!match.matchCompletedConfirmed && canUndoBall && (
+                      <button
+                        type="button"
+                        onClick={handleUndo}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs transition-colors"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Undo Last Ball</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={handleShowSummaryOnOverlay}
@@ -4963,11 +4957,15 @@ export function ScoringDashboardView({
                 {(() => {
                   const targetTeam =
                     playerPickerSlot === 'bowler' ? bowlingTeam : battingTeam;
+                  const oppositeTeamIds = new Set<string>(
+                    (playerPickerSlot === 'bowler' ? battingTeam?.players : bowlingTeam?.players ?? [])
+                      ?.map((p) => p.id) ?? []
+                  );
                   const basePlayers =
                     playerPickerSlot === 'bowler'
                       ? getEligibleBowlersForTeam(targetTeam, activeInn, otherInn)
                       : (targetTeam?.players ?? []).filter(
-                          (p) => p.id !== activeInn.bowlerId
+                          (p) => p.id !== activeInn.bowlerId && !oppositeTeamIds.has(p.id)
                         );
                   const searchQuery = quickPlayerName.trim().toLowerCase();
                   const filteredPlayers = searchQuery
@@ -6399,31 +6397,37 @@ export function ScoringDashboardView({
                         1. Opening Striker ({secondBatTeam?.shortName || 'Batting Team'}) *
                       </p>
                       <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                        {(secondBatTeam?.players ?? []).length === 0 ? (
-                          <p className="text-xs text-slate-400">
-                            No players yet — add a batter below.
-                          </p>
-                        ) : (
-                          (secondBatTeam?.players ?? []).map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() => {
-                                if (p.id === inn2NonStrikerId) {
-                                  setInn2NonStrikerId(inn2StrikerId);
-                                }
-                                setInn2StrikerId(p.id);
-                              }}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                                inn2StrikerId === p.id
-                                  ? 'wo-btn-active'
-                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
-                              }`}
-                            >
-                              #{p.jerseyNo} {p.name}
-                            </button>
-                          ))
-                        )}
+                        {(() => {
+                          const oppIds = new Set((secondBowlTeam?.players ?? []).map((pl) => pl.id));
+                          const secondBatPlayers = (secondBatTeam?.players ?? []).filter(
+                            (pl) => !oppIds.has(pl.id)
+                          );
+                          return secondBatPlayers.length === 0 ? (
+                            <p className="text-xs text-slate-400">
+                              No players yet — add a batter below.
+                            </p>
+                          ) : (
+                            secondBatPlayers.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  if (p.id === inn2NonStrikerId) {
+                                    setInn2NonStrikerId(inn2StrikerId);
+                                  }
+                                  setInn2StrikerId(p.id);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                                  inn2StrikerId === p.id
+                                    ? 'wo-btn-active'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
+                                }`}
+                              >
+                                #{p.jerseyNo} {p.name}
+                              </button>
+                            ))
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -6433,29 +6437,35 @@ export function ScoringDashboardView({
                         2. Opening Non-Striker ({secondBatTeam?.shortName || 'Batting Team'}) *
                       </p>
                       <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
-                        {(secondBatTeam?.players ?? []).length === 0 ? (
-                          <p className="text-xs text-slate-400">
-                            Add at least 2 batters below.
-                          </p>
-                        ) : (
-                          (secondBatTeam?.players ?? []).map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              disabled={p.id === inn2StrikerId}
-                              onClick={() => setInn2NonStrikerId(p.id)}
-                              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                                p.id === inn2StrikerId
-                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
-                                  : inn2NonStrikerId === p.id
-                                    ? 'wo-btn-active'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
-                              }`}
-                            >
-                              #{p.jerseyNo} {p.name}
-                            </button>
-                          ))
-                        )}
+                        {(() => {
+                          const oppIds = new Set((secondBowlTeam?.players ?? []).map((pl) => pl.id));
+                          const secondBatPlayers = (secondBatTeam?.players ?? []).filter(
+                            (pl) => !oppIds.has(pl.id)
+                          );
+                          return secondBatPlayers.length === 0 ? (
+                            <p className="text-xs text-slate-400">
+                              Add at least 2 batters below.
+                            </p>
+                          ) : (
+                            secondBatPlayers.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                disabled={p.id === inn2StrikerId}
+                                onClick={() => setInn2NonStrikerId(p.id)}
+                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                                  p.id === inn2StrikerId
+                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                                    : inn2NonStrikerId === p.id
+                                      ? 'wo-btn-active'
+                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
+                                }`}
+                              >
+                                #{p.jerseyNo} {p.name}
+                              </button>
+                            ))
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -6634,7 +6644,10 @@ export function ScoringDashboardView({
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setMatchCompleteModalOpen(false)}
+                  onClick={() => {
+                    setMatchCompleteUndoStep(false);
+                    setMatchCompleteModalOpen(false);
+                  }}
                   aria-label="Close match completed popup"
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white transition-colors"
                 >
@@ -6643,34 +6656,69 @@ export function ScoringDashboardView({
               </div>
 
               {/* Body */}
-              <div className="p-5 space-y-4">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-slate-600">
-                    Match Completed
-                  </p>
-                  <p className="font-display font-bold text-base sm:text-lg text-slate-900">
-                    {match.resultText}
-                  </p>
-                </div>
+              {matchCompleteUndoStep ? (
+                <div className="p-5 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-slate-600">
+                      Match not completed yet
+                    </p>
+                    <p className="font-display font-bold text-base text-slate-900">
+                      Undo the last ball to continue scoring?
+                    </p>
+                  </div>
 
-                {/* Bottom-Right YES / NO Buttons */}
-                <div className="pt-1 flex items-center justify-end gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleConfirmMatchCompleted}
-                    className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
-                  >
-                    YES
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMatchCompleteModalOpen(false)}
-                    className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
-                  >
-                    NO
-                  </button>
+                  <div className="pt-1 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      disabled={!canUndoBall}
+                      onClick={handleUndo}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#FF8C00] hover:bg-[#E87500] disabled:opacity-45 disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                    >
+                      <Undo2 className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                      <span>Undo Ball</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMatchCompleteUndoStep(false);
+                        setMatchCompleteModalOpen(false);
+                      }}
+                      className="px-4 py-2 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-display font-bold text-xs sm:text-sm tracking-wider uppercase transition-colors"
+                    >
+                      Close
+                    </button>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="p-5 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-slate-600">
+                      Match Completed
+                    </p>
+                    <p className="font-display font-bold text-base sm:text-lg text-slate-900">
+                      {match.resultText}
+                    </p>
+                  </div>
+
+                  {/* Bottom-Right YES / NO Buttons */}
+                  <div className="pt-1 flex items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      onClick={handleConfirmMatchCompleted}
+                      className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                    >
+                      YES
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setMatchCompleteUndoStep(true)}
+                      className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                    >
+                      NO
+                    </button>
+                  </div>
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}
