@@ -548,7 +548,6 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
       }}
     >
       <div
-        className={compact ? '' : 'sep-anim-strip-in'}
         style={{
           width: BASE_WIDTH,
           height: BAR_HEIGHT,
@@ -556,14 +555,22 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           transformOrigin: 'center center',
           position: 'relative',
           flexShrink: 0,
-          background: colors.barGradient,
-          display: 'flex',
-          alignItems: 'center',
-          overflow: 'hidden',
-          boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45)',
-          fontFamily: SP_FONT_CONDENSED,
         }}
       >
+        <div
+          className={compact ? '' : 'sep-anim-strip-in'}
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            background: colors.barGradient,
+            display: 'flex',
+            alignItems: 'center',
+            overflow: 'hidden',
+            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45)',
+            fontFamily: SP_FONT_CONDENSED,
+          }}
+        >
         {/* Left & Right Curved Radial Halos */}
         <RadialLogoHalo side="left" ringColor={colors.leftRingTint} />
         <RadialLogoHalo side="right" ringColor={colors.rightRingTint} />
@@ -1116,6 +1123,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );

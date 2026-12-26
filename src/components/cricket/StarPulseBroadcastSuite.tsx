@@ -94,7 +94,6 @@ function SpStripStage({
       }}
     >
       <div
-        className={animClass}
         style={{
           width: STRIP_W,
           height,
@@ -105,7 +104,16 @@ function SpStripStage({
           fontFamily: SP_FONT_CONDENSED,
         }}
       >
-        {children}
+        <div
+          className={animClass}
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -186,7 +194,6 @@ function SpFullScreenStage({ children }: { children: ReactNode }) {
       }}
     >
       <div
-        className="sep-anim-card-fade"
         style={{
           width: FULL_W,
           height: FULL_H,
@@ -197,7 +204,16 @@ function SpFullScreenStage({ children }: { children: ReactNode }) {
           fontFamily: SP_FONT_CONDENSED,
         }}
       >
-        {children}
+        <div
+          className="sep-anim-card-fade"
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
