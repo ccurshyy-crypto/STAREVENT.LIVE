@@ -62,7 +62,8 @@ service cloud.firestore {
         'lightning-pro',
         'star-navy-orange',
         'carbon-red-pro',
-        'royal-hex-pro'
+        'royal-hex-pro',
+        'star-pulse-pro'
       ];
     }
 

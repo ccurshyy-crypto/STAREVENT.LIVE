@@ -4,6 +4,7 @@ import {
   getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
+  hasStarPulseThemeAccess,
   useThemeQrUnlocks,
 } from '../../lib/themeQrUnlock';
 import { SyncDebugHud } from '../SyncDebugHud';
@@ -75,6 +76,7 @@ export function StandaloneOverlayPage({
       ? undefined
       : isThemeActive('lightning-pro');
   const isplUnlocked = hasIsplThemeAccess(overlayUserId);
+  const starPulseUnlocked = hasStarPulseThemeAccess(overlayUserId);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -169,6 +171,7 @@ export function StandaloneOverlayPage({
           carbonRedUnlocked={carbonRedUnlocked}
           lightningUnlocked={lightningUnlocked}
           isplUnlocked={isplUnlocked}
+          starPulseUnlocked={starPulseUnlocked}
         />
       </div>
       <SyncDebugHud

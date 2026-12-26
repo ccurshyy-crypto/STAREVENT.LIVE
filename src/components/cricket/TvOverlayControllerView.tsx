@@ -43,7 +43,7 @@ import {
   type PaidThemeId,
   useWorldCupServerUnlock,
 } from '../../lib/worldCupUnlock';
-import { hasIsplThemeAccess } from '../../lib/themeQrUnlock';
+import { hasIsplThemeAccess, hasStarPulseThemeAccess } from '../../lib/themeQrUnlock';
 
 interface TvOverlayControllerViewProps {
   state: CricketSuiteState;
@@ -79,6 +79,10 @@ export function TvOverlayControllerView({
     hasIsplThemeAccess(getSessionCloudUserKey(session)) ||
     hasIsplThemeAccess(session?.accessId) ||
     hasIsplThemeAccess(state.uid);
+  const starPulseUnlocked =
+    hasStarPulseThemeAccess(getSessionCloudUserKey(session)) ||
+    hasStarPulseThemeAccess(session?.accessId) ||
+    hasStarPulseThemeAccess(state.uid);
   const [showPreviewMonitor, setShowPreviewMonitor] = useState(true);
   const [previewGreenBg, setPreviewGreenBg] = useState(false);
   const [previewScale, setPreviewScale] = useState(0.5);
@@ -626,6 +630,7 @@ export function TvOverlayControllerView({
                 carbonRedUnlocked={carbonRedUnlocked}
                 lightningUnlocked={lightningUnlocked}
                 isplUnlocked={isplUnlocked}
+                starPulseUnlocked={starPulseUnlocked}
               />
             </div>
 

@@ -691,6 +691,7 @@ export interface ScoreboardBarStyle {
   isCarbonRedPro?: boolean;
   isRoyalHexPro?: boolean;
   isIsplPro?: boolean;
+  isStarPulsePro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -924,12 +925,44 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isIsplPro: true,
     },
   },
+  // ================= STAR EVENT PULSE PRO (DEFAULT ORANGE & WHITE · 1920x1080 TRANSPARENT) =================
+  {
+    id: 'star-pulse-pro',
+    name: 'Star Event Pulse Pro',
+    subtitle: 'Work In Progress · 1920x1080 Transparent · Orange & White Default · Stretch 4/6 Animation & Circular Logos',
+    primary: '#FF6B00',
+    secondary: '#FFFFFF',
+    accent: '#FF9E2C',
+    surface: '#0B0F1A',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 7,
+      outerBorder: '#FFFFFF',
+      outerGlow: 'rgba(255, 107, 0, 0.5)',
+      leftBadgeBg: 'linear-gradient(135deg, #FF6B00 0%, #EA580C 100%)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(180deg, #111827, #090C14)',
+      batterPanelText: '#FFFFFF',
+      scorePillBg: 'linear-gradient(135deg, #FFFFFF 0%, #FFE4CC 100%)',
+      scorePillText: '#0F172A',
+      scorePillBorder: '#FF6B00',
+      bowlerPanelBg: 'linear-gradient(180deg, #111827, #090C14)',
+      bowlerPanelText: '#FFFFFF',
+      rightBadgeBg: 'linear-gradient(135deg, #EA580C 0%, #FF6B00 100%)',
+      rightBadgeText: '#FFFFFF',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isStarPulsePro: true,
+    },
+  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   ALL_BROADCAST_THEMES.find((t) => t.id === 'carbon-red-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'ispl-pro')!,
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'star-pulse-pro')!,
 ];
 
 export function getThemePalette(

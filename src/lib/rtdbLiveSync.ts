@@ -157,6 +157,7 @@ function resolveThemeId(raw: unknown): OverlayThemeId {
     raw === 'carbon-red-pro' ||
     raw === 'royal-hex-pro' ||
     raw === 'ispl-pro' ||
+    raw === 'star-pulse-pro' ||
     raw === 'tata-ipl-2022'
   ) {
     return raw;

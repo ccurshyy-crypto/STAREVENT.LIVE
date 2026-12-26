@@ -25,6 +25,15 @@ export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
   return ISPL_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
 }
 
+export const STAR_PULSE_THEME_ID = 'star-pulse-pro' as const;
+export const STAR_PULSE_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
+  'STAREVENTLIVE2652',
+]);
+
+export function hasStarPulseThemeAccess(userId: string | null | undefined): boolean {
+  return STAR_PULSE_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+}
+
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
 export const CARBON_RED_PRICE_PER_DAY_INR = 99;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
@@ -178,6 +187,7 @@ const VALID_THEME_IDS: ReadonlySet<string> = new Set([
   'carbon-red-pro',
   'royal-hex-pro',
   'ispl-pro',
+  'star-pulse-pro',
   AUCTION_UNLOCK_THEME_ID,
 ]);
 

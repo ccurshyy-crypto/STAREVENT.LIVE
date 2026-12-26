@@ -368,6 +368,174 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   transition-delay: 0s !important;
 }
 
+/* ================= STAR EVENT PULSE PRO (ORANGE & WHITE) STRETCH 4 / 6 ANIMATIONS ================= */
+@keyframes sepStretchCurtain {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+    clip-path: inset(0 50% 0 50% round 999px);
+  }
+  12% {
+    opacity: 1;
+    transform: scaleX(1.03);
+    clip-path: inset(0 0% 0 0% round 999px);
+  }
+  19% {
+    opacity: 1;
+    transform: scaleX(0.99);
+    clip-path: inset(0 0% 0 0% round 999px);
+  }
+  24%,
+  80% {
+    opacity: 1;
+    transform: scaleX(1);
+    clip-path: inset(0 0% 0 0% round 999px);
+  }
+  92% {
+    opacity: 0.92;
+    transform: scaleX(1.02);
+    clip-path: inset(0 18% 0 18% round 999px);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+    clip-path: inset(0 50% 0 50% round 999px);
+  }
+}
+
+@keyframes sepStretchText {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.01em;
+    transform: scaleX(0.38) scaleY(1.12);
+  }
+  16% {
+    opacity: 1;
+    letter-spacing: 0.24em;
+    transform: scaleX(1.08) scaleY(1);
+  }
+  26%,
+  78% {
+    opacity: 1;
+    letter-spacing: 0.16em;
+    transform: scaleX(1) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.36em;
+    transform: scaleX(1.22) scaleY(0.94);
+  }
+}
+
+@keyframes sepSheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes sepStripeDrift {
+  0% {
+    transform: translateX(-16px);
+  }
+  100% {
+    transform: translateX(16px);
+  }
+}
+
+@keyframes sepBallBoxPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.1) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes sepRingPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 107, 0, 0.55), 0 0 14px rgba(255, 107, 0, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 7px rgba(255, 107, 0, 0), 0 0 22px rgba(255, 158, 44, 0.65);
+  }
+}
+
+.sep-anim-stretch-curtain,
+.overlay-instant-render .sep-anim-stretch-curtain {
+  transform-origin: center center !important;
+  animation-name: sepStretchCurtain !important;
+  animation-duration: 3400ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-delay: 0ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity, clip-path;
+}
+
+.sep-anim-stretch-text,
+.overlay-instant-render .sep-anim-stretch-text {
+  transform-origin: center center !important;
+  animation-name: sepStretchText !important;
+  animation-duration: 3400ms !important;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1) !important;
+  animation-delay: 0ms !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity, letter-spacing;
+}
+
+.sep-anim-sheen,
+.overlay-instant-render .sep-anim-sheen {
+  animation-name: sepSheenSweep !important;
+  animation-duration: 1550ms !important;
+  animation-timing-function: ease-in-out !important;
+  animation-delay: 120ms !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
+.sep-anim-stripes,
+.overlay-instant-render .sep-anim-stripes {
+  animation-name: sepStripeDrift !important;
+  animation-duration: 600ms !important;
+  animation-timing-function: linear !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
+}
+
+.sep-anim-ball-pop,
+.overlay-instant-render .sep-anim-ball-pop {
+  animation-name: sepBallBoxPop !important;
+  animation-duration: 380ms !important;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1.2) !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity;
+}
+
+.sep-anim-ring-pulse,
+.overlay-instant-render .sep-anim-ring-pulse {
+  animation-name: sepRingPulse !important;
+  animation-duration: 1100ms !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+}
+
 @keyframes crBarReveal {
   0% {
     transform: translate3d(0, 18px, 0) scaleX(0.96);

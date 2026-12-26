@@ -5,6 +5,7 @@ export type ScoreboardThemeId =
   | 'star-navy-orange'
   | 'carbon-red-pro'
   | 'royal-hex-pro'
+  | 'star-pulse-pro'
   | 'auction-scoreboard';
 
 export interface ThemeUnlockEntry {
@@ -57,6 +58,7 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'star-navy-orange': 'Star Navy Orange',
   'carbon-red-pro': 'Carbon Red Pro',
   'royal-hex-pro': 'Royal Hex Pro',
+  'star-pulse-pro': 'Star Event Pulse Pro',
   'auction-scoreboard': 'Auction Scoreboard Studio',
 };
 

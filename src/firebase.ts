@@ -10,6 +10,7 @@ import {
 import { getDatabase, type Database } from 'firebase/database';
 import {
   doc,
+  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -74,10 +75,14 @@ const app = initializeApp(firebaseConfig);
 
 function initFirestoreSafe(): Firestore {
   const dbId = resolvedFirestoreDatabaseId || undefined;
+  const settings = {
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 25 },
+  };
   try {
     return dbId
-      ? initializeFirestore(app, { experimentalAutoDetectLongPolling: true }, dbId)
-      : initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+      ? initializeFirestore(app, settings, dbId)
+      : initializeFirestore(app, settings);
   } catch {
     return dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
@@ -184,10 +189,16 @@ async function testConnection() {
       );
     } else if (msg.includes('the client is offline') || code === 'unavailable') {
       console.warn(
-        `Firebase Firestore temporarily unreachable for project ${resolvedProjectId} (${code || 'offline'}). Long-polling fallback is enabled.`
+        `Firebase Firestore temporarily unreachable for project ${resolvedProjectId} (${code || 'offline'}). Retrying when online.`
       );
     }
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void enableNetwork(db).catch(() => {});
+  });
 }
 
 void testConnection();

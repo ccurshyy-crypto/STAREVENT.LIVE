@@ -41,6 +41,7 @@ import {
 import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
+import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -53,6 +54,7 @@ import {
   getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
+  hasStarPulseThemeAccess,
   type ThemeUnlockDays,
   type ThemeUnlockRecord,
   type UnlockItemId,
@@ -134,6 +136,12 @@ export function SidebarToolsViews({
   const [carbonQrOpen, setCarbonQrOpen] = useState(false);
   const [carbonDays, setCarbonDays] = useState<ThemeUnlockDays>(1);
   const [lightningQrOpen, setLightningQrOpen] = useState(false);
+  const [starPulseDemoEvent, setStarPulseDemoEvent] = useState<{ id: number; type: string } | null>(
+    null
+  );
+  const [starPulseDemoVariant, setStarPulseDemoVariant] = useState<'orange-white' | 'blue-pink'>(
+    'orange-white'
+  );
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -967,10 +975,15 @@ export function SidebarToolsViews({
       hasIsplThemeAccess(themeUnlockUserId) ||
       hasIsplThemeAccess(roomUserId) ||
       hasIsplThemeAccess(state.uid);
+    const hasStarPulseAccess =
+      hasStarPulseThemeAccess(themeUnlockUserId) ||
+      hasStarPulseThemeAccess(roomUserId) ||
+      hasStarPulseThemeAccess(state.uid);
     const hasAnyCustomPricing = carbonCustomPrice !== null || lightningCustomPrice !== null;
     const effectiveActiveThemeId: OverlayThemeId =
       (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
-      (state.user.userTheme === 'ispl-pro' && !hasIsplAccess)
+      (state.user.userTheme === 'ispl-pro' && !hasIsplAccess) ||
+      (state.user.userTheme === 'star-pulse-pro' && !hasStarPulseAccess)
         ? isLightningUnlocked
           ? 'lightning-pro'
           : state.user.userTheme
@@ -981,11 +994,14 @@ export function SidebarToolsViews({
         ? isCarbonRedUnlocked
         : effectiveActiveThemeId === 'lightning-pro'
           ? isLightningUnlocked
-          : hasIsplAccess;
+          : effectiveActiveThemeId === 'star-pulse-pro'
+            ? hasStarPulseAccess
+            : hasIsplAccess;
     const unlockedCount = BROADCAST_THEMES.filter((t) => {
       if (t.id === 'carbon-red-pro') return isCarbonRedUnlocked;
       if (t.id === 'lightning-pro') return isLightningUnlocked;
       if (t.id === 'ispl-pro') return hasIsplAccess;
+      if (t.id === 'star-pulse-pro') return hasStarPulseAccess;
       return true;
     }).length;
     const safeRefreshUnlocks =
@@ -1004,6 +1020,10 @@ export function SidebarToolsViews({
       }
       if (themeId === 'ispl-pro' && !hasIsplAccess) {
         onToast('ISPL Theme is Coming Soon (Early Access only).');
+        return;
+      }
+      if (themeId === 'star-pulse-pro' && !hasStarPulseAccess) {
+        onToast('Star Event Pulse Pro is currently Work In Progress.');
         return;
       }
       updateState((prev) => ({
@@ -1134,27 +1154,33 @@ export function SidebarToolsViews({
             const isLightningPro = theme.id === 'lightning-pro';
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
             const isIsplPro = theme.id === 'ispl-pro';
+            const isStarPulsePro = theme.id === 'star-pulse-pro';
             const isLocked =
               (isCarbonRedPro && !isCarbonRedUnlocked) ||
               (isLightningPro && !isLightningUnlocked) ||
-              (isIsplPro && !hasIsplAccess);
+              (isIsplPro && !hasIsplAccess) ||
+              (isStarPulsePro && !hasStarPulseAccess);
             const isAppliedLive = !isLocked && effectiveActiveThemeId === theme.id;
 
             return (
               <div
                 key={theme.id}
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isIsplPro
+                  isStarPulsePro
                     ? isAppliedLive
-                      ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
-                      : 'bg-[#121316] border-zinc-500/55 hover:border-zinc-300/80 shadow-[0_12px_36px_rgba(0,0,0,0.62)]'
-                    : isCarbonRedPro
+                      ? 'bg-[#111319] border-[#FF7A1A] shadow-[0_0_30px_rgba(255,107,0,0.36)]'
+                      : 'bg-[#111319] border-orange-500/55 hover:border-orange-300/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                    : isIsplPro
                       ? isAppliedLive
-                        ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
-                        : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
-                      : isAppliedLive
-                        ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
-                        : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
+                        ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
+                        : 'bg-[#121316] border-zinc-500/55 hover:border-zinc-300/80 shadow-[0_12px_36px_rgba(0,0,0,0.62)]'
+                      : isCarbonRedPro
+                        ? isAppliedLive
+                          ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
+                          : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                        : isAppliedLive
+                          ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
+                          : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
                 }`}
               >
                 {isCarbonRedPro && (
@@ -1175,27 +1201,42 @@ export function SidebarToolsViews({
                     }}
                   />
                 )}
+                {isStarPulsePro && (
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #EA580C 0%, #FFFFFF 50%, #EA580C 100%)',
+                    }}
+                  />
+                )}
 
                 {/* Top Metadata Strip */}
                 <div
                   className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
-                    isIsplPro
-                      ? 'bg-[#1B1C20] border-zinc-600/45'
-                      : isCarbonRedPro
-                        ? 'bg-[#111116] border-red-900/50'
-                        : 'bg-[#050E36] border-[#3B82F6]/25'
+                    isStarPulsePro
+                      ? 'bg-[#1A130F] border-orange-500/35'
+                      : isIsplPro
+                        ? 'bg-[#1B1C20] border-zinc-600/45'
+                        : isCarbonRedPro
+                          ? 'bg-[#111116] border-red-900/50'
+                          : 'bg-[#050E36] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        isIsplPro
+                        isStarPulsePro
                           ? isLocked
-                            ? 'bg-sky-400'
+                            ? 'bg-orange-400'
                             : 'bg-emerald-400'
-                          : isLocked
-                            ? 'bg-amber-400'
-                            : 'bg-emerald-400'
+                          : isIsplPro
+                            ? isLocked
+                              ? 'bg-sky-400'
+                              : 'bg-emerald-400'
+                            : isLocked
+                              ? 'bg-amber-400'
+                              : 'bg-emerald-400'
                       }`}
                     />
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
@@ -1207,7 +1248,29 @@ export function SidebarToolsViews({
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    {isIsplPro ? (
+                    {isStarPulsePro ? (
+                      hasStarPulseAccess ? (
+                        <>
+                          <span className="font-bold text-orange-300 uppercase tracking-wider text-[11px]">
+                            Free Early Access
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                            Unlocked
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-orange-300 uppercase tracking-wider text-[11px]">
+                            Work In Progress
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
+                            <Lock className="w-3.5 h-3.5 text-orange-300" aria-hidden="true" />
+                            Locked
+                          </span>
+                        </>
+                      )
+                    ) : isIsplPro ? (
                       hasIsplAccess ? (
                         <>
                           <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
@@ -1294,14 +1357,90 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isIsplPro
-                      ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
-                      : isLightningPro
-                        ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                        : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
+                    background: isStarPulsePro
+                      ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
+                      : isIsplPro
+                        ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
+                        : isLightningPro
+                          ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
+                          : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isIsplPro ? (
+                  {isStarPulsePro ? (
+                    <div className="w-full space-y-2.5">
+                      <StarPulseScoreboardBar
+                        batTeamName="MAMDAPURWADI"
+                        batTeamCode="MDP"
+                        bowlTeamName="PETARWADI"
+                        bowlTeamCode="PTR"
+                        runs={78}
+                        wickets={2}
+                        oversText="6.4"
+                        maxOvers={10}
+                        inningsNumber={2}
+                        crr="11.70"
+                        rrr="9.60"
+                        target={110}
+                        needRuns={32}
+                        needBalls={20}
+                        batter1Name="ROHIT SHARMA"
+                        batter1Runs={41}
+                        batter1Balls={22}
+                        batter2Name="SURYA KUMAR"
+                        batter2Runs={24}
+                        batter2Balls={14}
+                        strikerIndex={1}
+                        bowlerName="BUMRAH"
+                        bowlerFigs="1-18"
+                        bowlerOvers="1.4"
+                        balls={[
+                          { id: 'sp-1', label: '1' },
+                          { id: 'sp-2', label: '4', isBoundary4: true },
+                          { id: 'sp-3', label: '6', isBoundary6: true },
+                          { id: 'sp-4', label: 'W', isWicket: true },
+                          { id: 'sp-5', label: 'WD', isExtra: true },
+                        ]}
+                        tournamentName="STAR PREMIER LEAGUE"
+                        brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+                        colorVariant={starPulseDemoVariant}
+                        activeEvent={starPulseDemoEvent}
+                        compact
+                      />
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStarPulseDemoVariant((v) =>
+                              v === 'orange-white' ? 'blue-pink' : 'orange-white'
+                            )
+                          }
+                          className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white/90 font-bold uppercase tracking-wider border border-white/20 cursor-pointer"
+                        >
+                          {starPulseDemoVariant === 'orange-white'
+                            ? 'Color: Orange / White'
+                            : 'Color: Blue / Pink'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStarPulseDemoEvent({ id: Date.now(), type: 'FOUR' })
+                          }
+                          className="px-2 py-1 rounded bg-orange-500/85 hover:bg-orange-500 text-white font-extrabold uppercase tracking-wider cursor-pointer"
+                        >
+                          Preview 4 Stretch
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStarPulseDemoEvent({ id: Date.now(), type: 'SIX' })
+                          }
+                          className="px-2 py-1 rounded bg-white text-orange-700 hover:bg-orange-50 font-extrabold uppercase tracking-wider cursor-pointer"
+                        >
+                          Preview 6 Stretch
+                        </button>
+                      </div>
+                    </div>
+                  ) : isIsplPro ? (
                     <div className="w-full flex items-center justify-center">
                       <img
                         src="/assets/ispl/ispl-preview-exact.png"
@@ -1381,16 +1520,28 @@ export function SidebarToolsViews({
                 {/* Action Bar */}
                 <div
                   className={`p-4 border-t ${
-                    isIsplPro
-                      ? 'bg-[#1B1C20] border-zinc-600/45'
-                      : isCarbonRedPro
-                        ? 'bg-[#111116] border-red-900/50'
-                        : 'bg-[#071240] border-[#3B82F6]/25'
+                    isStarPulsePro
+                      ? 'bg-[#1A130F] border-orange-500/35'
+                      : isIsplPro
+                        ? 'bg-[#1B1C20] border-zinc-600/45'
+                        : isCarbonRedPro
+                          ? 'bg-[#111116] border-red-900/50'
+                          : 'bg-[#071240] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 space-y-0.5">
-                      {isIsplPro && !hasIsplAccess ? (
+                      {isStarPulsePro && !hasStarPulseAccess ? (
+                        <p className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
+                          <Lock className="w-4 h-4 text-orange-300 shrink-0" aria-hidden="true" />
+                          <span>Work In Progress · Private testing only</span>
+                        </p>
+                      ) : isStarPulsePro && hasStarPulseAccess ? (
+                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                          <span>Free Early Access · Orange &amp; White 1920x1080 Ready</span>
+                        </p>
+                      ) : isIsplPro && !hasIsplAccess ? (
                         <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
                           <Lock className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
                           <span>Coming Soon · Public release opening shortly</span>
@@ -1460,7 +1611,16 @@ export function SidebarToolsViews({
                         </div>
                       )}
 
-                      {isIsplPro && !hasIsplAccess ? (
+                      {isStarPulsePro && !hasStarPulseAccess ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 bg-orange-950/60 text-orange-200 border border-orange-500/45 cursor-not-allowed opacity-90"
+                        >
+                          <Lock className="w-4 h-4" aria-hidden="true" />
+                          <span>Work In Progress</span>
+                        </button>
+                      ) : isIsplPro && !hasIsplAccess ? (
                         <button
                           type="button"
                           disabled
@@ -1506,8 +1666,10 @@ export function SidebarToolsViews({
                             className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
                               isAppliedLive
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                                : isIsplPro
-                                  ? 'bg-gradient-to-r from-zinc-200 via-white to-zinc-300 hover:from-white hover:to-zinc-200 text-zinc-950 border border-white/80 shadow-[0_6px_20px_rgba(255,255,255,0.22)]'
+                                : isStarPulsePro
+                                  ? 'bg-gradient-to-r from-[#EA580C] via-[#FF7A1A] to-[#EA580C] hover:from-[#FF7A1A] hover:to-[#FF9E2C] text-white border border-white/75 shadow-[0_6px_20px_rgba(255,107,0,0.42)]'
+                                  : isIsplPro
+                                    ? 'bg-gradient-to-r from-zinc-200 via-white to-zinc-300 hover:from-white hover:to-zinc-200 text-zinc-950 border border-white/80 shadow-[0_6px_20px_rgba(255,255,255,0.22)]'
                                   : isCarbonRedPro
                                     ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
                                     : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'

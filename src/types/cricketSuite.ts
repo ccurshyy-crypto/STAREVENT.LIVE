@@ -60,7 +60,8 @@ export type OverlayThemeId =
   | 'star-navy-orange'
   | 'carbon-red-pro'
   | 'royal-hex-pro'
-  | 'ispl-pro';
+  | 'ispl-pro'
+  | 'star-pulse-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;
