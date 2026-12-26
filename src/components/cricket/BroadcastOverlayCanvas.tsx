@@ -37,6 +37,25 @@ import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import {
+  StarPulseBothPlayingXIOverlay,
+  StarPulseBottomNeedStrip,
+  StarPulseLast15BallsStrip,
+  StarPulseLastBowlerCard,
+  StarPulseLastWicketCard,
+  StarPulseMatchSixesStrip,
+  StarPulseMatchSummaryOverlay,
+  StarPulseNeedBoxCard,
+  StarPulsePartnershipStrip,
+  StarPulsePlayerOfMatchStrip,
+  StarPulseResultStrip,
+  StarPulseTossUpdateStrip,
+  StarPulseTournamentBanner,
+  StarPulseVersusStrip,
+  StarPulseVersusWithLogoOverlay,
+  mapBallEventsForStarPulse,
+} from './StarPulseBroadcastSuite';
+import { resolveTeamBrandHex } from './StarPulseThemePalette';
+import {
   CarbonRedMatchSummaryOverlay,
   CarbonRedNeedCardOverlay,
   CarbonRedPlayingXIOverlay,
@@ -478,6 +497,33 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       showTransition &&
       activeTransition
   );
+  const isStarPulseFullScreenCardActive = Boolean(
+    useStarPulseProPatti &&
+      match &&
+      overlay.mainCard.kind === 'MATCH_STATS' &&
+      (overlay.mainCard.mode === 'Match Summary' ||
+        overlay.mainCard.mode === 'Both Playing XI' ||
+        overlay.mainCard.mode === 'Batting Playing XI' ||
+        overlay.mainCard.mode === 'Bowling Playing XI')
+  );
+  const isStarPulsePotmStripActive = Boolean(
+    useStarPulseProPatti &&
+      match &&
+      overlay.mainCard.kind === 'PLAYER_OF_MATCH'
+  );
+  const isStarPulseVersusWithLogoActive = Boolean(
+    useStarPulseProPatti &&
+      overlay.bottomScoreMode === 'Versus With Logo' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
+  );
+  const isStarPulseNeedCardActive = Boolean(
+    useStarPulseProPatti &&
+      match &&
+      overlay.bottomScoreMode === 'Need' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
+  );
 
   const isCompletelyEmpty =
     overlay.bottomScoreMode === 'EMPTY' &&
@@ -899,6 +945,43 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const tourStat = computeTournamentStats(state, tournament?.id).find(
         (s) => s.playerId === targetPid
       );
+      if (useStarPulseProPatti && match) {
+        const oppTeam = team?.id === team1?.id ? team2 : team1;
+        const mBat =
+          inn1BatCard.find((r) => r.playerId === targetPid) ||
+          battingCard.find((r) => r.playerId === targetPid);
+        const mBowl =
+          inn1BowlCard.find((r) => r.playerId === targetPid) ||
+          bowlingCard.find((r) => r.playerId === targetPid);
+        const mainStat =
+          mBat && mBat.runs > 0
+            ? `${mBat.runs} (${mBat.balls})`
+            : mBowl && mBowl.wickets > 0
+              ? `${mBowl.wickets}-${mBowl.runs} (${mBowl.overs})`
+              : tourStat
+                ? `${tourStat.runs} R · ${tourStat.wickets} W`
+                : 'MATCH HERO';
+        const subStats =
+          mBat && mBat.runs > 0
+            ? `4s: ${mBat.fours}  ·  6s: ${mBat.sixes}  ·  SR: ${mBat.sr}`
+            : tourStat
+              ? `4s: ${tourStat.fours}  ·  6s: ${tourStat.sixes}  ·  W: ${tourStat.wickets}`
+              : undefined;
+        return (
+          <StarPulsePlayerOfMatchStrip
+            playerName={player?.name || 'PLAYER OF THE MATCH'}
+            teamName={team?.name || tournament?.name || 'STAR EVENT LIVE'}
+            mainStat={mainStat}
+            subStats={subStats}
+            matchLabel={match.matchLabel}
+            team={team}
+            oppTeam={oppTeam}
+            showTeamLogo={overlay.showTeamLogo}
+            leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+            rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
+          />
+        );
+      }
       return (
         <CardShell
           title="PLAYER OF THE MATCH"
@@ -1266,6 +1349,31 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             />
           );
         }
+        if (useStarPulseProPatti) {
+          const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
+            mMode === 'Batting Playing XI'
+              ? 'Batting Playing XI'
+              : mMode === 'Bowling Playing XI'
+                ? 'Bowling Playing XI'
+                : 'Both Playing XI';
+          const leftXiTeam =
+            xiMode === 'Both Playing XI' ? team1 ?? batTeam : batTeam ?? team1;
+          const rightXiTeam =
+            xiMode === 'Both Playing XI' ? team2 ?? bowlTeam : bowlTeam ?? team2;
+          return (
+            <StarPulseBothPlayingXIOverlay
+              mode={xiMode}
+              match={match}
+              leftTeam={leftXiTeam}
+              rightTeam={rightXiTeam}
+              tournament={activeMatchTournament ?? tournament}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(leftXiTeam)}
+              rightColor={resolveTeamBrandHex(rightXiTeam)}
+            />
+          );
+        }
         const showBat = mMode === 'Batting Playing XI' || mMode === 'Both Playing XI';
         const showBowl = mMode === 'Bowling Playing XI' || mMode === 'Both Playing XI';
         return (
@@ -1316,6 +1424,19 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               tournament={activeMatchTournament ?? tournament}
               teamMap={teamMap}
               channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+            />
+          );
+        }
+        if (useStarPulseProPatti) {
+          return (
+            <StarPulseMatchSummaryOverlay
+              match={match}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
             />
           );
         }
@@ -1501,7 +1622,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (
       isMatchSummaryActive ||
       isCarbonRedFullScreenCardActive ||
-      isCarbonRedFullScreenEventActive
+      isCarbonRedFullScreenEventActive ||
+      isStarPulseFullScreenCardActive ||
+      isStarPulsePotmStripActive
     ) {
       return null;
     }
@@ -1531,6 +1654,39 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           target={target}
           oversText={needOversDisplay}
           requireRate={needRateDisplay}
+        />
+      );
+    }
+
+    if (isStarPulseVersusWithLogoActive) {
+      return (
+        <StarPulseVersusWithLogoOverlay
+          team1={team1 ?? batTeam}
+          team2={team2 ?? bowlTeam}
+          tournament={activeMatchTournament ?? tournament}
+          match={match}
+          channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+          showTeamLogo={overlay.showTeamLogo}
+          leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+          rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
+        />
+      );
+    }
+
+    if (isStarPulseNeedCardActive && match?.status !== 'completed') {
+      return (
+        <StarPulseNeedBoxCard
+          batTeam={batTeam ?? team1}
+          bowlTeam={bowlTeam ?? team2}
+          needRuns={needRuns}
+          needBalls={remBalls}
+          target={target}
+          reqRr={rrr}
+          crr={crr}
+          scoreText={`${activeInn?.runs ?? 0}-${activeInn?.wickets ?? 0}`}
+          showTeamLogo={overlay.showTeamLogo}
+          leftColor={resolveTeamBrandHex(batTeam ?? team1)}
+          rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
         />
       );
     }
@@ -2547,6 +2703,184 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useStarPulseProPatti) {
+      const leftHex = resolveTeamBrandHex(displayLeftTeam);
+      const rightHex = resolveTeamBrandHex(displayRightTeam);
+      const starPulseTournamentName = (
+        activeMatchTournament?.name ||
+        tournament?.name ||
+        tournament?.shortName ||
+        safeUser?.channelTitle ||
+        'STAR EVENT LIVE'
+      ).toUpperCase();
+      const starPulseBrandTitle = (
+        safeUser?.channelTitle || 'STAR EVENT LIVE'
+      ).toUpperCase();
+
+      if (overlay.mainCard.kind === 'NONE' && !showTransition) {
+        if (mode === 'Bottom Need') {
+          return (
+            <StarPulseBottomNeedStrip
+              batTeam={batTeam ?? team1}
+              bowlTeam={bowlTeam ?? team2}
+              needRuns={needRuns}
+              needBalls={remBalls}
+              target={target}
+              reqRr={rrr}
+              crr={crr}
+              partnershipText={`PSHIP ${partnership.runs} (${partnership.balls})`}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(batTeam ?? team1)}
+              rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+            />
+          );
+        }
+        if (mode === 'Toss') {
+          return (
+            <StarPulseTossUpdateStrip
+              team1={team1 ?? batTeam}
+              team2={team2 ?? bowlTeam}
+              tossWinnerName={tossWinnerTeam?.name || displayLeftTeam?.name || 'TEAM'}
+              decision={match.tossDecision || 'BAT'}
+              matchLabel={match.matchLabel}
+              noteText={
+                target && target > 0 ? `TARGET ${target}` : `1ST INN · ${activeInn.maxOvers} OV`
+              }
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
+            />
+          );
+        }
+        if (mode === 'Versus') {
+          return (
+            <StarPulseVersusStrip
+              team1={team1 ?? batTeam}
+              team2={team2 ?? bowlTeam}
+              matchLabel={match.matchLabel}
+              tournamentName={starPulseTournamentName}
+              venueText={match.venue || activeMatchTournament?.location || tournament?.location}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
+            />
+          );
+        }
+        if (mode === 'Tournament Name') {
+          return (
+            <StarPulseTournamentBanner
+              tournamentName={starPulseTournamentName}
+              seasonText={match.stageBadge}
+              matchLabel={match.matchLabel}
+              teamsText={`${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()}`}
+              venueText={match.venue || activeMatchTournament?.location || tournament?.location}
+              team1={team1 ?? batTeam}
+              team2={team2 ?? bowlTeam}
+              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
+              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
+            />
+          );
+        }
+        if (mode === 'Result') {
+          const potmPlayer = match.playerOfMatchId
+            ? findPlayerById(match.playerOfMatchId).player
+            : undefined;
+          return (
+            <StarPulseResultStrip
+              team1={inn1BatTeam ?? team1}
+              team2={inn2BatTeam ?? team2}
+              team1Score={`${inn1?.runs ?? 0}-${inn1?.wickets ?? 0} (${formatOvers(inn1?.legalBalls ?? 0)})`}
+              team2Score={`${inn2?.runs ?? 0}-${inn2?.wickets ?? 0} (${formatOvers(inn2?.legalBalls ?? 0)})`}
+              headline={winnerHeadline}
+              potmShort={potmPlayer ? `POTM: ${potmPlayer.name}` : winnerSummaryLine}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(inn1BatTeam ?? team1)}
+              rightColor={resolveTeamBrandHex(inn2BatTeam ?? team2)}
+            />
+          );
+        }
+        if (mode === 'Last 15 Balls') {
+          const l15Runs = last15Balls.reduce((s, b) => s + (Number(b.totalRuns) || 0), 0);
+          const l15Wkts = last15Balls.filter((b) => b.isWicket).length;
+          const l15Legal = last15Balls.filter((b) => b.extraType === 'none' || b.extraType === 'BYE' || b.extraType === 'LB').length;
+          const l15Rr = l15Legal > 0 ? ((l15Runs / l15Legal) * 6).toFixed(2) : '0.00';
+          return (
+            <StarPulseLast15BallsStrip
+              balls={mapBallEventsForStarPulse(last15Balls, getBallPillLabel)}
+              batTeam={batTeam ?? team1}
+              bowlTeam={bowlTeam ?? team2}
+              scoreText={`${activeInn.runs}-${activeInn.wickets}`}
+              oversText={formatOvers(activeInn.legalBalls)}
+              summaryText={`LAST 15 BALLS: ${l15Runs}/${l15Wkts} (RR: ${l15Rr})`}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(batTeam ?? team1)}
+              rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+            />
+          );
+        }
+        if (mode === "6's" || mode === "4's") {
+          const isSix = mode === "6's";
+          const t1Inn = match.innings[0];
+          const t2Inn = match.innings[1];
+          const t1Count = (Array.isArray(t1Inn.balls) ? t1Inn.balls : []).filter((b) =>
+            isSix ? b.isBoundary6 : b.isBoundary4
+          ).length;
+          const t2Count = (Array.isArray(t2Inn.balls) ? t2Inn.balls : []).filter((b) =>
+            isSix ? b.isBoundary6 : b.isBoundary4
+          ).length;
+          const hitterMap = new Map<string, { name: string; count: number }>();
+          for (const innObj of [t1Inn, t2Inn]) {
+            for (const b of Array.isArray(innObj.balls) ? innObj.balls : []) {
+              if (isSix ? b.isBoundary6 : b.isBoundary4) {
+                const pid = b.strikerId || '';
+                const existing = hitterMap.get(pid);
+                if (existing) {
+                  existing.count += 1;
+                } else {
+                  const pName = findPlayerById(pid).player?.name || 'BATTER';
+                  hitterMap.set(pid, { name: pName, count: 1 });
+                }
+              }
+            }
+          }
+          const topHitters = Array.from(hitterMap.values())
+            .sort((a, b) => b.count - a.count)
+            .slice(0, 3);
+          return (
+            <StarPulseMatchSixesStrip
+              kind={isSix ? 'SIXES' : 'FOURS'}
+              team1={teamMap.get(t1Inn.battingTeamId) ?? team1}
+              team2={teamMap.get(t2Inn.battingTeamId) ?? team2}
+              team1Count={t1Count}
+              team2Count={t2Count}
+              topHitters={topHitters}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(teamMap.get(t1Inn.battingTeamId) ?? team1)}
+              rightColor={resolveTeamBrandHex(teamMap.get(t2Inn.battingTeamId) ?? team2)}
+            />
+          );
+        }
+        if (mode === 'Current Partnership' || mode === 'Mini Curr. Partnership') {
+          return (
+            <StarPulsePartnershipStrip
+              batTeam={batTeam ?? team1}
+              bowlTeam={bowlTeam ?? team2}
+              batter1Name={striker?.playerName || 'BATTER 1'}
+              batter1Runs={striker?.runs ?? 0}
+              batter1Balls={striker?.balls ?? 0}
+              batter2Name={nonStriker?.playerName || 'BATTER 2'}
+              batter2Runs={nonStriker?.runs ?? 0}
+              batter2Balls={nonStriker?.balls ?? 0}
+              partnershipRuns={partnership.runs}
+              partnershipBalls={partnership.balls}
+              subtitle={`${batTeam?.shortName || 'BAT'} ${activeInn.runs}-${activeInn.wickets} (${formatOvers(activeInn.legalBalls)})${target ? ` • TARGET ${target}` : ''}`}
+              showTeamLogo={overlay.showTeamLogo}
+              leftColor={resolveTeamBrandHex(batTeam ?? team1)}
+              rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+            />
+          );
+        }
+      }
+
       const isOverCompletedWaitingBowler = Boolean(
         mode !== 'Last 15 Balls' &&
           thisOverBalls.length === 0 &&
@@ -2561,31 +2895,21 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
             : thisOverBalls;
 
-      const starPulseBallList = starPulseSourceBalls.map((b) => ({
-        id: b.id,
-        label: getBallPillLabel(b),
-        isBoundary4: b.isBoundary4,
-        isBoundary6: b.isBoundary6,
-        isWicket: b.isWicket,
-        isExtra: b.extraType !== 'none',
-      }));
+      const starPulseBallList = mapBallEventsForStarPulse(
+        starPulseSourceBalls,
+        getBallPillLabel
+      );
 
       const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
-      const starPulseTournamentName = (
-        tournament?.name ||
-        tournament?.shortName ||
-        safeUser?.channelTitle ||
-        'STAR EVENT LIVE'
-      ).toUpperCase();
+      const isPowerplay =
+        activeInn.maxOvers >= 6 &&
+        activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
       const starPulseTossText = tossWinnerTeam
         ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON (${(match.tossDecision || 'BAT').toUpperCase()})`
         : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
-      const starPulseBrandTitle = (
-        safeUser?.channelTitle || 'STAR EVENT LIVE'
-      ).toUpperCase();
 
       return (
-        <div className="absolute bottom-3 inset-x-2 pointer-events-none">
+        <div className="absolute bottom-2 inset-x-0 pointer-events-none">
           <StarPulseScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
@@ -2593,12 +2917,15 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
             bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
             bowlTeamLogo={displayRightTeam?.logoUrl}
+            leftTeamColor={leftHex}
+            rightTeamColor={rightHex}
             showTeamLogo={displayShowLogo}
             runs={activeInn.runs}
             wickets={activeInn.wickets}
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
             inningsNumber={inningsNumber}
+            isPowerplay={isPowerplay}
             crr={crr}
             rrr={rrr}
             target={inningsNumber === 2 ? target : null}
@@ -3045,7 +3372,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isCarbonRedFullScreenCardActive ||
       isCarbonRedVersusWithLogoActive ||
       isCarbonRedNeedCardActive ||
-      isCarbonRedFullScreenEventActive
+      isCarbonRedFullScreenEventActive ||
+      isStarPulseFullScreenCardActive ||
+      isStarPulseVersusWithLogoActive ||
+      isStarPulseNeedCardActive ||
+      isStarPulsePotmStripActive
     ) {
       return null;
     }
@@ -3109,6 +3440,78 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? lastWicketPlayer?.photoUrl
         : lastBowlerPlayer?.photoUrl
       : undefined;
+
+    // Dedicated Star Event Pulse Pro Lower-Third Cards for Last Wicket (#3) & Last Bowler (#4)
+    if (useStarPulseProPatti) {
+      if (isWicketMode) {
+        const dismissalLine = lastW
+          ? (
+              lastWicketBatterStats?.dismissalText &&
+              lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
+                ? lastWicketBatterStats.dismissalText
+                : `${lastW.wicketType}`
+            ).toUpperCase()
+          : 'NO WICKETS FALLEN YET';
+        const batterRunsVal = lastWicketBatterStats?.runs ?? 0;
+        const batterBallsVal = lastWicketBatterStats?.balls ?? 0;
+        const batterSrVal =
+          batterBallsVal > 0
+            ? ((batterRunsVal / batterBallsVal) * 100).toFixed(1)
+            : String(lastWicketBatterStats?.sr ?? '0.0');
+        return (
+          <StarPulseLastWicketCard
+            batterName={lastW?.playerName || 'NO WICKET YET'}
+            dismissalText={dismissalLine}
+            runs={batterRunsVal}
+            balls={batterBallsVal}
+            fours={lastWicketBatterStats?.fours ?? 0}
+            sixes={lastWicketBatterStats?.sixes ?? 0}
+            sr={batterSrVal}
+            fowText={
+              lastW
+                ? `${lastW.scoreAtFall}-${lastW.wicketNumber} (${lastW.oversAtFall} OV)`
+                : '0-0 (0.0)'
+            }
+            bowlerName={lastBowlerStats?.playerName}
+            bowlerFigs={
+              lastBowlerStats
+                ? `${lastBowlerStats.wickets}-${lastBowlerStats.runs} (${lastBowlerStats.overs})`
+                : undefined
+            }
+            batTeam={batTeam ?? team1}
+            bowlTeam={bowlTeam ?? team2}
+            showTeamLogo={overlay.showTeamLogo}
+            leftColor={resolveTeamBrandHex(batTeam ?? team1)}
+            rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+          />
+        );
+      }
+
+      const bBalls = (Array.isArray(activeInn.balls) ? activeInn.balls : []).filter(
+        (b) => b.bowlerId === lastBowlerStats?.playerId
+      );
+      const bDots = bBalls.filter(
+        (b) => (Number(b.totalRuns) || 0) === 0 && b.extraType === 'none'
+      ).length;
+      return (
+        <StarPulseLastBowlerCard
+          bowlerName={lastBowlerStats?.playerName || 'BOWLER'}
+          bowlingStyle={lastBowlerPlayer?.role}
+          wickets={lastBowlerStats?.wickets ?? 0}
+          runs={lastBowlerStats?.runs ?? 0}
+          overs={lastBowlerStats?.overs ?? '0.0'}
+          maidens={lastBowlerStats?.maidens ?? 0}
+          economy={String(lastBowlerStats?.economy ?? '0.00')}
+          dots={bDots}
+          recentBalls={mapBallEventsForStarPulse(bBalls.slice(-6), getBallPillLabel)}
+          bowlTeam={bowlTeam ?? team2}
+          oppTeam={batTeam ?? team1}
+          showTeamLogo={overlay.showTeamLogo}
+          leftColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+          rightColor={resolveTeamBrandHex(batTeam ?? team1)}
+        />
+      );
+    }
 
     // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler
     if (useCarbonRedProPatti) {

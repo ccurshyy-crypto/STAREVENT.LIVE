@@ -43,6 +43,20 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import {
+  StarPulseBottomNeedStrip,
+  StarPulseLast15BallsStrip,
+  StarPulseLastBowlerCard,
+  StarPulseLastWicketCard,
+  StarPulseMatchSixesStrip,
+  StarPulseNeedBoxCard,
+  StarPulsePartnershipStrip,
+  StarPulsePlayerOfMatchStrip,
+  StarPulseResultStrip,
+  StarPulseTossUpdateStrip,
+  StarPulseTournamentBanner,
+  StarPulseVersusStrip,
+} from './StarPulseBroadcastSuite';
+import {
   type AccountSectionTab,
   UserAccountBillingView,
 } from './UserAccountBillingView';
@@ -139,9 +153,10 @@ export function SidebarToolsViews({
   const [starPulseDemoEvent, setStarPulseDemoEvent] = useState<{ id: number; type: string } | null>(
     null
   );
-  const [starPulseDemoVariant, setStarPulseDemoVariant] = useState<'orange-white' | 'blue-pink'>(
-    'orange-white'
+  const [starPulseDemoVariant, setStarPulseDemoVariant] = useState<'blue-pink' | 'orange-white'>(
+    'blue-pink'
   );
+  const [starPulseDemoMode, setStarPulseDemoMode] = useState<string>('main');
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -1368,76 +1383,277 @@ export function SidebarToolsViews({
                 >
                   {isStarPulsePro ? (
                     <div className="w-full space-y-2.5">
-                      <StarPulseScoreboardBar
-                        batTeamName="MAMDAPURWADI"
-                        batTeamCode="MDP"
-                        bowlTeamName="PETARWADI"
-                        bowlTeamCode="PTR"
-                        runs={78}
-                        wickets={2}
-                        oversText="6.4"
-                        maxOvers={10}
-                        inningsNumber={2}
-                        crr="11.70"
-                        rrr="9.60"
-                        target={110}
-                        needRuns={32}
-                        needBalls={20}
-                        batter1Name="ROHIT SHARMA"
-                        batter1Runs={41}
-                        batter1Balls={22}
-                        batter2Name="SURYA KUMAR"
-                        batter2Runs={24}
-                        batter2Balls={14}
-                        strikerIndex={1}
-                        bowlerName="BUMRAH"
-                        bowlerFigs="1-18"
-                        bowlerOvers="1.4"
-                        balls={[
-                          { id: 'sp-1', label: '1' },
-                          { id: 'sp-2', label: '4', isBoundary4: true },
-                          { id: 'sp-3', label: '6', isBoundary6: true },
-                          { id: 'sp-4', label: 'W', isWicket: true },
-                          { id: 'sp-5', label: 'WD', isExtra: true },
-                        ]}
-                        tournamentName="STAR PREMIER LEAGUE"
-                        brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
-                        colorVariant={starPulseDemoVariant}
-                        activeEvent={starPulseDemoEvent}
-                        compact
-                      />
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStarPulseDemoVariant((v) =>
-                              v === 'orange-white' ? 'blue-pink' : 'orange-white'
-                            )
-                          }
-                          className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white/90 font-bold uppercase tracking-wider border border-white/20 cursor-pointer"
-                        >
-                          {starPulseDemoVariant === 'orange-white'
-                            ? 'Color: Orange / White'
-                            : 'Color: Blue / Pink'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStarPulseDemoEvent({ id: Date.now(), type: 'FOUR' })
-                          }
-                          className="px-2 py-1 rounded bg-orange-500/85 hover:bg-orange-500 text-white font-extrabold uppercase tracking-wider cursor-pointer"
-                        >
-                          Preview 4 Stretch
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setStarPulseDemoEvent({ id: Date.now(), type: 'SIX' })
-                          }
-                          className="px-2 py-1 rounded bg-white text-orange-700 hover:bg-orange-50 font-extrabold uppercase tracking-wider cursor-pointer"
-                        >
-                          Preview 6 Stretch
-                        </button>
+                      <div className="relative w-full overflow-hidden rounded-lg" style={{ minHeight: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        {starPulseDemoMode === 'main' && (
+                          <StarPulseScoreboardBar
+                            batTeamName="MAMDAPURWADI"
+                            batTeamCode="MDP"
+                            bowlTeamName="PETARWADI"
+                            bowlTeamCode="PTR"
+                            runs={78}
+                            wickets={2}
+                            oversText="6.4"
+                            maxOvers={10}
+                            inningsNumber={2}
+                            isPowerplay
+                            crr="11.70"
+                            rrr="9.60"
+                            target={110}
+                            needRuns={32}
+                            needBalls={20}
+                            batter1Name="ROHIT SHARMA"
+                            batter1Runs={41}
+                            batter1Balls={22}
+                            batter2Name="SURYA KUMAR"
+                            batter2Runs={24}
+                            batter2Balls={14}
+                            strikerIndex={1}
+                            bowlerName="BUMRAH"
+                            bowlerFigs="1-18"
+                            bowlerOvers="1.4"
+                            balls={[
+                              { id: 'sp-1', label: '0' },
+                              { id: 'sp-2', label: '4', isBoundary4: true },
+                              { id: 'sp-3', label: '6', isBoundary6: true },
+                              { id: 'sp-4', label: 'W', isWicket: true },
+                              { id: 'sp-5', label: '1' },
+                            ]}
+                            tournamentName="STAR PREMIER LEAGUE"
+                            brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+                            colorVariant={starPulseDemoVariant}
+                            activeEvent={starPulseDemoEvent}
+                            compact
+                          />
+                        )}
+                        {starPulseDemoMode === 'last15' && (
+                          <StarPulseLast15BallsStrip
+                            balls={[
+                              { id: 'l1', label: '1' },
+                              { id: 'l2', label: 'W', isWicket: true },
+                              { id: 'l3', label: '0' },
+                              { id: 'l4', label: '1' },
+                              { id: 'l5', label: '4', isBoundary4: true },
+                              { id: 'l6', label: '0' },
+                              { id: 'l7', label: '2' },
+                              { id: 'l8', label: '6', isBoundary6: true },
+                              { id: 'l9', label: '1' },
+                              { id: 'l10', label: '0' },
+                              { id: 'l11', label: 'W', isWicket: true },
+                              { id: 'l12', label: '1' },
+                              { id: 'l13', label: '0' },
+                              { id: 'l14', label: '4', isBoundary4: true },
+                              { id: 'l15', label: '1' },
+                            ]}
+                            scoreText="78-2"
+                            oversText="6.4"
+                            summaryText="LAST 15 BALLS: 21/2 (RR: 8.40)"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'wicket' && (
+                          <div className="relative w-full h-[180px]">
+                            <StarPulseLastWicketCard
+                              batterName="ROHIT SHARMA"
+                              dismissalText="C SURYA B BUMRAH"
+                              runs={41}
+                              balls={22}
+                              fours={4}
+                              sixes={3}
+                              sr="186.4"
+                              fowText="78-2 (6.4 OV)"
+                              bowlerName="BUMRAH"
+                              bowlerFigs="1-18 (1.4)"
+                              colorVariant={starPulseDemoVariant}
+                            />
+                          </div>
+                        )}
+                        {starPulseDemoMode === 'bowler' && (
+                          <div className="relative w-full h-[180px]">
+                            <StarPulseLastBowlerCard
+                              bowlerName="BUMRAH"
+                              bowlingStyle="RIGHT-ARM FAST"
+                              wickets={2}
+                              runs={18}
+                              overs="2.0"
+                              maidens={0}
+                              economy="9.00"
+                              dots={5}
+                              recentBalls={[
+                                { id: 'b1', label: '0' },
+                                { id: 'b2', label: '4', isBoundary4: true },
+                                { id: 'b3', label: 'W', isWicket: true },
+                                { id: 'b4', label: '1' },
+                                { id: 'b5', label: '0' },
+                                { id: 'b6', label: '6', isBoundary6: true },
+                              ]}
+                              colorVariant={starPulseDemoVariant}
+                            />
+                          </div>
+                        )}
+                        {starPulseDemoMode === 'needbox' && (
+                          <div className="relative w-full h-[180px]">
+                            <StarPulseNeedBoxCard
+                              needRuns={32}
+                              needBalls={20}
+                              target={110}
+                              reqRr="9.60"
+                              crr="11.70"
+                              scoreText="78-2"
+                              colorVariant={starPulseDemoVariant}
+                            />
+                          </div>
+                        )}
+                        {starPulseDemoMode === 'bottomneed' && (
+                          <StarPulseBottomNeedStrip
+                            needRuns={32}
+                            needBalls={20}
+                            target={110}
+                            reqRr="9.60"
+                            crr="11.70"
+                            partnershipText="PSHIP 44 (21)"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'toss' && (
+                          <StarPulseTossUpdateStrip
+                            tossWinnerName="MAMDAPURWADI"
+                            decision="BAT"
+                            matchLabel="FINAL"
+                            noteText="1ST INN · 10 OV"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'versus' && (
+                          <StarPulseVersusStrip
+                            matchLabel="FINAL"
+                            tournamentName="STAR PREMIER LEAGUE"
+                            venueText="STAR ARENA"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'tournament' && (
+                          <StarPulseTournamentBanner
+                            tournamentName="STAR PREMIER LEAGUE"
+                            seasonText="2026"
+                            matchLabel="FINAL"
+                            teamsText="MDP VS PTR"
+                            venueText="STAR ARENA"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'result' && (
+                          <StarPulseResultStrip
+                            team1Score="109-6 (10.0)"
+                            team2Score="112-2 (9.2)"
+                            headline="MAMDAPURWADI WON BY 8 WICKETS"
+                            potmShort="POTM: ROHIT SHARMA 41 (22)"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'sixes' && (
+                          <StarPulseMatchSixesStrip
+                            kind="SIXES"
+                            team1Count={7}
+                            team2Count={5}
+                            topHitters={[
+                              { name: 'ROHIT', count: 3 },
+                              { name: 'SURYA', count: 2 },
+                            ]}
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'partnership' && (
+                          <StarPulsePartnershipStrip
+                            batter1Name="ROHIT SHARMA"
+                            batter1Runs={41}
+                            batter1Balls={22}
+                            batter2Name="SURYA KUMAR"
+                            batter2Runs={24}
+                            batter2Balls={14}
+                            partnershipRuns={65}
+                            partnershipBalls={36}
+                            subtitle="MDP 78-2 (6.4) • TARGET 110"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                        {starPulseDemoMode === 'potm' && (
+                          <StarPulsePlayerOfMatchStrip
+                            playerName="ROHIT SHARMA"
+                            teamName="MAMDAPURWADI"
+                            mainStat="41 (22)"
+                            subStats="4s: 4 · 6s: 3 · SR: 186.4"
+                            matchLabel="FINAL"
+                            colorVariant={starPulseDemoVariant}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { id: 'main', label: 'Score' },
+                            { id: 'last15', label: 'Last 15' },
+                            { id: 'wicket', label: 'Wicket' },
+                            { id: 'bowler', label: 'Bowler' },
+                            { id: 'needbox', label: 'Need Box' },
+                            { id: 'bottomneed', label: 'Need' },
+                            { id: 'toss', label: 'Toss' },
+                            { id: 'versus', label: 'VS' },
+                            { id: 'tournament', label: 'Tour' },
+                            { id: 'result', label: 'Result' },
+                            { id: 'sixes', label: "6's" },
+                            { id: 'partnership', label: 'P-Ship' },
+                            { id: 'potm', label: 'POTM' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setStarPulseDemoMode(opt.id)}
+                              className={`px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border cursor-pointer transition-colors ${
+                                starPulseDemoMode === opt.id
+                                  ? 'bg-[#F5C542] text-[#050A14] border-[#FFF3B0]'
+                                  : 'bg-white/10 hover:bg-white/20 text-white/85 border-white/15'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setStarPulseDemoVariant((v) =>
+                                v === 'blue-pink' ? 'orange-white' : 'blue-pink'
+                              )
+                            }
+                            className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white/90 font-bold uppercase tracking-wider border border-white/20 cursor-pointer"
+                          >
+                            {starPulseDemoVariant === 'blue-pink'
+                              ? 'Default: Blue / Pink'
+                              : 'Default: Orange / White'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStarPulseDemoMode('main');
+                              setStarPulseDemoEvent({ id: Date.now(), type: 'FOUR' });
+                            }}
+                            className="px-2 py-1 rounded bg-[#EAB308] hover:bg-[#F5C542] text-[#050A14] font-extrabold uppercase tracking-wider cursor-pointer"
+                          >
+                            Demo 4
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStarPulseDemoMode('main');
+                              setStarPulseDemoEvent({ id: Date.now(), type: 'SIX' });
+                            }}
+                            className="px-2 py-1 rounded bg-white text-[#004BA0] hover:bg-blue-50 font-extrabold uppercase tracking-wider cursor-pointer"
+                          >
+                            Demo 6
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ) : isIsplPro ? (
@@ -1539,7 +1755,7 @@ export function SidebarToolsViews({
                       ) : isStarPulsePro && hasStarPulseAccess ? (
                         <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free Early Access · Orange &amp; White 1920x1080 Ready</span>
+                          <span>Free Early Access · 16 Overlays · Dynamic Team Colors (1920x1080)</span>
                         </p>
                       ) : isIsplPro && !hasIsplAccess ? (
                         <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
