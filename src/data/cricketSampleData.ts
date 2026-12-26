@@ -371,32 +371,6 @@ export function reconcileMatchCompletion(
   };
 }
 
-export function isMatchLockedByNewerMatch(
-  match: CricketMatch,
-  allMatches: CricketMatch[]
-): boolean {
-  const isCompleted = isMatchEffectivelyCompleted(match);
-  if (!isCompleted) return false;
-
-  const matchIndex = allMatches.findIndex((m) => m.id === match.id);
-  const matchTime = getMatchCreatedTime(match);
-
-  return allMatches.some((other, otherIndex) => {
-    if (other.id === match.id) return false;
-    const otherTime = getMatchCreatedTime(other);
-    if (matchTime !== null && otherTime !== null && otherTime !== matchTime) {
-      return otherTime > matchTime;
-    }
-    if (matchIndex !== -1) {
-      return otherIndex < matchIndex;
-    }
-    return false;
-  });
-}
-
-export const MATCH_LOCKED_MESSAGE =
-  'This completed match is locked while a newer match exists. Delete the newer match first to open it.';
-
 export const TOURNAMENT_EXPIRED_MESSAGE =
   'This tournament has expired. Expired tournaments cannot be activated, edited, or used for scoring.';
 

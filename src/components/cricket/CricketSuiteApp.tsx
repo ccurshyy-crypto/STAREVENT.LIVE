@@ -33,9 +33,7 @@ import {
 } from '../../context/OverlayAccessContext';
 import {
   getActiveTournament,
-  isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
-  MATCH_LOCKED_MESSAGE,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
 import { useCricketSuiteStore } from '../../hooks/useCricketSuiteStore';
@@ -324,10 +322,6 @@ export function CricketSuiteApp({
       const targetMatch = state.matches.find((m) => m.id === matchId);
       if (targetMatch && isMatchTournamentExpired(targetMatch, state.tournaments)) {
         showToast(TOURNAMENT_EXPIRED_MESSAGE);
-        return;
-      }
-      if (targetMatch && isMatchLockedByNewerMatch(targetMatch, state.matches)) {
-        showToast(MATCH_LOCKED_MESSAGE);
         return;
       }
       updateState((prev) =>

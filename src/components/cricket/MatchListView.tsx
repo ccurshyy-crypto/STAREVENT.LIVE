@@ -23,10 +23,8 @@ import {
   getTournamentDatesList,
   getTournamentExpiresAtMs,
   isMatchEffectivelyCompleted,
-  isMatchLockedByNewerMatch,
   isMatchTournamentExpired,
   isTournamentExpired,
-  MATCH_LOCKED_MESSAGE,
   reconcileMatchCompletion,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
@@ -535,10 +533,6 @@ export function MatchListView({
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
       return;
     }
-    if (isMatchLockedByNewerMatch(m, state.matches)) {
-      onToast(MATCH_LOCKED_MESSAGE);
-      return;
-    }
     const t1Obj = state.teams.find((tm) => tm.id === m.team1Id);
     const t2Obj = state.teams.find((tm) => tm.id === m.team2Id);
     setEditingId(m.id);
@@ -1040,11 +1034,8 @@ export function MatchListView({
             const t2 = teamMap.get(m.team2Id);
             const tour = tourMap.get(m.tournamentId);
             const isTourExpired = isTournamentExpired(tour);
-            const isLocked = isMatchLockedByNewerMatch(m, state.matches);
-            const isBlocked = isTourExpired || isLocked;
-            const lockMsg = isTourExpired
-              ? TOURNAMENT_EXPIRED_MESSAGE
-              : MATCH_LOCKED_MESSAGE;
+            const isBlocked = isTourExpired;
+            const lockMsg = TOURNAMENT_EXPIRED_MESSAGE;
 
             const isCompleted = isMatchEffectivelyCompleted(m);
             const isLatestHighlight = idx === 0 && !isBlocked;

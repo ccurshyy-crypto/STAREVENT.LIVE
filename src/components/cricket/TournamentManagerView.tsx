@@ -31,11 +31,9 @@ import {
   getTodayLocalDateStr,
   getTournamentDatesList,
   getTournamentExpiresAtMs,
-  isMatchLockedByNewerMatch,
   isTournamentExpired,
   isTournamentUpcoming,
   isValidIsoDateStr,
-  MATCH_LOCKED_MESSAGE,
   normalizeTournamentDates,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
@@ -1828,11 +1826,8 @@ export function TournamentManagerView({
                       groupMatches.map((m) => {
                         const t1 = teamMap.get(m.team1Id);
                         const t2 = teamMap.get(m.team2Id);
-                        const isLocked = isMatchLockedByNewerMatch(m, state.matches);
-                        const isBlocked = isEffectiveTourExpired || isLocked;
-                        const lockMsg = isEffectiveTourExpired
-                          ? TOURNAMENT_EXPIRED_MESSAGE
-                          : MATCH_LOCKED_MESSAGE;
+                        const isBlocked = isEffectiveTourExpired;
+                        const lockMsg = TOURNAMENT_EXPIRED_MESSAGE;
                         return (
                           <div
                             key={m.id}
@@ -1854,14 +1849,10 @@ export function TournamentManagerView({
                                   type="button"
                                   onClick={() => onToast(lockMsg)}
                                   title={lockMsg}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold shrink-0 cursor-not-allowed ${
-                                    isEffectiveTourExpired
-                                      ? 'bg-red-100 text-red-700'
-                                      : 'bg-slate-200 text-slate-500'
-                                  }`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold shrink-0 cursor-not-allowed bg-red-100 text-red-700"
                                 >
                                   <Lock className="w-3 h-3" aria-hidden="true" />
-                                  {isEffectiveTourExpired ? 'Expired' : 'Locked'}
+                                  Expired
                                 </button>
                               ) : (
                                 <button
