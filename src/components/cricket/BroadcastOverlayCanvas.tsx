@@ -1761,7 +1761,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       if (useStarPulseProPatti) {
         return (
-          <div className="absolute bottom-3 inset-x-2 pointer-events-none">
+          <div className="absolute bottom-0 inset-x-0 pointer-events-none">
             <StarPulseScoreboardBar
               batTeamName="TEAM A"
               batTeamCode="TMA"
@@ -1771,6 +1771,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               runs={0}
               wickets={0}
               oversText="0.0"
+              projectedScore={0}
               inningsNumber={1}
               crr="0.00"
               batter1Name="BATTER 1"
@@ -2901,6 +2902,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
 
       const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
+      const numericCrr = Number(crr);
+      const projectedScore =
+        Number.isFinite(numericCrr) && numericCrr > 0
+          ? Math.max(activeInn.runs, Math.round(numericCrr * activeInn.maxOvers))
+          : activeInn.runs;
       const isPowerplay =
         activeInn.maxOvers >= 6 &&
         activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
@@ -2909,7 +2915,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
 
       return (
-        <div className="absolute bottom-2 inset-x-0 pointer-events-none">
+        <div className="absolute bottom-0 inset-x-0 pointer-events-none">
           <StarPulseScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
@@ -2924,6 +2930,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             wickets={activeInn.wickets}
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
+            projectedScore={projectedScore}
             inningsNumber={inningsNumber}
             isPowerplay={isPowerplay}
             crr={crr}
