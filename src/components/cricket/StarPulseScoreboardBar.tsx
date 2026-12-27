@@ -320,7 +320,7 @@ function TeamShieldLogo({
             <span
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 700,
+                fontWeight: 500,
                 fontSize: code.length > 4 ? 12 : 14,
                 letterSpacing: '0.04em',
                 color: fallbackCodeColor,
@@ -639,7 +639,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             <span
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 700,
+                fontWeight: 500,
                 fontSize: 33,
                 lineHeight: 1,
                 color: colors.leftPrimaryText,
@@ -658,7 +658,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               className="tabular-nums"
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 58,
                 lineHeight: 0.9,
                 color: colors.scoreColor,
@@ -684,8 +684,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 minWidth: 52,
               }}
             >
-              <span style={{ fontSize: 28, fontWeight: 700 }}>{oversText}</span>
-              <span style={{ fontSize: 19, fontWeight: 600, marginTop: 1 }}>
+              <span style={{ fontSize: 28, fontWeight: 500 }}>{oversText}</span>
+              <span style={{ fontSize: 19, fontWeight: 500, marginTop: 1 }}>
                 ({maxOvers ?? 20})
               </span>
             </div>
@@ -706,7 +706,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             <span
               style={{
                 fontSize: 23,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: colors.leftSubText,
                 letterSpacing: '0.01em',
                 whiteSpace: 'nowrap',
@@ -717,7 +717,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             <span
               style={{
                 fontSize: 23,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: colors.leftSubText,
                 letterSpacing: '0.01em',
                 whiteSpace: 'nowrap',
@@ -786,7 +786,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 <span
                   style={{
                     fontFamily: SP_FONT_CONDENSED,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     fontSize: 32,
                     lineHeight: 1,
                     color: colors.leftPrimaryText,
@@ -811,7 +811,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   color: colors.leftPrimaryText,
                 }}
               >
-                <span style={{ fontSize: 38, fontWeight: 700, lineHeight: 0.92, minWidth: 34, textAlign: 'right' }}>
+                <span style={{ fontSize: 38, fontWeight: 600, lineHeight: 0.92, minWidth: 34, textAlign: 'right' }}>
                   {bat.r}
                 </span>
                 <span style={{ fontSize: 26, fontWeight: 600, lineHeight: 0.92, minWidth: 24, textAlign: 'right' }}>
@@ -852,7 +852,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           <span
             style={{
               fontFamily: SP_FONT_CONDENSED,
-              fontWeight: 600,
+              fontWeight: 500,
               fontSize: 27,
               lineHeight: 1,
               color: '#FFFFFF',
@@ -865,7 +865,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             className="tabular-nums"
             style={{
               fontFamily: SP_FONT_CONDENSED,
-              fontWeight: 700,
+              fontWeight: 500,
               fontSize: 44,
               lineHeight: 0.95,
               color: '#FFFFFF',
@@ -920,7 +920,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               <span
                 style={{
                   fontFamily: SP_FONT_CONDENSED,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   fontSize: 33,
                   lineHeight: 1,
                   color: colors.rightPrimaryText,
@@ -945,7 +945,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 color: colors.rightPrimaryText,
               }}
             >
-              <span style={{ fontSize: 36, fontWeight: 700, lineHeight: 0.94 }}>
+              <span style={{ fontSize: 36, fontWeight: 600, lineHeight: 0.94 }}>
                 {bowlerFigs || '0-0'}
               </span>
               <span style={{ fontSize: 25, fontWeight: 600, lineHeight: 0.94 }}>
@@ -986,7 +986,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     border: isWicket ? '2px solid #FFFFFF' : '1.5px solid #FFFFFF',
                     color: isWicket ? '#FFFFFF' : '#0A0A0A',
                     fontFamily: SP_FONT_CONDENSED,
-                    fontWeight: 700,
+                    fontWeight: 600,
                     fontSize: displayLbl.length > 2 ? 15 : displayLbl.length === 2 ? 21 : 27,
                     display: 'flex',
                     alignItems: 'center',
@@ -1077,7 +1077,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   padding: '6px 18px',
                   borderRadius: 6,
                   fontFamily: SP_FONT_CONDENSED,
-                  fontWeight: 900,
+                  fontWeight: 600,
                   fontSize: 22,
                   letterSpacing: '0.08em',
                   whiteSpace: 'nowrap',
@@ -1093,7 +1093,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               <span
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 900,
+                  fontWeight: 500,
                   fontSize: 64,
                   lineHeight: 0.9,
                   color: stretchEvent.textColor,
@@ -1111,7 +1111,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 position: 'relative',
                 zIndex: 2,
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 900,
+                fontWeight: 500,
                 fontSize: 24,
                 letterSpacing: '0.05em',
                 color: '#FFFFFF',

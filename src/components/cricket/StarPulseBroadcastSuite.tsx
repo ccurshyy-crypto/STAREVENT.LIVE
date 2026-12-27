@@ -291,7 +291,7 @@ function SpTeamLogoBadge({
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: Math.round(size * 0.28),
                 color: '#FFFFFF',
                 textShadow: '0 2px 6px rgba(0,0,0,0.45)',
@@ -346,7 +346,7 @@ function SpTeamLogoBadge({
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: Math.round(size * 0.3),
               color: '#FFFFFF',
               textShadow: '0 2px 6px rgba(0,0,0,0.45)',
@@ -391,7 +391,7 @@ function GoldSlantedTag({
       <span
         style={{
           fontFamily: SP_FONT_DISPLAY,
-          fontWeight: 900,
+          fontWeight: 600,
           fontSize,
           letterSpacing: '0.07em',
           color: maroon ? '#FFFFFF' : '#050A14',
@@ -554,7 +554,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               <div
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 900,
+                  fontWeight: 600,
                   fontSize: 38,
                   lineHeight: 0.95,
                   color: textCol,
@@ -569,7 +569,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               <div
                 style={{
                   fontSize: 20,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   color: SP_CONSTANTS.goldLight,
                   letterSpacing: '0.08em',
                   marginTop: 4,
@@ -585,7 +585,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               className="tabular-nums"
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 64,
                 lineHeight: 0.9,
                 color: SP_CONSTANTS.goldLight,
@@ -596,7 +596,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             </div>
             <div
               className="tabular-nums"
-              style={{ fontSize: 22, fontWeight: 800, color: '#FFFFFF', marginTop: 4 }}
+              style={{ fontSize: 22, fontWeight: 500, color: '#FFFFFF', marginTop: 4 }}
             >
               ({formatOvers(inn.legalBalls)} / {inn.maxOvers} OV)
             </div>
@@ -609,7 +609,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 900,
+                fontWeight: 600,
                 letterSpacing: '0.14em',
                 color: SP_CONSTANTS.goldMid,
                 borderBottom: `1.5px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.35)}`,
@@ -640,7 +640,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     <span
                       style={{
                         fontSize: 27,
-                        fontWeight: 800,
+                        fontWeight: 500,
                         color: '#FFFFFF',
                         textTransform: 'uppercase',
                       }}
@@ -649,7 +649,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     </span>
                     <span
                       className="tabular-nums"
-                      style={{ fontSize: 29, fontWeight: 900, color: SP_CONSTANTS.goldLight }}
+                      style={{ fontSize: 29, fontWeight: 600, color: SP_CONSTANTS.goldLight }}
                     >
                       {b ? `${b.runs} (${b.balls})` : ''}
                     </span>
@@ -663,7 +663,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 900,
+                fontWeight: 600,
                 letterSpacing: '0.14em',
                 color: SP_CONSTANTS.goldMid,
                 borderBottom: `1.5px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.35)}`,
@@ -694,7 +694,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     <span
                       style={{
                         fontSize: 26,
-                        fontWeight: 800,
+                        fontWeight: 500,
                         color: '#FFFFFF',
                         textTransform: 'uppercase',
                       }}
@@ -703,7 +703,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     </span>
                     <span
                       className="tabular-nums"
-                      style={{ fontSize: 27, fontWeight: 900, color: '#FFFFFF' }}
+                      style={{ fontSize: 27, fontWeight: 600, color: '#FFFFFF' }}
                     >
                       {bw ? (
                         <>
@@ -768,7 +768,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 34,
                 letterSpacing: '0.07em',
                 color: '#050A14',
@@ -780,7 +780,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 30,
               letterSpacing: '0.09em',
               color: '#050A14',
@@ -815,7 +815,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 40,
               letterSpacing: '0.06em',
               color: SP_CONSTANTS.goldLight,
@@ -842,7 +842,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           <span
             style={{
               fontSize: 21,
-              fontWeight: 900,
+              fontWeight: 600,
               letterSpacing: '0.12em',
               color: SP_CONSTANTS.goldMid,
             }}
@@ -854,7 +854,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             style={{
               fontFamily: SP_FONT_DISPLAY,
               fontSize: 28,
-              fontWeight: 900,
+              fontWeight: 600,
               color: '#FFFFFF',
               textTransform: 'uppercase',
             }}
@@ -864,7 +864,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           {(potmBat || potmBowl) && (
             <span
               className="tabular-nums"
-              style={{ fontSize: 24, fontWeight: 800, color: SP_CONSTANTS.goldLight }}
+              style={{ fontSize: 24, fontWeight: 500, color: SP_CONSTANTS.goldLight }}
             >
               {potmBat && potmBat.runs > 0 ? `${potmBat.runs} (${potmBat.balls})` : ''}
               {potmBat && potmBat.runs > 0 && potmBowl && potmBowl.wickets > 0 ? ' · ' : ''}
@@ -967,7 +967,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 34,
                 lineHeight: 0.96,
                 color: palette.leftText,
@@ -982,7 +982,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: palette.isLightLeft ? '#1E293B' : '#FDE68A',
                 marginTop: 4,
                 whiteSpace: 'nowrap',
@@ -1000,18 +1000,18 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
                 gap: 15,
                 marginTop: 6,
                 fontSize: 17,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: '#FFFFFF',
               }}
             >
               <span>
-                4s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{fours}</strong>
+                4s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{fours}</strong>
               </span>
               <span>
-                6s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{sixes}</strong>
+                6s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{sixes}</strong>
               </span>
               <span>
-                SR: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{sr}</strong>
+                SR: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{sr}</strong>
               </span>
             </div>
           </div>
@@ -1033,19 +1033,19 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             className="tabular-nums sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: 48,
               lineHeight: 0.9,
               color: SP_CONSTANTS.goldLight,
             }}
           >
             {runs}
-            <span style={{ fontSize: 24, color: '#FFFFFF', marginLeft: 5, fontWeight: 600 }}>({balls})</span>
+            <span style={{ fontSize: 24, color: '#FFFFFF', marginLeft: 5, fontWeight: 500 }}>({balls})</span>
           </div>
           <div
             style={{
               fontSize: 13,
-              fontWeight: 600,
+              fontWeight: 500,
               letterSpacing: '0.08em',
               color: '#FDA4AF',
               marginTop: 4,
@@ -1067,7 +1067,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontSize: 12,
-                fontWeight: 700,
+                fontWeight: 600,
                 letterSpacing: '0.1em',
                 color: SP_CONSTANTS.goldLight,
               }}
@@ -1077,7 +1077,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 22,
                 color: palette.rightText,
                 textTransform: 'uppercase',
@@ -1089,7 +1089,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             {bowlerFigs && (
               <div
                 className="tabular-nums"
-                style={{ fontSize: 19, fontWeight: 700, color: '#FFFFFF' }}
+                style={{ fontSize: 19, fontWeight: 600, color: '#FFFFFF' }}
               >
                 {bowlerFigs}
               </div>
@@ -1184,7 +1184,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               <div
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 700,
+                  fontWeight: 600,
                   fontSize: 34,
                   lineHeight: 0.94,
                   color: '#FFFFFF',
@@ -1199,7 +1199,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               <div
                 style={{
                   fontSize: 15,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   color: SP_CONSTANTS.goldLight,
                   letterSpacing: '0.07em',
                   marginTop: 3,
@@ -1218,7 +1218,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                 borderRadius: 10,
                 padding: '4px 18px',
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 700,
+                fontWeight: 600,
                 fontSize: 40,
                 lineHeight: 0.94,
                 color: SP_CONSTANTS.goldLight,
@@ -1256,10 +1256,10 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                 { l: 'DOTS', v: dots },
               ].map((s) => (
                 <div key={s.l} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: SP_CONSTANTS.goldMid }}>
+                  <div style={{ fontSize: 12, fontWeight: 500, color: SP_CONSTANTS.goldMid }}>
                     {s.l}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF', lineHeight: 1 }}>
+                  <div style={{ fontSize: 20, fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
                     {s.v}
                   </div>
                 </div>
@@ -1283,7 +1283,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                       border: `1.8px solid ${box.border}`,
                       color: box.color,
                       fontFamily: SP_FONT_CONDENSED,
-                      fontWeight: 700,
+                      fontWeight: 600,
                       fontSize: ball.label.length > 2 ? 12 : 20,
                       display: 'flex',
                       alignItems: 'center',
@@ -1413,7 +1413,7 @@ export const StarPulseNeedBoxCard = memo(function StarPulseNeedBoxCard({
             className="tabular-nums sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 64,
               lineHeight: 0.94,
               color: SP_CONSTANTS.goldLight,
@@ -1426,7 +1426,7 @@ export const StarPulseNeedBoxCard = memo(function StarPulseNeedBoxCard({
             className="tabular-nums"
             style={{
               fontSize: 32,
-              fontWeight: 800,
+              fontWeight: 500,
               color: '#FFFFFF',
               letterSpacing: '0.06em',
               marginTop: 4,
@@ -1443,7 +1443,7 @@ export const StarPulseNeedBoxCard = memo(function StarPulseNeedBoxCard({
               gap: 26,
               marginTop: 10,
               fontSize: 22,
-              fontWeight: 800,
+              fontWeight: 500,
               color: SP_CONSTANTS.goldLight,
             }}
           >
@@ -1558,7 +1558,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             className="sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 44,
               color: SP_CONSTANTS.goldLight,
               whiteSpace: 'nowrap',
@@ -1567,17 +1567,17 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             {needRuns !== null ? `${needRuns} RUNS FROM ${needBalls} BALLS` : `BALLS LEFT: ${needBalls}`}
           </span>
           <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 30 }}>|</span>
-          <span style={{ fontSize: 28, fontWeight: 800, color: '#FFFFFF', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 28, fontWeight: 500, color: '#FFFFFF', whiteSpace: 'nowrap' }}>
             TARGET <strong style={{ color: SP_CONSTANTS.goldLight }}>{target ?? '—'}</strong>
           </span>
           <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 30 }}>|</span>
-          <span style={{ fontSize: 26, fontWeight: 800, color: '#FFFFFF', whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 26, fontWeight: 500, color: '#FFFFFF', whiteSpace: 'nowrap' }}>
             REQ RR <strong style={{ color: SP_CONSTANTS.goldLight }}>{reqRr}</strong> · CRR {crr}
           </span>
           {partnershipText && (
             <>
               <span style={{ color: 'rgba(255,255,255,0.35)', fontSize: 30 }}>|</span>
-              <span style={{ fontSize: 24, fontWeight: 700, color: '#FFE066', whiteSpace: 'nowrap' }}>
+              <span style={{ fontSize: 24, fontWeight: 600, color: '#FFE066', whiteSpace: 'nowrap' }}>
                 {partnershipText}
               </span>
             </>
@@ -1664,7 +1664,7 @@ export const StarPulseTossUpdateStrip = memo(function StarPulseTossUpdateStrip({
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 700,
+              fontWeight: 600,
               fontSize: 38,
               color: SP_CONSTANTS.goldLight,
               whiteSpace: 'nowrap',
@@ -1742,7 +1742,7 @@ export const StarPulseVersusStrip = memo(function StarPulseVersusStrip({
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 800,
+              fontWeight: 500,
               fontSize: 22,
               letterSpacing: '0.1em',
               color: SP_CONSTANTS.goldLight,
@@ -1782,7 +1782,7 @@ export const StarPulseVersusStrip = memo(function StarPulseVersusStrip({
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 46,
                 color: palette.leftText,
                 textTransform: 'uppercase',
@@ -1816,7 +1816,7 @@ export const StarPulseVersusStrip = memo(function StarPulseVersusStrip({
               className="sep-anim-gold-pulse"
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 48,
                 lineHeight: 0.9,
                 color: '#050A14',
@@ -1828,7 +1828,7 @@ export const StarPulseVersusStrip = memo(function StarPulseVersusStrip({
               <span
                 style={{
                   fontSize: 11,
-                  fontWeight: 800,
+                  fontWeight: 500,
                   color: '#050A14',
                   letterSpacing: '0.06em',
                   whiteSpace: 'nowrap',
@@ -1853,7 +1853,7 @@ export const StarPulseVersusStrip = memo(function StarPulseVersusStrip({
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 46,
                 color: palette.rightText,
                 textTransform: 'uppercase',
@@ -1971,7 +1971,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 32,
               letterSpacing: '0.1em',
               color: SP_CONSTANTS.goldLight,
@@ -2009,7 +2009,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 78,
                 lineHeight: 0.94,
                 color: palette.leftText,
@@ -2022,7 +2022,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
             <div
               style={{
                 fontSize: 28,
-                fontWeight: 800,
+                fontWeight: 500,
                 letterSpacing: '0.16em',
                 color: SP_CONSTANTS.goldLight,
                 marginTop: 10,
@@ -2056,7 +2056,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 122,
               lineHeight: 1,
               color: '#050A14',
@@ -2095,7 +2095,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 78,
                 lineHeight: 0.94,
                 color: palette.rightText,
@@ -2108,7 +2108,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
             <div
               style={{
                 fontSize: 28,
-                fontWeight: 800,
+                fontWeight: 500,
                 letterSpacing: '0.16em',
                 color: SP_CONSTANTS.goldLight,
                 marginTop: 10,
@@ -2136,7 +2136,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 28,
               letterSpacing: '0.1em',
               color: '#050A14',
@@ -2220,7 +2220,7 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 44,
               color: '#FFFFFF',
               textTransform: 'uppercase',
@@ -2235,7 +2235,7 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
             <span
               style={{
                 fontSize: 25,
-                fontWeight: 700,
+                fontWeight: 600,
                 color: SP_CONSTANTS.goldLight,
                 whiteSpace: 'nowrap',
               }}
@@ -2255,7 +2255,7 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
             padding: '8px 26px',
             clipPath: 'polygon(12px 0%, 100% 0%, 100% 100%, 0% 100%)',
             fontFamily: SP_FONT_DISPLAY,
-            fontWeight: 900,
+            fontWeight: 600,
             fontSize: 24,
             letterSpacing: '0.08em',
             whiteSpace: 'nowrap',
@@ -2324,10 +2324,10 @@ export const StarPulseResultStrip = memo(function StarPulseResultStrip({
             showTeamLogo={showTeamLogo}
           />
           <div className="tabular-nums">
-            <div style={{ fontSize: 18, fontWeight: 800, color: palette.leftText }}>
+            <div style={{ fontSize: 18, fontWeight: 500, color: palette.leftText }}>
               {team1?.shortName || 'T1'}
             </div>
-            <div style={{ fontSize: 30, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}>
+            <div style={{ fontSize: 30, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}>
               {team1Score}
             </div>
           </div>
@@ -2339,7 +2339,7 @@ export const StarPulseResultStrip = memo(function StarPulseResultStrip({
             className="sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 40,
               color: SP_CONSTANTS.goldLight,
               lineHeight: 0.96,
@@ -2354,7 +2354,7 @@ export const StarPulseResultStrip = memo(function StarPulseResultStrip({
             <div
               style={{
                 fontSize: 20,
-                fontWeight: 700,
+                fontWeight: 600,
                 color: '#FFFFFF',
                 marginTop: 2,
                 whiteSpace: 'nowrap',
@@ -2367,10 +2367,10 @@ export const StarPulseResultStrip = memo(function StarPulseResultStrip({
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div className="tabular-nums" style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: palette.rightText }}>
+            <div style={{ fontSize: 18, fontWeight: 500, color: palette.rightText }}>
               {team2?.shortName || 'T2'}
             </div>
-            <div style={{ fontSize: 30, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}>
+            <div style={{ fontSize: 30, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}>
               {team2Score}
             </div>
           </div>
@@ -2462,7 +2462,7 @@ export const StarPulseLast15BallsStrip = memo(function StarPulseLast15BallsStrip
             className="tabular-nums"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 25,
               letterSpacing: '0.07em',
               color: '#FFFFFF',
@@ -2507,7 +2507,7 @@ export const StarPulseLast15BallsStrip = memo(function StarPulseLast15BallsStrip
                     border: `2px solid ${box.border}`,
                     color: box.color,
                     fontFamily: SP_FONT_CONDENSED,
-                    fontWeight: 900,
+                    fontWeight: 600,
                     fontSize: ball.label.length > 2 ? 15 : ball.label.length > 1 ? 18 : 28,
                     display: 'flex',
                     alignItems: 'center',
@@ -2605,10 +2605,10 @@ export const StarPulseMatchSixesStrip = memo(function StarPulseMatchSixesStrip({
             showTeamLogo={showTeamLogo}
           />
           <div className="tabular-nums">
-            <div style={{ fontSize: 18, fontWeight: 800, color: palette.leftText }}>
+            <div style={{ fontSize: 18, fontWeight: 500, color: palette.leftText }}>
               {team1?.shortName || 'TEAM A'} {kind}
             </div>
-            <div style={{ fontSize: 44, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.9 }}>
+            <div style={{ fontSize: 44, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.9 }}>
               {team1Count}
             </div>
           </div>
@@ -2631,7 +2631,7 @@ export const StarPulseMatchSixesStrip = memo(function StarPulseMatchSixesStrip({
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 28,
               color: '#050A14',
               letterSpacing: '0.08em',
@@ -2643,7 +2643,7 @@ export const StarPulseMatchSixesStrip = memo(function StarPulseMatchSixesStrip({
             className="tabular-nums"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 54,
               lineHeight: 0.9,
               color: '#050A14',
@@ -2662,7 +2662,7 @@ export const StarPulseMatchSixesStrip = memo(function StarPulseMatchSixesStrip({
             gap: 20,
             color: '#FFFFFF',
             fontSize: 23,
-            fontWeight: 800,
+            fontWeight: 500,
           }}
         >
           {topHitters.slice(0, 3).map((h, i) => (
@@ -2676,10 +2676,10 @@ export const StarPulseMatchSixesStrip = memo(function StarPulseMatchSixesStrip({
         {/* Team B Count */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
           <div className="tabular-nums" style={{ textAlign: 'right' }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: palette.rightText }}>
+            <div style={{ fontSize: 18, fontWeight: 500, color: palette.rightText }}>
               {team2?.shortName || 'TEAM B'} {kind}
             </div>
-            <div style={{ fontSize: 44, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.9 }}>
+            <div style={{ fontSize: 44, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.9 }}>
               {team2Count}
             </div>
           </div>
@@ -2772,7 +2772,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 40,
                 lineHeight: 0.95,
                 color: textCol,
@@ -2784,7 +2784,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
             <div
               style={{
                 fontSize: 19,
-                fontWeight: 800,
+                fontWeight: 500,
                 color: SP_CONSTANTS.goldLight,
                 letterSpacing: '0.08em',
                 marginTop: 3,
@@ -2818,7 +2818,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
                   style={{
                     width: 32,
                     fontSize: 22,
-                    fontWeight: 900,
+                    fontWeight: 600,
                     color: SP_CONSTANTS.goldLight,
                   }}
                 >
@@ -2827,7 +2827,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
                 <span
                   style={{
                     fontSize: 26,
-                    fontWeight: 800,
+                    fontWeight: 500,
                     color: p ? '#FFFFFF' : 'rgba(255,255,255,0.35)',
                     textTransform: 'uppercase',
                     flex: 1,
@@ -2842,7 +2842,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
                   <span
                     style={{
                       fontSize: 20,
-                      fontWeight: 900,
+                      fontWeight: 600,
                       color: SP_CONSTANTS.goldLight,
                     }}
                   >
@@ -2861,7 +2861,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
             background: 'rgba(5,10,20,0.88)',
             borderTop: `1.5px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.55)}`,
             fontSize: 20,
-            fontWeight: 800,
+            fontWeight: 500,
             color: SP_CONSTANTS.goldLight,
             letterSpacing: '0.06em',
           }}
@@ -2906,7 +2906,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 32,
               color: '#050A14',
               letterSpacing: '0.08em',
@@ -2918,7 +2918,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 32,
               color: '#050A14',
               letterSpacing: '0.1em',
@@ -2951,7 +2951,7 @@ export const StarPulseBothPlayingXIOverlay = memo(function StarPulseBothPlayingX
             background: GOLD_HORIZONTAL_GRADIENT,
             border: '2px solid #FFF3B0',
             fontFamily: SP_FONT_DISPLAY,
-            fontWeight: 900,
+            fontWeight: 600,
             fontSize: 24,
             letterSpacing: '0.1em',
             color: '#050A14',
@@ -3033,7 +3033,7 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 32,
                 color: palette.leftText,
                 textTransform: 'uppercase',
@@ -3046,7 +3046,7 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
             </div>
             <div
               className="tabular-nums"
-              style={{ fontSize: 28, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}
+              style={{ fontSize: 28, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}
             >
               {batter1Runs} <span style={{ fontSize: 20, color: '#FFFFFF' }}>({batter1Balls})</span>
             </div>
@@ -3068,7 +3068,7 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
           <div
             style={{
               fontSize: 15,
-              fontWeight: 900,
+              fontWeight: 600,
               letterSpacing: '0.14em',
               color: '#050A14',
               lineHeight: 1,
@@ -3080,17 +3080,17 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
             className="tabular-nums"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 44,
               lineHeight: 0.96,
               color: '#050A14',
             }}
           >
             {partnershipRuns}{' '}
-            <span style={{ fontSize: 26, fontWeight: 800 }}>({partnershipBalls})</span>
+            <span style={{ fontSize: 26, fontWeight: 500 }}>({partnershipBalls})</span>
           </div>
           {subtitle && (
-            <div style={{ fontSize: 13, fontWeight: 800, color: '#1E293B', lineHeight: 1 }}>
+            <div style={{ fontSize: 13, fontWeight: 500, color: '#1E293B', lineHeight: 1 }}>
               {subtitle.toUpperCase()}
             </div>
           )}
@@ -3111,7 +3111,7 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 32,
                 color: palette.rightText,
                 textTransform: 'uppercase',
@@ -3124,7 +3124,7 @@ export const StarPulsePartnershipStrip = memo(function StarPulsePartnershipStrip
             </div>
             <div
               className="tabular-nums"
-              style={{ fontSize: 28, fontWeight: 900, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}
+              style={{ fontSize: 28, fontWeight: 600, color: SP_CONSTANTS.goldLight, lineHeight: 0.95 }}
             >
               {batter2Runs} <span style={{ fontSize: 20, color: '#FFFFFF' }}>({batter2Balls})</span>
             </div>
@@ -3223,7 +3223,7 @@ export const StarPulsePlayerOfMatchStrip = memo(function StarPulsePlayerOfMatchS
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
+                fontWeight: 600,
                 fontSize: 42,
                 lineHeight: 0.96,
                 color: '#FFFFFF',
@@ -3235,7 +3235,7 @@ export const StarPulsePlayerOfMatchStrip = memo(function StarPulsePlayerOfMatchS
             >
               {playerName}
             </div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: SP_CONSTANTS.goldLight, letterSpacing: '0.08em' }}>
+            <div style={{ fontSize: 20, fontWeight: 500, color: SP_CONSTANTS.goldLight, letterSpacing: '0.08em' }}>
               {teamName.toUpperCase()}
               {matchLabel ? ` • ${matchLabel.toUpperCase()}` : ''}
             </div>
@@ -3245,7 +3245,7 @@ export const StarPulsePlayerOfMatchStrip = memo(function StarPulsePlayerOfMatchS
             className="tabular-nums sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 600,
               fontSize: 52,
               color: SP_CONSTANTS.goldLight,
               whiteSpace: 'nowrap',
@@ -3259,7 +3259,7 @@ export const StarPulsePlayerOfMatchStrip = memo(function StarPulsePlayerOfMatchS
               className="tabular-nums"
               style={{
                 fontSize: 24,
-                fontWeight: 800,
+                fontWeight: 500,
                 color: '#FFFFFF',
                 whiteSpace: 'nowrap',
               }}
