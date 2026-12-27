@@ -959,7 +959,13 @@ function RoyalHexScoreboardBarInner({
                 {/* 4. Right Bowler & Dynamic Ball Circles Wing */}
                 <div className="relative flex-1 flex flex-col justify-center pl-7 pr-3.5 min-w-0 z-10">
                   {/* Top Row: Bowler Name + Figures + Overs */}
-                  <div className="flex items-center justify-between gap-2 h-[28px] min-w-0">
+                  <div
+                    className="flex items-center justify-between gap-2 h-[28px] min-w-0"
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <span
                       className="font-black uppercase truncate tracking-[0.02em]"
                       style={{
@@ -999,6 +1005,7 @@ function RoyalHexScoreboardBarInner({
                     className="flex items-center gap-[6px] h-[30px] overflow-hidden"
                     style={{
                       opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
                     }}
                   >
                     {visibleBalls.map((ball) => {

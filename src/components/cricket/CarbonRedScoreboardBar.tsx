@@ -46,6 +46,8 @@ export interface CarbonRedScoreboardBarProps {
   bowlerFigs: string;
   bowlerOvers: string;
   balls?: ProScoreboardBallDot[];
+  /** True after an over completes and before the next bowler is selected — dims bowler text & ball boxes */
+  overCompletedDimmed?: boolean;
   tickerTitle: string;
   tournamentName?: string;
   tossText?: string;
@@ -356,6 +358,7 @@ function CarbonRedScoreboardBarInner({
   bowlerFigs,
   bowlerOvers,
   balls = [],
+  overCompletedDimmed = false,
   tickerTitle,
   tournamentName,
   tossText,
@@ -1268,7 +1271,13 @@ function CarbonRedScoreboardBarInner({
               }}
             >
               {/* Bowler Name + Animated Figures & Overs in Parentheses */}
-              <div className="flex items-center justify-between gap-1.5 border-b border-white/25 pb-[3px]">
+              <div
+                className="flex items-center justify-between gap-1.5 border-b border-white/25 pb-[3px]"
+                style={{
+                  opacity: overCompletedDimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 <span
                   className="font-black uppercase text-white truncate leading-none"
                   style={{ fontSize: 13 }}
@@ -1306,7 +1315,11 @@ function CarbonRedScoreboardBarInner({
                 return (
                   <div
                     className="flex items-center justify-start pt-[2px] h-[30px] w-full overflow-hidden"
-                    style={{ gap: rowGap }}
+                    style={{
+                      gap: rowGap,
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
                   >
                     {ballMeta.map(({ ball, cleanLabel, len, weight }) => {
                       const boxStyle = getBallBoxStyle(ball);

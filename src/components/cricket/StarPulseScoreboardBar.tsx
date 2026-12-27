@@ -52,6 +52,8 @@ export interface StarPulseScoreboardBarProps {
   bowlerFigs: string;
   bowlerOvers: string;
   balls?: ProScoreboardBallDot[];
+  /** True after an over completes and before the next bowler is selected — dims bowler text & ball boxes */
+  overCompletedDimmed?: boolean;
   tickerTitle?: string;
   tournamentName?: string;
   tossText?: string;
@@ -445,6 +447,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   bowlerFigs,
   bowlerOvers,
   balls = [],
+  overCompletedDimmed = false,
   activeEvent = null,
   compact = false,
 }: StarPulseScoreboardBarProps) {
@@ -918,6 +921,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               justifyContent: 'space-between',
               gap: 12,
               paddingRight: 14,
+              opacity: overCompletedDimmed ? 0.42 : 1,
+              transition: 'opacity 220ms ease',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
@@ -960,7 +965,15 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           </div>
 
           {/* Rounded Ball Boxes (White=Runs/Extras, Black+White border=W, Outlined=Empty) */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              opacity: overCompletedDimmed ? 0.42 : 1,
+              transition: 'opacity 220ms ease',
+            }}
+          >
             {visibleBallSlots.map((ball, idx) => {
               if (!ball) {
                 return (

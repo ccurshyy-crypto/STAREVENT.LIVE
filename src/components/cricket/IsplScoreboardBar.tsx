@@ -42,6 +42,8 @@ export interface IsplScoreboardBarProps {
   bowlerPhoto?: string;
   showPlayerPhoto?: boolean;
   balls?: ProScoreboardBallDot[];
+  /** True after an over completes and before the next bowler is selected — dims bowler text & ball boxes */
+  overCompletedDimmed?: boolean;
   tickerTitle?: string;
   activeEvent?: TataIplEventBanner | null;
   winnerInfo?: TataIplWinnerInfo | null;
@@ -285,6 +287,7 @@ function IsplScoreboardBarInner({
   bowlerPhoto,
   showPlayerPhoto = false,
   balls = [],
+  overCompletedDimmed = false,
   tickerTitle,
   activeEvent = null,
   winnerInfo = null,
@@ -757,6 +760,10 @@ function IsplScoreboardBarInner({
                     className={`flex items-center gap-2 leading-none min-w-0 ${
                       showPlayerPhoto ? 'justify-start' : 'justify-center'
                     }`}
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
                   >
                     <div className="flex items-center gap-1 min-w-0 shrink">
                       <img
@@ -784,6 +791,10 @@ function IsplScoreboardBarInner({
                     className={`flex items-center gap-[4px] overflow-hidden ${
                       showPlayerPhoto ? 'pl-[20px]' : 'justify-center'
                     }`}
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
                   >
                     {recentBalls.map((b, idx) => {
                       const style = getBallStyle(b);
