@@ -25,13 +25,16 @@ export interface WorldCupScoreboardBarProps {
   batter1Name: string;
   batter1Runs?: number | string;
   batter1Balls?: number | string;
+  batter1Dimmed?: boolean;
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
   bowlerOvers: string;
+  overCompletedDimmed?: boolean;
   balls?: ProScoreboardBallDot[];
   showBalls?: boolean;
   rateLabel: string;
@@ -237,13 +240,16 @@ function WorldCupScoreboardBarInner({
   batter1Name,
   batter1Runs,
   batter1Balls,
+  batter1Dimmed = false,
   batter2Name,
   batter2Runs,
   batter2Balls,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
   bowlerOvers,
+  overCompletedDimmed = false,
   balls = [],
   showBalls = true,
   rateLabel,
@@ -364,6 +370,8 @@ function WorldCupScoreboardBarInner({
                   borderTop: '1.5px solid #D1D5DB',
                   borderLeft: '1.5px solid #D1D5DB',
                   borderRight: '1.5px solid #D1D5DB',
+                  opacity: overCompletedDimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
                 }}
               >
                 {visibleBalls.map((b) => {
@@ -682,7 +690,13 @@ function WorldCupScoreboardBarInner({
           ) : (
             <>
               {/* Batter 1 */}
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div
+                className="flex items-center gap-1.5 min-w-0 flex-1"
+                style={{
+                  opacity: batter1Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 <span
                   aria-hidden="true"
                   className="shrink-0"
@@ -711,7 +725,13 @@ function WorldCupScoreboardBarInner({
               </div>
 
               {/* Batter 2 */}
-              <div className="flex items-center justify-end gap-1.5 min-w-0 flex-1">
+              <div
+                className="flex items-center justify-end gap-1.5 min-w-0 flex-1"
+                style={{
+                  opacity: batter2Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 {strikerIndex === 2 && (
                   <span
                     aria-hidden="true"
@@ -812,6 +832,8 @@ function WorldCupScoreboardBarInner({
                 color: '#09090B',
                 fontSize: '16px',
                 lineHeight: 1.1,
+                opacity: overCompletedDimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
               }}
             >
               {bowlerName} - {bowlerFigs} ({bowlerOvers})

@@ -23,13 +23,16 @@ export interface LightningProScoreboardBarProps {
   batter1Name: string;
   batter1Runs?: number | string;
   batter1Balls?: number | string;
+  batter1Dimmed?: boolean;
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
   bowlerOvers: string;
+  overCompletedDimmed?: boolean;
   balls?: ProScoreboardBallDot[];
   showBalls?: boolean;
   crr?: string;
@@ -203,13 +206,16 @@ function LightningProScoreboardBarInner({
   batter1Name,
   batter1Runs,
   batter1Balls,
+  batter1Dimmed = false,
   batter2Name,
   batter2Runs,
   batter2Balls,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
   bowlerOvers,
+  overCompletedDimmed = false,
   balls = [],
   showBalls = true,
   crr,
@@ -714,7 +720,13 @@ function LightningProScoreboardBarInner({
             ) : (
               <>
                 {/* Batter 1 */}
-                <div className="flex items-center justify-between gap-2 h-[33px] border-b border-sky-400/35">
+                <div
+                  className="flex items-center justify-between gap-2 h-[33px] border-b border-sky-400/35"
+                  style={{
+                    opacity: batter1Dimmed ? 0.42 : 1,
+                    transition: 'opacity 220ms ease',
+                  }}
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     {/* Slanted Electric Cyan Bat Strike Indicator */}
                     <span
@@ -753,7 +765,13 @@ function LightningProScoreboardBarInner({
                 </div>
 
                 {/* Batter 2 */}
-                <div className="flex items-center justify-between gap-2 h-[33px]">
+                <div
+                  className="flex items-center justify-between gap-2 h-[33px]"
+                  style={{
+                    opacity: batter2Dimmed ? 0.42 : 1,
+                    transition: 'opacity 220ms ease',
+                  }}
+                >
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       aria-hidden="true"
@@ -957,7 +975,13 @@ function LightningProScoreboardBarInner({
             ) : (
               <>
             {/* Top Row: Bowler Name + Figures + Overs */}
-            <div className="flex items-center justify-between gap-2 h-[33px] border-b border-sky-400/35">
+            <div
+              className="flex items-center justify-between gap-2 h-[33px] border-b border-sky-400/35"
+              style={{
+                opacity: overCompletedDimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
+              }}
+            >
               <span
                 className="font-black uppercase italic text-white truncate tracking-wide"
                 style={{ fontSize: '19px', lineHeight: 1 }}
@@ -981,7 +1005,13 @@ function LightningProScoreboardBarInner({
             </div>
 
             {/* Bottom Row: Glowing Neon-Blue Over Ball Circles */}
-            <div className="flex items-center gap-2 h-[33px]">
+            <div
+              className="flex items-center gap-2 h-[33px]"
+              style={{
+                opacity: overCompletedDimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
+              }}
+            >
               {Array.from({ length: totalBallSlots }).map((_, idx) => {
                 const ball = visibleBalls[idx];
                 if (!ball) {

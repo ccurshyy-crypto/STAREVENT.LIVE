@@ -23,12 +23,15 @@ interface ProScoreboardBarProps {
   rightTeam: string;
   strikerName: string;
   strikerScore?: string;
+  strikerDimmed?: boolean;
   nonStrikerName: string;
   nonStrikerScore?: string;
+  nonStrikerDimmed?: boolean;
   scoreText: string;
   oversText: string;
   bowlerName: string;
   bowlerFigures?: string;
+  overCompletedDimmed?: boolean;
   secondaryRightText?: string;
   balls?: ProScoreboardBallDot[];
   infoStrip?: string;
@@ -156,12 +159,15 @@ function ProScoreboardBarInner({
   rightTeam,
   strikerName,
   strikerScore,
+  strikerDimmed = false,
   nonStrikerName,
   nonStrikerScore,
+  nonStrikerDimmed = false,
   scoreText,
   oversText,
   bowlerName,
   bowlerFigures,
+  overCompletedDimmed = false,
   secondaryRightText,
   balls = [],
   infoStrip,
@@ -367,7 +373,13 @@ function ProScoreboardBarInner({
             color: barStyle.batterPanelText,
           }}
         >
-          <div className="flex items-center justify-between gap-1.5 font-bold">
+          <div
+            className="flex items-center justify-between gap-1.5 font-bold"
+            style={{
+              opacity: strikerDimmed ? 0.42 : 1,
+              transition: 'opacity 220ms ease',
+            }}
+          >
             <span className="inline-flex items-center gap-1 min-w-0 truncate">
               <svg
                 viewBox="0 0 24 24"
@@ -393,7 +405,13 @@ function ProScoreboardBarInner({
               <span className="tabular-nums font-black shrink-0">{strikerScore}</span>
             )}
           </div>
-          <div className="flex items-center justify-between gap-1.5 font-semibold opacity-85">
+          <div
+            className="flex items-center justify-between gap-1.5 font-semibold"
+            style={{
+              opacity: nonStrikerDimmed ? 0.42 : 0.85,
+              transition: 'opacity 220ms ease',
+            }}
+          >
             <span className={`truncate ${compact ? 'pl-3.5' : 'pl-5'}`}>{nonStrikerName}</span>
             {nonStrikerScore && (
               <span className="tabular-nums font-bold shrink-0">{nonStrikerScore}</span>
@@ -536,13 +554,25 @@ function ProScoreboardBarInner({
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between gap-1 font-bold">
+              <div
+                className="flex items-center justify-between gap-1 font-bold"
+                style={{
+                  opacity: overCompletedDimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 <span className="truncate">{bowlerName}</span>
                 {bowlerFigures && (
                   <span className="tabular-nums font-black shrink-0">{bowlerFigures}</span>
                 )}
               </div>
-              <div className="flex items-center justify-between gap-1.5 mt-0.5">
+              <div
+                className="flex items-center justify-between gap-1.5 mt-0.5"
+                style={{
+                  opacity: overCompletedDimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 {secondaryRightText ? (
                   <span className="truncate font-semibold opacity-85">
                     {secondaryRightText}
@@ -573,9 +603,19 @@ function ProScoreboardBarInner({
               borderLeft: '2px solid #FEF08A',
             }}
           >
-            {displayBalls.slice(0, compact ? 5 : 6).map((b) =>
-              renderBallCircle(b, 'cric-astra', compact, true)
-            )}
+            <div
+              className={`flex items-center justify-center ${
+                compact ? 'gap-1' : 'gap-2'
+              }`}
+              style={{
+                opacity: overCompletedDimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
+              }}
+            >
+              {displayBalls.slice(0, compact ? 5 : 6).map((b) =>
+                renderBallCircle(b, 'cric-astra', compact, true)
+              )}
+            </div>
           </div>
         )}
           </>

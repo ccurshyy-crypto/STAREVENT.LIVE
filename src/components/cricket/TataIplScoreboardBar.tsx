@@ -56,13 +56,16 @@ export interface TataIplScoreboardBarProps {
   batter1Name: string;
   batter1Runs?: number | string;
   batter1Balls?: number | string;
+  batter1Dimmed?: boolean;
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
   bowlerOvers: string;
+  overCompletedDimmed?: boolean;
   balls?: ProScoreboardBallDot[];
   showBalls?: boolean;
   targetText: string;
@@ -177,13 +180,16 @@ function TataIplScoreboardBarInner({
   batter1Name,
   batter1Runs,
   batter1Balls,
+  batter1Dimmed = false,
   batter2Name,
   batter2Runs,
   batter2Balls,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
   bowlerOvers,
+  overCompletedDimmed = false,
   balls = [],
   showBalls = true,
   targetText,
@@ -381,6 +387,10 @@ function TataIplScoreboardBarInner({
                 className={`ipl-batter-line ${
                   strikerIndex === 1 ? 'is-striker' : ''
                 }`}
+                style={{
+                  opacity: batter1Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
               >
                 <div className="ipl-batter-left">
                   <span
@@ -408,6 +418,10 @@ function TataIplScoreboardBarInner({
                 className={`ipl-batter-line ${
                   strikerIndex === 2 ? 'is-striker' : ''
                 }`}
+                style={{
+                  opacity: batter2Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
               >
                 <div className="ipl-batter-left">
                   <span
@@ -503,7 +517,13 @@ function TataIplScoreboardBarInner({
                 </div>
               ) : (
                 <>
-                  <div className="ipl-bowler-info-left">
+                  <div
+                    className="ipl-bowler-info-left"
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <span className="ipl-bowler-name">{bowlerName}</span>
                     {visibleBalls.length > 0 && (
                       <div className="ipl-over-balls-strip">
@@ -523,7 +543,13 @@ function TataIplScoreboardBarInner({
                       </div>
                     )}
                   </div>
-                  <div className="ipl-bowler-figures-box tabular-nums">
+                  <div
+                    className="ipl-bowler-figures-box tabular-nums"
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <span className="ipl-bowler-figs">
                       {bowlerFigs}
                     </span>

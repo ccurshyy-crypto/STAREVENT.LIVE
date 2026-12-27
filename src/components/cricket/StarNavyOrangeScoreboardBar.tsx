@@ -34,13 +34,16 @@ export interface StarNavyOrangeScoreboardBarProps {
   batter1Name: string;
   batter1Runs?: number | string;
   batter1Balls?: number | string;
+  batter1Dimmed?: boolean;
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
   bowlerOvers: string;
+  overCompletedDimmed?: boolean;
   balls?: ProScoreboardBallDot[];
   tickerTitle: string;
   activeEvent?: TataIplEventBanner | null;
@@ -444,13 +447,16 @@ function StarNavyOrangeScoreboardBarInner({
   batter1Name,
   batter1Runs = 0,
   batter1Balls = 0,
+  batter1Dimmed = false,
   batter2Name,
   batter2Runs = 0,
   batter2Balls = 0,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
   bowlerOvers,
+  overCompletedDimmed = false,
   balls = [],
   tickerTitle,
   activeEvent = null,
@@ -816,7 +822,13 @@ function StarNavyOrangeScoreboardBarInner({
             {/* 2. Left Batters Section */}
             <div className="flex flex-col justify-center gap-[6px] pl-[6px] pr-[16px] min-w-0">
               {/* Batter 1 */}
-              <div className="flex items-center justify-between gap-2 min-w-0">
+              <div
+                className="flex items-center justify-between gap-2 min-w-0"
+                style={{
+                  opacity: batter1Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 <div className="flex items-center gap-[7px] min-w-0">
                   {strikerIndex === 1 ? (
                     <CricketBatIcon />
@@ -859,7 +871,13 @@ function StarNavyOrangeScoreboardBarInner({
               </div>
 
               {/* Batter 2 */}
-              <div className="flex items-center justify-between gap-2 min-w-0">
+              <div
+                className="flex items-center justify-between gap-2 min-w-0"
+                style={{
+                  opacity: batter2Dimmed ? 0.42 : 1,
+                  transition: 'opacity 220ms ease',
+                }}
+              >
                 <div className="flex items-center gap-[7px] min-w-0">
                   {strikerIndex === 2 ? (
                     <CricketBatIcon />
@@ -1058,7 +1076,13 @@ function StarNavyOrangeScoreboardBarInner({
                   className="w-full h-full flex items-center justify-between gap-[10px] min-w-0 star-navy-fade-scale"
                 >
                   {/* Left Sub-Column: Bowler + Circular Ball Dots */}
-                  <div className="flex flex-col justify-center gap-[5px] min-w-0 flex-1">
+                  <div
+                    className="flex flex-col justify-center gap-[5px] min-w-0 flex-1"
+                    style={{
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <div className="flex items-center gap-[6px] min-w-0">
                       <CricketBallIcon size={14} />
                       <span
@@ -1204,6 +1228,10 @@ function StarNavyOrangeScoreboardBarInner({
                 <div
                   key="bowler-view"
                   className="w-full flex flex-col justify-center gap-[6px] min-w-0"
+                  style={{
+                    opacity: overCompletedDimmed ? 0.42 : 1,
+                    transition: 'opacity 220ms ease',
+                  }}
                 >
                   {/* Bowler Header Row */}
                   <div className="flex items-center justify-between gap-2 min-w-0">

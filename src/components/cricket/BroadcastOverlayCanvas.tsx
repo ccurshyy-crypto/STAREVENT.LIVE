@@ -2177,8 +2177,22 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       infoStrip = `FIELDING: ${bowlTeam?.shortName || 'BOWL'} · ${safeFieldPositions.slice(0, 4).map((s) => s.label).join(' · ')}`;
     }
 
+    const sharedIsOverCompletedWaitingBowler = Boolean(
+      mode !== 'Last 15 Balls' &&
+        thisOverBalls.length === 0 &&
+        activeInn.legalBalls > 0 &&
+        activeInn.legalBalls % 6 === 0 &&
+        (activeInn.pendingBowlerChange || activeInn.completed)
+    );
+    const sharedSourceBalls =
+      mode === 'Last 15 Balls'
+        ? last15Balls
+        : sharedIsOverCompletedWaitingBowler
+          ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
+          : thisOverBalls;
+
     if (useTataIplPatti) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -2215,13 +2229,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : ''}
             batter1Balls={displayBatter1 ? displayBatter1.balls : ''}
+            batter1Dimmed={batter1Dimmed}
             batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
             batter2Runs={displayBatter2 ? displayBatter2.runs : ''}
             batter2Balls={displayBatter2 ? displayBatter2.balls : ''}
+            batter2Dimmed={batter2Dimmed}
             strikerIndex={1}
             bowlerName={bowler?.playerName || 'BOWLER'}
             bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
             bowlerOvers={bowler?.overs ?? '0.0'}
+            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
             balls={ballList}
             showBalls={ballList.length > 0}
             targetText={pattiTargetText}
@@ -2236,7 +2253,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useWorldCupPatti) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -2271,13 +2288,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
             batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
+            batter1Dimmed={batter1Dimmed}
             batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
             batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
             batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
+            batter2Dimmed={batter2Dimmed}
             strikerIndex={1}
             bowlerName={bowler?.playerName || 'BOWLER'}
             bowlerFigs={`${bowler?.wickets ?? 0}/${bowler?.runs ?? 0}`}
             bowlerOvers={bowler?.overs ?? '0.0'}
+            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
             balls={ballList}
             showBalls={ballList.length > 0}
             rateLabel={wcRateLabel}
@@ -2293,7 +2313,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useLightningProPatti) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -2336,13 +2356,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
             batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
+            batter1Dimmed={batter1Dimmed}
             batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
             batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
             batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
+            batter2Dimmed={batter2Dimmed}
             strikerIndex={1}
             bowlerName={bowler?.playerName || 'BOWLER'}
             bowlerFigs={`${bowler?.wickets ?? 0} - ${bowler?.runs ?? 0}`}
             bowlerOvers={bowler?.overs ?? '0.0'}
+            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
             balls={ballList}
             showBalls
             crr={crr}
@@ -2362,7 +2385,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useStarNavyOrangePatti) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -2433,13 +2456,16 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
             batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
+            batter1Dimmed={batter1Dimmed}
             batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
             batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
             batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
+            batter2Dimmed={batter2Dimmed}
             strikerIndex={1}
             bowlerName={bowler?.playerName || 'BOWLER'}
             bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
             bowlerOvers={bowler?.overs ?? '0.0'}
+            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
             balls={ballList}
             tickerTitle={navyTickerTitle}
             winnerInfo={winnerInfo}
@@ -3092,7 +3118,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (theme.barStyle) {
-      const ballList = (mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map((b) => ({
+      const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
         label: getBallPillLabel(b),
         isBoundary4: b.isBoundary4,
@@ -3132,14 +3158,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             barStyle={theme.barStyle}
             leftTeam={displayLeftTeam?.shortName || 'BAT'}
             rightTeam={displayRightTeam?.shortName || 'BOWL'}
-            strikerName={striker?.playerName || 'Next Batter...'}
-            strikerScore={striker ? `${striker.runs} (${striker.balls})` : ''}
-            nonStrikerName={nonStriker?.playerName || 'Next Batter...'}
-            nonStrikerScore={nonStriker ? `${nonStriker.runs} (${nonStriker.balls})` : ''}
+            strikerName={displayBatter1?.playerName || 'Next Batter...'}
+            strikerScore={displayBatter1 ? `${displayBatter1.runs} (${displayBatter1.balls})` : ''}
+            strikerDimmed={batter1Dimmed}
+            nonStrikerName={displayBatter2?.playerName || 'Next Batter...'}
+            nonStrikerScore={displayBatter2 ? `${displayBatter2.runs} (${displayBatter2.balls})` : ''}
+            nonStrikerDimmed={batter2Dimmed}
             scoreText={`${activeInn.runs} - ${activeInn.wickets}`}
             oversText={`${formatOvers(activeInn.legalBalls)} (${activeInn.maxOvers})`}
             bowlerName={bowler?.playerName || 'Bowler'}
             bowlerFigures={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0} (${bowler?.overs ?? '0.0'})`}
+            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
             balls={ballList}
             infoStrip={infoStrip}
             footerRight={`${match.matchLabel} · ${safeUser?.watermarkText || 'STAREVENT.LIVE'}`}
@@ -3268,7 +3297,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
               {/* Batters Block */}
               <div className="px-4 py-2 flex flex-col justify-center gap-1 border-r border-white/15 bg-black/25">
-                <div className="flex items-center justify-between text-xs sm:text-sm">
+                <div
+                  className="flex items-center justify-between text-xs sm:text-sm"
+                  style={{
+                    opacity: batter1Dimmed ? 0.42 : 1,
+                    transition: 'opacity 220ms ease',
+                  }}
+                >
                   <span className="font-bold truncate inline-flex items-center gap-1.5 min-w-0">
                     <svg
                       viewBox="0 0 24 24"
@@ -3288,29 +3323,35 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                         fill="currentColor"
                       />
                     </svg>
-                    <span className="truncate">{striker?.playerName || 'Next Batter...'}</span>
+                    <span className="truncate">{displayBatter1?.playerName || 'Next Batter...'}</span>
                   </span>
                   <span className="font-black tabular-nums ml-2 shrink-0">
-                    {striker ? (
+                    {displayBatter1 ? (
                       <>
-                        <RollingScoreText value={striker.runs} />
+                        <RollingScoreText value={displayBatter1.runs} />
                         <span className="text-white/70 text-[11px] font-semibold">
-                          ({striker.balls})
+                          ({displayBatter1.balls})
                         </span>
                       </>
                     ) : null}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs sm:text-sm text-white/80">
+                <div
+                  className="flex items-center justify-between text-xs sm:text-sm text-white"
+                  style={{
+                    opacity: batter2Dimmed ? 0.42 : 0.8,
+                    transition: 'opacity 220ms ease',
+                  }}
+                >
                   <span className="font-semibold truncate pl-5.5">
-                    {nonStriker?.playerName || 'Next Batter...'}
+                    {displayBatter2?.playerName || 'Next Batter...'}
                   </span>
                   <span className="font-bold tabular-nums ml-2 shrink-0">
-                    {nonStriker ? (
+                    {displayBatter2 ? (
                       <>
-                        <RollingScoreText value={nonStriker.runs} />
+                        <RollingScoreText value={displayBatter2.runs} />
                         <span className="text-white/60 text-[11px]">
-                          ({nonStriker.balls})
+                          ({displayBatter2.balls})
                         </span>
                       </>
                     ) : null}
@@ -3357,7 +3398,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center justify-between text-xs sm:text-sm">
+                    <div
+                      className="flex items-center justify-between text-xs sm:text-sm"
+                      style={{
+                        opacity: sharedIsOverCompletedWaitingBowler ? 0.42 : 1,
+                        transition: 'opacity 220ms ease',
+                      }}
+                    >
                       <span className="font-bold truncate">
                         {bowler?.playerName || 'Bowler'}
                       </span>
@@ -3368,10 +3415,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                         {bowler?.wickets ?? 0}-{bowler?.runs ?? 0} ({bowler?.overs ?? '0.0'})
                       </span>
                     </div>
-                    <div className="flex items-center gap-1 overflow-hidden">
-                      {(mode === 'Last 15 Balls' ? last15Balls : thisOverBalls).map(
-                        renderBallDot
-                      )}
+                    <div
+                      className="flex items-center gap-1 overflow-hidden"
+                      style={{
+                        opacity: sharedIsOverCompletedWaitingBowler ? 0.42 : 1,
+                        transition: 'opacity 220ms ease',
+                      }}
+                    >
+                      {sharedSourceBalls.map(renderBallDot)}
                     </div>
                   </>
                 )}
