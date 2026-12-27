@@ -918,20 +918,20 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
   const palette = resolvePaletteFromTeams(batTeam, bowlTeam, leftColor, rightColor, colorVariant);
 
   return (
-    <SpLowerThirdStage width={1180} height={240} bottomOffset={40}>
+    <SpLowerThirdStage width={880} height={160} bottomOffset={34}>
       {/* Top-Left Maroon/Gold Tab */}
       <div
         className="sep-anim-wicket-pulse"
         style={{
           position: 'absolute',
-          top: -20,
-          left: 34,
+          top: -16,
+          left: 26,
           zIndex: 10,
-          borderRadius: 6,
+          borderRadius: 5,
           overflow: 'hidden',
         }}
       >
-        <GoldSlantedTag label="LAST WICKET" maroon minWidth={230} fontSize={28} />
+        <GoldSlantedTag label="LAST WICKET" maroon minWidth={168} fontSize={20} />
       </div>
 
       {/* Main Card */}
@@ -940,35 +940,35 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
           position: 'relative',
           width: '100%',
           height: '100%',
-          borderRadius: 16,
+          borderRadius: 12,
           overflow: 'hidden',
-          border: `3px solid ${GOLD_BORDER_COLOR}`,
+          border: `2.5px solid ${GOLD_BORDER_COLOR}`,
           background: palette.stripBg,
-          boxShadow: `0 22px 52px rgba(0,0,0,0.78), 0 0 32px rgba(122,0,38,0.48)`,
+          boxShadow: `0 16px 38px rgba(0,0,0,0.74), 0 0 24px rgba(122,0,38,0.42)`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '28px 34px 18px',
-          gap: 24,
+          padding: '20px 24px 12px',
+          gap: 18,
         }}
       >
         <SpSheenSweepOverlay every7s />
 
         {/* Left Logo + Dismissed Batter Info */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 22, flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
           <SpTeamLogoBadge
             logoUrl={batTeam?.logoUrl}
             code={batTeam?.shortName || 'BAT'}
             bg={palette.leftBg}
-            size={108}
+            size={74}
             showTeamLogo={showTeamLogo}
           />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
-                fontSize: 48,
+                fontWeight: 700,
+                fontSize: 34,
                 lineHeight: 0.96,
                 color: palette.leftText,
                 textTransform: 'uppercase',
@@ -981,10 +981,10 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             </div>
             <div
               style={{
-                fontSize: 24,
-                fontWeight: 700,
+                fontSize: 18,
+                fontWeight: 600,
                 color: palette.isLightLeft ? '#1E293B' : '#FDE68A',
-                marginTop: 6,
+                marginTop: 4,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -997,21 +997,21 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 20,
-                marginTop: 10,
-                fontSize: 22,
-                fontWeight: 800,
+                gap: 15,
+                marginTop: 6,
+                fontSize: 17,
+                fontWeight: 600,
                 color: '#FFFFFF',
               }}
             >
               <span>
-                4s: <strong style={{ color: SP_CONSTANTS.goldLight }}>{fours}</strong>
+                4s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{fours}</strong>
               </span>
               <span>
-                6s: <strong style={{ color: SP_CONSTANTS.goldLight }}>{sixes}</strong>
+                6s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{sixes}</strong>
               </span>
               <span>
-                SR: <strong style={{ color: SP_CONSTANTS.goldLight }}>{sr}</strong>
+                SR: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 700 }}>{sr}</strong>
               </span>
             </div>
           </div>
@@ -1021,34 +1021,34 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
         <div
           style={{
             background: 'rgba(5,10,20,0.88)',
-            border: `2.5px solid ${GOLD_BORDER_COLOR}`,
-            borderRadius: 12,
-            padding: '14px 28px',
+            border: `2px solid ${GOLD_BORDER_COLOR}`,
+            borderRadius: 10,
+            padding: '8px 20px',
             textAlign: 'center',
             flexShrink: 0,
-            boxShadow: '0 8px 22px rgba(0,0,0,0.55)',
+            boxShadow: '0 6px 16px rgba(0,0,0,0.5)',
           }}
         >
           <div
             className="tabular-nums sep-anim-gold-pulse"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
-              fontSize: 66,
+              fontWeight: 700,
+              fontSize: 48,
               lineHeight: 0.9,
               color: SP_CONSTANTS.goldLight,
             }}
           >
             {runs}
-            <span style={{ fontSize: 34, color: '#FFFFFF', marginLeft: 8 }}>({balls})</span>
+            <span style={{ fontSize: 24, color: '#FFFFFF', marginLeft: 5, fontWeight: 600 }}>({balls})</span>
           </div>
           <div
             style={{
-              fontSize: 18,
-              fontWeight: 800,
-              letterSpacing: '0.1em',
+              fontSize: 13,
+              fontWeight: 600,
+              letterSpacing: '0.08em',
               color: '#FDA4AF',
-              marginTop: 6,
+              marginTop: 4,
             }}
           >
             FOW · {fowText}
@@ -1060,15 +1060,15 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
           <div
             style={{
               textAlign: 'right',
-              minWidth: 200,
+              minWidth: 148,
               flexShrink: 0,
             }}
           >
             <div
               style={{
-                fontSize: 16,
-                fontWeight: 900,
-                letterSpacing: '0.12em',
+                fontSize: 12,
+                fontWeight: 700,
+                letterSpacing: '0.1em',
                 color: SP_CONSTANTS.goldLight,
               }}
             >
@@ -1077,8 +1077,8 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
-                fontSize: 30,
+                fontWeight: 700,
+                fontSize: 22,
                 color: palette.rightText,
                 textTransform: 'uppercase',
                 marginTop: 2,
@@ -1089,7 +1089,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             {bowlerFigs && (
               <div
                 className="tabular-nums"
-                style={{ fontSize: 26, fontWeight: 900, color: '#FFFFFF' }}
+                style={{ fontSize: 19, fontWeight: 700, color: '#FFFFFF' }}
               >
                 {bowlerFigs}
               </div>
@@ -1141,10 +1141,10 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
   const displayBalls = recentBalls.slice(-6);
 
   return (
-    <SpLowerThirdStage width={1240} height={248} bottomOffset={40}>
+    <SpLowerThirdStage width={940} height={168} bottomOffset={34}>
       {/* Top-Left Gold Tab */}
-      <div style={{ position: 'absolute', top: -20, left: 48, zIndex: 10 }}>
-        <GoldSlantedTag label="LAST BOWLER" minWidth={230} fontSize={28} />
+      <div style={{ position: 'absolute', top: -16, left: 32, zIndex: 10 }}>
+        <GoldSlantedTag label="LAST BOWLER" minWidth={168} fontSize={20} />
       </div>
 
       {/* Main Card with Hexagonal Side Frames */}
@@ -1153,15 +1153,15 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
           position: 'relative',
           width: '100%',
           height: '100%',
-          borderRadius: 18,
-          border: `3px solid ${GOLD_BORDER_COLOR}`,
+          borderRadius: 13,
+          border: `2.5px solid ${GOLD_BORDER_COLOR}`,
           background: palette.stripBg,
-          boxShadow: '0 22px 54px rgba(0,0,0,0.78)',
+          boxShadow: '0 16px 40px rgba(0,0,0,0.74)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '22px 30px 16px',
-          gap: 24,
+          padding: '18px 22px 12px',
+          gap: 18,
           overflow: 'hidden',
         }}
       >
@@ -1172,20 +1172,20 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
           logoUrl={bowlTeam?.logoUrl}
           code={bowlTeam?.shortName || 'BWL'}
           bg={palette.leftBg}
-          size={128}
+          size={86}
           showTeamLogo={showTeamLogo}
           hexagonal
         />
 
         {/* Center Bowler Stats & Over Balls */}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 9 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 900,
-                  fontSize: 48,
+                  fontWeight: 700,
+                  fontSize: 34,
                   lineHeight: 0.94,
                   color: '#FFFFFF',
                   textTransform: 'uppercase',
@@ -1198,11 +1198,11 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               </div>
               <div
                 style={{
-                  fontSize: 20,
-                  fontWeight: 700,
+                  fontSize: 15,
+                  fontWeight: 600,
                   color: SP_CONSTANTS.goldLight,
-                  letterSpacing: '0.08em',
-                  marginTop: 4,
+                  letterSpacing: '0.07em',
+                  marginTop: 3,
                   textTransform: 'uppercase',
                 }}
               >
@@ -1215,11 +1215,11 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               style={{
                 background: 'rgba(5,10,20,0.88)',
                 border: `2px solid ${GOLD_BORDER_COLOR}`,
-                borderRadius: 12,
-                padding: '6px 24px',
+                borderRadius: 10,
+                padding: '4px 18px',
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 900,
-                fontSize: 54,
+                fontWeight: 700,
+                fontSize: 40,
                 lineHeight: 0.94,
                 color: SP_CONSTANTS.goldLight,
               }}
@@ -1233,19 +1233,19 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 18,
+              gap: 14,
             }}
           >
-            {/* 2x2 Summary Stat Grid */}
+            {/* 4-column Summary Stat Grid */}
             <div
               className="tabular-nums"
               style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(4, auto)',
-                gap: '4px 20px',
+                gap: '3px 16px',
                 background: 'rgba(5,10,20,0.68)',
-                padding: '10px 18px',
-                borderRadius: 10,
+                padding: '7px 14px',
+                borderRadius: 8,
                 border: `1px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.4)}`,
               }}
             >
@@ -1256,10 +1256,10 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                 { l: 'DOTS', v: dots },
               ].map((s) => (
                 <div key={s.l} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: SP_CONSTANTS.goldMid }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: SP_CONSTANTS.goldMid }}>
                     {s.l}
                   </div>
-                  <div style={{ fontSize: 26, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF', lineHeight: 1 }}>
                     {s.v}
                   </div>
                 </div>
@@ -1267,7 +1267,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
             </div>
 
             {/* Sequential Over Ball Boxes */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {displayBalls.map((ball, idx) => {
                 const box = getBroadcastBallVisual(ball, palette.leftBase);
                 return (
@@ -1276,26 +1276,26 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                     className="sep-anim-ball-pop tabular-nums"
                     style={{
                       animationDelay: `${idx * 65}ms`,
-                      width: 48,
-                      height: 48,
-                      borderRadius: 8,
+                      width: 36,
+                      height: 36,
+                      borderRadius: 6,
                       background: box.bg,
-                      border: `2px solid ${box.border}`,
+                      border: `1.8px solid ${box.border}`,
                       color: box.color,
                       fontFamily: SP_FONT_CONDENSED,
-                      fontWeight: 900,
-                      fontSize: ball.label.length > 2 ? 15 : 26,
+                      fontWeight: 700,
+                      fontSize: ball.label.length > 2 ? 12 : 20,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: box.glow || '0 4px 10px rgba(0,0,0,0.45)',
+                      boxShadow: box.glow || '0 3px 8px rgba(0,0,0,0.4)',
                     }}
                   >
                     {box.isDot ? (
                       <span
                         style={{
-                          width: 15,
-                          height: 15,
+                          width: 11,
+                          height: 11,
                           borderRadius: '9999px',
                           background: SP_CONSTANTS.dotGreen,
                           display: 'block',
@@ -1316,7 +1316,7 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
           logoUrl={oppTeam?.logoUrl}
           code={oppTeam?.shortName || 'OPP'}
           bg={palette.rightBg}
-          size={112}
+          size={78}
           showTeamLogo={showTeamLogo}
           hexagonal
           fallbackLogo={STAR_EVENT_LIVE_LOGO}
@@ -1644,16 +1644,13 @@ export const StarPulseTossUpdateStrip = memo(function StarPulseTossUpdateStrip({
       >
         <SpSheenSweepOverlay every7s />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          <SpTeamLogoBadge
-            logoUrl={team1?.logoUrl}
-            code={team1?.shortName || 'T1'}
-            bg={palette.leftBg}
-            size={68}
-            showTeamLogo={showTeamLogo}
-          />
-          <GoldSlantedTag label="TOSS UPDATE" minWidth={210} fontSize={28} />
-        </div>
+        <SpTeamLogoBadge
+          logoUrl={team1?.logoUrl}
+          code={team1?.shortName || 'T1'}
+          bg={palette.leftBg}
+          size={68}
+          showTeamLogo={showTeamLogo}
+        />
 
         <div
           style={{
@@ -1661,19 +1658,13 @@ export const StarPulseTossUpdateStrip = memo(function StarPulseTossUpdateStrip({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 22,
             minWidth: 0,
           }}
         >
-          {matchLabel && (
-            <span style={{ fontSize: 25, fontWeight: 800, color: '#FFFFFF', whiteSpace: 'nowrap' }}>
-              {matchLabel.toUpperCase()}
-            </span>
-          )}
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 900,
+              fontWeight: 700,
               fontSize: 38,
               color: SP_CONSTANTS.goldLight,
               whiteSpace: 'nowrap',
@@ -1683,22 +1674,6 @@ export const StarPulseTossUpdateStrip = memo(function StarPulseTossUpdateStrip({
           >
             {tossWinnerName.toUpperCase()} WON THE TOSS &amp; ELECTED TO {decision.toUpperCase()}
           </span>
-          {noteText && (
-            <span
-              style={{
-                background: 'rgba(255,255,255,0.14)',
-                border: `1.5px solid ${GOLD_BORDER_COLOR}`,
-                padding: '4px 16px',
-                borderRadius: 8,
-                fontSize: 22,
-                fontWeight: 800,
-                color: '#FFFFFF',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {noteText.toUpperCase()}
-            </span>
-          )}
         </div>
 
         <SpTeamLogoBadge

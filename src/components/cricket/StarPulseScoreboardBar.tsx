@@ -320,7 +320,7 @@ function TeamShieldLogo({
             <span
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 900,
+                fontWeight: 700,
                 fontSize: code.length > 4 ? 12 : 14,
                 letterSpacing: '0.04em',
                 color: fallbackCodeColor,
@@ -639,7 +639,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             <span
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 900,
+                fontWeight: 700,
                 fontSize: 33,
                 lineHeight: 1,
                 color: colors.leftPrimaryText,
@@ -658,11 +658,11 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               className="tabular-nums"
               style={{
                 fontFamily: SP_FONT_CONDENSED,
-                fontWeight: 900,
+                fontWeight: 700,
                 fontSize: 58,
                 lineHeight: 0.9,
                 color: colors.scoreColor,
-                letterSpacing: '-0.02em',
+                letterSpacing: '-0.015em',
                 display: 'flex',
                 alignItems: 'baseline',
                 flexShrink: 0,
@@ -684,8 +684,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 minWidth: 52,
               }}
             >
-              <span style={{ fontSize: 28, fontWeight: 900 }}>{oversText}</span>
-              <span style={{ fontSize: 19, fontWeight: 800, marginTop: 1 }}>
+              <span style={{ fontSize: 28, fontWeight: 700 }}>{oversText}</span>
+              <span style={{ fontSize: 19, fontWeight: 600, marginTop: 1 }}>
                 ({maxOvers ?? 20})
               </span>
             </div>
@@ -705,8 +705,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           >
             <span
               style={{
-                fontSize: 24,
-                fontWeight: 900,
+                fontSize: 23,
+                fontWeight: 600,
                 color: colors.leftSubText,
                 letterSpacing: '0.01em',
                 whiteSpace: 'nowrap',
@@ -716,8 +716,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             </span>
             <span
               style={{
-                fontSize: 24,
-                fontWeight: 900,
+                fontSize: 23,
+                fontWeight: 600,
                 color: colors.leftSubText,
                 letterSpacing: '0.01em',
                 whiteSpace: 'nowrap',
@@ -786,7 +786,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 <span
                   style={{
                     fontFamily: SP_FONT_CONDENSED,
-                    fontWeight: 900,
+                    fontWeight: 600,
                     fontSize: 32,
                     lineHeight: 1,
                     color: colors.leftPrimaryText,
@@ -811,10 +811,10 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   color: colors.leftPrimaryText,
                 }}
               >
-                <span style={{ fontSize: 39, fontWeight: 900, lineHeight: 0.92, minWidth: 34, textAlign: 'right' }}>
+                <span style={{ fontSize: 38, fontWeight: 700, lineHeight: 0.92, minWidth: 34, textAlign: 'right' }}>
                   {bat.r}
                 </span>
-                <span style={{ fontSize: 26, fontWeight: 900, lineHeight: 0.92, minWidth: 24, textAlign: 'right' }}>
+                <span style={{ fontSize: 26, fontWeight: 600, lineHeight: 0.92, minWidth: 24, textAlign: 'right' }}>
                   {bat.b}
                 </span>
               </div>
@@ -852,7 +852,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           <span
             style={{
               fontFamily: SP_FONT_CONDENSED,
-              fontWeight: 800,
+              fontWeight: 600,
               fontSize: 27,
               lineHeight: 1,
               color: '#FFFFFF',
@@ -865,7 +865,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             className="tabular-nums"
             style={{
               fontFamily: SP_FONT_CONDENSED,
-              fontWeight: 900,
+              fontWeight: 700,
               fontSize: 44,
               lineHeight: 0.95,
               color: '#FFFFFF',
@@ -920,7 +920,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               <span
                 style={{
                   fontFamily: SP_FONT_CONDENSED,
-                  fontWeight: 900,
+                  fontWeight: 600,
                   fontSize: 33,
                   lineHeight: 1,
                   color: colors.rightPrimaryText,
@@ -945,10 +945,10 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 color: colors.rightPrimaryText,
               }}
             >
-              <span style={{ fontSize: 36, fontWeight: 900, lineHeight: 0.94 }}>
+              <span style={{ fontSize: 36, fontWeight: 700, lineHeight: 0.94 }}>
                 {bowlerFigs || '0-0'}
               </span>
-              <span style={{ fontSize: 25, fontWeight: 800, lineHeight: 0.94 }}>
+              <span style={{ fontSize: 25, fontWeight: 600, lineHeight: 0.94 }}>
                 {bowlerOvers || '0.0'}
               </span>
             </div>
@@ -986,7 +986,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     border: isWicket ? '2px solid #FFFFFF' : '1.5px solid #FFFFFF',
                     color: isWicket ? '#FFFFFF' : '#0A0A0A',
                     fontFamily: SP_FONT_CONDENSED,
-                    fontWeight: 900,
+                    fontWeight: 700,
                     fontSize: displayLbl.length > 2 ? 15 : displayLbl.length === 2 ? 21 : 27,
                     display: 'flex',
                     alignItems: 'center',
