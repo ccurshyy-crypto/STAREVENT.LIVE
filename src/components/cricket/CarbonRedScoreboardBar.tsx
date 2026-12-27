@@ -41,6 +41,8 @@ export interface CarbonRedScoreboardBarProps {
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter1Dimmed?: boolean;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
@@ -353,6 +355,8 @@ function CarbonRedScoreboardBarInner({
   batter2Name,
   batter2Runs = 0,
   batter2Balls = 0,
+  batter1Dimmed = false,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
@@ -1034,7 +1038,14 @@ function CarbonRedScoreboardBarInner({
           {/* Batter 1 (Top Row) */}
           <div
             className="absolute flex items-center justify-between gap-2 px-3"
-            style={{ left: '30.9%', width: '23.9%', top: '5%', height: '40%' }}
+            style={{
+              left: '30.9%',
+              width: '23.9%',
+              top: '5%',
+              height: '40%',
+              opacity: batter1Dimmed ? 0.42 : 1,
+              transition: 'opacity 220ms ease',
+            }}
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <span
@@ -1077,7 +1088,14 @@ function CarbonRedScoreboardBarInner({
           {/* Batter 2 (Bottom Row below 47% horizontal divider) */}
           <div
             className="absolute flex items-center justify-between gap-2 px-3"
-            style={{ left: '30.9%', width: '23.9%', top: '50%', height: '42%' }}
+            style={{
+              left: '30.9%',
+              width: '23.9%',
+              top: '50%',
+              height: '42%',
+              opacity: batter2Dimmed ? 0.42 : 1,
+              transition: 'opacity 220ms ease',
+            }}
           >
             <div className="flex items-center gap-1.5 min-w-0">
               <span

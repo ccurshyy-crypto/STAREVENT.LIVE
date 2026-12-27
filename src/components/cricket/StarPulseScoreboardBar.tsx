@@ -47,6 +47,8 @@ export interface StarPulseScoreboardBarProps {
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter1Dimmed?: boolean;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
@@ -442,6 +444,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   batter2Name,
   batter2Runs = 0,
   batter2Balls = 0,
+  batter1Dimmed = false,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
@@ -766,8 +770,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           }}
         >
           {[
-            { name: batter1Name, r: batter1Runs, b: batter1Balls, active: strikerIndex === 1 },
-            { name: batter2Name, r: batter2Runs, b: batter2Balls, active: strikerIndex === 2 },
+            { name: batter1Name, r: batter1Runs, b: batter1Balls, active: strikerIndex === 1, dimmed: batter1Dimmed },
+            { name: batter2Name, r: batter2Runs, b: batter2Balls, active: strikerIndex === 2, dimmed: batter2Dimmed },
           ].map((bat, idx) => (
             <div
               key={idx}
@@ -777,6 +781,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 justifyContent: 'space-between',
                 gap: 12,
                 height: 40,
+                opacity: bat.dimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
               }}
             >
               <div

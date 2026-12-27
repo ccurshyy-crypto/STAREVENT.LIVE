@@ -35,6 +35,8 @@ export interface IsplScoreboardBarProps {
   batter2Runs?: number | string;
   batter2Balls?: number | string;
   batter2Photo?: string;
+  batter1Dimmed?: boolean;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
@@ -280,6 +282,8 @@ function IsplScoreboardBarInner({
   batter2Runs = 0,
   batter2Balls = 0,
   batter2Photo,
+  batter1Dimmed = false,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
@@ -558,6 +562,10 @@ function IsplScoreboardBarInner({
               className={`relative z-10 min-w-0 flex-1 flex flex-col justify-center leading-none ${
                 showPlayerPhoto ? 'items-end text-right -ml-3' : 'items-center text-center'
               }`}
+              style={{
+                opacity: batter1Dimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
+              }}
             >
               <div
                 className={`flex items-center gap-1 max-w-full ${
@@ -635,6 +643,10 @@ function IsplScoreboardBarInner({
               className={`relative z-10 min-w-0 flex-1 flex flex-col justify-center leading-none ${
                 showPlayerPhoto ? 'items-end text-right -ml-3' : 'items-center text-center'
               }`}
+              style={{
+                opacity: batter2Dimmed ? 0.42 : 1,
+                transition: 'opacity 220ms ease',
+              }}
             >
               <div
                 className={`flex items-center gap-1 max-w-full ${

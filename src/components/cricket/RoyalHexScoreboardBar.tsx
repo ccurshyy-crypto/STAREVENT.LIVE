@@ -38,6 +38,8 @@ export interface RoyalHexScoreboardBarProps {
   batter2Name: string;
   batter2Runs?: number | string;
   batter2Balls?: number | string;
+  batter1Dimmed?: boolean;
+  batter2Dimmed?: boolean;
   strikerIndex?: 1 | 2;
   bowlerName: string;
   bowlerFigs: string;
@@ -316,6 +318,8 @@ function RoyalHexScoreboardBarInner({
   batter2Name,
   batter2Runs = 0,
   batter2Balls = 0,
+  batter1Dimmed = false,
+  batter2Dimmed = false,
   strikerIndex = 1,
   bowlerName,
   bowlerFigs,
@@ -728,7 +732,13 @@ function RoyalHexScoreboardBarInner({
                   />
 
                   {/* Batter 1 */}
-                  <div className="flex items-center justify-between gap-2 h-[31px] min-w-0">
+                  <div
+                    className="flex items-center justify-between gap-2 h-[31px] min-w-0"
+                    style={{
+                      opacity: batter1Dimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className="inline-flex items-center justify-center shrink-0"
@@ -779,7 +789,13 @@ function RoyalHexScoreboardBarInner({
                   </div>
 
                   {/* Batter 2 */}
-                  <div className="flex items-center justify-between gap-2 h-[31px] min-w-0">
+                  <div
+                    className="flex items-center justify-between gap-2 h-[31px] min-w-0"
+                    style={{
+                      opacity: batter2Dimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span
                         className="inline-flex items-center justify-center shrink-0"
