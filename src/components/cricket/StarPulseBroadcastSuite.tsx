@@ -2060,7 +2060,7 @@ export const StarPulseVersusWithLogoOverlay = memo(function StarPulseVersusWithL
               fontSize: 122,
               lineHeight: 1,
               color: '#050A14',
-              textShadow: '0 3px 0 rgba(255,255,255,0.45)',
+              textShadow: 'none',
             }}
           >
             VS
