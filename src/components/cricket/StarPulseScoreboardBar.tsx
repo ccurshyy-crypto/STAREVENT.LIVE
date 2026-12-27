@@ -368,7 +368,7 @@ function resolveStretchEvent(
       kind: 'SIX',
       headline: 'SIX',
       subline: cleanCaption || `${strikerName.toUpperCase()} • MASSIVE 6 RUNS`,
-      bgGradient: `linear-gradient(90deg, ${leftMain} 0%, #FACC15 24%, #FFFFFF 50%, ${rightMain} 78%, #050507 100%)`,
+      bgGradient: `linear-gradient(90deg, ${leftMain} 0%, #D97706 28%, #FACC15 50%, ${rightMain} 78%, #050507 100%)`,
       textColor: '#050507',
       badgeBg: '#050507',
       badgeText: '#FDE047',
@@ -379,10 +379,10 @@ function resolveStretchEvent(
       kind: 'FOUR',
       headline: 'FOUR',
       subline: cleanCaption || `${strikerName.toUpperCase()} • BOUNDARY 4`,
-      bgGradient: `linear-gradient(90deg, ${leftMain} 0%, #FDE047 30%, #FFFFFF 50%, #FDE047 70%, ${leftMain} 100%)`,
+      bgGradient: `linear-gradient(90deg, ${leftMain} 0%, #D97706 30%, #FACC15 50%, #D97706 70%, ${leftMain} 100%)`,
       textColor: '#050507',
       badgeBg: '#0D1B4C',
-      badgeText: '#FFFFFF',
+      badgeText: '#FDE047',
     };
   }
   if (normalized === 'WICKET' || normalized === 'W' || normalized === 'OUT') {
@@ -390,10 +390,10 @@ function resolveStretchEvent(
       kind: 'WICKET',
       headline: 'WICKET',
       subline: cleanCaption || `${bowlerName.toUpperCase()} STRIKES`,
-      bgGradient: `linear-gradient(90deg, #050507 0%, #7F1D1D 28%, #FFFFFF 50%, #7F1D1D 72%, #050507 100%)`,
-      textColor: '#050507',
-      badgeBg: '#FFFFFF',
-      badgeText: '#7F1D1D',
+      bgGradient: `linear-gradient(90deg, #050507 0%, #7F1D1D 28%, #B91C1C 50%, #7F1D1D 72%, #050507 100%)`,
+      textColor: '#FFFFFF',
+      badgeBg: '#050507',
+      badgeText: '#FCA5A5',
     };
   }
   return {
@@ -581,7 +581,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
           style={{
             position: 'absolute',
             inset: '0 0 56% 0',
-            background: 'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0) 100%)',
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0) 100%)',
             pointerEvents: 'none',
             zIndex: 1,
           }}
@@ -732,9 +732,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
         <div
           aria-hidden="true"
           style={{
-            width: 5,
-            height: 76,
-            background: '#FFFFFF',
+            width: 3,
+            height: 74,
+            background: 'rgba(255,255,255,0.68)',
             borderRadius: 2,
             flexShrink: 0,
             zIndex: 4,
@@ -826,9 +826,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
         <div
           aria-hidden="true"
           style={{
-            width: 5,
-            height: 76,
-            background: '#FFFFFF',
+            width: 3,
+            height: 74,
+            background: 'rgba(255,255,255,0.68)',
             borderRadius: 2,
             flexShrink: 0,
             zIndex: 4,
@@ -880,9 +880,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
         <div
           aria-hidden="true"
           style={{
-            width: 5,
-            height: 76,
-            background: '#FFFFFF',
+            width: 3,
+            height: 74,
+            background: 'rgba(255,255,255,0.68)',
             borderRadius: 2,
             flexShrink: 0,
             zIndex: 4,
@@ -966,7 +966,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       height: 40,
                       borderRadius: 5,
                       background: 'transparent',
-                      border: `1.8px solid ${hexWithAlpha(colors.rightPrimaryText, 0.85)}`,
+                      border: `1.5px solid ${hexWithAlpha(colors.rightPrimaryText, 0.48)}`,
                       flexShrink: 0,
                     }}
                   />
@@ -982,8 +982,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     width: 40,
                     height: 40,
                     borderRadius: 5,
-                    background: isWicket ? '#050507' : '#FFFFFF',
-                    border: isWicket ? '2px solid #FFFFFF' : '1.5px solid #FFFFFF',
+                    background: isWicket ? '#050507' : '#F1F5F9',
+                    border: isWicket ? '1.5px solid rgba(255,255,255,0.75)' : '1px solid rgba(255,255,255,0.55)',
                     color: isWicket ? '#FFFFFF' : '#0A0A0A',
                     fontFamily: SP_FONT_CONDENSED,
                     fontWeight: 600,
@@ -1051,7 +1051,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 position: 'absolute',
                 inset: -30,
                 background:
-                  'repeating-linear-gradient(-35deg, rgba(255,255,255,0.24) 0px, rgba(255,255,255,0.24) 14px, transparent 14px, transparent 32px)',
+                  'repeating-linear-gradient(-35deg, rgba(255,255,255,0.09) 0px, rgba(255,255,255,0.09) 14px, transparent 14px, transparent 32px)',
                 pointerEvents: 'none',
               }}
             />
@@ -1065,7 +1065,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 left: 0,
                 width: '28%',
                 background:
-                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%)',
+                  'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0) 100%)',
                 pointerEvents: 'none',
               }}
             />
@@ -1099,7 +1099,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   color: stretchEvent.textColor,
                   textShadow:
                     stretchEvent.textColor === '#050507'
-                      ? '0 2px 0 rgba(255,255,255,0.75)'
+                      ? '0 1px 0 rgba(255,255,255,0.35)'
                       : '0 4px 14px rgba(0,0,0,0.48)',
                 }}
               >

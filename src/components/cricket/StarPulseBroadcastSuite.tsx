@@ -258,7 +258,7 @@ function SpTeamLogoBadge({
           width: size,
           height: size,
           clipPath: 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)',
-          background: goldBorder ? GOLD_GRADIENT : '#FFFFFF',
+          background: goldBorder ? GOLD_GRADIENT : 'rgba(255,255,255,0.45)',
           padding: 4,
           display: 'flex',
           alignItems: 'center',
@@ -272,7 +272,7 @@ function SpTeamLogoBadge({
             width: '100%',
             height: '100%',
             clipPath: 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)',
-            background: effectiveUrl ? '#FFFFFF' : bg,
+            background: effectiveUrl ? 'rgba(8, 15, 30, 0.82)' : bg,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -313,7 +313,7 @@ function SpTeamLogoBadge({
         height: size,
         borderRadius: '9999px',
         padding: 4,
-        background: goldBorder ? GOLD_GRADIENT : 'rgba(255,255,255,0.9)',
+        background: goldBorder ? GOLD_GRADIENT : 'rgba(255,255,255,0.45)',
         boxShadow: '0 6px 20px rgba(0,0,0,0.55), 0 0 18px rgba(245,197,66,0.35)',
         display: 'flex',
         alignItems: 'center',
@@ -326,8 +326,8 @@ function SpTeamLogoBadge({
           width: '100%',
           height: '100%',
           borderRadius: '9999px',
-          background: effectiveUrl ? '#FFFFFF' : bg,
-          border: '2px solid rgba(255,255,255,0.9)',
+          background: effectiveUrl ? 'rgba(8, 15, 30, 0.82)' : bg,
+          border: '1.5px solid rgba(255,255,255,0.32)',
           overflow: 'hidden',
           display: 'flex',
           alignItems: 'center',
@@ -418,7 +418,7 @@ function SpSheenSweepOverlay({ every7s = true }: { every7s?: boolean }) {
         left: 0,
         width: '18%',
         background:
-          'linear-gradient(90deg, rgba(255,243,176,0) 0%, rgba(255,243,176,0.5) 50%, rgba(255,243,176,0) 100%)',
+          'linear-gradient(90deg, rgba(255,243,176,0) 0%, rgba(255,243,176,0.22) 50%, rgba(255,243,176,0) 100%)',
         pointerEvents: 'none',
         zIndex: 12,
       }}
@@ -2250,7 +2250,7 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
 
         <div
           style={{
-            background: '#FFFFFF',
+            background: GOLD_GRADIENT,
             color: '#050A14',
             padding: '8px 26px',
             clipPath: 'polygon(12px 0%, 100% 0%, 100% 100%, 0% 100%)',

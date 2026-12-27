@@ -433,10 +433,10 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     opacity: 0;
   }
   20% {
-    opacity: 0.85;
+    opacity: 0.35;
   }
   80% {
-    opacity: 0.7;
+    opacity: 0.25;
   }
   100% {
     transform: translateX(260%) skewX(-22deg);
@@ -621,7 +621,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
     opacity: 0;
   }
   78% {
-    opacity: 0.42;
+    opacity: 0.18;
   }
   88% {
     transform: translateX(360%) skewX(-22deg);

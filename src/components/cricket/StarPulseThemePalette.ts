@@ -283,8 +283,8 @@ export function getBroadcastBallVisual(
   }
   if (lbl === '0' || lbl === '.' || lbl === '•') {
     return {
-      bg: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
-      border: 'rgba(255,255,255,0.92)',
+      bg: 'linear-gradient(180deg, #F1F5F9 0%, #CBD5E1 100%)',
+      border: 'rgba(255,255,255,0.52)',
       color: SP_CONSTANTS.dotGreen,
       isDot: true,
       isWicket: false,
@@ -292,8 +292,8 @@ export function getBroadcastBallVisual(
     };
   }
   return {
-    bg: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 100%)',
-    border: 'rgba(255,255,255,0.95)',
+    bg: 'linear-gradient(180deg, #F1F5F9 0%, #E2E8F0 100%)',
+    border: 'rgba(255,255,255,0.55)',
     color: '#0A1222',
     isDot: false,
     isWicket: false,
