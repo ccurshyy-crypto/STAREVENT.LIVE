@@ -1666,7 +1666,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       if (useStarPulseProPatti) {
         return (
-          <div className="absolute bottom-0 inset-x-0 pointer-events-none">
+          <div className="absolute bottom-4 inset-x-0 pointer-events-none">
             <StarPulseScoreboardBar
               batTeamName="TEAM A"
               batTeamCode="TMA"
@@ -2912,7 +2912,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
 
       return (
-        <div className="absolute bottom-0 inset-x-0 pointer-events-none">
+        <div className="absolute bottom-4 inset-x-0 pointer-events-none">
           <StarPulseScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}

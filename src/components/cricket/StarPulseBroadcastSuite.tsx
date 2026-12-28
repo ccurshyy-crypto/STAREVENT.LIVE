@@ -82,7 +82,7 @@ function SpStripStage({
         position: 'absolute',
         left: 0,
         right: 0,
-        bottom: 0,
+        bottom: 16,
         height: Math.round(height * scale),
         display: 'flex',
         alignItems: 'flex-end',
@@ -1508,11 +1508,11 @@ function Ipl25NeedDottedHalo() {
           cy={88}
           r={r}
           fill="none"
-          stroke={idx < 2 ? '#FFE34D' : idx < 4 ? '#D6B924' : '#8A7616'}
+          stroke={idx < 2 ? '#C6B06A' : idx < 4 ? '#D6C282' : '#E2D4A6'}
           strokeWidth={idx < 3 ? 2.4 : 1.8}
           strokeDasharray={idx % 2 === 0 ? '2.4 5.2' : '2 6.4'}
           strokeLinecap="round"
-          opacity={Math.max(0.28, 0.92 - idx * 0.13)}
+          opacity={Math.max(0.32, 0.9 - idx * 0.12)}
         />
       ))}
     </svg>
@@ -1528,16 +1528,16 @@ function Ipl25CricketBatIcon() {
       style={{ display: 'block', flexShrink: 0 }}
       aria-hidden="true"
     >
-      {/* Bat blade angled right-down to left-up like broadcast video */}
-      <g transform="rotate(24 12 14)">
-        <rect x="9.5" y="1.5" width="4.4" height="8" rx="1.6" fill="#D94B4B" stroke="#FFFFFF" strokeWidth="0.7" />
+      {/* Bat blade angled right-down to left-up like broadcast image */}
+      <g transform="rotate(30 12 14)">
+        <rect x="9.5" y="1.5" width="4.4" height="8" rx="1.6" fill="#C97366" stroke="#2D1B18" strokeWidth="0.9" />
         <path
           d="M7.8 9.2h7.8c0.8 0 1.4 0.6 1.4 1.4v12.8c0 1.1-0.9 2-2 2H8.4c-1.1 0-2-0.9-2-2V10.6c0-0.8 0.6-1.4 1.4-1.4z"
-          fill="#E8C28B"
-          stroke="#6E4B1F"
-          strokeWidth="0.9"
+          fill="#EBB29B"
+          stroke="#2D1B18"
+          strokeWidth="1"
         />
-        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#B68A52" strokeWidth="1" />
+        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#B67B67" strokeWidth="0.9" />
       </g>
     </svg>
   );
@@ -1668,8 +1668,11 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
   const isWon = Boolean(isMatchCompleted || winnerHeadline?.trim());
   const winnerLines = splitIpl25WinnerLines(winnerTeamName, winnerHeadline);
 
-  // Rotating subtitle slides (order mirrors the video: TARGET/RRR -> Batting -> Bowling -> Tournament)
+  // Rotating subtitle slides (starts with Tournament Name just like image_53ab116e.png)
   const subtitleSlides = [
+    <span key="tourney" style={{ whiteSpace: 'nowrap' }}>
+      {partnershipText && !cleanTournament ? partnershipText : cleanTournament}
+    </span>,
     <span
       key="target-rrr"
       style={{ display: 'inline-flex', alignItems: 'center', gap: 28, whiteSpace: 'nowrap' }}
@@ -1679,16 +1682,13 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
     </span>,
     <span key="batting" style={{ whiteSpace: 'nowrap' }}>{`Batting : ${batTeamFullName}`}</span>,
     <span key="bowling" style={{ whiteSpace: 'nowrap' }}>{`Bowling : ${bowlTeamFullName}`}</span>,
-    <span key="tourney" style={{ whiteSpace: 'nowrap' }}>
-      {partnershipText && !cleanTournament ? partnershipText : cleanTournament}
-    </span>,
   ];
 
-  // Rotating center pure-black stat slides (Required RR -> TARGET -> CRR)
+  // Rotating center pure-black stat slides (starts with CRR just like image_53ab116e.png)
   const statSlides = [
+    { label: 'CRR', value: crr, labelSize: 22, valSize: 38 },
     { label: 'Required RR', value: isWon ? '' : reqRr, labelSize: 21, valSize: 38 },
     { label: 'TARGET', value: String(displayTarget), labelSize: 22, valSize: 40 },
-    { label: 'CRR', value: crr, labelSize: 22, valSize: 38 },
   ];
   const activeStat = statSlides[statIdx % statSlides.length];
 
@@ -1718,19 +1718,19 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           alignItems: 'center',
           overflow: 'hidden',
           background:
-            'linear-gradient(90deg, #000000 0%, #000000 66.5%, #2D0036 69%, #9B00BA 74.5%, #73008C 83%, #460057 93%, #330040 100%)',
-          boxShadow: '0 -10px 30px rgba(0,0,0,0.72)',
-          borderTop: '1px solid rgba(255,255,255,0.12)',
+            'linear-gradient(90deg, #FBF8EE 0%, #FFFFFF 9%, #FFFFFF 53.2%, #D2D2D2 55.4%, #525252 57.2%, #000000 59.2%, #000000 64%, #2B0033 65.8%, #9D00B5 68%, #7E0091 71.2%, #1C0023 76.2%, #0A000D 82%, #0A000D 88.5%, #300038 92.8%, #9600AE 97.2%, #B800CE 100%)',
+          boxShadow: '0 -8px 26px rgba(0,0,0,0.52)',
+          borderTop: '1px solid rgba(255,255,255,0.4)',
           ...textResetStyle,
         }}
       >
-        {/* Subtle bottom glass edge vignette */}
+        {/* Subtle bottom edge vignette */}
         <div
           style={{
             position: 'absolute',
             inset: 0,
             background:
-              'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0.28) 100%)',
+              'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0.16) 100%)',
             pointerEvents: 'none',
           }}
         />
@@ -1756,13 +1756,13 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
               width: 88,
               height: 88,
               borderRadius: '50%',
-              background: '#050505',
-              border: '2.5px solid #FFE34D',
-              boxShadow: '0 0 18px rgba(255,227,77,0.35), inset 0 0 10px rgba(0,0,0,0.8)',
+              background: effectiveLogo ? 'transparent' : '#111111',
+              border: effectiveLogo ? 'none' : '2.5px solid #C6B06A',
+              boxShadow: effectiveLogo ? 'none' : '0 2px 10px rgba(0,0,0,0.22)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              overflow: 'hidden',
+              overflow: effectiveLogo ? 'visible' : 'hidden',
               zIndex: 2,
             }}
           >
@@ -1771,7 +1771,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 src={effectiveLogo}
                 alt={batTeamFullName}
                 onError={() => setLogoFailed(true)}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.25))',
+                }}
               />
             ) : (
               <span
@@ -1789,7 +1794,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* ===== 2. TEAM NAME + BIG GOLD SCORE + OVERS + ROTATING SUBTITLE ===== */}
+        {/* ===== 2. TEAM NAME + BIG NAVY-BLUE SCORE + OVERS + ROTATING SUBTITLE ===== */}
         <div
           style={{
             position: 'relative',
@@ -1820,12 +1825,14 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: 33,
                 lineHeight: 1,
-                color: '#FFFFFF',
+                color: '#0A0A0A',
                 letterSpacing: '0.015em',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 flex: 1,
+                textAlign: 'right',
+                paddingRight: 4,
               }}
             >
               {batTeamFullName}
@@ -1838,7 +1845,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: 58,
                 lineHeight: 0.96,
-                color: '#FFE600',
+                color: '#0C188A',
                 letterSpacing: '-0.01em',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
@@ -1864,7 +1871,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   fontFamily: SP_FONT_DISPLAY,
                   fontWeight: 700,
                   fontSize: 30,
-                  color: '#FFFFFF',
+                  color: '#0A0A0A',
                 }}
               >
                 {oversText || '0.0'}
@@ -1875,7 +1882,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     fontFamily: SP_FONT_DISPLAY,
                     fontWeight: 600,
                     fontSize: 19,
-                    color: 'rgba(255,255,255,0.9)',
+                    color: '#1A1A1A',
                   }}
                 >
                   {`(${maxOvers})`}
@@ -1890,9 +1897,8 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
               height: 30,
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'flex-start',
+              justifyContent: 'center',
               overflow: 'hidden',
-              paddingLeft: 4,
             }}
           >
             <div
@@ -1900,10 +1906,10 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
               className="ipl25-anim-need-text tabular-nums"
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
-                fontSize: 22,
+                fontWeight: 700,
+                fontSize: 21,
                 lineHeight: 1.1,
-                color: '#FFFFFF',
+                color: '#0A0A0A',
                 letterSpacing: '0.015em',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1914,12 +1920,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* Crisp White Vertical Divider #1 */}
+        {/* Crisp Dark Vertical Divider #1 */}
         <div
           style={{
-            width: 2.5,
+            width: 2,
             height: 82,
-            background: '#FFFFFF',
+            background: 'rgba(15, 15, 15, 0.35)',
             flexShrink: 0,
             zIndex: 2,
           }}
@@ -1960,10 +1966,10 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   style={{
                     flex: 1,
                     fontFamily: SP_FONT_DISPLAY,
-                    fontWeight: 600,
+                    fontWeight: 700,
                     fontSize: 30,
                     lineHeight: 1,
-                    color: '#FFFFFF',
+                    color: '#0A0A0A',
                     letterSpacing: '0.01em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -1990,7 +1996,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
-                      color: '#FFFFFF',
+                      color: '#0A0A0A',
                     }}
                   >
                     {batter1Runs ?? 0}
@@ -2001,7 +2007,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: 'rgba(255,255,255,0.92)',
+                      color: '#1A1A1A',
                       minWidth: 26,
                       textAlign: 'right',
                     }}
@@ -2028,10 +2034,10 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   style={{
                     flex: 1,
                     fontFamily: SP_FONT_DISPLAY,
-                    fontWeight: 600,
+                    fontWeight: 700,
                     fontSize: 30,
                     lineHeight: 1,
-                    color: '#FFFFFF',
+                    color: '#0A0A0A',
                     letterSpacing: '0.01em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -2058,7 +2064,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
-                      color: '#FFFFFF',
+                      color: '#0A0A0A',
                     }}
                   >
                     {batter2Runs ?? 0}
@@ -2069,7 +2075,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: 'rgba(255,255,255,0.92)',
+                      color: '#1A1A1A',
                       minWidth: 26,
                       textAlign: 'right',
                     }}
@@ -2088,7 +2094,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontFamily: SP_FONT_DISPLAY,
                 fontWeight: 700,
                 fontSize: 28,
-                color: '#FFFFFF',
+                color: '#0A0A0A',
                 letterSpacing: '0.03em',
               }}
             >
@@ -2097,12 +2103,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           )}
         </div>
 
-        {/* Crisp White Vertical Divider #2 */}
+        {/* Soft Vertical Divider #2 fading into black center */}
         <div
           style={{
-            width: 2.5,
+            width: 2,
             height: 82,
-            background: '#FFFFFF',
+            background: 'rgba(15, 15, 15, 0.25)',
             flexShrink: 0,
             zIndex: 2,
           }}
@@ -2119,7 +2125,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            background: '#000000',
+            background: 'transparent',
             overflow: 'hidden',
             zIndex: 2,
           }}
@@ -2139,7 +2145,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: activeStat.labelSize,
                 lineHeight: 1.05,
                 color: '#FFFFFF',
@@ -2155,7 +2161,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: activeStat.valSize,
                 lineHeight: 1.02,
-                color: '#FFFFFF',
+                color: '#F5ECD2',
                 minHeight: 39,
                 whiteSpace: 'nowrap',
               }}
@@ -2165,19 +2171,19 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* Glowing White / Magenta Vertical Divider #3 */}
+        {/* Crisp Pure White Vertical Divider #3 */}
         <div
           style={{
-            width: 3,
+            width: 2.5,
             height: 84,
             background: '#FFFFFF',
-            boxShadow: '0 0 12px rgba(255,140,255,0.9), 0 0 4px rgba(255,255,255,0.95)',
+            boxShadow: '0 0 10px rgba(255,160,255,0.65)',
             flexShrink: 0,
             zIndex: 3,
           }}
         />
 
-        {/* ===== 5. RIGHT MAGENTA-PURPLE PANEL: TO WIN NEED OR WINNER TAKEOVER ===== */}
+        {/* ===== 5. RIGHT MAGENTA-EDGE DARK-PLUM PANEL: TO WIN NEED OR WINNER TAKEOVER ===== */}
         <div
           style={{
             position: 'relative',
@@ -2192,19 +2198,6 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             overflow: 'hidden',
           }}
         >
-          {/* Bright magenta-purple sheen just beside divider */}
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: '46%',
-              background:
-                'linear-gradient(90deg, rgba(215,0,245,0.68) 0%, rgba(165,0,195,0.28) 55%, rgba(0,0,0,0) 100%)',
-              pointerEvents: 'none',
-            }}
-          />
 
           {isWon ? (
             <div
