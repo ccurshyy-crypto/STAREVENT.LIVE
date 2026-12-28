@@ -18,6 +18,7 @@ import {
   type ThemeUnlocksMap,
   verifyRazorpayOrderSignatureEdge,
 } from './functions/_lib/themeUnlocksEdge';
+import firebaseAppletConfig from './firebase-applet-config.json';
 
 interface AssetsBinding {
   fetch(request: Request | string): Promise<Response>;
@@ -31,6 +32,7 @@ interface WorkerEnv extends CloudflareThemeEnv {
   OWNER_ADMIN_CLIENT?: string;
   OWNER_UPI_ID?: string;
   OWNER_UPI_PAYEE_NAME?: string;
+  FIREBASE_WEB_API_KEY?: string;
 }
 
 interface ExecutionContextLike {
@@ -61,11 +63,17 @@ interface WorkerOverlayAccount {
   updatedAt: string;
 }
 
+const WORKER_OWNER_ADMIN_EMAILS = new Set<string>([
+  'ccurshyy@gmail.com',
+  'crushyyphotography@gmail.com',
+]);
+
 interface SignedTokenPayload {
   role: 'owner_admin' | 'owner_gate' | 'customer_session';
   loginId: string;
   uid?: string;
   assignedUser?: string;
+  email?: string;
   exp: number;
   jti: string;
 }
@@ -702,21 +710,242 @@ function generateWorkerUnlockCode(): string {
   return `TRN-${part1}-${part2}`;
 }
 
+interface WorkerFirebaseAccessAccount {
+  accessId: string;
+  label: string;
+  isActive: boolean;
+  passwordSalt: string;
+  passwordHash: string;
+  workspaceUid: string;
+  expiresAtMs: number | null;
+}
+
+function getWorkerFirebaseMeta(env: WorkerEnv) {
+  const apiKey = env.FIREBASE_WEB_API_KEY?.trim() || firebaseAppletConfig.apiKey || '';
+  const projectId = env.FIREBASE_PROJECT_ID?.trim() || firebaseAppletConfig.projectId || '';
+  const databaseId = env.FIREBASE_DATABASE_ID?.trim() || firebaseAppletConfig.firestoreDatabaseId || '';
+  return { apiKey, projectId, databaseId };
+}
+
+function parseWorkerFirestoreTimestampMs(val: unknown): number | null {
+  if (!val || typeof val !== 'object') return null;
+  const v = val as Record<string, unknown>;
+  if (typeof v.timestampValue === 'string') {
+    const ms = Date.parse(v.timestampValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof v.integerValue === 'string' || typeof v.integerValue === 'number') {
+    const ms = Number(v.integerValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof v.doubleValue === 'number' && Number.isFinite(v.doubleValue)) {
+    return v.doubleValue;
+  }
+  if (typeof v.stringValue === 'string') {
+    const ms = Date.parse(v.stringValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function parseWorkerFirestoreAccessFields(
+  fields: Record<string, unknown> | undefined,
+  fallbackId: string
+): WorkerFirebaseAccessAccount | null {
+  if (!fields || typeof fields !== 'object') return null;
+  const str = (key: string) => {
+    const raw = fields[key] as { stringValue?: unknown } | undefined;
+    return typeof raw?.stringValue === 'string' ? raw.stringValue : '';
+  };
+  const bool = (key: string) => {
+    const raw = fields[key] as { booleanValue?: unknown } | undefined;
+    return raw?.booleanValue === true;
+  };
+  const passwordSalt = str('passwordSalt');
+  const passwordHash = str('passwordHash');
+  if (!passwordSalt || !passwordHash) return null;
+  const accessId = sanitizeLoginId(str('accessId') || fallbackId);
+  if (accessId.length < 3) return null;
+  const workspaceCandidate = sanitizeLoginId(str('workspaceUid'));
+  return {
+    accessId,
+    label: str('label') || accessId,
+    isActive: bool('isActive'),
+    passwordSalt,
+    passwordHash,
+    workspaceUid: workspaceCandidate.length >= 3 ? workspaceCandidate : accessId,
+    expiresAtMs: parseWorkerFirestoreTimestampMs(fields.expiresAt),
+  };
+}
+
+function parseWorkerRtdbAccessObject(
+  raw: Record<string, unknown> | null | undefined,
+  fallbackId: string
+): WorkerFirebaseAccessAccount | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const passwordSalt = typeof raw.passwordSalt === 'string' ? raw.passwordSalt : '';
+  const passwordHash = typeof raw.passwordHash === 'string' ? raw.passwordHash : '';
+  if (!passwordSalt || !passwordHash) return null;
+  const accessId = sanitizeLoginId(
+    typeof raw.accessId === 'string' && raw.accessId.trim() ? raw.accessId : fallbackId
+  );
+  if (accessId.length < 3) return null;
+  const workspaceCandidate = sanitizeLoginId(
+    typeof raw.workspaceUid === 'string' ? raw.workspaceUid : ''
+  );
+  let expiresAtMs: number | null = null;
+  if (typeof raw.expiresAt === 'number' && Number.isFinite(raw.expiresAt)) {
+    expiresAtMs = raw.expiresAt;
+  } else if (typeof raw.expiresAt === 'string' && raw.expiresAt.trim()) {
+    const parsed = Date.parse(raw.expiresAt);
+    expiresAtMs = Number.isFinite(parsed) ? parsed : null;
+  }
+  return {
+    accessId,
+    label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : accessId,
+    isActive: raw.isActive === true,
+    passwordSalt,
+    passwordHash,
+    workspaceUid: workspaceCandidate.length >= 3 ? workspaceCandidate : accessId,
+    expiresAtMs,
+  };
+}
+
+async function fetchWorkerFirebaseAccessAccount(
+  env: WorkerEnv,
+  rawId: string
+): Promise<WorkerFirebaseAccessAccount | null> {
+  const cleanId = sanitizeLoginId(rawId);
+  if (cleanId.length < 3) return null;
+
+  const meta = getWorkerFirebaseMeta(env);
+  if (meta.apiKey && meta.projectId && meta.databaseId) {
+    try {
+      const fsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        meta.projectId
+      )}/databases/${encodeURIComponent(
+        meta.databaseId
+      )}/documents/accessAccounts/${encodeURIComponent(cleanId)}?key=${encodeURIComponent(
+        meta.apiKey
+      )}`;
+      const res = await fetch(fsUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          fields?: Record<string, unknown>;
+        } | null;
+        const parsed = parseWorkerFirestoreAccessFields(json?.fields, cleanId);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Fall through to RTDB lookup below
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `accessAccounts/${encodeURIComponent(sanitizeRtdbWorkerKey(cleanId))}`
+  );
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        const parsed = parseWorkerRtdbAccessObject(raw, cleanId);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return null;
+}
+
+async function verifyFirebaseIdTokenWorker(
+  env: WorkerEnv,
+  idToken: string
+): Promise<{ localId: string; email?: string; displayName?: string } | null> {
+  const token = String(idToken || '').trim();
+  const { apiKey } = getWorkerFirebaseMeta(env);
+  if (!token || !apiKey || token.split('.').length !== 3) return null;
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token }),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        disabled?: boolean;
+      }>;
+    } | null;
+    const user = Array.isArray(json?.users) ? json.users[0] : null;
+    if (!user?.localId || user.disabled || user.emailVerified !== true) return null;
+    return {
+      localId: user.localId,
+      email:
+        typeof user.email === 'string' && user.email.includes('@')
+          ? user.email.trim().toLowerCase()
+          : undefined,
+      displayName:
+        typeof user.displayName === 'string' && user.displayName.trim()
+          ? user.displayName.trim()
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function resolveWorkerCustomer(
   request: Request,
   env: WorkerEnv
-): Promise<{ customerId: string; customerName: string } | null> {
+): Promise<{ customerId: string; customerName: string; email?: string } | null> {
   const cookies = parseCookies(request.headers.get('cookie'));
-  const candidate = extractBearer(request) || cookies[CUSTOMER_SESSION_COOKIE] || '';
-  if (!candidate) return null;
-  const verified = await verifySignedToken(env, candidate, 'customer_session');
-  if (!verified.valid || !verified.payload) return null;
-  const customerId = String(verified.payload.uid || verified.payload.loginId || '').trim();
-  if (!customerId) return null;
-  return {
-    customerId: customerId.toUpperCase(),
-    customerName: String(verified.payload.assignedUser || customerId),
-  };
+  const bearer = extractBearer(request);
+  const candidate = bearer || cookies[CUSTOMER_SESSION_COOKIE] || '';
+  if (candidate) {
+    const verified = await verifySignedToken(env, candidate, 'customer_session');
+    if (verified.valid && verified.payload) {
+      const customerId = String(verified.payload.uid || verified.payload.loginId || '').trim();
+      if (customerId) {
+        return {
+          customerId: customerId.toUpperCase(),
+          customerName: String(verified.payload.assignedUser || customerId),
+          email: verified.payload.email,
+        };
+      }
+    }
+  }
+  if (bearer && bearer.split('.').length === 3) {
+    const fbUser = await verifyFirebaseIdTokenWorker(env, bearer);
+    if (fbUser) {
+      const customerId = normalizeThemeUserId(`FB_${fbUser.localId.slice(0, 24)}`);
+      if (customerId) {
+        return {
+          customerId,
+          customerName: fbUser.displayName || fbUser.email || customerId,
+          email: fbUser.email,
+        };
+      }
+    }
+  }
+  return null;
 }
 
 interface WorkerQuotaOrder {
@@ -2269,7 +2498,121 @@ async function handleApiRequest(
       );
     }
 
+    // Firebase Firestore / RTDB Access Accounts (users created in Admin Panel / Generate User)
+    if (!loginId.includes('@')) {
+      const fbAcct = await fetchWorkerFirebaseAccessAccount(env, loginId);
+      if (fbAcct) {
+        const derived = await derivePbkdf2Hex(password, fbAcct.passwordSalt);
+        if (!constantTimeEqual(derived.toLowerCase(), fbAcct.passwordHash.toLowerCase())) {
+          return jsonResponse({ ok: false, error: 'Invalid Login ID or Password.' }, 401);
+        }
+        if (!fbAcct.isActive) {
+          return jsonResponse(
+            { ok: false, error: 'This account is currently inactive. Contact Star Event Live.' },
+            403
+          );
+        }
+        if (fbAcct.expiresAtMs !== null && fbAcct.expiresAtMs <= Date.now()) {
+          return jsonResponse(
+            { ok: false, error: 'This account validity has expired. Contact Star Event Live.' },
+            403
+          );
+        }
+        const canonicalUid = sanitizeLoginId(fbAcct.workspaceUid || fbAcct.accessId);
+        const label = fbAcct.label || fbAcct.accessId;
+        const customerToken = await issueSignedToken(env, {
+          role: 'customer_session',
+          uid: canonicalUid,
+          loginId: fbAcct.accessId,
+          assignedUser: label,
+        });
+        const headers = new Headers({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        headers.append(
+          'Set-Cookie',
+          buildSessionCookie(CUSTOMER_SESSION_COOKIE, customerToken, ttlSec, isHttps)
+        );
+        headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            token: customerToken,
+            customerId: fbAcct.accessId,
+            label,
+            isOwnerAccount: false,
+          }),
+          { status: 200, headers }
+        );
+      }
+    }
+
     return jsonResponse({ ok: false, error: 'Invalid Login ID or Password.' }, 401);
+  }
+
+  if (path === '/api/customer-auth/sync-firebase' && method === 'POST') {
+    const bearer = extractBearer(request);
+    if (!bearer) {
+      return jsonResponse({ ok: false, error: 'Valid Firebase authentication token required.' }, 401);
+    }
+    const fbUser = await verifyFirebaseIdTokenWorker(env, bearer);
+    if (!fbUser) {
+      return jsonResponse({ ok: false, error: 'Verified Google account is required to sign in.' }, 401);
+    }
+    const ttlSec = Math.floor(SESSION_TTL_MS / 1000);
+    const customerId = normalizeThemeUserId(`FB_${fbUser.localId.slice(0, 24)}`);
+    const label = fbUser.displayName || fbUser.email || customerId;
+    const isOwner = Boolean(fbUser.email && WORKER_OWNER_ADMIN_EMAILS.has(fbUser.email));
+
+    const token = await issueSignedToken(env, {
+      role: 'customer_session',
+      uid: customerId,
+      loginId: customerId,
+      assignedUser: label,
+      email: fbUser.email,
+    });
+    const headers = new Headers({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    headers.append('Set-Cookie', buildSessionCookie(CUSTOMER_SESSION_COOKIE, token, ttlSec, isHttps));
+
+    let ownerGateToken = '';
+    if (isOwner) {
+      ownerGateToken = await issueSignedToken(env, {
+        role: 'owner_gate',
+        uid: customerId,
+        loginId: customerId,
+        assignedUser: label,
+        email: fbUser.email,
+      });
+      const ownerAdminToken = await issueSignedToken(env, {
+        role: 'owner_admin',
+        uid: customerId,
+        loginId: customerId,
+        assignedUser: label,
+        email: fbUser.email,
+      });
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, ownerGateToken, ttlSec, isHttps));
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_ADMIN_COOKIE, ownerAdminToken, ttlSec, isHttps));
+    } else {
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
+    }
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        token,
+        customerId,
+        normalizedUserKey: normalizeWorkspaceUserKey(fbUser.email || customerId),
+        email: fbUser.email,
+        label,
+        isOwnerAccount: isOwner,
+        ownerGateToken: isOwner ? ownerGateToken : undefined,
+      }),
+      { status: 200, headers }
+    );
   }
 
   if (path === '/api/customer-auth/session' && method === 'GET') {
@@ -2286,7 +2629,8 @@ async function handleApiRequest(
       ok: true,
       authenticated: true,
       customerId,
-      normalizedUserKey: customerId.toLowerCase(),
+      normalizedUserKey: normalizeWorkspaceUserKey(verified.payload.email || customerId),
+      email: verified.payload.email,
       label: verified.payload.assignedUser || customerId,
       isOwnerAccount: gate.valid || admin.valid,
       authSource: 'cloudflare_worker',

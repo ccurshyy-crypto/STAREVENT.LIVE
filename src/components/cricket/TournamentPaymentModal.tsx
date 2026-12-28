@@ -95,7 +95,7 @@ export function TournamentPaymentModal({
   onClose,
   onPaymentVerified,
 }: TournamentPaymentModalProps) {
-  const { getPaymentAuthHeaders } = useOverlayAccess();
+  const { getPaymentAuthHeaders, lockAndLogout } = useOverlayAccess();
   const [selectedDays, setSelectedDays] = useState<number>(() =>
     clampTournamentDays(initialTicketsCount, 1)
   );
@@ -604,10 +604,24 @@ export function TournamentPaymentModal({
               {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 flex items-start gap-2"
+                  className="rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-xs text-red-700 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
-                  <span>{errorMsg}</span>
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" aria-hidden="true" />
+                    <span>{errorMsg}</span>
+                  </div>
+                  {/sign in/i.test(errorMsg) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        lockAndLogout();
+                      }}
+                      className="shrink-0 px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer"
+                    >
+                      Sign In Again
+                    </button>
+                  )}
                 </div>
               )}
 
