@@ -533,15 +533,15 @@ export function TournamentManagerView({
       const finalEndDate =
         finalDates[finalDates.length - 1] ||
         addDaysToIsoDate(baseStart, Math.max(0, paidDays - 1));
+      const todayIso = getTodayLocalDateStr();
       const expiresAt =
-        details?.expiresAt ||
-        (() => {
-          if (isValidIsoDateStr(finalEndDate)) {
-            const [y, m, d] = finalEndDate.split('-').map(Number);
-            return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
-          }
-          return new Date(Date.now() + paidDays * MS_PER_DAY).toISOString();
-        })();
+        finalEndDate > todayIso && isValidIsoDateStr(finalEndDate)
+          ? (() => {
+              const [y, m, d] = finalEndDate.split('-').map(Number);
+              return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+            })()
+          : details?.expiresAt ||
+            new Date(Date.now() + paidDays * MS_PER_DAY).toISOString();
       const pin = generateSixDigitPin();
       const newId = `tour_${Date.now()}`;
       const normalizedOwnerEmail = (

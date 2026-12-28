@@ -76,9 +76,11 @@ import {
   adminApproveTournamentPayment,
   adminGrantTournamentTickets,
   adminRejectTournamentPayment,
+  checkTournamentRazorpayQr,
   computeCustomerTournamentQuotaAsync,
   consumeCustomerTournamentTicket,
   createTournamentRazorpayOrder,
+  createTournamentRazorpayQr,
   createTournamentUpiQrOrder,
   decodeSignedQuotaLedgerCookie,
   encodeSignedQuotaLedgerCookie,
@@ -6511,6 +6513,112 @@ export function createApiApp(): express.Express {
         error: cause || 'Could not submit UTR proof.',
         ...(!isProd ? { details: err instanceof Error ? err.stack : cause } : { details: cause }),
       });
+    }
+  });
+
+  app.post('/api/tournaments/quota/create-razorpay-qr', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({
+          ok: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Please sign in again to generate Razorpay QR.',
+        });
+        return;
+      }
+      const selectedDays = Number(req.body?.selectedDays ?? req.body?.ticketsCount ?? 1);
+      const result = await createTournamentRazorpayQr({
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        customerEmail:
+          typeof req.body?.customerEmail === 'string'
+            ? req.body.customerEmail
+            : customer.customerEmail,
+        customerMobile:
+          typeof req.body?.customerMobile === 'string' ? req.body.customerMobile : '',
+        selectedDays,
+        tournamentName:
+          typeof req.body?.tournamentName === 'string' ? req.body.tournamentName : undefined,
+        mode: typeof req.body?.mode === 'string' ? req.body.mode : undefined,
+        supabaseAdmin: getSupabaseAdminClient(),
+      });
+      if (!result.ok) {
+        res.status(result.status).json({
+          ok: false,
+          error: result.error,
+          razorpayFallbackAvailable: result.razorpayFallbackAvailable,
+          configRequired: result.configRequired,
+        });
+        return;
+      }
+      res.status(201).json(result);
+    } catch (err) {
+      const cause = err instanceof Error ? err.message : String(err);
+      console.error('[api/tournaments/quota/create-razorpay-qr] Error:', err);
+      res.status(500).json({
+        ok: false,
+        razorpayFallbackAvailable: true,
+        error: cause || 'Could not generate Razorpay QR.',
+      });
+    }
+  });
+
+  app.get('/api/tournaments/quota/check-razorpay-qr', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const customer = await resolveAuthenticatedCustomer(req, true);
+      if (!customer) {
+        res.status(401).json({ ok: false, code: 'AUTH_REQUIRED', error: 'Please sign in again.' });
+        return;
+      }
+      const qrCodeId = typeof req.query?.qrCodeId === 'string' ? req.query.qrCodeId : '';
+      const supabaseAdmin = getSupabaseAdminClient();
+      const result = await checkTournamentRazorpayQr({
+        customerId: customer.customerId,
+        customerName: customer.customerName,
+        qrCodeId,
+        supabaseAdmin,
+      });
+      if (!result.ok) {
+        res.status(result.status).json({ ok: false, error: result.error });
+        return;
+      }
+      if (!result.paid) {
+        res.json({ ok: true, paid: false, status: result.status || 'pending' });
+        return;
+      }
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const ledgerFallback = decodeSignedQuotaLedgerCookie(
+        cookies[TOURNAMENT_QUOTA_LEDGER_COOKIE],
+        customer.customerId,
+        SESSION_SIGNING_SECRET
+      );
+      const quota = await computeCustomerTournamentQuotaAsync(
+        customer.customerId,
+        supabaseAdmin,
+        ledgerFallback
+      );
+      setTournamentQuotaLedgerCookie(
+        res,
+        encodeSignedQuotaLedgerCookie(
+          customer.customerId,
+          quota.payments,
+          quota.usage,
+          SESSION_SIGNING_SECRET
+        )
+      );
+      res.json({
+        ok: true,
+        paid: true,
+        order: result.order,
+        quotaUnlock: result.quotaUnlock,
+        balanceTickets: quota.balanceTickets,
+      });
+    } catch (err) {
+      console.error('[api/tournaments/quota/check-razorpay-qr] Error:', err);
+      res.json({ ok: true, paid: false, status: 'pending' });
     }
   });
 

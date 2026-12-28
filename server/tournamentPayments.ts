@@ -1965,3 +1965,368 @@ export async function adminGrantTournamentTickets(params: {
     };
   });
 }
+
+function getRazorpayQrCredentials(): { keyId: string; keySecret: string } | null {
+  const keyId = resolveConfiguredRazorpayKeyId();
+  const keySecret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+  if (!keyId || !keySecret) return null;
+  return { keyId, keySecret };
+}
+
+export async function createTournamentRazorpayQr(params: {
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  customerMobile: string;
+  selectedDays: number;
+  tournamentName?: string;
+  mode?: string;
+  supabaseAdmin?: SupabaseClient | null;
+}): Promise<
+  | {
+      ok: true;
+      order: TournamentPaymentOrder;
+      orderId: string;
+      qrCodeId: string;
+      imageUrl: string;
+      shortUrl: string | null;
+      amountInr: number;
+      amountPaise: number;
+      selectedDays: number;
+      closeBy: number;
+      expiresAtMs: number;
+    }
+  | { ok: false; status: number; error: string; razorpayFallbackAvailable?: boolean; configRequired?: boolean }
+> {
+  ensureStoreLoaded();
+  const cfg = getRazorpayQrCredentials();
+  if (!cfg) {
+    return {
+      ok: false,
+      status: 503,
+      configRequired: true,
+      error:
+        'Razorpay API credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the server.',
+    };
+  }
+  const count = sanitizeTicketsCount(params.selectedDays);
+  if (!count) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Select between ${MIN_TOURNAMENT_DAYS} and ${MAX_TOURNAMENT_DAYS} days.`,
+    };
+  }
+
+  const cleanCustomerId = sanitizeCustomerId(params.customerId);
+  const totalAmountInr = count * TOURNAMENT_TICKET_PRICE_INR;
+  const amountPaise = totalAmountInr * 100;
+  const orderId = generateTournamentOrderId('TQRZP');
+  const closeBy = Math.floor(Date.now() / 1000) + 20 * 60;
+  const cleanTourName = String(params.tournamentName || '').trim().slice(0, 80);
+  const mode = params.mode === 'create' || params.mode === 'renew' ? params.mode : 'quota';
+  const description = cleanTourName
+    ? `${cleanTourName} - ${count} ${count === 1 ? 'Day' : 'Days'} Hosting`
+    : `Tournament Hosting - ${count} ${count === 1 ? 'Day' : 'Days'}`;
+
+  const qrPayload = JSON.stringify({
+    type: 'upi_qr',
+    name: 'Star Event Live',
+    usage: 'single_use',
+    fixed_amount: true,
+    payment_amount: amountPaise,
+    description: description.slice(0, 255),
+    close_by: closeBy,
+    notes: {
+      kind: 'tournament_quota',
+      order_id: orderId,
+      customer_id: cleanCustomerId,
+      selected_days: String(count),
+      mode,
+      ...(cleanTourName ? { tournament_name: cleanTourName } : {}),
+    },
+  });
+
+  const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString('base64')}`;
+  let rzRes: Response;
+  try {
+    rzRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      body: qrPayload,
+    });
+    if (rzRes.status >= 500) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      rzRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: qrPayload,
+      });
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      razorpayFallbackAvailable: true,
+      error:
+        err instanceof Error
+          ? `Razorpay QR request failed: ${err.message}`
+          : 'Razorpay QR request failed.',
+    };
+  }
+
+  const rzpData = (await rzRes.json().catch(() => null)) as {
+    id?: string;
+    image_url?: string;
+    short_url?: string;
+    close_by?: number;
+    error?: { description?: string };
+  } | null;
+
+  if (!rzRes.ok || !rzpData?.id || !rzpData?.image_url) {
+    return {
+      ok: false,
+      status: rzRes.status >= 400 && rzRes.status < 500 ? rzRes.status : 502,
+      razorpayFallbackAvailable: true,
+      error:
+        rzpData?.error?.description ||
+        'Direct Razorpay UPI QR is temporarily unavailable. Please use Razorpay Checkout below.',
+    };
+  }
+
+  const effectiveCloseBy = Number(rzpData.close_by || closeBy);
+  const nowIso = new Date().toISOString();
+  const order: TournamentPaymentOrder = {
+    order_id: orderId,
+    customer_id: cleanCustomerId,
+    customer_name: params.customerName.trim().slice(0, 100) || cleanCustomerId,
+    customer_email: params.customerEmail.trim().slice(0, 120),
+    customer_mobile: params.customerMobile.trim().slice(0, 24),
+    tickets_count: count,
+    selectedDays: count,
+    unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
+    total_amount_inr: totalAmountInr,
+    currency: 'INR',
+    payment_method: 'upi_qr',
+    payment_status: 'PENDING',
+    status: 'PENDING',
+    qrOrderStatus: 'pending',
+    validDays: count,
+    qrExpiresAt: new Date(effectiveCloseBy * 1000).toISOString(),
+    expiresAt: null,
+    utr: null,
+    gateway_order_id: rzpData.id,
+    gateway_payment_id: null,
+    note: cleanTourName || null,
+    created_at: nowIso,
+    paid_at: null,
+    updated_at: nowIso,
+  };
+
+  ordersMap.set(orderId, order);
+  flushStore();
+  await persistOrderToSupabase(params.supabaseAdmin, order);
+
+  return {
+    ok: true,
+    order,
+    orderId,
+    qrCodeId: rzpData.id,
+    imageUrl: rzpData.image_url,
+    shortUrl: rzpData.short_url || null,
+    amountInr: totalAmountInr,
+    amountPaise,
+    selectedDays: count,
+    closeBy: effectiveCloseBy,
+    expiresAtMs: effectiveCloseBy * 1000,
+  };
+}
+
+export async function checkTournamentRazorpayQr(params: {
+  customerId: string;
+  customerName: string;
+  qrCodeId: string;
+  supabaseAdmin?: SupabaseClient | null;
+}): Promise<
+  | {
+      ok: true;
+      paid: boolean;
+      status?: string;
+      order?: TournamentPaymentOrder;
+      quotaUnlock?: TournamentQuotaUnlockSummary;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  ensureStoreLoaded();
+  const cfg = getRazorpayQrCredentials();
+  if (!cfg) {
+    return { ok: false, status: 503, error: 'Razorpay credentials are not configured.' };
+  }
+  const cleanQrId = String(params.qrCodeId || '').trim();
+  if (!/^qr_[A-Za-z0-9]+$/.test(cleanQrId)) {
+    return { ok: false, status: 400, error: 'Valid qrCodeId is required.' };
+  }
+  const cleanCustomerId = sanitizeCustomerId(params.customerId);
+
+  return withCustomerLock(cleanCustomerId, async () => {
+    const existingPaid = Array.from(ordersMap.values()).find(
+      (o) =>
+        o.gateway_order_id === cleanQrId &&
+        o.payment_status === 'PAID' &&
+        sanitizeCustomerId(o.customer_id) === cleanCustomerId
+    );
+    if (existingPaid) {
+      const validDays = Math.max(1, existingPaid.validDays || existingPaid.tickets_count || 1);
+      const createdAt = existingPaid.paid_at || existingPaid.created_at;
+      const expiresAt =
+        existingPaid.expiresAt ||
+        new Date((Date.parse(createdAt) || Date.now()) + validDays * MS_PER_DAY).toISOString();
+      return {
+        ok: true,
+        paid: true,
+        order: existingPaid,
+        quotaUnlock: {
+          orderId: existingPaid.order_id,
+          utr: null,
+          paymentId: existingPaid.gateway_payment_id,
+          validDays,
+          createdAt,
+          expiresAt,
+          status: 'UNLOCKED',
+          orderStatus: 'paid',
+          tournamentStatus: 'active',
+          ticketsCount: validDays,
+          amountPaid: existingPaid.total_amount_inr,
+          unlockedAt: createdAt,
+        },
+      };
+    }
+
+    const authHeader = `Basic ${Buffer.from(`${cfg.keyId}:${cfg.keySecret}`).toString('base64')}`;
+    const qrRes = await fetch(
+      `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(cleanQrId)}`,
+      { headers: { Authorization: authHeader } }
+    ).catch(() => null);
+    if (!qrRes || !qrRes.ok) {
+      return { ok: true, paid: false, status: 'pending' };
+    }
+    const qrData = (await qrRes.json().catch(() => null)) as {
+      id?: string;
+      status?: string;
+      payments_amount_received?: number;
+      payments_count_received?: number;
+      notes?: Record<string, string>;
+    } | null;
+    if (!qrData) {
+      return { ok: true, paid: false, status: 'pending' };
+    }
+
+    const notes = qrData.notes || {};
+    const noteKind = String(notes.kind || '');
+    const noteCustomerId = sanitizeCustomerId(notes.customer_id || '');
+    const safeDays = sanitizeTicketsCount(notes.selected_days || notes.days || 1);
+    if (
+      noteKind !== 'tournament_quota' ||
+      !noteCustomerId ||
+      noteCustomerId !== cleanCustomerId ||
+      !safeDays
+    ) {
+      return { ok: false, status: 403, error: 'QR code does not belong to this account.' };
+    }
+
+    const expectedPaise = safeDays * TOURNAMENT_TICKET_PRICE_INR * 100;
+    const amountReceived = Number(qrData.payments_amount_received || 0);
+    const countReceived = Number(qrData.payments_count_received || 0);
+
+    if (countReceived > 0 && amountReceived >= expectedPaise) {
+      let gatewayPaymentId = `qrpay_${cleanQrId}`;
+      try {
+        const paysRes = await fetch(
+          `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(cleanQrId)}/payments`,
+          { headers: { Authorization: authHeader } }
+        );
+        if (paysRes.ok) {
+          const paysJson = (await paysRes.json().catch(() => null)) as {
+            items?: Array<{ id?: string }>;
+          } | null;
+          const match = paysJson?.items?.find(
+            (item) => typeof item?.id === 'string' && item.id.startsWith('pay_')
+          );
+          if (match?.id) gatewayPaymentId = match.id;
+        }
+      } catch {
+        // Non-fatal fallback
+      }
+
+      const existingOrder = Array.from(ordersMap.values()).find(
+        (o) =>
+          o.gateway_order_id === cleanQrId ||
+          (notes.order_id && o.order_id === notes.order_id)
+      );
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiresAt = new Date(nowMs + safeDays * MS_PER_DAY).toISOString();
+      const paidOrder: TournamentPaymentOrder = {
+        order_id: existingOrder?.order_id || notes.order_id || generateTournamentOrderId('TQRZP'),
+        customer_id: cleanCustomerId,
+        customer_name: existingOrder?.customer_name || params.customerName || cleanCustomerId,
+        customer_email: existingOrder?.customer_email || '',
+        customer_mobile: existingOrder?.customer_mobile || '',
+        tickets_count: safeDays,
+        selectedDays: safeDays,
+        unit_price_inr: TOURNAMENT_TICKET_PRICE_INR,
+        total_amount_inr: safeDays * TOURNAMENT_TICKET_PRICE_INR,
+        currency: 'INR',
+        payment_method: 'upi_qr',
+        payment_status: 'PAID',
+        status: 'UNLOCKED',
+        qrOrderStatus: 'paid',
+        validDays: safeDays,
+        qrExpiresAt: existingOrder?.qrExpiresAt || null,
+        expiresAt,
+        utr: null,
+        gateway_order_id: cleanQrId,
+        gateway_payment_id: gatewayPaymentId,
+        note: existingOrder?.note || notes.tournament_name || null,
+        created_at: existingOrder?.created_at || nowIso,
+        paid_at: nowIso,
+        updated_at: nowIso,
+      };
+
+      ordersMap.set(paidOrder.order_id, paidOrder);
+      flushStore();
+      await persistOrderToSupabase(params.supabaseAdmin, paidOrder);
+
+      return {
+        ok: true,
+        paid: true,
+        order: paidOrder,
+        quotaUnlock: {
+          orderId: paidOrder.order_id,
+          utr: null,
+          paymentId: gatewayPaymentId,
+          validDays: safeDays,
+          createdAt: nowIso,
+          expiresAt,
+          status: 'UNLOCKED',
+          orderStatus: 'paid',
+          tournamentStatus: 'active',
+          ticketsCount: safeDays,
+          amountPaid: paidOrder.total_amount_inr,
+          unlockedAt: nowIso,
+        },
+      };
+    }
+
+    if (qrData.status === 'closed') {
+      return { ok: true, paid: false, status: 'closed' };
+    }
+    return { ok: true, paid: false, status: 'pending' };
+  });
+}

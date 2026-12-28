@@ -510,11 +510,14 @@ export function isTournamentExpired(
   now: Date = new Date()
 ): boolean {
   if (!tournament) return false;
-  // 1. Explicitly superseded when a newer tournament was created
+  // 1. Explicitly superseded when a newer tournament was created or marked expired
   if (tournament.status === 'expired') return true;
-  // 2. Date-based expiry: strictly AFTER the user's final selected calendar date passes.
-  //    Valid through 11:59:59 PM local time on the final selected date — NEVER expires early
-  //    or randomly on page refresh / UTC clock drift.
+  // 2. Exact timestamp expiry for paid/renewed tournaments (exact N days × 24h)
+  const expiresAtMs = getTournamentExpiresAtMs(tournament);
+  if (expiresAtMs !== null) {
+    return now.getTime() >= expiresAtMs;
+  }
+  // 3. Fallback date-based expiry for legacy tournaments without an explicit expiresAt timestamp
   const expiryYmd = getTournamentExpiryDate(tournament);
   if (!expiryYmd || !isValidIsoDateStr(expiryYmd)) return false;
   const todayYmd = getTodayLocalDateStr(now);

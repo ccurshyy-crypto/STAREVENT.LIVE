@@ -7019,8 +7019,8 @@ export function ScoringDashboardView({
             const newExpiresMs = baseMs + addedDays * 24 * 60 * 60 * 1000;
             const newExpiresAtIso = new Date(newExpiresMs).toISOString();
             const todayStr = getTodayLocalDateStr();
-            const newEndDateStr = new Date(newExpiresMs).toISOString().slice(0, 10);
-            const paidAmount = details?.amountPaid ?? addedDays;
+            const newEndDateStr = getTodayLocalDateStr(new Date(newExpiresMs));
+            const paidAmount = details?.amountPaid ?? addedDays * 99;
 
             updateState((prev) => ({
               ...prev,

@@ -8,7 +8,9 @@ import {
   checkFirebaseRtdbHealthEdge,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
+  encodeBasicAuthHeader,
   jsonResponse,
+  verifyRazorpayOrderSignatureEdge,
 } from './functions/_lib/themeUnlocksEdge';
 
 interface AssetsBinding {
@@ -91,6 +93,12 @@ const LIVE_SYNC_KV_PREFIX = 'starevent:live_sync:v1:';
 const WORKSPACE_SYNC_KV_PREFIX = 'starevent:workspace_sync:v1:';
 const TOURNAMENT_CODES_KV_KEY = 'starevent:tournament_codes:v1';
 const TOURNAMENT_PRICE_PER_DAY_INR = 1;
+const TOURNAMENT_QUOTA_PRICE_INR = 99;
+const TOURNAMENT_QUOTA_MIN_DAYS = 1;
+const TOURNAMENT_QUOTA_MAX_DAYS = 30;
+const TOURNAMENT_QUOTA_DAY_MS = 24 * 60 * 60 * 1000;
+const TOURNAMENT_QUOTA_QR_TTL_SEC = 20 * 60;
+const TOURNAMENT_QUOTA_KV_PREFIX = 'starevent:tournament_quota:v1:';
 
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -678,6 +686,248 @@ async function resolveWorkerCustomer(
   return {
     customerId: customerId.toUpperCase(),
     customerName: String(verified.payload.assignedUser || customerId),
+  };
+}
+
+interface WorkerQuotaOrder {
+  order_id: string;
+  customer_id: string;
+  customer_name: string;
+  customer_email: string;
+  customer_mobile: string;
+  tickets_count: number;
+  selectedDays: number;
+  unit_price_inr: number;
+  total_amount_inr: number;
+  currency: 'INR';
+  payment_method: 'razorpay' | 'upi_qr';
+  payment_status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  status: 'PENDING' | 'UNLOCKED' | 'FAILED' | 'CANCELLED';
+  qrOrderStatus: 'pending' | 'paid' | 'failed' | 'cancelled';
+  validDays: number;
+  qrExpiresAt: string | null;
+  expiresAt: string | null;
+  utr: string | null;
+  gateway_order_id: string | null;
+  gateway_payment_id: string | null;
+  note: string | null;
+  created_at: string;
+  paid_at: string | null;
+  updated_at: string;
+}
+
+interface WorkerQuotaUsage {
+  id: string;
+  customer_id: string;
+  tournament_id: string;
+  tournament_name: string;
+  dates: string[];
+  tickets_used: number;
+  created_at: string;
+}
+
+interface WorkerCustomerQuotaLedger {
+  orders: WorkerQuotaOrder[];
+  usage: WorkerQuotaUsage[];
+  updatedAt: number;
+}
+
+const memoryQuotaLedgers = new Map<string, WorkerCustomerQuotaLedger>();
+
+function clampWorkerQuotaDays(raw: unknown): number | null {
+  const num = Number(raw);
+  if (!Number.isFinite(num)) return null;
+  const intVal = Math.floor(num);
+  if (intVal < TOURNAMENT_QUOTA_MIN_DAYS || intVal > TOURNAMENT_QUOTA_MAX_DAYS) return null;
+  return intVal;
+}
+
+function generateWorkerQuotaOrderId(prefix: 'TQQR' | 'TQRZP'): string {
+  return `${prefix}_${Date.now()}_${randomHex(4).toUpperCase()}`;
+}
+
+async function resolveWorkerQuotaCustomer(
+  request: Request,
+  env: WorkerEnv
+): Promise<{ customerId: string; customerName: string } | null> {
+  const direct = await resolveWorkerCustomer(request, env);
+  if (direct) return direct;
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const adminToken = extractBearer(request) || cookies[OWNER_ADMIN_COOKIE] || cookies[OWNER_GATE_COOKIE] || '';
+  if (adminToken) {
+    for (const role of ['owner_admin', 'owner_gate'] as const) {
+      const verified = await verifySignedToken(env, adminToken, role);
+      if (verified.valid && verified.payload) {
+        const id = sanitizeLoginId(verified.payload.uid || verified.payload.loginId || 'OWNER');
+        if (id) {
+          return {
+            customerId: id,
+            customerName: String(verified.payload.assignedUser || id),
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+async function loadWorkerQuotaLedger(
+  env: WorkerEnv,
+  customerId: string
+): Promise<WorkerCustomerQuotaLedger> {
+  const safeId = sanitizeLoginId(customerId) || 'UNKNOWN';
+  const mem = memoryQuotaLedgers.get(safeId);
+  let orders: WorkerQuotaOrder[] = mem ? [...mem.orders] : [];
+  let usage: WorkerQuotaUsage[] = mem ? [...mem.usage] : [];
+  let updatedAt = mem?.updatedAt || 0;
+
+  const mergeOrders = (incoming: WorkerQuotaOrder[]) => {
+    const byId = new Map<string, WorkerQuotaOrder>();
+    for (const o of orders) byId.set(o.order_id, o);
+    for (const inc of incoming) {
+      if (!inc || !inc.order_id) continue;
+      const prev = byId.get(inc.order_id);
+      if (!prev || prev.payment_status !== 'PAID' || inc.payment_status === 'PAID') {
+        if (!prev || Date.parse(inc.updated_at || '') >= Date.parse(prev.updated_at || '') || inc.payment_status === 'PAID') {
+          byId.set(inc.order_id, inc);
+        }
+      }
+    }
+    orders = Array.from(byId.values()).sort(
+      (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+    );
+  };
+
+  const mergeUsage = (incoming: WorkerQuotaUsage[]) => {
+    const byId = new Map<string, WorkerQuotaUsage>();
+    for (const u of usage) byId.set(u.id, u);
+    for (const inc of incoming) {
+      if (!inc || !inc.id) continue;
+      byId.set(inc.id, inc);
+    }
+    usage = Array.from(byId.values());
+  };
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      const kvData = (await env.THEME_UNLOCKS_KV.get(
+        `${TOURNAMENT_QUOTA_KV_PREFIX}${safeId}`,
+        'json'
+      )) as Partial<WorkerCustomerQuotaLedger> | null;
+      if (kvData && typeof kvData === 'object') {
+        if (Array.isArray(kvData.orders)) mergeOrders(kvData.orders);
+        if (Array.isArray(kvData.usage)) mergeUsage(kvData.usage);
+        updatedAt = Math.max(updatedAt, Number(kvData.updatedAt) || 0);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `tournamentQuota/${encodeURIComponent(sanitizeRtdbWorkerKey(safeId))}`
+  );
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const raw = (await res.json().catch(() => null)) as Partial<WorkerCustomerQuotaLedger> | null;
+        if (raw && typeof raw === 'object') {
+          if (Array.isArray(raw.orders)) mergeOrders(raw.orders);
+          if (Array.isArray(raw.usage)) mergeUsage(raw.usage);
+          updatedAt = Math.max(updatedAt, Number(raw.updatedAt) || 0);
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const ledger: WorkerCustomerQuotaLedger = { orders, usage, updatedAt };
+  memoryQuotaLedgers.set(safeId, ledger);
+  return ledger;
+}
+
+async function saveWorkerQuotaLedger(
+  env: WorkerEnv,
+  customerId: string,
+  ledger: WorkerCustomerQuotaLedger
+): Promise<void> {
+  const safeId = sanitizeLoginId(customerId) || 'UNKNOWN';
+  const next: WorkerCustomerQuotaLedger = {
+    orders: ledger.orders.slice(0, 100),
+    usage: ledger.usage.slice(0, 100),
+    updatedAt: Date.now(),
+  };
+  memoryQuotaLedgers.set(safeId, next);
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      await env.THEME_UNLOCKS_KV.put(
+        `${TOURNAMENT_QUOTA_KV_PREFIX}${safeId}`,
+        JSON.stringify(next)
+      );
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `tournamentQuota/${encodeURIComponent(sanitizeRtdbWorkerKey(safeId))}`
+  );
+  if (rtdbTarget) {
+    try {
+      await fetch(rtdbTarget.url, {
+        method: 'PUT',
+        headers: rtdbTarget.headers,
+        body: JSON.stringify(next),
+        signal: AbortSignal.timeout(3500),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+function summarizeWorkerQuota(ledger: WorkerCustomerQuotaLedger) {
+  const paidOrders = ledger.orders.filter((o) => o.payment_status === 'PAID');
+  const totalPurchasedTickets = paidOrders.reduce(
+    (sum, o) => sum + Math.max(1, Number(o.validDays || o.tickets_count || 1)),
+    0
+  );
+  const totalUsedTickets = ledger.usage.reduce(
+    (sum, u) => sum + Math.max(1, Number(u.tickets_used || 1)),
+    0
+  );
+  const balanceTickets = Math.max(0, totalPurchasedTickets - totalUsedTickets);
+  return {
+    totalPurchasedTickets,
+    totalUsedTickets,
+    balanceTickets,
+  };
+}
+
+function buildWorkerQuotaUnlockSummary(order: WorkerQuotaOrder) {
+  const validDays = Math.max(1, Number(order.validDays || order.tickets_count || 1));
+  const createdAt = order.paid_at || order.created_at || new Date().toISOString();
+  const expiresAt =
+    order.expiresAt ||
+    new Date((Date.parse(createdAt) || Date.now()) + validDays * TOURNAMENT_QUOTA_DAY_MS).toISOString();
+  return {
+    orderId: order.order_id,
+    utr: null,
+    paymentId: order.gateway_payment_id,
+    validDays,
+    createdAt,
+    expiresAt,
+    status: 'UNLOCKED' as const,
+    orderStatus: 'paid' as const,
+    tournamentStatus: 'active' as const,
+    ticketsCount: validDays,
+    amountPaid: order.total_amount_inr || validDays * TOURNAMENT_QUOTA_PRICE_INR,
+    unlockedAt: createdAt,
   };
 }
 
@@ -1904,6 +2154,657 @@ async function handleApiRequest(
       pass: decorateWorkerTournamentCode(updated),
       activePasses: allMine.filter((r) => r.status !== 'REVOKED' && !r.is_expired),
       usedPasses: allMine.filter((r) => r.status === 'REVOKED' || r.is_expired),
+    });
+  }
+
+  // 4C. Tournament Hosting Quota & Direct Razorpay UPI QR / Checkout (₹99/Day, exact N-day expiry)
+  if (path === '/api/tournaments/quota/status' && method === 'GET') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        {
+          ok: false,
+          authenticated: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Please sign in to view your tournament quota balance.',
+        },
+        401
+      );
+    }
+    const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+    const summary = summarizeWorkerQuota(ledger);
+    const keyId = env.RAZORPAY_KEY_ID?.trim() || '';
+    const keySecret = env.RAZORPAY_KEY_SECRET?.trim() || '';
+    const razorpayConfigured = Boolean(keyId && keySecret);
+    return jsonResponse({
+      ok: true,
+      authenticated: true,
+      customerId: customer.customerId,
+      pricePerTicketInr: TOURNAMENT_QUOTA_PRICE_INR,
+      balanceTickets: summary.balanceTickets,
+      totalPurchasedTickets: summary.totalPurchasedTickets,
+      totalUsedTickets: summary.totalUsedTickets,
+      payments: ledger.orders,
+      usage: ledger.usage,
+      ownerUpiId: 'crushyyphotography@oksbi',
+      ownerUpiName: 'Crushyyphotography',
+      razorpayConfigured,
+      razorpayKeyId: razorpayConfigured ? keyId : null,
+    });
+  }
+
+  if (path === '/api/tournaments/quota/create-razorpay-qr' && method === 'POST') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Please sign in again to generate Razorpay QR.',
+        },
+        401
+      );
+    }
+    const keyId = env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keyId || !keySecret) {
+      return jsonResponse(
+        {
+          ok: false,
+          configRequired: true,
+          error:
+            'Razorpay API credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured on the server.',
+        },
+        503
+      );
+    }
+
+    const body = (await readJsonBody(request)) || {};
+    const safeDays = clampWorkerQuotaDays(body.selectedDays ?? body.ticketsCount ?? 1);
+    if (!safeDays) {
+      return jsonResponse(
+        { ok: false, error: 'Select between 1 and 30 tournament days.' },
+        400
+      );
+    }
+
+    const amountInr = safeDays * TOURNAMENT_QUOTA_PRICE_INR;
+    const amountPaise = amountInr * 100;
+    const orderId = generateWorkerQuotaOrderId('TQQR');
+    const closeBy = Math.floor(Date.now() / 1000) + TOURNAMENT_QUOTA_QR_TTL_SEC;
+    const cleanTourName = String(body.tournamentName || '').trim().slice(0, 80);
+    const mode = body.mode === 'create' || body.mode === 'renew' ? body.mode : 'quota';
+    const description = cleanTourName
+      ? `${cleanTourName} - ${safeDays} ${safeDays === 1 ? 'Day' : 'Days'} Hosting`
+      : `Tournament Hosting - ${safeDays} ${safeDays === 1 ? 'Day' : 'Days'}`;
+
+    const qrPayload = JSON.stringify({
+      type: 'upi_qr',
+      name: 'Star Event Live',
+      usage: 'single_use',
+      fixed_amount: true,
+      payment_amount: amountPaise,
+      description: description.slice(0, 255),
+      close_by: closeBy,
+      notes: {
+        kind: 'tournament_quota',
+        order_id: orderId,
+        customer_id: customer.customerId,
+        selected_days: String(safeDays),
+        mode,
+        ...(cleanTourName ? { tournament_name: cleanTourName } : {}),
+      },
+    });
+
+    try {
+      const authHeader = encodeBasicAuthHeader(keyId, keySecret);
+      let rzpRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+        method: 'POST',
+        headers: {
+          Authorization: authHeader,
+          'Content-Type': 'application/json',
+        },
+        body: qrPayload,
+      });
+      if (rzpRes.status >= 500) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        rzpRes = await fetch('https://api.razorpay.com/v1/payments/qr_codes', {
+          method: 'POST',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: qrPayload,
+        });
+      }
+      const rzpData = (await rzpRes.json().catch(() => null)) as {
+        id?: string;
+        image_url?: string;
+        short_url?: string;
+        close_by?: number;
+        error?: { description?: string };
+      } | null;
+
+      if (!rzpRes.ok || !rzpData?.id || !rzpData?.image_url) {
+        return jsonResponse(
+          {
+            ok: false,
+            razorpayFallbackAvailable: true,
+            error:
+              rzpData?.error?.description ||
+              'Direct Razorpay UPI QR is temporarily unavailable. Please use Razorpay Checkout below.',
+          },
+          rzpRes.status >= 400 && rzpRes.status < 500 ? rzpRes.status : 502
+        );
+      }
+
+      const effectiveCloseBy = Number(rzpData.close_by || closeBy);
+      const nowIso = new Date().toISOString();
+      const order: WorkerQuotaOrder = {
+        order_id: orderId,
+        customer_id: customer.customerId,
+        customer_name: customer.customerName,
+        customer_email: String(body.customerEmail || '').trim().slice(0, 120),
+        customer_mobile: String(body.customerMobile || '').trim().slice(0, 24),
+        tickets_count: safeDays,
+        selectedDays: safeDays,
+        unit_price_inr: TOURNAMENT_QUOTA_PRICE_INR,
+        total_amount_inr: amountInr,
+        currency: 'INR',
+        payment_method: 'upi_qr',
+        payment_status: 'PENDING',
+        status: 'PENDING',
+        qrOrderStatus: 'pending',
+        validDays: safeDays,
+        qrExpiresAt: new Date(effectiveCloseBy * 1000).toISOString(),
+        expiresAt: null,
+        utr: null,
+        gateway_order_id: rzpData.id,
+        gateway_payment_id: null,
+        note: cleanTourName || null,
+        created_at: nowIso,
+        paid_at: null,
+        updated_at: nowIso,
+      };
+
+      const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+      ledger.orders = [order, ...ledger.orders.filter((o) => o.order_id !== order.order_id)];
+      await saveWorkerQuotaLedger(env, customer.customerId, ledger);
+
+      return jsonResponse(
+        {
+          ok: true,
+          order,
+          orderId,
+          qrCodeId: rzpData.id,
+          imageUrl: rzpData.image_url,
+          shortUrl: rzpData.short_url || null,
+          amountInr,
+          amountPaise,
+          selectedDays: safeDays,
+          closeBy: effectiveCloseBy,
+          expiresAtMs: effectiveCloseBy * 1000,
+        },
+        201
+      );
+    } catch (err) {
+      return jsonResponse(
+        {
+          ok: false,
+          razorpayFallbackAvailable: true,
+          error:
+            err instanceof Error
+              ? `Razorpay QR request failed: ${err.message}`
+              : 'Razorpay QR request failed.',
+        },
+        502
+      );
+    }
+  }
+
+  if (path === '/api/tournaments/quota/check-razorpay-qr' && method === 'GET') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse({ ok: false, code: 'AUTH_REQUIRED', error: 'Please sign in again.' }, 401);
+    }
+    const keyId = env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keyId || !keySecret) {
+      return jsonResponse({ ok: false, error: 'Razorpay credentials are not configured.' }, 503);
+    }
+    const qrCodeId = (url.searchParams.get('qrCodeId') || '').trim();
+    if (!/^qr_[A-Za-z0-9]+$/.test(qrCodeId)) {
+      return jsonResponse({ ok: false, error: 'Valid qrCodeId is required.' }, 400);
+    }
+
+    const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+    const alreadyPaid = ledger.orders.find(
+      (o) => o.gateway_order_id === qrCodeId && o.payment_status === 'PAID'
+    );
+    if (alreadyPaid) {
+      const summary = summarizeWorkerQuota(ledger);
+      return jsonResponse({
+        ok: true,
+        paid: true,
+        order: alreadyPaid,
+        quotaUnlock: buildWorkerQuotaUnlockSummary(alreadyPaid),
+        balanceTickets: summary.balanceTickets,
+      });
+    }
+
+    try {
+      const authHeader = encodeBasicAuthHeader(keyId, keySecret);
+      const qrRes = await fetch(
+        `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(qrCodeId)}`,
+        { headers: { Authorization: authHeader } }
+      );
+      if (!qrRes.ok) {
+        return jsonResponse({ ok: true, paid: false, status: 'pending' });
+      }
+      const qrData = (await qrRes.json().catch(() => null)) as {
+        id?: string;
+        status?: string;
+        payments_amount_received?: number;
+        payments_count_received?: number;
+        notes?: Record<string, string>;
+      } | null;
+
+      if (!qrData) {
+        return jsonResponse({ ok: true, paid: false, status: 'pending' });
+      }
+
+      const notes = qrData.notes || {};
+      const noteKind = String(notes.kind || '');
+      const noteCustomerId = sanitizeLoginId(notes.customer_id || '');
+      const safeDays = clampWorkerQuotaDays(notes.selected_days || notes.days || 1);
+
+      if (noteKind !== 'tournament_quota' || !noteCustomerId || noteCustomerId !== customer.customerId || !safeDays) {
+        return jsonResponse({ ok: false, error: 'QR code does not belong to this account.' }, 403);
+      }
+
+      const expectedPaise = safeDays * TOURNAMENT_QUOTA_PRICE_INR * 100;
+      const amountReceived = Number(qrData.payments_amount_received || 0);
+      const countReceived = Number(qrData.payments_count_received || 0);
+
+      if (countReceived > 0 && amountReceived >= expectedPaise) {
+        let gatewayPaymentId = `qrpay_${qrCodeId}`;
+        try {
+          const paysRes = await fetch(
+            `https://api.razorpay.com/v1/payments/qr_codes/${encodeURIComponent(qrCodeId)}/payments`,
+            { headers: { Authorization: authHeader } }
+          );
+          if (paysRes.ok) {
+            const paysJson = (await paysRes.json().catch(() => null)) as {
+              items?: Array<{ id?: string; status?: string; amount?: number }>;
+            } | null;
+            const match = paysJson?.items?.find(
+              (item) => typeof item?.id === 'string' && item.id.startsWith('pay_')
+            );
+            if (match?.id) gatewayPaymentId = match.id;
+          }
+        } catch {
+          // Fallback to deterministic qrpay_ ID if list payments call is unavailable
+        }
+
+        const nowMs = Date.now();
+        const nowIso = new Date(nowMs).toISOString();
+        const expiresAt = new Date(nowMs + safeDays * TOURNAMENT_QUOTA_DAY_MS).toISOString();
+        const existingIdx = ledger.orders.findIndex(
+          (o) => o.gateway_order_id === qrCodeId || (notes.order_id && o.order_id === notes.order_id)
+        );
+        const baseOrder = existingIdx >= 0 ? ledger.orders[existingIdx] : null;
+        const paidOrder: WorkerQuotaOrder = {
+          order_id: baseOrder?.order_id || notes.order_id || generateWorkerQuotaOrderId('TQQR'),
+          customer_id: customer.customerId,
+          customer_name: baseOrder?.customer_name || customer.customerName,
+          customer_email: baseOrder?.customer_email || '',
+          customer_mobile: baseOrder?.customer_mobile || '',
+          tickets_count: safeDays,
+          selectedDays: safeDays,
+          unit_price_inr: TOURNAMENT_QUOTA_PRICE_INR,
+          total_amount_inr: safeDays * TOURNAMENT_QUOTA_PRICE_INR,
+          currency: 'INR',
+          payment_method: 'upi_qr',
+          payment_status: 'PAID',
+          status: 'UNLOCKED',
+          qrOrderStatus: 'paid',
+          validDays: safeDays,
+          qrExpiresAt: baseOrder?.qrExpiresAt || null,
+          expiresAt,
+          utr: null,
+          gateway_order_id: qrCodeId,
+          gateway_payment_id: gatewayPaymentId,
+          note: baseOrder?.note || notes.tournament_name || null,
+          created_at: baseOrder?.created_at || nowIso,
+          paid_at: nowIso,
+          updated_at: nowIso,
+        };
+
+        if (existingIdx >= 0) {
+          ledger.orders[existingIdx] = paidOrder;
+        } else {
+          ledger.orders = [paidOrder, ...ledger.orders];
+        }
+        await saveWorkerQuotaLedger(env, customer.customerId, ledger);
+        const summary = summarizeWorkerQuota(ledger);
+
+        return jsonResponse({
+          ok: true,
+          paid: true,
+          order: paidOrder,
+          quotaUnlock: buildWorkerQuotaUnlockSummary(paidOrder),
+          balanceTickets: summary.balanceTickets,
+        });
+      }
+
+      if (qrData.status === 'closed') {
+        return jsonResponse({ ok: true, paid: false, status: 'closed' });
+      }
+      return jsonResponse({ ok: true, paid: false, status: 'pending' });
+    } catch {
+      return jsonResponse({ ok: true, paid: false, status: 'pending' });
+    }
+  }
+
+  if (path === '/api/tournaments/quota/create-razorpay-order' && method === 'POST') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'AUTH_REQUIRED',
+          error: 'Please sign in again to start Razorpay checkout.',
+        },
+        401
+      );
+    }
+    const keyId = env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keyId || !keySecret) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'Live Razorpay keys (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server.',
+        },
+        503
+      );
+    }
+    if (!keyId.startsWith('rzp_live_')) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'Razorpay is configured with a test key. Switch RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET to your Razorpay Live keys (rzp_live_...).',
+        },
+        503
+      );
+    }
+
+    const body = (await readJsonBody(request)) || {};
+    const safeDays = clampWorkerQuotaDays(body.selectedDays ?? body.ticketsCount ?? 1);
+    if (!safeDays) {
+      return jsonResponse({ ok: false, error: 'Select between 1 and 30 days.' }, 400);
+    }
+
+    const amountInr = safeDays * TOURNAMENT_QUOTA_PRICE_INR;
+    const amountPaise = amountInr * 100;
+    const orderId = generateWorkerQuotaOrderId('TQRZP');
+    const authHeader = encodeBasicAuthHeader(keyId, keySecret);
+
+    const rzRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: orderId,
+        notes: {
+          kind: 'tournament_quota',
+          customer_id: customer.customerId,
+          selected_days: String(safeDays),
+          tickets_count: String(safeDays),
+        },
+      }),
+    });
+
+    const rzJson = (await rzRes.json().catch(() => null)) as {
+      id?: string;
+      error?: { description?: string };
+    } | null;
+
+    if (!rzRes.ok || !rzJson?.id) {
+      return jsonResponse(
+        { ok: false, error: rzJson?.error?.description || 'Could not initialize Razorpay order.' },
+        502
+      );
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const order: WorkerQuotaOrder = {
+      order_id: orderId,
+      customer_id: customer.customerId,
+      customer_name: customer.customerName,
+      customer_email: String(body.customerEmail || '').trim().slice(0, 120),
+      customer_mobile: String(body.customerMobile || '').trim().slice(0, 24),
+      tickets_count: safeDays,
+      selectedDays: safeDays,
+      unit_price_inr: TOURNAMENT_QUOTA_PRICE_INR,
+      total_amount_inr: amountInr,
+      currency: 'INR',
+      payment_method: 'razorpay',
+      payment_status: 'PENDING',
+      status: 'PENDING',
+      qrOrderStatus: 'pending',
+      validDays: safeDays,
+      qrExpiresAt: new Date(nowMs + 30 * 60 * 1000).toISOString(),
+      expiresAt: null,
+      utr: null,
+      gateway_order_id: rzJson.id,
+      gateway_payment_id: null,
+      note: null,
+      created_at: nowIso,
+      paid_at: null,
+      updated_at: nowIso,
+    };
+
+    const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+    ledger.orders = [order, ...ledger.orders.filter((o) => o.order_id !== order.order_id)];
+    await saveWorkerQuotaLedger(env, customer.customerId, ledger);
+
+    return jsonResponse(
+      {
+        ok: true,
+        order,
+        selectedDays: safeDays,
+        razorpayKeyId: keyId,
+        razorpayOrderId: rzJson.id,
+        amountPaise,
+      },
+      201
+    );
+  }
+
+  if (path === '/api/tournaments/quota/verify-razorpay' && method === 'POST') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse({ ok: false, code: 'AUTH_REQUIRED', error: 'Please sign in again.' }, 401);
+    }
+    const keyId = env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keyId || !keySecret) {
+      return jsonResponse({ ok: false, error: 'Razorpay credentials are not configured.' }, 503);
+    }
+
+    const body = (await readJsonBody(request)) || {};
+    const orderId = String(body.orderId || '').trim();
+    const razorpayOrderId = String(body.razorpayOrderId || '').trim();
+    const razorpayPaymentId = String(body.razorpayPaymentId || '').trim();
+    const razorpaySignature = String(body.razorpaySignature || '').trim();
+
+    if (!razorpayOrderId || !razorpayPaymentId || !razorpaySignature) {
+      return jsonResponse({ ok: false, error: 'Razorpay payment verification fields are required.' }, 400);
+    }
+
+    const sigValid = await verifyRazorpayOrderSignatureEdge(
+      razorpayOrderId,
+      razorpayPaymentId,
+      razorpaySignature,
+      keySecret
+    );
+    if (!sigValid) {
+      return jsonResponse({ ok: false, error: 'Invalid Razorpay payment signature.' }, 400);
+    }
+
+    const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+    const duplicate = ledger.orders.find(
+      (o) => o.payment_status === 'PAID' && o.gateway_payment_id === razorpayPaymentId
+    );
+    if (duplicate) {
+      const summary = summarizeWorkerQuota(ledger);
+      return jsonResponse({
+        ok: true,
+        order: duplicate,
+        quotaUnlock: buildWorkerQuotaUnlockSummary(duplicate),
+        balanceTickets: summary.balanceTickets,
+      });
+    }
+
+    // Fetch authoritative order details from Razorpay to verify paid amount and days
+    const authHeader = encodeBasicAuthHeader(keyId, keySecret);
+    let authoritativeDays = clampWorkerQuotaDays(body.selectedDays ?? 1) || 1;
+    try {
+      const rzOrderRes = await fetch(
+        `https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`,
+        { headers: { Authorization: authHeader } }
+      );
+      if (rzOrderRes.ok) {
+        const rzOrder = (await rzOrderRes.json().catch(() => null)) as {
+          amount?: number;
+          amount_paid?: number;
+          notes?: Record<string, string>;
+        } | null;
+        if (rzOrder) {
+          const noteCustomer = sanitizeLoginId(rzOrder.notes?.customer_id || '');
+          if (noteCustomer && noteCustomer !== customer.customerId) {
+            return jsonResponse({ ok: false, error: 'Order belongs to another account.' }, 403);
+          }
+          const noteDays = clampWorkerQuotaDays(rzOrder.notes?.selected_days || rzOrder.notes?.tickets_count);
+          if (noteDays) authoritativeDays = noteDays;
+          const expectedPaise = authoritativeDays * TOURNAMENT_QUOTA_PRICE_INR * 100;
+          if (Number(rzOrder.amount || 0) < expectedPaise) {
+            return jsonResponse({ ok: false, error: 'Order amount mismatch.' }, 400);
+          }
+        }
+      }
+    } catch {
+      // Proceed only using existing stored order amount if available
+    }
+
+    const existingIdx = ledger.orders.findIndex(
+      (o) => o.order_id === orderId || o.gateway_order_id === razorpayOrderId
+    );
+    const existing = existingIdx >= 0 ? ledger.orders[existingIdx] : null;
+    if (existing && existing.gateway_order_id && existing.gateway_order_id !== razorpayOrderId) {
+      return jsonResponse({ ok: false, error: 'Razorpay order ID mismatch.' }, 400);
+    }
+
+    const validDays = existing?.validDays || authoritativeDays;
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + validDays * TOURNAMENT_QUOTA_DAY_MS).toISOString();
+    const paidOrder: WorkerQuotaOrder = {
+      order_id: existing?.order_id || orderId || generateWorkerQuotaOrderId('TQRZP'),
+      customer_id: customer.customerId,
+      customer_name: existing?.customer_name || customer.customerName,
+      customer_email: existing?.customer_email || '',
+      customer_mobile: existing?.customer_mobile || '',
+      tickets_count: validDays,
+      selectedDays: validDays,
+      unit_price_inr: TOURNAMENT_QUOTA_PRICE_INR,
+      total_amount_inr: validDays * TOURNAMENT_QUOTA_PRICE_INR,
+      currency: 'INR',
+      payment_method: 'razorpay',
+      payment_status: 'PAID',
+      status: 'UNLOCKED',
+      qrOrderStatus: 'paid',
+      validDays,
+      qrExpiresAt: existing?.qrExpiresAt || null,
+      expiresAt,
+      utr: null,
+      gateway_order_id: razorpayOrderId,
+      gateway_payment_id: razorpayPaymentId,
+      note: existing?.note || null,
+      created_at: existing?.created_at || nowIso,
+      paid_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    if (existingIdx >= 0) {
+      ledger.orders[existingIdx] = paidOrder;
+    } else {
+      ledger.orders = [paidOrder, ...ledger.orders];
+    }
+    await saveWorkerQuotaLedger(env, customer.customerId, ledger);
+    const summary = summarizeWorkerQuota(ledger);
+
+    return jsonResponse({
+      ok: true,
+      order: paidOrder,
+      quotaUnlock: buildWorkerQuotaUnlockSummary(paidOrder),
+      balanceTickets: summary.balanceTickets,
+    });
+  }
+
+  if (path === '/api/tournaments/quota/consume' && method === 'POST') {
+    const customer = await resolveWorkerQuotaCustomer(request, env);
+    if (!customer) {
+      return jsonResponse({ ok: false, code: 'AUTH_REQUIRED', error: 'Please sign in again.' }, 401);
+    }
+    const body = (await readJsonBody(request)) || {};
+    const tournamentId = String(body.tournamentId || '').trim().slice(0, 128);
+    const tournamentName = String(body.tournamentName || 'Tournament').trim().slice(0, 160);
+    const dates = Array.isArray(body.dates) ? (body.dates as string[]).slice(0, 60) : [];
+    const ledger = await loadWorkerQuotaLedger(env, customer.customerId);
+    const existingUsage = ledger.usage.find((u) => u.tournament_id === tournamentId);
+    if (existingUsage) {
+      const summary = summarizeWorkerQuota(ledger);
+      return jsonResponse({
+        ok: true,
+        usageEntry: existingUsage,
+        balanceTickets: summary.balanceTickets,
+      });
+    }
+    const before = summarizeWorkerQuota(ledger);
+    const needed = Math.max(1, dates.length || 1);
+    if (before.balanceTickets < needed) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: 'Insufficient tournament days balance. Please pay ₹99/day to continue.',
+          balanceTickets: before.balanceTickets,
+        },
+        402
+      );
+    }
+    const usageEntry: WorkerQuotaUsage = {
+      id: `tqu_${Date.now()}_${randomHex(3).toUpperCase()}`,
+      customer_id: customer.customerId,
+      tournament_id: tournamentId,
+      tournament_name: tournamentName,
+      dates,
+      tickets_used: needed,
+      created_at: new Date().toISOString(),
+    };
+    ledger.usage = [usageEntry, ...ledger.usage];
+    await saveWorkerQuotaLedger(env, customer.customerId, ledger);
+    const after = summarizeWorkerQuota(ledger);
+    return jsonResponse({
+      ok: true,
+      usageEntry,
+      balanceTickets: after.balanceTickets,
     });
   }
 

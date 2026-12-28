@@ -228,6 +228,36 @@ export interface VerifyTournamentRazorpayResponse {
   error?: string;
 }
 
+export interface CreateTournamentRazorpayQrResponse {
+  ok: boolean;
+  order?: TournamentPaymentOrder;
+  orderId?: string;
+  qrCodeId?: string;
+  imageUrl?: string;
+  shortUrl?: string | null;
+  amountInr?: number;
+  amountPaise?: number;
+  selectedDays?: number;
+  closeBy?: number;
+  expiresAtMs?: number;
+  razorpayFallbackAvailable?: boolean;
+  configRequired?: boolean;
+  code?: string;
+  httpStatus?: number;
+  error?: string;
+}
+
+export interface CheckTournamentRazorpayQrResponse {
+  ok: boolean;
+  paid?: boolean;
+  status?: string;
+  order?: TournamentPaymentOrder;
+  quotaUnlock?: TournamentQuotaUnlockSummary;
+  balanceTickets?: number;
+  httpStatus?: number;
+  error?: string;
+}
+
 export interface ConsumeTournamentQuotaResponse {
   ok: boolean;
   usageEntry?: TournamentTicketUsage;
@@ -688,6 +718,102 @@ export async function consumeTournamentTicketApi(
   }
 }
 
+export async function createTournamentRazorpayQrApi(
+  authHeaders: Record<string, string>,
+  payload: {
+    selectedDays: number;
+    tournamentName?: string;
+    mode?: 'quota' | 'create' | 'renew';
+    customerEmail?: string;
+    customerMobile?: string;
+  }
+): Promise<CreateTournamentRazorpayQrResponse> {
+  const endpoint = '/api/tournaments/quota/create-razorpay-qr';
+  const days = clampTournamentDays(payload.selectedDays, 1);
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...authHeaders,
+      },
+      body: JSON.stringify({
+        ...payload,
+        selectedDays: days,
+        ticketsCount: days,
+      }),
+    });
+    const parsed = await parseQuotaApiResponse<CreateTournamentRazorpayQrResponse>(
+      res,
+      endpoint,
+      'Could not generate Razorpay UPI QR.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        code: parsed.code,
+        razorpayFallbackAvailable: parsed.json?.razorpayFallbackAvailable,
+        configRequired: parsed.json?.configRequired,
+        error: parsed.error || 'Could not generate Razorpay UPI QR.',
+      };
+    }
+    return {
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+      error:
+        parsed.json.error !== undefined
+          ? toSafeErrorMessage(parsed.json.error, 'Could not generate Razorpay UPI QR.')
+          : undefined,
+    };
+  } catch (netErr) {
+    console.error('[TournamentQuotaAPI] Network error:', { endpoint, netErr });
+    return {
+      ok: false,
+      razorpayFallbackAvailable: true,
+      error: toSafeErrorMessage(netErr, 'Network error generating Razorpay UPI QR.'),
+    };
+  }
+}
+
+export async function checkTournamentRazorpayQrApi(
+  authHeaders: Record<string, string>,
+  qrCodeId: string
+): Promise<CheckTournamentRazorpayQrResponse> {
+  const endpoint = `/api/tournaments/quota/check-razorpay-qr?qrCodeId=${encodeURIComponent(qrCodeId)}`;
+  try {
+    const res = await fetch(endpoint, {
+      method: 'GET',
+      credentials: 'include',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...authHeaders,
+      },
+    });
+    const parsed = await parseQuotaApiResponse<CheckTournamentRazorpayQrResponse>(
+      res,
+      endpoint,
+      'Could not check QR payment status.'
+    );
+    if (!parsed.ok || !parsed.json) {
+      return {
+        ok: false,
+        httpStatus: parsed.httpStatus,
+        error: parsed.error || 'Could not check QR payment status.',
+      };
+    }
+    return {
+      ...parsed.json,
+      httpStatus: parsed.httpStatus,
+    };
+  } catch {
+    return { ok: false, paid: false, status: 'pending' };
+  }
+}
+
 export function formatPaymentDateLong(iso?: unknown): string {
   const ms = toSafeTimestampMs(iso, NaN);
   if (!Number.isFinite(ms)) return '—';
@@ -697,6 +823,20 @@ export function formatPaymentDateLong(iso?: unknown): string {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+  });
+}
+
+export function formatPaymentDateTimeLong(iso?: unknown): string {
+  const ms = toSafeTimestampMs(iso, NaN);
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 }
 
