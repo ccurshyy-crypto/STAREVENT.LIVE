@@ -1650,6 +1650,26 @@ export function SidebarToolsViews({
                           >
                             Demo 6
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStarPulseDemoMode('main');
+                              setStarPulseDemoEvent({ id: Date.now(), type: 'FREE HIT' });
+                            }}
+                            className="px-2 py-1 rounded bg-[#1665DA] hover:bg-[#1D74F0] text-white font-extrabold uppercase tracking-wider cursor-pointer"
+                          >
+                            Demo Free Hit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setStarPulseDemoMode('main');
+                              setStarPulseDemoEvent({ id: Date.now(), type: 'WICKET' });
+                            }}
+                            className="px-2 py-1 rounded bg-[#DC2626] hover:bg-[#EF4444] text-white font-extrabold uppercase tracking-wider cursor-pointer"
+                          >
+                            Demo Wicket
+                          </button>
                         </div>
                       </div>
                     </div>

@@ -536,6 +536,138 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   animation-iteration-count: infinite !important;
 }
 
+/* ================= IPL 25 EXACT VIDEO BROADCAST ANIMATIONS ================= */
+@keyframes ipl25BarSweepIn {
+  0% {
+    opacity: 0.25;
+    clip-path: inset(0 100% 0 0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0% 0 0);
+  }
+}
+
+@keyframes ipl25EventOverlayFade {
+  0% {
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ipl25EventMarqueeLeft {
+  0% {
+    transform: translateX(-18%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+@keyframes ipl25EventMarqueeRight {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-18%);
+  }
+}
+
+@keyframes ipl25EventCenterStretch {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.04em;
+    transform: scale(0.88);
+  }
+  18% {
+    opacity: 1;
+    letter-spacing: 0.22em;
+    transform: scale(1.02);
+  }
+  80% {
+    opacity: 1;
+    letter-spacing: 0.26em;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.34em;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes ipl25ResultReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ipl25-anim-sweep-in,
+.overlay-instant-render .ipl25-anim-sweep-in {
+  animation-name: ipl25BarSweepIn !important;
+  animation-duration: 720ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+  will-change: clip-path, opacity;
+}
+
+.ipl25-anim-event-overlay,
+.overlay-instant-render .ipl25-anim-event-overlay {
+  animation-name: ipl25EventOverlayFade !important;
+  animation-duration: 3600ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+  will-change: opacity;
+}
+
+.ipl25-anim-marquee-left,
+.overlay-instant-render .ipl25-anim-marquee-left {
+  animation-name: ipl25EventMarqueeLeft !important;
+  animation-duration: 3600ms !important;
+  animation-timing-function: linear !important;
+  animation-fill-mode: forwards !important;
+  will-change: transform;
+}
+
+.ipl25-anim-marquee-right,
+.overlay-instant-render .ipl25-anim-marquee-right {
+  animation-name: ipl25EventMarqueeRight !important;
+  animation-duration: 3600ms !important;
+  animation-timing-function: linear !important;
+  animation-fill-mode: forwards !important;
+  will-change: transform;
+}
+
+.ipl25-anim-center-glow,
+.overlay-instant-render .ipl25-anim-center-glow {
+  animation-name: ipl25EventCenterStretch !important;
+  animation-duration: 3600ms !important;
+  animation-timing-function: cubic-bezier(0.2, 0.9, 0.25, 1) !important;
+  animation-fill-mode: both !important;
+  will-change: transform, opacity, letter-spacing;
+}
+
+.ipl25-anim-result-in,
+.overlay-instant-render .ipl25-anim-result-in {
+  animation-name: ipl25ResultReveal !important;
+  animation-duration: 500ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
 @keyframes sepStripReveal {
   0% {
     opacity: 0;
