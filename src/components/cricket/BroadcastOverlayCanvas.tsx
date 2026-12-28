@@ -1783,6 +1783,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               runs={0}
               wickets={0}
               oversText="0.0"
+              maxOvers={20}
               projectedScore={0}
               inningsNumber={1}
               crr="0.00"

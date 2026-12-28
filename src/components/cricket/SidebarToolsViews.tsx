@@ -1038,7 +1038,7 @@ export function SidebarToolsViews({
         return;
       }
       if (themeId === 'star-pulse-pro' && !hasStarPulseAccess) {
-        onToast('Star Event Pulse Pro is currently Work In Progress.');
+        onToast('IPL 25 is currently Work In Progress.');
         return;
       }
       updateState((prev) => ({
@@ -1183,8 +1183,8 @@ export function SidebarToolsViews({
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
                   isStarPulsePro
                     ? isAppliedLive
-                      ? 'bg-[#111319] border-[#FF7A1A] shadow-[0_0_30px_rgba(255,107,0,0.36)]'
-                      : 'bg-[#111319] border-orange-500/55 hover:border-orange-300/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                      ? 'bg-[#081226] border-[#E8B92C] shadow-[0_0_30px_rgba(22,101,218,0.4)]'
+                      : 'bg-[#081226] border-[#1665DA]/60 hover:border-[#E8B92C]/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
                     : isIsplPro
                       ? isAppliedLive
                         ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
@@ -1221,7 +1221,7 @@ export function SidebarToolsViews({
                     className="h-1 w-full"
                     style={{
                       background:
-                        'linear-gradient(90deg, #EA580C 0%, #FFFFFF 50%, #EA580C 100%)',
+                        'linear-gradient(90deg, #1665DA 0%, #000000 50%, #E8B92C 100%)',
                     }}
                   />
                 )}
@@ -1230,7 +1230,7 @@ export function SidebarToolsViews({
                 <div
                   className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
                     isStarPulsePro
-                      ? 'bg-[#1A130F] border-orange-500/35'
+                      ? 'bg-[#0B1730] border-[#1665DA]/45'
                       : isIsplPro
                         ? 'bg-[#1B1C20] border-zinc-600/45'
                         : isCarbonRedPro
@@ -1386,38 +1386,34 @@ export function SidebarToolsViews({
                       <div className="relative w-full overflow-hidden rounded-lg" style={{ minHeight: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {starPulseDemoMode === 'main' && (
                           <StarPulseScoreboardBar
-                            batTeamName="SARA XI"
-                            batTeamCode="SXI"
-                            bowlTeamName="NERAL ROYALS"
-                            bowlTeamCode="NER"
-                            runs={58}
-                            wickets={1}
-                            oversText="0.5"
-                            maxOvers={10}
-                            projectedScore={116}
+                            batTeamName="IND"
+                            batTeamCode="IND"
+                            bowlTeamName="AUS"
+                            bowlTeamCode="AUS"
+                            runs={0}
+                            wickets={0}
+                            oversText="0.0"
+                            maxOvers={20}
+                            projectedScore={0}
                             inningsNumber={1}
-                            isPowerplay
-                            crr="11.60"
+                            crr="0.00"
                             batter1Name="PAPYA"
-                            batter1Runs={34}
-                            batter1Balls={18}
+                            batter1Runs={0}
+                            batter1Balls={0}
                             batter2Name="SURAJ"
-                            batter2Runs={21}
-                            batter2Balls={13}
+                            batter2Runs={0}
+                            batter2Balls={0}
                             strikerIndex={1}
                             bowlerName="CRUSHYY"
-                            bowlerFigs="1-16"
-                            bowlerOvers="0.5"
+                            bowlerFigs="0-0"
+                            bowlerOvers="0.0"
                             balls={[
-                              { id: 'sp-1', label: '1' },
-                              { id: 'sp-2', label: '4', isBoundary4: true },
-                              { id: 'sp-3', label: 'WD', isExtra: true },
-                              { id: 'sp-4', label: '6', isBoundary6: true },
-                              { id: 'sp-5', label: 'W', isWicket: true },
-                              { id: 'sp-6', label: '0' },
+                              { id: 'sp-1', label: '0' },
+                              { id: 'sp-2', label: '0', isExtra: true },
+                              { id: 'sp-3', label: '0' },
                             ]}
-                            tournamentName="STAR PREMIER LEAGUE"
-                            tossText="SARA XI WON (BAT)"
+                            tournamentName="IPL 25"
+                            tossText="TOSS"
                             brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
                             colorVariant={starPulseDemoVariant}
                             activeEvent={starPulseDemoEvent}

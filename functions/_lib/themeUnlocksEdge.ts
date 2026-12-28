@@ -58,7 +58,7 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'star-navy-orange': 'Star Navy Orange',
   'carbon-red-pro': 'Carbon Red Pro',
   'royal-hex-pro': 'Royal Hex Pro',
-  'star-pulse-pro': 'Star Event Pulse Pro',
+  'star-pulse-pro': 'IPL 25',
   'auction-scoreboard': 'Auction Scoreboard Studio',
 };
 
