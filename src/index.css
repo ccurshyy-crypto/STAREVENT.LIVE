@@ -5630,3 +5630,120 @@ main:has(.scoring-dashboard-light) {
   color: #ffffff !important;
 }
 
+/* ================= CLASSIC DESKTOP SCORING DASHBOARD STYLES ================= */
+.cricket-suite-animated .scoring-dashboard-light .desk-tab-active {
+  background-color: #fff1f2 !important;
+  color: #dc5a5a !important;
+  border-bottom: 2.5px solid #3949ab !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-tab-inactive {
+  background-color: #ffffff !important;
+  color: #d46a6a !important;
+  border-bottom: 2.5px solid transparent !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-tab-inactive:hover {
+  background-color: #fff5f5 !important;
+  color: #c53030 !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-panel-card {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-steel-strip {
+  background: linear-gradient(180deg, #e3ecf5 0%, #cfdce8 100%) !important;
+  border-top: 1px solid #b8cadb !important;
+  color: #1e293b !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-blue-bar {
+  background: linear-gradient(180deg, #2196f3 0%, #1976d2 100%) !important;
+  color: #ffffff !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-blue-bar span,
+.cricket-suite-animated .scoring-dashboard-light .desk-blue-bar button {
+  color: #ffffff !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-blue {
+  background: linear-gradient(180deg, #29a3f8 0%, #1e88e5 100%) !important;
+  border: 1px solid #1565c0 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(21, 101, 192, 0.28) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-blue:hover:not(:disabled) {
+  background: linear-gradient(180deg, #1e88e5 0%, #1565c0 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-orange {
+  background: linear-gradient(180deg, #ffa726 0%, #f57c00 100%) !important;
+  border: 1px solid #e65100 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(230, 81, 0, 0.25) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-orange:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fb8c00 0%, #ef6c00 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-yellow {
+  background: linear-gradient(180deg, #ffee58 0%, #fdd835 100%) !important;
+  border: 1px solid #c9a400 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 4px rgba(202, 138, 4, 0.25) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-yellow:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fdd835 0%, #fbc02d 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-green {
+  background: linear-gradient(180deg, #5cb860 0%, #3d8b40 100%) !important;
+  border: 1px solid #2e7d32 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(46, 125, 50, 0.25) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-green:hover:not(:disabled) {
+  background: linear-gradient(180deg, #43a047 0%, #2e7d32 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-red {
+  background: linear-gradient(180deg, #f44336 0%, #d32f2f 100%) !important;
+  border: 1px solid #b71c1c !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 4px rgba(183, 28, 28, 0.28) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-red:hover:not(:disabled) {
+  background: linear-gradient(180deg, #e53935 0%, #c62828 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-teal {
+  background: linear-gradient(180deg, #009688 0%, #00796b 100%) !important;
+  border: 1px solid #004d40 !important;
+  color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 77, 64, 0.24) !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-key-teal:hover:not(:disabled) {
+  background: linear-gradient(180deg, #00897b 0%, #00695c 100%) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-key-teal-active {
+  background: linear-gradient(180deg, #00695c 0%, #004d40 100%) !important;
+  border: 1px solid #00251a !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px #4db6ac !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .desk-select-red {
+  background-color: #ef2323 !important;
+  color: #ffffff !important;
+}
+.cricket-suite-animated .scoring-dashboard-light .desk-select-red:hover:not(:disabled) {
+  background-color: #d61c1c !important;
+}
+
+

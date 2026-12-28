@@ -60,9 +60,16 @@ import {
 } from '../../data/cricketSampleData';
 import {
   BallEvent,
+  BATSMAN_STATS_MODES,
+  BOWLER_STATS_MODES,
+  type BatsmanStatsMode,
+  type BottomScoreMode,
+  type BowlerStatsMode,
   CricketMatch,
   CricketSuiteState,
+  type HighlightMode,
   InningsState,
+  type MatchStatsMode,
   OverlayThemeId,
   Player,
   Team,
@@ -181,6 +188,9 @@ export function ScoringDashboardView({
   const [matchSummaryModalOpen, setMatchSummaryModalOpen] = useState(false);
   const [summaryFullscreenOpen, setSummaryFullscreenOpen] = useState(false);
   const [quickOverlaySheetOpen, setQuickOverlaySheetOpen] = useState(false);
+  const [desktopStatsDrawer, setDesktopStatsDrawer] = useState<'none' | 'batsman' | 'bowler'>('none');
+  const [desktopBatsmanId, setDesktopBatsmanId] = useState<string>('');
+  const [desktopBowlerId, setDesktopBowlerId] = useState<string>('');
   const [worldCupPayModalOpen, setWorldCupPayModalOpen] = useState(false);
   const [payModalThemeId, setPayModalThemeId] = useState<PaidThemeId>('worldcup');
   const { status: worldCupStatus, refresh: refreshWorldCupStatus } =
@@ -2400,12 +2410,10 @@ export function ScoringDashboardView({
             <motion.button
               key={tab.id}
               type="button"
-              whileTap={{ scale: 0.97 }}
+              whileTap={{ scale: 0.98 }}
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2 sm:py-2.5 px-1 text-[10px] sm:text-xs font-extrabold tracking-wide transition-all border-b-2 text-center truncate ${
-                activeTab === tab.id
-                  ? 'border-[#FF8C00] text-[#E87500] bg-[#FFF3E0]/75'
-                  : 'border-transparent text-slate-600 hover:text-[#FF8C00] hover:bg-orange-50/40'
+              className={`py-2.5 sm:py-3 px-1 text-[11px] sm:text-xs font-extrabold tracking-wide transition-all text-center truncate cursor-pointer ${
+                activeTab === tab.id ? 'desk-tab-active' : 'desk-tab-inactive'
               }`}
             >
               <span className="sm:hidden">{tab.mobileLabel}</span>
@@ -2432,9 +2440,9 @@ export function ScoringDashboardView({
             className="hidden"
           />
 
-          {/* Compact 2-Column Innings Header + Status Strip (Fits Mobile Single-Row) */}
-          <div className="rounded-xl wo-card overflow-hidden text-slate-900">
-            <div className="grid grid-cols-2 divide-x divide-slate-200">
+          {/* Compact 2-Column Innings Header + Status Strip */}
+          <div className="rounded-sm sm:rounded-md desk-panel-card overflow-hidden text-slate-900">
+            <div className="grid grid-cols-2 divide-x divide-slate-300">
               {([0, 1] as const).map((idx) => {
                 const inn = match.innings[idx];
                 const batTeam = idx === 0 ? inn1Team : inn2Team;
@@ -2448,9 +2456,7 @@ export function ScoringDashboardView({
                 return (
                   <div
                     key={idx}
-                    className={`relative px-2 py-2 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-h-[76px] sm:min-h-[92px] ${
-                      isCurrent && !inn.completed ? 'bg-orange-50/35' : 'bg-white'
-                    }`}
+                    className={`relative px-2 py-2 sm:px-4 sm:py-2.5 flex flex-col items-center justify-center text-center min-h-[76px] sm:min-h-[82px] bg-white`}
                   >
                     {/* Tiny Top-Left Quick Logo Trigger */}
                     {batTeam && (
@@ -2460,7 +2466,7 @@ export function ScoringDashboardView({
                         aria-disabled={isSecondInningEnded ? 'true' : undefined}
                         onClick={() => triggerScoringTeamLogoUpload(batTeam.id)}
                         title={batTeam.logoUrl ? 'Change team logo' : 'Add team logo'}
-                        className={`absolute top-1.5 left-1.5 sm:top-2 sm:left-2 w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-orange-200/80 bg-orange-50/70 flex items-center justify-center overflow-hidden hover:border-[#FF8C00] transition-colors ${
+                        className={`absolute top-1.5 left-1.5 sm:top-2 sm:left-2 w-6 h-6 sm:w-7 sm:h-7 rounded-md border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden hover:border-blue-500 transition-colors ${
                           isSecondInningEnded ? 'opacity-45 pointer-events-none cursor-not-allowed' : ''
                         }`}
                       >
@@ -2471,7 +2477,7 @@ export function ScoringDashboardView({
                             className="w-full h-full object-contain p-0.5 bg-white"
                           />
                         ) : (
-                          <Camera className="w-3 h-3 text-[#FF8C00]" aria-hidden="true" />
+                          <Camera className="w-3 h-3 text-blue-600" aria-hidden="true" />
                         )}
                       </button>
                     )}
@@ -2485,13 +2491,13 @@ export function ScoringDashboardView({
                         onClick={() => openEditScoreModal(idx)}
                         title={`Edit ${idx === 0 ? '1st' : '2nd'} Inning Score`}
                         aria-label={`Edit ${idx === 0 ? '1st' : '2nd'} Inning Score`}
-                        className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 p-1 rounded-md text-[#FF8C00] hover:bg-orange-50 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed transition-colors"
+                        className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 p-1 rounded-md text-[#1E88E5] hover:bg-blue-50 disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed transition-colors cursor-pointer"
                       >
                         <Edit3 className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                       </button>
                     )}
 
-                    <h3 className="font-display font-bold text-xs sm:text-base text-slate-900 truncate max-w-full px-6 sm:px-8 leading-tight">
+                    <h3 className="font-display font-bold text-xs sm:text-sm text-slate-900 truncate max-w-full px-6 sm:px-8 leading-tight">
                       {batTeam?.name || (idx === 0 ? 'Team 1' : 'Team 2')}
                     </h3>
 
@@ -2501,22 +2507,22 @@ export function ScoringDashboardView({
                       </p>
                     ) : (
                       <>
-                        <span className="text-[10px] sm:text-xs font-medium text-slate-500 mt-0.5 leading-tight">
+                        <span className="text-[10px] sm:text-[11px] font-medium text-slate-600 mt-0.5 leading-tight">
                           {idx === 0 ? '1st Inning' : '2nd Inning'}
                         </span>
                         <div className="mt-0.5 flex items-baseline justify-center">
                           <motion.span
                             key={`dash-inn-${idx}-${inn.runs}-${inn.wickets}-${inn.legalBalls}`}
-                            initial={{ scale: 1.08 }}
+                            initial={{ scale: 1.06 }}
                             animate={{ scale: 1 }}
                             transition={{ type: 'spring', stiffness: 420, damping: 22 }}
                             className={`font-display font-black text-lg sm:text-2xl tracking-tight tabular-nums leading-none ${
-                              isCurrent && !inn.completed ? 'text-[#E87500]' : 'text-slate-800'
+                              isCurrent && !inn.completed ? 'text-slate-950' : 'text-slate-900'
                             }`}
                           >
                             {inn.runs}-{inn.wickets} ({formatOvers(inn.legalBalls)})
                           </motion.span>
-                          <sup className="text-[10px] sm:text-xs font-bold text-slate-500 ml-0.5 tabular-nums">
+                          <sup className="text-[10px] sm:text-xs font-bold text-slate-600 ml-0.5 tabular-nums">
                             {inn.maxOvers}
                           </sup>
                         </div>
@@ -2527,8 +2533,8 @@ export function ScoringDashboardView({
               })}
             </div>
 
-            {/* Toss / Chase / Result Banner Strip */}
-            <div className="bg-orange-50/90 border-t border-orange-200/80 px-2.5 py-1.5 text-center">
+            {/* Toss / Chase / Result Banner Strip (cool steel-blue gradient matching desktop screenshot) */}
+            <div className="desk-steel-strip px-2.5 py-1.5 text-center">
               <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
                 {match.resultText}
               </p>
@@ -2540,7 +2546,7 @@ export function ScoringDashboardView({
                 <button
                   type="button"
                   onClick={openInningsSwitchModal}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg wo-btn-primary text-white text-xs font-black"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg desk-key-blue text-white text-xs font-black"
                 >
                   <Play className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>END 1ST INNING / START 2ND INNING</span>
@@ -2549,8 +2555,57 @@ export function ScoringDashboardView({
             )}
           </div>
 
+          {/* Animated Bowler Confirmed Toast Banner (above 2-col grid so player card + keypad stay side by side) */}
+          <AnimatePresence mode="wait">
+            {!isPendingBowlerChange && bowlerConfirmedBanner && (
+              <motion.div
+                key={`bowler-confirmed-${bowlerConfirmedBanner.bowlerName}-${bowlerConfirmedBanner.overNumber}`}
+                initial={{ opacity: 0, y: -10, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                className="rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 shadow-xs flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {bowlerConfirmedBanner.photoUrl ? (
+                    <img
+                      src={bowlerConfirmedBanner.photoUrl}
+                      alt={bowlerConfirmedBanner.bowlerName}
+                      className="w-10 h-10 rounded-full object-cover border-2 border-emerald-500 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+                      {bowlerConfirmedBanner.initials}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
+                      <span>
+                        Bowler Changed: {bowlerConfirmedBanner.bowlerName}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-emerald-700 font-medium">
+                      Over {bowlerConfirmedBanner.overNumber} ready · Live scoring &amp; overlay updated.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBowlerConfirmedBanner(null)}
+                  aria-label="Dismiss bowler confirmation"
+                  className="p-1 rounded-lg text-emerald-700 hover:bg-emerald-100"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Desktop 2-Column Row: Left (Striker/Non-Striker/Bowler/Overs) + Right (Colorful Keypad) */}
+          <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-[1.42fr_1fr] lg:gap-3 lg:items-start">
           {/* Unified Compact Player Card: Striker | Swap | Non-Striker + Bowler + THIS OVER / PREV OVER */}
-          <div className="rounded-xl wo-card p-2 sm:p-3.5 space-y-2 sm:space-y-2.5 text-slate-900">
+          <div className="rounded-sm sm:rounded-md desk-panel-card p-2 sm:p-3 space-y-2 sm:space-y-2.5 text-slate-900">
             {/* Row 1: Striker | Swap | Non-Striker (Always 3 Columns Even on Mobile) */}
             <div className="grid grid-cols-[1fr_auto_1fr] gap-1.5 sm:gap-3 items-center">
               {/* Striker Box */}
@@ -2563,7 +2618,7 @@ export function ScoringDashboardView({
                       slotMenuOpen === 'striker' ? 'z-30' : ''
                     } ${needsStriker ? 'border-red-300' : 'border-slate-200'}`}
                   >
-                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-t-[7px] flex items-center justify-between gap-1 wo-header text-white">
+                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-t-[3px] flex items-center justify-between gap-1 desk-blue-bar text-white">
                       <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate">
                         STRIKER
                       </span>
@@ -2632,7 +2687,7 @@ export function ScoringDashboardView({
                           setInlineEditPlayerId(null);
                           setPlayerPickerSlot('striker');
                         }}
-                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
+                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer"
                       >
                         Select Batsman
                       </motion.button>
@@ -2663,7 +2718,7 @@ export function ScoringDashboardView({
                   onClick={handleSwapBatsmen}
                   title="Swap Batsmen"
                   aria-label="Swap Batsmen"
-                  className="w-9 h-9 sm:w-11 sm:h-11 inline-flex items-center justify-center rounded-xl wo-btn-primary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white shadow-sm shrink-0"
+                  className="w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center rounded-lg desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white shadow-sm shrink-0 cursor-pointer"
                 >
                   <ArrowLeftRight className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
                 </button>
@@ -2679,7 +2734,7 @@ export function ScoringDashboardView({
                       slotMenuOpen === 'nonStriker' ? 'z-30' : ''
                     } ${needsNonStriker ? 'border-red-300' : 'border-slate-200'}`}
                   >
-                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-t-[7px] flex items-center justify-between gap-1 wo-header text-white">
+                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-t-[3px] flex items-center justify-between gap-1 desk-blue-bar text-white">
                       <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate">
                         NONSTRIKER
                       </span>
@@ -2750,7 +2805,7 @@ export function ScoringDashboardView({
                           setInlineEditPlayerId(null);
                           setPlayerPickerSlot('nonStriker');
                         }}
-                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
+                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer"
                       >
                         Select Batsman
                       </motion.button>
@@ -2788,7 +2843,7 @@ export function ScoringDashboardView({
                 >
                   {/* Bowler Header + O M R W Eco Columns */}
                   <div className="grid grid-cols-[44%_1fr] sm:grid-cols-[40%_1fr] items-stretch border-b border-slate-200">
-                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-tl-[7px] flex items-center justify-between gap-1 wo-header text-white">
+                    <div className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-tl-[3px] flex items-center justify-between gap-1 desk-blue-bar text-white">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider truncate">
                           BOWLER
@@ -2873,7 +2928,7 @@ export function ScoringDashboardView({
                         setInlineEditPlayerId(null);
                         setPlayerPickerSlot('bowler');
                       }}
-                      className="w-full min-h-[38px] sm:min-h-[44px] rounded-b-[7px] bg-[#EF2323] hover:bg-[#DC2626] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors"
+                      className="w-full min-h-[38px] sm:min-h-[40px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center transition-colors cursor-pointer"
                     >
                       Select Bowler
                     </motion.button>
@@ -2914,56 +2969,8 @@ export function ScoringDashboardView({
             </div>
           </div>
 
-          {/* Animated Bowler Confirmed Toast Banner (Match Complete & 1st Inning End use crisp modals) */}
-          <AnimatePresence mode="wait">
-
-            {!isPendingBowlerChange && bowlerConfirmedBanner && (
-              <motion.div
-                key={`bowler-confirmed-${bowlerConfirmedBanner.bowlerName}-${bowlerConfirmedBanner.overNumber}`}
-                initial={{ opacity: 0, y: -10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                className="rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 shadow-xs flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  {bowlerConfirmedBanner.photoUrl ? (
-                    <img
-                      src={bowlerConfirmedBanner.photoUrl}
-                      alt={bowlerConfirmedBanner.bowlerName}
-                      className="w-10 h-10 rounded-full object-cover border-2 border-emerald-500 shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-emerald-600 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
-                      {bowlerConfirmedBanner.initials}
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-xs sm:text-sm font-extrabold text-emerald-900 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
-                      <span>
-                        Bowler Changed: {bowlerConfirmedBanner.bowlerName}
-                      </span>
-                    </p>
-                    <p className="text-[11px] text-emerald-700 font-medium">
-                      Over {bowlerConfirmedBanner.overNumber} ready · Live scoring &amp; overlay updated.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setBowlerConfirmedBanner(null)}
-                  aria-label="Dismiss bowler confirmation"
-                  className="p-1 rounded-lg text-emerald-700 hover:bg-emerald-100"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* White & Orange Animated Scoring Keypad + Inline Sub-Panels */}
-          <div className="rounded-xl wo-card text-slate-900 p-2.5 sm:p-4">
+          {/* Colorful Classic Desktop Scoring Keypad + Inline Sub-Panels */}
+          <div className="rounded-sm sm:rounded-md desk-panel-card text-slate-900 p-2.5 sm:p-3.5">
             <AnimatePresence mode="wait">
               {keypadPanel === 'main' && (
                 <motion.div
@@ -2974,18 +2981,18 @@ export function ScoringDashboardView({
                   transition={{ duration: 0.14 }}
                   className="space-y-2 sm:space-y-2.5"
                 >
-                  {/* Row 1: 0, DCL, 1, 2, 3, 4 (Boundary), 6 (Boundary) */}
-                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+                  {/* Main Keypad: Mobile compact 7-col grid / Desktop wrapped colorful buttons matching screenshot */}
+                  <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center">
                     {/* 0 */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 0 })}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
                     >
                       0
                     </motion.button>
@@ -2995,14 +3002,14 @@ export function ScoringDashboardView({
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isScoringLocked) return;
                         setKeypadPanel('DCL');
                       }}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-sm tracking-wide"
+                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer"
                     >
                       DCL
                     </motion.button>
@@ -3014,23 +3021,23 @@ export function ScoringDashboardView({
                         type="button"
                         disabled={isScoringLocked}
                         aria-disabled={isScoringLocked ? 'true' : undefined}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                        whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                         whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => recordDelivery({ runsOffBat: r })}
-                        className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                        className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
                       >
                         {r}
                       </motion.button>
                     ))}
 
-                    {/* 4 (Boundary - Colored Golden Yellow -> triggers FOUR overlay) */}
+                    {/* 4 (Boundary - Yellow -> triggers FOUR overlay) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 4 (Triggers FOUR Overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
@@ -3039,18 +3046,18 @@ export function ScoringDashboardView({
                           'FOUR +4 Runs'
                         )
                       }
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#EAB308] hover:from-[#FEF08A] hover:to-[#CA8A04] border border-[#CA8A04] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-slate-950 font-display font-black text-sm sm:text-base transition-colors"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer"
                     >
                       4
                     </motion.button>
 
-                    {/* 6 (Boundary - Colored Orange-Crimson -> triggers SIXER overlay) */}
+                    {/* 6 (Boundary - Yellow -> triggers SIXER overlay) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 6 (Triggers SIXER Overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
@@ -3059,21 +3066,18 @@ export function ScoringDashboardView({
                           'SIX +6 Runs'
                         )
                       }
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] bg-gradient-to-b from-[#FF8C00] via-[#EA580C] to-[#C2410C] hover:from-[#FFA02E] hover:to-[#9A3412] border border-[#9A3412] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-sm sm:text-base transition-colors"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer"
                     >
                       6
                     </motion.button>
-                  </div>
 
-                  {/* Row 2: 4 (Run), 5, 6 (Run), NB, WD, LB, BYE */}
-                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
-                    {/* 4 (Running / Non-boundary — counted in runs ONLY, no FOUR overlay) */}
+                    {/* 4 (Running / Non-boundary) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="4 Runs (Counted in runs only — no boundary overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
@@ -3082,7 +3086,7 @@ export function ScoringDashboardView({
                           '+4 Runs'
                         )
                       }
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
                     >
                       4
                     </motion.button>
@@ -3092,22 +3096,22 @@ export function ScoringDashboardView({
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 5 }, '+5 Runs')}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
                     >
                       5
                     </motion.button>
 
-                    {/* 6 (Running / Non-boundary — counted in runs ONLY, no SIXER overlay) */}
+                    {/* 6 (Running / Non-boundary) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="6 Runs (Counted in runs only — no boundary overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
@@ -3116,127 +3120,120 @@ export function ScoringDashboardView({
                           '+6 Runs'
                         )
                       }
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
                     >
                       6
                     </motion.button>
 
-                    {/* NB, WD, LB, BYE */}
+                    {/* NB, WD, LB, BYE (Green) */}
                     {(['NB', 'WD', 'LB', 'BYE'] as const).map((ex) => (
                       <motion.button
                         key={ex}
                         type="button"
                         disabled={isScoringLocked}
                         aria-disabled={isScoringLocked ? 'true' : undefined}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                        whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                         whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                         transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => {
                           if (isScoringLocked) return;
                           setKeypadPanel(ex);
                         }}
-                        className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-trans-btn disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-sm tracking-wide"
+                        className="min-w-[44px] h-[38px] sm:min-w-[46px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-green disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer"
                       >
                         {ex}
                       </motion.button>
                     ))}
-                  </div>
 
-                  {/* Row 3: OUT, More, 7 8 9 10.., Edit, Undo, overlay — Single Non-Wrapping Row on Mobile */}
-                  <div className="grid grid-cols-[0.95fr_0.95fr_1.55fr_0.85fr_1.35fr_1.65fr] gap-1.5 sm:gap-2.5 items-center">
                     {/* OUT (Alert Red) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={openWicketModal}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] bg-[#EF4444] hover:bg-[#DC2626] shadow-sm disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-black text-[11px] sm:text-sm tracking-wide transition-colors"
+                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-[11px] sm:text-xs tracking-wide cursor-pointer"
                     >
                       OUT
                     </motion.button>
 
-                    {/* More */}
+                    {/* More (Teal) */}
                     <motion.button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isSecondInningEnded ? undefined : { scale: 0.93 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setKeypadPanel('MORE');
                       }}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-sm transition-colors"
+                      className="min-w-[48px] h-[38px] sm:min-w-[50px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-teal disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs cursor-pointer"
                     >
                       More
                     </motion.button>
 
-                    {/* 7 8 9 10.. */}
+                    {/* 7 8 9 10.. (Blue) */}
                     <motion.button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
+                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
                       whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isScoringLocked) return;
                         setKeypadPanel('MORE_RUNS');
                       }}
-                      className="w-full h-[42px] sm:h-[48px] px-1 sm:px-3 rounded-[11px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-[11px] sm:text-sm tracking-tight sm:tracking-wide whitespace-nowrap"
+                      className="h-[38px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-[11px] sm:text-xs tracking-wide whitespace-nowrap cursor-pointer"
                     >
                       7 8 9 10..
                     </motion.button>
 
-                    {/* Edit Score (Pencil) */}
+                    {/* Edit Score (Orange Pencil) */}
                     <motion.button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
                       title="Edit Score"
                       aria-label="Edit Score"
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={isSecondInningEnded ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={isSecondInningEnded ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => openEditScoreModal(innIdx)}
-                      className="w-full h-[42px] sm:h-[48px] rounded-[11px] wo-btn-soft disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center"
+                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
                     >
-                      <Pencil className="w-4 h-4 sm:w-5 sm:h-5 fill-current" aria-hidden="true" />
+                      <Pencil className="w-4 h-4 fill-current" aria-hidden="true" />
                     </motion.button>
 
-                    {/* Undo Last Ball */}
+                    {/* Undo Last Ball (Orange) */}
                     <motion.button
                       type="button"
                       title="Undo Last Ball"
                       aria-label="Undo Last Ball"
                       disabled={!canUndoBall}
                       aria-disabled={!canUndoBall ? 'true' : undefined}
-                      whileHover={!canUndoBall ? undefined : { scale: 1.04, y: -1 }}
+                      whileHover={!canUndoBall ? undefined : { scale: 1.05, y: -1 }}
                       whileTap={!canUndoBall ? undefined : { scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={handleUndo}
-                      className="w-full h-[42px] sm:h-[48px] px-1.5 sm:px-2.5 rounded-[11px] bg-[#FFF3E0] hover:bg-[#FFE0B2] border border-[#FF8C00]/55 text-[#D97706] shadow-xs disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center gap-1 font-display font-black text-[11px] sm:text-xs uppercase tracking-wide whitespace-nowrap transition-colors"
+                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
                     >
-                      <Undo2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.6] shrink-0" aria-hidden="true" />
-                      <span>UNDO</span>
+                      <Undo2 className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
                     </motion.button>
 
-                    {/* Overlay Button right inside Number Keypad — ALWAYS active & clickable even after 2nd inning ends */}
+                    {/* Mobile-only Quick Overlay Sheet button (on desktop all overlay controls are shown right below!) */}
                     <motion.button
                       type="button"
-                      disabled={false}
-                      aria-disabled="false"
                       title="Open Quick Overlay Controls"
                       aria-label="Open Quick Overlay Controls"
-                      whileHover={{ scale: 1.03, y: -1 }}
                       whileTap={{ scale: 0.94 }}
                       transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => setQuickOverlaySheetOpen(true)}
-                      className="w-full h-[42px] sm:h-[48px] px-2 sm:px-4 rounded-[11px] wo-btn-active text-white shadow-sm font-display font-extrabold text-xs sm:text-sm tracking-wide whitespace-nowrap transition-colors pointer-events-auto cursor-pointer opacity-100"
+                      className="lg:hidden h-[38px] px-3.5 rounded-[9px] desk-key-teal font-display font-extrabold text-xs tracking-wide whitespace-nowrap cursor-pointer"
                     >
                       overlay
                     </motion.button>
@@ -3914,6 +3911,386 @@ export function ScoringDashboardView({
               )}
             </AnimatePresence>
           </div>
+          </div>
+
+          {/* Desktop Inline Quick Overlay Controls (2-column fieldset boxes matching screenshot) */}
+          {(() => {
+            const ov = state.overlay;
+            const bottomModes: BottomScoreMode[] = [
+              'EMPTY',
+              'Score',
+              'Bottom Need',
+              'Last 15 Balls',
+              'Toss',
+              'Need',
+              'Versus',
+              'Versus With Logo',
+              'Current Partnership',
+              'Result',
+              'Projected Score',
+              'Mini Curr. Partnership',
+              'Mini Match Comparison',
+              'Mini Player Position',
+              'Last Wicket',
+              'Last Bowler',
+              "6's",
+              "4's",
+              'Tournament Name',
+            ];
+            const matchStatsModes: MatchStatsMode[] = [
+              'Batting card',
+              'Mini Batting card',
+              'Bowling card',
+              'Mini Bowling card',
+              '1st inn Batting card',
+              '1st inn Bowling card',
+              '1st Inn Wagonwheel',
+              '2nd Inn Wagonwheel',
+              'Player Position',
+              'Batting Playing XI',
+              'Bowling Playing XI',
+              'Both Playing XI',
+              'Match Summary',
+              'Match Comparison',
+            ];
+            const highlightModes: HighlightMode[] = [
+              '1st inning',
+              '2nd inning',
+              '1st inn FOW',
+              '2nd inn FOW',
+              'CR Partnership',
+            ];
+
+            const handleSelectBottomMode = (mode: BottomScoreMode) => {
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  bottomScoreMode: mode,
+                  mainCard: { kind: 'NONE' },
+                  activeTransition: null,
+                },
+              }));
+              onToast(mode === 'EMPTY' ? 'Overlay cleared (EMPTY).' : `Bottom Score: ${mode}`);
+            };
+
+            const handleToggleMatchStat = (mode: MatchStatsMode) => {
+              const isSame = ov.mainCard.kind === 'MATCH_STATS' && ov.mainCard.mode === mode;
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  bottomScoreMode: 'EMPTY',
+                  activeTransition: null,
+                  mainCard: isSame ? { kind: 'NONE' } : { kind: 'MATCH_STATS', mode },
+                },
+              }));
+              onToast(isSame ? `${mode} hidden from overlay.` : `${mode} live on overlay.`);
+            };
+
+            const handleToggleHighlight = (mode: HighlightMode) => {
+              const isSame = ov.mainCard.kind === 'HIGHLIGHTS' && ov.mainCard.mode === mode;
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  bottomScoreMode: 'EMPTY',
+                  activeTransition: null,
+                  mainCard: isSame ? { kind: 'NONE' } : { kind: 'HIGHLIGHTS', mode },
+                },
+              }));
+              onToast(isSame ? `${mode} hidden from overlay.` : `Highlight: ${mode} live on overlay.`);
+            };
+
+            const handleTogglePom = () => {
+              const pomId =
+                match.playerOfMatchId ||
+                ov.selectedPomPlayerId ||
+                activeInn.strikerId ||
+                allMatchPlayers[0]?.player?.id ||
+                '';
+              if (!pomId) {
+                onToast('No player available for Player of the Match.');
+                return;
+              }
+              const isSame = ov.mainCard.kind === 'PLAYER_OF_MATCH';
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  selectedPomPlayerId: pomId,
+                  bottomScoreMode: 'EMPTY',
+                  activeTransition: null,
+                  mainCard: isSame
+                    ? { kind: 'NONE' }
+                    : { kind: 'PLAYER_OF_MATCH', playerId: pomId, display: 'Stats' },
+                },
+              }));
+              onToast(isSame ? 'Player Of The Match hidden.' : 'Player Of The Match live on overlay.');
+            };
+
+            const triggerBatsmanStats = (mode: BatsmanStatsMode, playerId?: string) => {
+              const pid =
+                playerId ||
+                desktopBatsmanId ||
+                activeInn.strikerId ||
+                battingTeam?.players[0]?.id ||
+                '';
+              if (!pid) {
+                onToast('Select a batsman first.');
+                return;
+              }
+              const isSame =
+                ov.mainCard.kind === 'BATSMAN_STATS' &&
+                ov.mainCard.mode === mode &&
+                ov.mainCard.playerId === pid;
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  selectedBatsmanId: pid,
+                  bottomScoreMode: 'EMPTY',
+                  activeTransition: null,
+                  mainCard: isSame ? { kind: 'NONE' } : { kind: 'BATSMAN_STATS', mode, playerId: pid },
+                },
+              }));
+              onToast(isSame ? 'Batsman Stats hidden.' : `Batsman Stats (${mode}) live.`);
+            };
+
+            const triggerBowlerStats = (mode: BowlerStatsMode, playerId?: string) => {
+              const pid =
+                playerId ||
+                desktopBowlerId ||
+                activeInn.bowlerId ||
+                bowlingTeam?.players[0]?.id ||
+                '';
+              if (!pid) {
+                onToast('Select a bowler first.');
+                return;
+              }
+              const isSame =
+                ov.mainCard.kind === 'BOWLER_STATS' &&
+                ov.mainCard.mode === mode &&
+                ov.mainCard.playerId === pid;
+              updateState((prev) => ({
+                ...prev,
+                activeMatchId: match.id,
+                overlay: {
+                  ...prev.overlay,
+                  selectedBowlerId: pid,
+                  bottomScoreMode: 'EMPTY',
+                  activeTransition: null,
+                  mainCard: isSame ? { kind: 'NONE' } : { kind: 'BOWLER_STATS', mode, playerId: pid },
+                },
+              }));
+              onToast(isSame ? 'Bowler Stats hidden.' : `Bowler Stats (${mode}) live.`);
+            };
+
+            const activeBatPid =
+              desktopBatsmanId || activeInn.strikerId || battingTeam?.players[0]?.id || '';
+            const activeBowlPid =
+              desktopBowlerId || activeInn.bowlerId || bowlingTeam?.players[0]?.id || '';
+
+            const tealBtn = (active: boolean) =>
+              `px-2.5 py-1 rounded-[5px] text-[11px] font-bold leading-tight whitespace-nowrap cursor-pointer transition-all ${
+                active ? 'desk-key-teal-active' : 'desk-key-teal'
+              }`;
+
+            return (
+              <div className="hidden lg:grid lg:grid-cols-2 lg:gap-4 pt-2 items-start">
+                {/* Left Column: Bottom Score + Highlights */}
+                <div className="space-y-4">
+                  <div className="desk-panel-card rounded-[2px] p-2.5">
+                    <div className="relative border border-slate-300 px-3 pt-4 pb-3">
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white px-3 text-sm font-bold text-slate-900 whitespace-nowrap">
+                        Bottom Score
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {bottomModes.map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => handleSelectBottomMode(mode)}
+                            className={tealBtn(
+                              ov.bottomScoreMode === mode && ov.mainCard.kind === 'NONE'
+                            )}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="desk-panel-card rounded-[2px] p-2.5">
+                    <div className="relative border border-slate-300 px-3 pt-4 pb-3">
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white px-3 text-sm font-bold text-slate-900 whitespace-nowrap">
+                        Highlights
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {highlightModes.map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => handleToggleHighlight(mode)}
+                            className={tealBtn(
+                              ov.mainCard.kind === 'HIGHLIGHTS' && ov.mainCard.mode === mode
+                            )}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={handleTogglePom}
+                          className={tealBtn(ov.mainCard.kind === 'PLAYER_OF_MATCH')}
+                        >
+                          Player Of The Match
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Column: Match Stats + Stats */}
+                <div className="space-y-4">
+                  <div className="desk-panel-card rounded-[2px] p-2.5">
+                    <div className="relative border border-slate-300 px-3 pt-4 pb-3">
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white px-3 text-sm font-bold text-slate-900 whitespace-nowrap">
+                        Match Stats
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {matchStatsModes.map((mode) => (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => handleToggleMatchStat(mode)}
+                            className={tealBtn(
+                              ov.mainCard.kind === 'MATCH_STATS' && ov.mainCard.mode === mode
+                            )}
+                          >
+                            {mode}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="desk-panel-card rounded-[2px] p-2.5">
+                    <div className="relative border border-slate-300 px-3 pt-4 pb-3 space-y-2.5">
+                      <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-white px-3 text-sm font-bold text-slate-900 whitespace-nowrap">
+                        Stats
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDesktopStatsDrawer((prev) =>
+                              prev === 'batsman' ? 'none' : 'batsman'
+                            );
+                            triggerBatsmanStats('batsman', activeBatPid);
+                          }}
+                          className={tealBtn(
+                            desktopStatsDrawer === 'batsman' ||
+                              ov.mainCard.kind === 'BATSMAN_STATS'
+                          )}
+                        >
+                          Batsman Stats
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDesktopStatsDrawer((prev) =>
+                              prev === 'bowler' ? 'none' : 'bowler'
+                            );
+                            triggerBowlerStats('bowler', activeBowlPid);
+                          }}
+                          className={tealBtn(
+                            desktopStatsDrawer === 'bowler' ||
+                              ov.mainCard.kind === 'BOWLER_STATS'
+                          )}
+                        >
+                          Bowler Stats
+                        </button>
+                      </div>
+
+                      {desktopStatsDrawer === 'batsman' && (
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <select
+                            value={activeBatPid}
+                            onChange={(e) => setDesktopBatsmanId(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                          >
+                            {(battingTeam?.players ?? []).map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.id === activeInn.strikerId ? ' (Striker)' : ''}
+                                {p.id === activeInn.nonStrikerId ? ' (Non-Striker)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex flex-wrap gap-1.5">
+                            {BATSMAN_STATS_MODES.map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => triggerBatsmanStats(m, activeBatPid)}
+                                className={tealBtn(
+                                  ov.mainCard.kind === 'BATSMAN_STATS' &&
+                                    ov.mainCard.mode === m &&
+                                    ov.mainCard.playerId === activeBatPid
+                                )}
+                              >
+                                {m}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {desktopStatsDrawer === 'bowler' && (
+                        <div className="pt-2 border-t border-slate-200 space-y-2">
+                          <select
+                            value={activeBowlPid}
+                            onChange={(e) => setDesktopBowlerId(e.target.value)}
+                            className="w-full px-2.5 py-1.5 rounded border border-slate-300 text-xs font-semibold text-slate-900 bg-white"
+                          >
+                            {(bowlingTeam?.players ?? []).map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name}
+                                {p.id === activeInn.bowlerId ? ' (Current Bowler)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                          <div className="flex flex-wrap gap-1.5">
+                            {BOWLER_STATS_MODES.map((m) => (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => triggerBowlerStats(m, activeBowlPid)}
+                                className={tealBtn(
+                                  ov.mainCard.kind === 'BOWLER_STATS' &&
+                                    ov.mainCard.mode === m &&
+                                    ov.mainCard.playerId === activeBowlPid
+                                )}
+                              >
+                                {m}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </motion.div>
       )}
 

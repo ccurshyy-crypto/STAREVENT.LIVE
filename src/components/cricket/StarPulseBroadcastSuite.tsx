@@ -26,6 +26,7 @@ import {
   hexWithAlpha,
   resolveStarPulsePalette,
   resolveTeamBrandHex,
+  shadeHex,
 } from './StarPulseThemePalette';
 
 /* ============================================================================
@@ -1397,7 +1398,83 @@ export const StarPulseNeedBoxCard = memo(function StarPulseNeedBoxCard({
 /* ============================================================================
  * #6 BOTTOM NEED STRIP (IPL 25 exact video layout — 1920x114 full-width)
  * ============================================================================ */
-function Ipl25NeedDottedHalo() {
+function isNeedStripHex(value?: string): value is string {
+  return typeof value === 'string' && /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.test(value.trim());
+}
+
+function getNeedStripLuminance(hex: string): number {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function resolveIpl25NeedStripColors(leftTeamColor?: string, rightTeamColor?: string) {
+  const hasLeft = isNeedStripHex(leftTeamColor);
+  const hasRight = isNeedStripHex(rightTeamColor);
+
+  // Mirror StarPulseScoreboardBar defaults: Royal Blue (#1665DA) -> Pure Black (#000000) -> Golden Yellow (#E8B92C)
+  const leftMain = hasLeft ? (leftTeamColor as string) : '#1665DA';
+  const rightMain = hasRight ? (rightTeamColor as string) : '#E8B92C';
+
+  const leftLum = getNeedStripLuminance(leftMain);
+  const rightLum = getNeedStripLuminance(rightMain);
+  const isLeftLight = leftLum > 0.45;
+  const isRightLight = rightLum > 0.45;
+
+  const leftMidFade = hasLeft ? shadeHex(leftMain, -0.28) : '#1257B6';
+  const leftDarkEdge = hasLeft ? shadeHex(leftMain, -0.82) : '#01101E';
+  const rightMidFade1 = hasRight ? shadeHex(rightMain, -0.58) : '#5B450E';
+  const rightMidFade2 = hasRight ? shadeHex(rightMain, -0.3) : '#A27D1D';
+  const rightMidFade3 = hasRight ? shadeHex(rightMain, -0.14) : '#C8A631';
+
+  const leftTopRim = hasLeft ? shadeHex(leftMain, -0.45) : '#0C3C80';
+  const leftTopHighlight = hasLeft ? shadeHex(leftMain, 0.2) : '#4396FF';
+  const leftBotRim = hasLeft ? shadeHex(leftMain, -0.62) : '#001D52';
+
+  const rightTopRim = hasRight ? shadeHex(rightMain, -0.46) : '#85742B';
+  const rightTopHighlight = hasRight ? shadeHex(rightMain, 0.16) : '#F6D365';
+  const rightBotRim = hasRight ? shadeHex(rightMain, -0.86) : '#100B00';
+
+  return {
+    leftMain,
+    rightMain,
+    isLeftLight,
+    isRightLight,
+    scoreColor: !hasLeft ? '#CFC967' : isLeftLight ? '#0D1B4C' : '#E5D36A',
+    leftPrimaryText: isLeftLight ? '#0A0A0A' : '#FFFFFF',
+    leftSecondaryText: isLeftLight ? '#1F2937' : 'rgba(255, 255, 255, 0.9)',
+    leftDivider: isLeftLight ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.55)',
+    rightPrimaryText: isRightLight ? '#0A0A0A' : '#FFFFFF',
+    rightDividerGlow: isRightLight ? 'rgba(255, 255, 255, 0.45)' : hexWithAlpha(rightLightOrBase(rightMain), 0.55),
+    // Matches StarPulseBottomNeedStrip section widths: Left 0-57%, Center Pure Black 57-67%, Right 67-100%
+    barGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 52.5%, ${leftMidFade} 54.4%, ${leftDarkEdge} 56%, #000000 57%, #000000 66.2%, ${rightMidFade1} 67.6%, ${rightMidFade2} 68.8%, ${rightMidFade3} 70%, ${rightMain} 71.2%, ${rightMain} 100%)`,
+    winnerBarGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 52%, ${leftMidFade} 54%, #000000 57.2%, #000000 88%, ${rightMidFade1} 91.5%, ${rightMain} 94.5%, ${rightMain} 100%)`,
+    topBevelGradient: `linear-gradient(90deg, ${leftTopRim} 0%, ${leftTopRim} 56%, #000000 59%, ${rightTopRim} 68%, ${rightTopRim} 100%)`,
+    topInnerHighlight: `linear-gradient(90deg, ${leftTopHighlight} 0%, ${leftTopHighlight} 56%, transparent 59%, ${rightTopHighlight} 68%, ${rightTopHighlight} 100%)`,
+    botBevelGradient: `linear-gradient(90deg, ${leftBotRim} 0%, ${leftBotRim} 56%, #000000 59%, ${rightBotRim} 68%, ${rightBotRim} 100%)`,
+  };
+}
+
+function rightLightOrBase(hex: string): string {
+  try {
+    return shadeHex(hex, 0.22);
+  } catch {
+    return hex;
+  }
+}
+
+function Ipl25NeedDottedHalo({ isLightBg = false }: { isLightBg?: boolean }) {
   const rings = [47, 54, 61, 68, 75, 82];
   return (
     <svg
@@ -1421,11 +1498,23 @@ function Ipl25NeedDottedHalo() {
           cy={88}
           r={r}
           fill="none"
-          stroke={idx < 2 ? '#C6B06A' : idx < 4 ? '#D6C282' : '#E2D4A6'}
+          stroke={
+            isLightBg
+              ? idx < 2
+                ? '#8A670C'
+                : idx < 4
+                  ? '#A88318'
+                  : '#C6B06A'
+              : idx < 2
+                ? 'rgba(255,255,255,0.62)'
+                : idx < 4
+                  ? 'rgba(255,230,130,0.46)'
+                  : 'rgba(255,255,255,0.28)'
+          }
           strokeWidth={idx < 3 ? 2.4 : 1.8}
           strokeDasharray={idx % 2 === 0 ? '2.4 5.2' : '2 6.4'}
           strokeLinecap="round"
-          opacity={Math.max(0.32, 0.9 - idx * 0.12)}
+          opacity={Math.max(0.28, 0.85 - idx * 0.11)}
         />
       ))}
     </svg>
@@ -1496,6 +1585,8 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
   crr,
   partnershipText,
   showTeamLogo = true,
+  leftColor,
+  rightColor,
   runs,
   wickets,
   oversText,
@@ -1605,10 +1696,15 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
   ];
   const activeStat = statSlides[statIdx % statSlides.length];
 
+  const needColors = useMemo(
+    () => resolveIpl25NeedStripColors(leftColor, rightColor),
+    [leftColor, rightColor]
+  );
+
   const effectiveLogo =
     showTeamLogo && batTeam?.logoUrl && batTeam.logoUrl.trim() && !logoFailed
       ? batTeam.logoUrl
-      : '';
+      : STAR_EVENT_LIVE_LOGO;
 
   const showBatterSection = Boolean(batter1Name || batter2Name);
   const b1Name = (batter1Name || 'NEXT BATTER').toUpperCase();
@@ -1630,13 +1726,52 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           display: 'flex',
           alignItems: 'center',
           overflow: 'hidden',
-          background:
-            'linear-gradient(90deg, #FBF8EE 0%, #FFFFFF 9%, #FFFFFF 53.2%, #D2D2D2 55.4%, #525252 57.2%, #000000 59.2%, #000000 64%, #2B0033 65.8%, #9D00B5 68%, #7E0091 71.2%, #1C0023 76.2%, #0A000D 82%, #0A000D 88.5%, #300038 92.8%, #9600AE 97.2%, #B800CE 100%)',
+          background: isWon ? needColors.winnerBarGradient : needColors.barGradient,
           boxShadow: '0 -8px 26px rgba(0,0,0,0.52)',
-          borderTop: '1px solid rgba(255,255,255,0.4)',
           ...textResetStyle,
         }}
       >
+        {/* Glossy Top & Bottom Bevel Edges matching scoreboard */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 2,
+            background: needColors.topBevelGradient,
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            top: 2,
+            left: 0,
+            right: 0,
+            height: 2,
+            background: needColors.topInnerHighlight,
+            opacity: 0.45,
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 3,
+            background: needColors.botBevelGradient,
+            zIndex: 6,
+            pointerEvents: 'none',
+          }}
+        />
         {/* Subtle bottom edge vignette */}
         <div
           style={{
@@ -1662,48 +1797,39 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             zIndex: 2,
           }}
         >
-          <Ipl25NeedDottedHalo />
+          <Ipl25NeedDottedHalo isLightBg={needColors.isLeftLight} />
           <div
             style={{
               position: 'relative',
               width: 88,
               height: 88,
-              borderRadius: '50%',
-              background: effectiveLogo ? 'transparent' : '#111111',
-              border: effectiveLogo ? 'none' : '2.5px solid #C6B06A',
-              boxShadow: effectiveLogo ? 'none' : '0 2px 10px rgba(0,0,0,0.22)',
+              borderRadius: 0,
+              background: 'transparent',
+              border: 'none',
+              boxShadow: 'none',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              overflow: effectiveLogo ? 'visible' : 'hidden',
+              overflow: 'visible',
               zIndex: 2,
             }}
           >
-            {effectiveLogo ? (
-              <img
-                src={effectiveLogo}
-                alt={batTeamFullName}
-                onError={() => setLogoFailed(true)}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.25))',
-                }}
-              />
-            ) : (
-              <span
-                style={{
-                  fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 700,
-                  fontSize: 28,
-                  color: '#FFE34D',
-                  letterSpacing: '0.02em',
-                }}
-              >
-                {(batTeam?.shortName || 'XI').slice(0, 4).toUpperCase()}
-              </span>
-            )}
+            <img
+              src={effectiveLogo}
+              alt={batTeamFullName}
+              referrerPolicy="no-referrer"
+              onError={() => {
+                if (!logoFailed) setLogoFailed(true);
+              }}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                border: 'none',
+                borderRadius: 0,
+                background: 'transparent',
+              }}
+            />
           </div>
         </div>
 
@@ -1738,7 +1864,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: 33,
                 lineHeight: 1,
-                color: '#0A0A0A',
+                color: needColors.leftPrimaryText,
                 letterSpacing: '0.015em',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -1758,7 +1884,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: 58,
                 lineHeight: 0.96,
-                color: '#0C188A',
+                color: needColors.scoreColor,
                 letterSpacing: '-0.01em',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
@@ -1784,7 +1910,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   fontFamily: SP_FONT_DISPLAY,
                   fontWeight: 700,
                   fontSize: 30,
-                  color: '#0A0A0A',
+                  color: needColors.leftPrimaryText,
                 }}
               >
                 {oversText || '0.0'}
@@ -1795,7 +1921,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     fontFamily: SP_FONT_DISPLAY,
                     fontWeight: 600,
                     fontSize: 19,
-                    color: '#1A1A1A',
+                    color: needColors.leftSecondaryText,
                   }}
                 >
                   {`(${maxOvers})`}
@@ -1822,7 +1948,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: 21,
                 lineHeight: 1.1,
-                color: '#0A0A0A',
+                color: needColors.leftPrimaryText,
                 letterSpacing: '0.015em',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1833,12 +1959,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* Crisp Dark Vertical Divider #1 */}
+        {/* Crisp Vertical Divider #1 */}
         <div
           style={{
             width: 2,
             height: 82,
-            background: 'rgba(15, 15, 15, 0.35)',
+            background: needColors.leftDivider,
             flexShrink: 0,
             zIndex: 2,
           }}
@@ -1882,7 +2008,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     fontWeight: 700,
                     fontSize: 30,
                     lineHeight: 1,
-                    color: '#0A0A0A',
+                    color: needColors.leftPrimaryText,
                     letterSpacing: '0.01em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -1909,7 +2035,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
-                      color: '#0A0A0A',
+                      color: needColors.leftPrimaryText,
                     }}
                   >
                     {batter1Runs ?? 0}
@@ -1920,7 +2046,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: '#1A1A1A',
+                      color: needColors.leftSecondaryText,
                       minWidth: 26,
                       textAlign: 'right',
                     }}
@@ -1950,7 +2076,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     fontWeight: 700,
                     fontSize: 30,
                     lineHeight: 1,
-                    color: '#0A0A0A',
+                    color: needColors.leftPrimaryText,
                     letterSpacing: '0.01em',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
@@ -1977,7 +2103,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
-                      color: '#0A0A0A',
+                      color: needColors.leftPrimaryText,
                     }}
                   >
                     {batter2Runs ?? 0}
@@ -1988,7 +2114,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: '#1A1A1A',
+                      color: needColors.leftSecondaryText,
                       minWidth: 26,
                       textAlign: 'right',
                     }}
@@ -2007,7 +2133,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontFamily: SP_FONT_DISPLAY,
                 fontWeight: 700,
                 fontSize: 28,
-                color: '#0A0A0A',
+                color: needColors.leftPrimaryText,
                 letterSpacing: '0.03em',
               }}
             >
@@ -2021,7 +2147,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           style={{
             width: 2,
             height: 82,
-            background: 'rgba(15, 15, 15, 0.25)',
+            background: needColors.leftDivider,
             flexShrink: 0,
             zIndex: 2,
           }}
@@ -2090,7 +2216,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             width: 2.5,
             height: 84,
             background: '#FFFFFF',
-            boxShadow: '0 0 10px rgba(255,160,255,0.65)',
+            boxShadow: `0 0 10px ${needColors.rightDividerGlow}`,
             flexShrink: 0,
             zIndex: 3,
           }}
@@ -2179,7 +2305,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   fontWeight: 700,
                   fontSize: 31,
                   lineHeight: 1,
-                  color: '#FFFFFF',
+                  color: needColors.rightPrimaryText,
                   letterSpacing: '0.025em',
                   whiteSpace: 'nowrap',
                 }}
@@ -2211,7 +2337,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: '#FFFFFF',
+                      color: needColors.rightPrimaryText,
                       letterSpacing: '0.03em',
                     }}
                   >
@@ -2225,7 +2351,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 48,
                       lineHeight: 0.96,
-                      color: '#FFFFFF',
+                      color: needColors.rightPrimaryText,
                       display: 'inline-block',
                     }}
                   >
@@ -2249,7 +2375,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 600,
                       fontSize: 25,
                       lineHeight: 1,
-                      color: '#FFFFFF',
+                      color: needColors.rightPrimaryText,
                       letterSpacing: '0.03em',
                     }}
                   >
@@ -2263,7 +2389,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       fontWeight: 700,
                       fontSize: 48,
                       lineHeight: 0.96,
-                      color: '#FFFFFF',
+                      color: needColors.rightPrimaryText,
                       display: 'inline-block',
                     }}
                   >
