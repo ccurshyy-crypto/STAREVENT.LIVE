@@ -1386,34 +1386,31 @@ export function SidebarToolsViews({
                       <div className="relative w-full overflow-hidden rounded-lg" style={{ minHeight: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         {starPulseDemoMode === 'main' && (
                           <StarPulseScoreboardBar
-                            batTeamName="IND"
-                            batTeamCode="IND"
-                            bowlTeamName="AUS"
-                            bowlTeamCode="AUS"
+                            batTeamName="KARIM XI"
+                            batTeamCode="KARIM XI"
+                            bowlTeamName="JAYRAJ XI"
+                            bowlTeamCode="JAYRAJ XI"
                             runs={0}
                             wickets={0}
                             oversText="0.0"
-                            maxOvers={20}
+                            maxOvers={5}
                             projectedScore={0}
                             inningsNumber={1}
                             crr="0.00"
-                            batter1Name="PAPYA"
+                            batter1Name="KARIM C"
                             batter1Runs={0}
                             batter1Balls={0}
-                            batter2Name="SURAJ"
+                            batter2Name="ASLAM"
                             batter2Runs={0}
                             batter2Balls={0}
                             strikerIndex={1}
-                            bowlerName="CRUSHYY"
+                            bowlerName="JAYRAJ C"
                             bowlerFigs="0-0"
                             bowlerOvers="0.0"
-                            balls={[
-                              { id: 'sp-1', label: '0' },
-                              { id: 'sp-2', label: '0', isExtra: true },
-                              { id: 'sp-3', label: '0' },
-                            ]}
-                            tournamentName="IPL 25"
-                            tossText="TOSS"
+                            balls={[]}
+                            tournamentName="CHINCHPADA PREMIER LEAGUE SESSION"
+                            tossWinnerName="Karim Xi"
+                            tossDecision="bat"
                             brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
                             colorVariant={starPulseDemoVariant}
                             activeEvent={starPulseDemoEvent}

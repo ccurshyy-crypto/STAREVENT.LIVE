@@ -2952,6 +2952,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             tickerTitle={mode === 'Score' ? starPulseTournamentName : infoStrip}
             tournamentName={starPulseTournamentName}
             tossText={starPulseTossText}
+            tossWinnerName={tossWinnerTeam?.name || tossWinnerTeam?.shortName}
+            tossDecision={match.tossDecision || 'bat'}
             brandTitle={starPulseBrandTitle}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}

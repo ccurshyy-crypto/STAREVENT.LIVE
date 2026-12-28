@@ -58,6 +58,8 @@ export interface StarPulseScoreboardBarProps {
   tickerTitle?: string;
   tournamentName?: string;
   tossText?: string;
+  tossWinnerName?: string;
+  tossDecision?: string;
   brandTitle?: string;
   activeEvent?: TataIplEventBanner | null;
   winnerInfo?: TataIplWinnerInfo | null;
@@ -171,9 +173,9 @@ function resolveIpl25Event(type: string, leftMain: string): Ipl25EventSpec {
   if (normalized === 'WICKET' || normalized === 'W' || normalized === 'OUT') {
     return {
       headline: 'WICKET',
-      wingColor: '#DC2626',
-      wingHighlight: '#991B1B',
-      watermarkColor: 'rgba(255, 255, 255, 0.24)',
+      wingColor: '#D9141C',
+      wingHighlight: '#960C12',
+      watermarkColor: 'rgba(255, 255, 255, 0.28)',
     };
   }
   if (normalized === 'FOUR' || normalized === '4') {
@@ -181,15 +183,15 @@ function resolveIpl25Event(type: string, leftMain: string): Ipl25EventSpec {
       headline: 'FOUR',
       wingColor: '#0284C7',
       wingHighlight: '#0369A1',
-      watermarkColor: 'rgba(255, 255, 255, 0.24)',
+      watermarkColor: 'rgba(255, 255, 255, 0.25)',
     };
   }
   if (normalized === 'SIX' || normalized === '6') {
     return {
       headline: 'SIX',
-      wingColor: '#D97706',
-      wingHighlight: '#92400E',
-      watermarkColor: 'rgba(255, 255, 255, 0.25)',
+      wingColor: '#00C8DC',
+      wingHighlight: '#008EA3',
+      watermarkColor: 'rgba(0, 62, 74, 0.34)',
     };
   }
   if (normalized === 'NOBALL' || normalized === 'NB') {
@@ -292,16 +294,191 @@ function TeamCornerIdentity({
   );
 }
 
+function toDisplayTitleCase(str: string): string {
+  return (str || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+function Ipl25DottedHalo({ tone }: { tone: 'yellow' | 'blue' }) {
+  const rings = [47, 54, 61, 68, 75, 82];
+  return (
+    <svg
+      width={176}
+      height={176}
+      viewBox="0 0 176 176"
+      className="ipl25-anim-halo-spin"
+      style={{
+        position: 'absolute',
+        left: '50%',
+        top: '50%',
+        marginLeft: -88,
+        marginTop: -88,
+        pointerEvents: 'none',
+      }}
+      aria-hidden="true"
+    >
+      {rings.map((r, idx) => (
+        <circle
+          key={r}
+          cx={88}
+          cy={88}
+          r={r}
+          fill="none"
+          stroke={
+            tone === 'yellow'
+              ? idx < 2
+                ? 'rgba(255, 255, 255, 0.92)'
+                : idx < 4
+                  ? 'rgba(255, 255, 255, 0.58)'
+                  : 'rgba(130, 108, 0, 0.36)'
+              : idx < 2
+                ? 'rgba(220, 240, 255, 0.92)'
+                : idx < 4
+                  ? 'rgba(180, 215, 255, 0.58)'
+                  : 'rgba(150, 190, 255, 0.34)'
+          }
+          strokeWidth={idx < 3 ? 2.2 : 1.7}
+          strokeDasharray={idx % 2 === 0 ? '2.2 5.2' : '1.9 6.2'}
+          strokeLinecap="round"
+          opacity={Math.max(0.26, 0.94 - idx * 0.13)}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function Ipl25FirstInnBatIcon() {
+  return (
+    <svg
+      width={22}
+      height={26}
+      viewBox="0 0 24 28"
+      style={{ display: 'block', flexShrink: 0 }}
+      aria-hidden="true"
+    >
+      <g transform="rotate(24 12 14)">
+        <rect
+          x="9.5"
+          y="1.5"
+          width="4.4"
+          height="8"
+          rx="1.6"
+          fill="#D95050"
+          stroke="#4A2018"
+          strokeWidth="0.7"
+        />
+        <path
+          d="M7.8 9.2h7.8c0.8 0 1.4 0.6 1.4 1.4v12.8c0 1.1-0.9 2-2 2H8.4c-1.1 0-2-0.9-2-2V10.6c0-0.8 0.6-1.4 1.4-1.4z"
+          fill="#E5C089"
+          stroke="#593B17"
+          strokeWidth="0.95"
+        />
+        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#AA7D47" strokeWidth="1" />
+      </g>
+    </svg>
+  );
+}
+
+function Ipl25CricketBallIcon() {
+  return (
+    <svg
+      width={28}
+      height={28}
+      viewBox="0 0 28 28"
+      style={{ display: 'block', flexShrink: 0 }}
+      aria-hidden="true"
+    >
+      <circle cx="14" cy="14" r="12" fill="#FFFFFF" stroke="#0B1970" strokeWidth="1.2" />
+      <path
+        d="M8.5 4.2 Q14 14 19.5 23.8"
+        fill="none"
+        stroke="#1C34C8"
+        strokeWidth="1.2"
+        strokeDasharray="2 1.8"
+      />
+      <path
+        d="M11 3.4 Q16.2 13.5 21.4 22.4"
+        fill="none"
+        stroke="#1C34C8"
+        strokeWidth="1"
+        strokeDasharray="1.8 2"
+      />
+    </svg>
+  );
+}
+
+function Ipl25FirstInnTeamLogo({
+  logoUrl,
+  code,
+  tone,
+  showTeamLogo,
+}: {
+  logoUrl?: string;
+  code: string;
+  tone: 'yellow' | 'blue';
+  showTeamLogo: boolean;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [logoUrl]);
+
+  const showImg = Boolean(showTeamLogo && logoUrl && logoUrl.trim() && !failed);
+  return (
+    <div
+      style={{
+        position: 'relative',
+        width: 88,
+        height: 88,
+        borderRadius: '50%',
+        background: tone === 'yellow' ? '#141414' : '#081248',
+        border: tone === 'yellow' ? '2.5px solid #2A2200' : '2.5px solid #F5CF30',
+        boxShadow:
+          tone === 'yellow'
+            ? '0 2px 12px rgba(0,0,0,0.38)'
+            : '0 2px 14px rgba(0,0,0,0.48), 0 0 10px rgba(245,207,48,0.28)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        zIndex: 2,
+      }}
+    >
+      {showImg ? (
+        <img
+          src={logoUrl}
+          alt={code}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+        />
+      ) : (
+        <span
+          style={{
+            fontFamily: SP_FONT_DISPLAY,
+            fontWeight: 700,
+            fontSize: code.length > 3 ? 20 : 28,
+            color: tone === 'yellow' ? '#FFE638' : '#FFFFFF',
+            letterSpacing: '0.02em',
+            lineHeight: 1,
+            textAlign: 'center',
+          }}
+        >
+          {code.slice(0, 4).toUpperCase()}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
  * IPL 25 (`star-pulse-pro`) Main Live Scoreboard Bar.
- * Matches the attached video 100% identically:
- * - Left-to-right broadcast sweep reveal entry
- * - Edge-to-edge 1920x114 strip: Left Team Color -> Pure Black Center -> Right Team Color (default Royal Blue & Golden Yellow)
- * - Stacked Team Name / Logo at both far corners, bold short code + "v OPP", metallic score, overs/max, TARGET / 1ST INNINGS
- * - Wedge striker arrow `▸`, two batters with big runs + smaller balls, dimmed at 0.42 when out before next batter added
- * - Center black block shows TOSS / CRR / TARGET — or expands smoothly for Winner headline ("MUMBAI INDIANS WON BY 9 WICKETS")
- * - Bowler + 6 crisp bordered square ball boxes, dimmed at 0.42 on over completion
- * - Iconic FREE HIT / WICKET / FOUR / SIX / NO BALL / WIDE scrolling watermark wings + glowing white center letter-stretched headline overlay
+ * - 1st Innings: exact video layout (Lemon Yellow -> Pure Black -> Royal Blue, dotted halos, blue score, cricket bat & ball icons, rotating subtitle & center stat box, Toss -> 6 white square ball boxes with dot •, blue 6, black W, cyan SIX / crimson WICKET watermark event wings)
+ * - 2nd Innings & Winner Takeover: preserves the full IPL 25 chase & winner layout
  */
 export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   batTeamName,
@@ -317,6 +494,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   wickets,
   oversText,
   maxOvers,
+  projectedScore,
   inningsNumber = 1,
   crr,
   target,
@@ -334,6 +512,10 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   bowlerOvers,
   balls = [],
   overCompletedDimmed = false,
+  tournamentName,
+  tossText,
+  tossWinnerName,
+  tossDecision,
   activeEvent = null,
   winnerInfo = null,
   patiBanner = null,
@@ -341,6 +523,26 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 }: StarPulseScoreboardBarProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
+  const [subIdx, setSubIdx] = useState(0);
+  const [centerStatIdx, setCenterStatIdx] = useState(0);
+
+  // Smooth rotating subtitle (every 4s) for 1st innings
+  useEffect(() => {
+    if (inningsNumber !== 1) return;
+    const id = window.setInterval(() => {
+      setSubIdx((prev) => (prev + 1) % 4);
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [inningsNumber]);
+
+  // Smooth rotating center pure-black stat box (every 3.8s) for 1st innings: Inning 1st -> Projected -> CRR
+  useEffect(() => {
+    if (inningsNumber !== 1) return;
+    const id = window.setInterval(() => {
+      setCenterStatIdx((prev) => (prev + 1) % 3);
+    }, 3800);
+    return () => window.clearInterval(id);
+  }, [inningsNumber]);
 
   useLayoutEffect(() => {
     const el = wrapperRef.current;
@@ -422,6 +624,939 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
   const eventAnimKey = activeEvent ? `${activeEvent.id}-${activeEvent.type}` : 'none';
   const showWinnerLayout = Boolean(resultHeadline);
+
+  const eventOverlayNode = eventSpec ? (
+    <div
+      key={eventAnimKey}
+      className="ipl25-anim-event-overlay"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        zIndex: 30,
+        background: '#000000',
+        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {/* Left Colored Wing with Scrolling Repeated Watermark */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: '36%',
+          background: `linear-gradient(90deg, ${eventSpec.wingColor} 0%, ${eventSpec.wingColor} 78%, ${eventSpec.wingHighlight} 100%)`,
+          overflow: 'hidden',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div
+          className="ipl25-anim-marquee-left"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 44,
+            whiteSpace: 'nowrap',
+            fontFamily: SP_FONT_DISPLAY,
+            fontWeight: 700,
+            fontSize: 96,
+            lineHeight: 1,
+            letterSpacing: '0.02em',
+            color: eventSpec.watermarkColor,
+            textTransform: 'uppercase',
+          }}
+        >
+          {Array.from({ length: 5 }).map((_, i) => (
+            <span key={i}>{eventSpec.headline}</span>
+          ))}
+        </div>
+      </div>
+
+      {/* Right Colored Wing with Mirrored Scrolling Repeated Watermark */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: '36%',
+          background: `linear-gradient(270deg, ${eventSpec.wingColor} 0%, ${eventSpec.wingColor} 78%, ${eventSpec.wingHighlight} 100%)`,
+          overflow: 'hidden',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div
+          className="ipl25-anim-marquee-right"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 44,
+            whiteSpace: 'nowrap',
+            fontFamily: SP_FONT_DISPLAY,
+            fontWeight: 700,
+            fontSize: 96,
+            lineHeight: 1,
+            letterSpacing: '0.02em',
+            color: eventSpec.watermarkColor,
+            textTransform: 'uppercase',
+          }}
+        >
+          {Array.from({ length: 5 }).map((_, i) => (
+            <span key={i}>{eventSpec.headline}</span>
+          ))}
+        </div>
+      </div>
+
+      {/* Feathered Pure Black Center Band */}
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          top: 0,
+          bottom: 0,
+          left: '26%',
+          right: '26%',
+          background:
+            'linear-gradient(90deg, rgba(0,0,0,0) 0%, #000000 18%, #000000 82%, rgba(0,0,0,0) 100%)',
+          pointerEvents: 'none',
+        }}
+      />
+
+      {/* Subtle Red Radial Burst behind WICKET headline (matches video 03:21!) */}
+      {eventSpec.headline === 'WICKET' && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            width: 340,
+            height: 114,
+            borderRadius: '50%',
+            background:
+              'radial-gradient(circle, rgba(220,38,38,0.52) 0%, rgba(185,28,28,0.22) 48%, rgba(0,0,0,0) 76%)',
+            pointerEvents: 'none',
+            zIndex: 3,
+          }}
+        />
+      )}
+
+      {/* Glowing Pure White Center Letter-Stretched Headline */}
+      <span
+        className="ipl25-anim-center-glow"
+        style={{
+          position: 'relative',
+          zIndex: 5,
+          fontFamily: SP_FONT_DISPLAY,
+          fontWeight: 700,
+          fontSize: eventSpec.headline.length > 7 ? 56 : 64,
+          lineHeight: 1,
+          color: '#FFFFFF',
+          textTransform: 'uppercase',
+          whiteSpace: 'nowrap',
+          textShadow:
+            eventSpec.headline === 'WICKET'
+              ? '0 0 22px rgba(255, 255, 255, 0.85), 0 0 38px rgba(220, 38, 38, 0.55)'
+              : '0 0 22px rgba(255, 255, 255, 0.78), 0 0 42px rgba(255, 255, 255, 0.38)',
+        }}
+      >
+        {eventSpec.headline}
+      </span>
+    </div>
+  ) : null;
+
+  // =========================================================================
+  // 1ST INNINGS EXACT VIDEO LAYOUT (Yellow -> Pure Black -> Royal Blue)
+  // =========================================================================
+  if (inningsNumber === 1 && !showWinnerLayout) {
+    const cleanTournamentTitle = (tournamentName || 'TOURNAMENT LIVE').toUpperCase();
+    const numericProjected =
+      typeof projectedScore === 'number' && Number.isFinite(projectedScore)
+        ? projectedScore
+        : hasBallBeenBowled
+          ? Math.max(runs, Math.round((Number(crr) || 0) * displayMaxOvers))
+          : 0;
+    const isInitialZeroState = !hasBallBeenBowled && balls.length === 0;
+
+    // Smart toss line ("Toss : Karim Xi" / "elected to bat")
+    let displayTossWinner = tossWinnerName ? toDisplayTitleCase(tossWinnerName) : '';
+    let displayTossDecision = tossDecision ? `elected to ${tossDecision.toLowerCase()}` : '';
+    if (!displayTossWinner && tossText) {
+      const m = tossText.match(/^(.+?)\s+WON\s*\((BAT|BOWL|FIELD)\)/i);
+      if (m) {
+        displayTossWinner = toDisplayTitleCase(m[1]);
+        displayTossDecision = `elected to ${m[2].toLowerCase()}`;
+      } else {
+        displayTossWinner = toDisplayTitleCase(tossText);
+      }
+    }
+    if (!displayTossWinner) {
+      displayTossWinner = toDisplayTitleCase(cleanBatName);
+    }
+    if (!displayTossDecision) {
+      displayTossDecision = 'elected to bat';
+    }
+
+    // Rotating bottom-left subtitle matching video 00:00–03:32
+    const firstInnSubtitleSlides = isInitialZeroState
+      ? [
+          <span key="t-0" style={{ whiteSpace: 'nowrap' }}>{cleanTournamentTitle}</span>,
+          <span key="bat-1" style={{ whiteSpace: 'nowrap' }}>{`Batting : ${cleanBatName}`}</span>,
+          <span key="bowl-2" style={{ whiteSpace: 'nowrap' }}>{`Bowling : ${cleanBowlName}`}</span>,
+          <span key="t-3" style={{ whiteSpace: 'nowrap' }}>{cleanTournamentTitle}</span>,
+        ]
+      : [
+          <span
+            key="proj-crr"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 28, whiteSpace: 'nowrap' }}
+          >
+            <span>{`Projected Score : ${numericProjected}`}</span>
+            <span>{`CRR : ${crr || '0.00'}`}</span>
+          </span>,
+          <span key="bat" style={{ whiteSpace: 'nowrap' }}>{`Batting : ${cleanBatName}`}</span>,
+          <span key="bowl" style={{ whiteSpace: 'nowrap' }}>{`Bowling : ${cleanBowlName}`}</span>,
+          <span key="tourney" style={{ whiteSpace: 'nowrap' }}>{cleanTournamentTitle}</span>,
+        ];
+
+    // Rotating center pure-black stat box matching video (Inning 1st -> Projected -> CRR)
+    const centerSlides = [
+      { label: 'Inning', value: '1st', labelSize: 22, valSize: 38 },
+      { label: 'Projected', value: String(numericProjected), labelSize: 21, valSize: 38 },
+      { label: 'CRR', value: crr || '0.00', labelSize: 22, valSize: 38 },
+    ];
+    const activeCenterSlide = centerSlides[centerStatIdx % centerSlides.length];
+
+    const firstInnBowlerFigs = String(bowlerFigs || '0-0')
+      .trim()
+      .replace(/\s*[-/]\s*/, '-');
+    const firstInnBowlerOvers = String(bowlerOvers || '0.0').trim() || '0.0';
+
+    const showTossInsteadOfBalls = isInitialZeroState && !overCompletedDimmed;
+
+    return (
+      <div
+        ref={wrapperRef}
+        style={{
+          width: '100%',
+          height: Math.round(BAR_HEIGHT * scale),
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'transparent',
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <div
+          style={{
+            width: BASE_WIDTH,
+            height: BAR_HEIGHT,
+            transform: `scale(${scale})`,
+            transformOrigin: 'center center',
+            position: 'relative',
+            flexShrink: 0,
+          }}
+        >
+          <div
+            className={compact ? '' : 'ipl25-anim-sweep-in'}
+            style={{
+              width: '100%',
+              height: '100%',
+              position: 'relative',
+              background:
+                'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 49%, #FFEC3D 53.5%, #5A540E 56.2%, #000000 57.5%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)',
+              overflow: 'hidden',
+              boxShadow: '0 8px 28px rgba(0, 0, 0, 0.5)',
+              fontFamily: SP_FONT_DISPLAY,
+              fontSynthesis: 'none',
+              WebkitFontSmoothing: 'antialiased',
+              MozOsxFontSmoothing: 'grayscale',
+              WebkitTextStroke: '0px transparent',
+              textShadow: 'none',
+            }}
+          >
+            {/* Subtle glossy top & bottom bevel edges */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 2,
+                background:
+                  'linear-gradient(90deg, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.22) 55%, rgba(0,0,0,0.4) 60%, rgba(255,255,255,0.28) 70%, rgba(255,255,255,0.35) 100%)',
+                zIndex: 6,
+                pointerEvents: 'none',
+              }}
+            />
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: 3,
+                background:
+                  'linear-gradient(90deg, rgba(160,130,0,0.5) 0%, rgba(160,130,0,0.35) 54%, rgba(0,0,0,0.75) 59%, rgba(0,10,90,0.7) 70%, rgba(0,10,90,0.7) 100%)',
+                zIndex: 6,
+                pointerEvents: 'none',
+              }}
+            />
+
+            {/* Main Horizontal Content Row */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 4,
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+              }}
+            >
+              {/* ZONE 0: Far-Left Circular Logo + White Dotted Radial Halo */}
+              <div
+                style={{
+                  position: 'relative',
+                  width: 176,
+                  height: '100%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <Ipl25DottedHalo tone="yellow" />
+                <Ipl25FirstInnTeamLogo
+                  logoUrl={batTeamLogo}
+                  code={cleanBatCode}
+                  tone="yellow"
+                  showTeamLogo={showTeamLogo}
+                />
+              </div>
+
+              {/* ZONE 1: Team Name + Big Blue Score + Stacked Overs + Rotating Subtitle */}
+              <div
+                style={{
+                  width: 472,
+                  height: '100%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  paddingLeft: 10,
+                  paddingRight: 20,
+                  gap: 4,
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    height: 60,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontFamily: SP_FONT_DISPLAY,
+                      fontWeight: 700,
+                      fontSize: 32,
+                      lineHeight: 1,
+                      color: '#0A0A0A',
+                      letterSpacing: '0.015em',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      flex: 1,
+                      textAlign: 'right',
+                      paddingRight: 6,
+                    }}
+                  >
+                    {cleanBatName}
+                  </span>
+
+                  <div
+                    className="tabular-nums"
+                    style={{
+                      fontFamily: SP_FONT_DISPLAY,
+                      fontWeight: 700,
+                      fontSize: 58,
+                      lineHeight: 0.94,
+                      color: '#0D20E0',
+                      letterSpacing: '-0.01em',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'baseline',
+                    }}
+                  >
+                    <RollingScoreText value={`${runs}-${wickets}`} />
+                  </div>
+
+                  <div
+                    className="tabular-nums"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      lineHeight: 1.02,
+                      minWidth: 58,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 700,
+                        fontSize: 30,
+                        color: '#0A0A0A',
+                      }}
+                    >
+                      {oversText || '0.0'}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 19,
+                        color: '#141414',
+                      }}
+                    >
+                      {`(${displayMaxOvers})`}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Rotating Bottom-Left Subtitle */}
+                <div
+                  style={{
+                    height: 30,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    key={`${isInitialZeroState ? 'pre' : 'live'}-${subIdx}`}
+                    className="ipl25-anim-need-text tabular-nums"
+                    style={{
+                      fontFamily: SP_FONT_DISPLAY,
+                      fontWeight: 600,
+                      fontSize: 21,
+                      lineHeight: 1.1,
+                      color: '#0A0A0A',
+                      letterSpacing: '0.01em',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {firstInnSubtitleSlides[subIdx % firstInnSubtitleSlides.length]}
+                  </div>
+                </div>
+              </div>
+
+              {/* Vertical Dark Divider #1 */}
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 2,
+                  height: 82,
+                  background: 'rgba(10, 10, 10, 0.85)',
+                  flexShrink: 0,
+                }}
+              />
+
+              {/* ZONE 2: Two Batters with Cricket Bat Striker Icon */}
+              <div
+                style={{
+                  width: 446,
+                  height: '100%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  paddingLeft: 18,
+                  paddingRight: 22,
+                  gap: 8,
+                }}
+              >
+                {[
+                  {
+                    name: batter1Name,
+                    r: batter1Runs,
+                    b: batter1Balls,
+                    active: strikerIndex === 1,
+                    dimmed: batter1Dimmed,
+                  },
+                  {
+                    name: batter2Name,
+                    r: batter2Runs,
+                    b: batter2Balls,
+                    active: strikerIndex === 2,
+                    dimmed: batter2Dimmed,
+                  },
+                ].map((bat, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      height: 38,
+                      opacity: bat.dimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                    }}
+                  >
+                    <div style={{ width: 30, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                      {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
+                    </div>
+                    <span
+                      style={{
+                        flex: 1,
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 30,
+                        lineHeight: 1,
+                        color: '#0A0A0A',
+                        letterSpacing: '0.015em',
+                        textTransform: 'uppercase',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        paddingRight: 12,
+                      }}
+                    >
+                      {bat.name || (idx === 0 ? 'BATTER 1' : 'BATTER 2')}
+                    </span>
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        justifyContent: 'flex-end',
+                        gap: 10,
+                        minWidth: 92,
+                        flexShrink: 0,
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontFamily: SP_FONT_DISPLAY,
+                          fontWeight: 700,
+                          fontSize: 38,
+                          lineHeight: 1,
+                          color: '#0A0A0A',
+                        }}
+                      >
+                        {bat.r}
+                      </span>
+                      <span
+                        style={{
+                          fontFamily: SP_FONT_DISPLAY,
+                          fontWeight: 600,
+                          fontSize: 25,
+                          lineHeight: 1,
+                          color: '#141414',
+                          minWidth: 26,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {bat.b}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Vertical Dark Divider #2 */}
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 2,
+                  height: 82,
+                  background: 'rgba(10, 10, 10, 0.85)',
+                  flexShrink: 0,
+                }}
+              />
+
+              {/* ZONE 3: Center Pure-Black Rotating Stat Box (Inning 1st -> Projected -> CRR) */}
+              <div
+                style={{
+                  width: 192,
+                  height: '100%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingLeft: 10,
+                  paddingRight: 10,
+                }}
+              >
+                {patiBanner ? (
+                  <>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_CONDENSED,
+                        fontWeight: 600,
+                        fontSize: 16,
+                        lineHeight: 1.05,
+                        color: '#FFE838',
+                        letterSpacing: '0.08em',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {patiBanner.badge}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 21,
+                        lineHeight: 1.08,
+                        color: '#FFFFFF',
+                        textTransform: 'uppercase',
+                        textAlign: 'center',
+                        marginTop: 2,
+                        maxWidth: 172,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {patiBanner.headline}
+                    </span>
+                  </>
+                ) : (
+                  <div
+                    key={centerStatIdx}
+                    className="ipl25-anim-need-stat tabular-nums"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 4,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: activeCenterSlide.labelSize,
+                        lineHeight: 1.05,
+                        color: '#FFFFFF',
+                        letterSpacing: activeCenterSlide.label === 'CRR' ? '0.03em' : '0.01em',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {activeCenterSlide.label}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 700,
+                        fontSize: activeCenterSlide.valSize,
+                        lineHeight: 1.02,
+                        color: '#FFFFFF',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {activeCenterSlide.value}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Vertical White Divider #3 */}
+              <div
+                aria-hidden="true"
+                style={{
+                  width: 2,
+                  height: 82,
+                  background: 'rgba(255, 255, 255, 0.9)',
+                  flexShrink: 0,
+                }}
+              />
+
+              {/* ZONE 4: Bowler + Toss (before 1st ball) OR 6 Crisp White Square Ball Boxes */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  gap: 6,
+                  paddingLeft: 20,
+                  paddingRight: 18,
+                }}
+              >
+                {/* Bowler Header Row */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    opacity: overCompletedDimmed ? 0.42 : 1,
+                    transition: 'opacity 220ms ease',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      minWidth: 0,
+                      flex: 1,
+                    }}
+                  >
+                    <Ipl25CricketBallIcon />
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 700,
+                        fontSize: 31,
+                        lineHeight: 1,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.02em',
+                        textTransform: 'uppercase',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {bowlerName || 'BOWLER'}
+                    </span>
+                  </div>
+
+                  <div
+                    className="tabular-nums"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 10,
+                      flexShrink: 0,
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 700,
+                        fontSize: 35,
+                        lineHeight: 0.96,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {firstInnBowlerFigs}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 23,
+                        lineHeight: 0.96,
+                        color: 'rgba(255,255,255,0.95)',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {firstInnBowlerOvers}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Bottom Row: Toss info before 1st ball, 6 white square ball boxes during over, blank when new bowler 0.0 */}
+                {showTossInsteadOfBalls ? (
+                  <div
+                    className="ipl25-anim-need-text"
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      lineHeight: 1.08,
+                      textAlign: 'center',
+                      minHeight: 46,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 23,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.015em',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {`Toss : ${displayTossWinner}`}
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: SP_FONT_DISPLAY,
+                        fontWeight: 600,
+                        fontSize: 22,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.015em',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {displayTossDecision}
+                    </span>
+                  </div>
+                ) : balls.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      opacity: overCompletedDimmed ? 0.42 : 1,
+                      transition: 'opacity 220ms ease',
+                      minHeight: 44,
+                    }}
+                  >
+                    {visibleBallSlots.map((ball, idx) => {
+                      if (!ball) {
+                        return (
+                          <div
+                            key={`empty-f1-${idx}`}
+                            style={{
+                              width: 44,
+                              height: 42,
+                              borderRadius: 3,
+                              background: '#FFFFFF',
+                              border: '1.5px solid rgba(8, 18, 90, 0.25)',
+                              flexShrink: 0,
+                            }}
+                          />
+                        );
+                      }
+
+                      const rawLabel = String(ball.label || '').trim();
+                      const upper = rawLabel.toUpperCase();
+                      const isDot = upper === '0' || upper === '•' || upper === '.';
+                      const isWicket = Boolean(ball.isWicket) || upper === 'W' || upper === 'OUT';
+                      const isFour = Boolean(ball.isBoundary4) || upper === '4';
+                      const isSix = Boolean(ball.isBoundary6) || upper === '6';
+                      const isExtra =
+                        Boolean(ball.isExtra) ||
+                        upper.includes('WD') ||
+                        upper.includes('NB');
+
+                      let boxBg = '#FFFFFF';
+                      let boxBorder = '1.5px solid rgba(8, 18, 90, 0.35)';
+                      let boxText = '#0A0A0A';
+                      let displayText = isExtra ? rawLabel.toLowerCase() : upper;
+
+                      if (isWicket) {
+                        boxBg = '#0A0A0A';
+                        boxBorder = '1.5px solid rgba(255, 255, 255, 0.45)';
+                        boxText = '#FFFFFF';
+                        displayText = 'W';
+                      } else if (isSix) {
+                        boxBg = '#2B7FFF';
+                        boxBorder = '1.5px solid #0B3E9E';
+                        boxText = '#0A0A0A';
+                        displayText = '6';
+                      } else if (isFour) {
+                        boxBg = '#0EA5E9';
+                        boxBorder = '1.5px solid #0369A1';
+                        boxText = '#FFFFFF';
+                        displayText = '4';
+                      }
+
+                      return (
+                        <div
+                          key={ball.id || `${rawLabel}-${idx}`}
+                          className="sep-anim-ball-pop tabular-nums"
+                          style={{
+                            width: 44,
+                            height: 42,
+                            borderRadius: 3,
+                            background: boxBg,
+                            border: boxBorder,
+                            color: boxText,
+                            fontFamily: SP_FONT_DISPLAY,
+                            fontWeight: 700,
+                            fontSize:
+                              displayText.length >= 3
+                                ? 16
+                                : displayText.length === 2
+                                  ? 20
+                                  : isWicket
+                                    ? 24
+                                    : 26,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            lineHeight: 1,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {isDot ? (
+                            <span
+                              style={{
+                                width: 10,
+                                height: 10,
+                                borderRadius: '50%',
+                                background: '#596170',
+                                display: 'block',
+                              }}
+                            />
+                          ) : (
+                            displayText
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ minHeight: 44 }} />
+                )}
+              </div>
+
+              {/* ZONE 5: Far-Right Circular Logo + White/Blue Dotted Radial Halo */}
+              <div
+                style={{
+                  position: 'relative',
+                  width: 176,
+                  height: '100%',
+                  flexShrink: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                }}
+              >
+                <Ipl25DottedHalo tone="blue" />
+                <Ipl25FirstInnTeamLogo
+                  logoUrl={bowlTeamLogo}
+                  code={cleanBowlCode}
+                  tone="blue"
+                  showTeamLogo={showTeamLogo}
+                />
+              </div>
+            </div>
+
+            {eventOverlayNode}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1104,132 +2239,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             </div>
           </div>
 
-          {/* ICONIC IPL 25 VIDEO EVENT OVERLAY:
-              Scrolling semi-transparent repeated watermark wings + pure black feathered center + glowing white letter-stretched headline
-              (Exact match to FREE HIT 00:19–00:23 and WICKET 00:26–00:30 in uploaded video!) */}
-          {eventSpec && (
-            <div
-              key={eventAnimKey}
-              className="ipl25-anim-event-overlay"
-              style={{
-                position: 'absolute',
-                inset: 0,
-                zIndex: 30,
-                background: '#000000',
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              {/* Left Colored Wing with Scrolling Repeated Watermark */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: 0,
-                  width: '36%',
-                  background: `linear-gradient(90deg, ${eventSpec.wingColor} 0%, ${eventSpec.wingColor} 78%, ${eventSpec.wingHighlight} 100%)`,
-                  overflow: 'hidden',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <div
-                  className="ipl25-anim-marquee-left"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 44,
-                    whiteSpace: 'nowrap',
-                    fontFamily: SP_FONT_DISPLAY,
-                    fontWeight: 600,
-                    fontSize: 96,
-                    lineHeight: 1,
-                    letterSpacing: '0.02em',
-                    color: eventSpec.watermarkColor,
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <span key={i}>{eventSpec.headline}</span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Right Colored Wing with Mirrored Scrolling Repeated Watermark */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  right: 0,
-                  width: '36%',
-                  background: `linear-gradient(270deg, ${eventSpec.wingColor} 0%, ${eventSpec.wingColor} 78%, ${eventSpec.wingHighlight} 100%)`,
-                  overflow: 'hidden',
-                  display: 'flex',
-                  alignItems: 'center',
-                }}
-              >
-                <div
-                  className="ipl25-anim-marquee-right"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 44,
-                    whiteSpace: 'nowrap',
-                    fontFamily: SP_FONT_DISPLAY,
-                    fontWeight: 600,
-                    fontSize: 96,
-                    lineHeight: 1,
-                    letterSpacing: '0.02em',
-                    color: eventSpec.watermarkColor,
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <span key={i}>{eventSpec.headline}</span>
-                  ))}
-                </div>
-              </div>
-
-              {/* Feathered Pure Black Center Band */}
-              <div
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  bottom: 0,
-                  left: '26%',
-                  right: '26%',
-                  background:
-                    'linear-gradient(90deg, rgba(0,0,0,0) 0%, #000000 18%, #000000 82%, rgba(0,0,0,0) 100%)',
-                  pointerEvents: 'none',
-                }}
-              />
-
-              {/* Glowing Pure White Center Letter-Stretched Headline */}
-              <span
-                className="ipl25-anim-center-glow"
-                style={{
-                  position: 'relative',
-                  zIndex: 5,
-                  fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 600,
-                  fontSize: eventSpec.headline.length > 7 ? 56 : 64,
-                  lineHeight: 1,
-                  color: '#FFFFFF',
-                  textTransform: 'uppercase',
-                  whiteSpace: 'nowrap',
-                  textShadow:
-                    '0 0 22px rgba(255, 255, 255, 0.78), 0 0 42px rgba(255, 255, 255, 0.38)',
-                }}
-              >
-                {eventSpec.headline}
-              </span>
-            </div>
-          )}
+          {eventOverlayNode}
         </div>
       </div>
     </div>
