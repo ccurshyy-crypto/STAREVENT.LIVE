@@ -2421,7 +2421,7 @@ async function handleApiRequest(
   }
 
   if (path === '/api/tournaments/unlock/redeem' && method === 'POST') {
-    const customer = await resolveWorkerCustomer(request, env);
+    const customer = await resolveWorkerQuotaCustomer(request, env);
     if (!customer) {
       return jsonResponse(
         { ok: false, error: 'Please sign in again to redeem a Tournament Unlock Code.' },

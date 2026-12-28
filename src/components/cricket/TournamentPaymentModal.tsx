@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   QrCode,
@@ -26,6 +27,10 @@ import {
   TOURNAMENT_MIN_DAYS,
   TOURNAMENT_TICKET_PRICE_INR,
 } from '../../lib/tournamentQuota';
+import {
+  normalizeUnlockCodeInput,
+  redeemCustomerTournamentCode,
+} from '../../lib/tournamentUnlock';
 
 const DAY_OPTIONS = Array.from(
   { length: TOURNAMENT_MAX_DAYS - TOURNAMENT_MIN_DAYS + 1 },
@@ -104,6 +109,9 @@ export function TournamentPaymentModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [paidResult, setPaidResult] = useState<VerifiedTournamentPaymentResult | null>(null);
+  const [showCodeBox, setShowCodeBox] = useState(false);
+  const [unlockCode, setUnlockCode] = useState('');
+  const [redeemingCode, setRedeemingCode] = useState(false);
 
   const settledRef = useRef(false);
 
@@ -119,6 +127,9 @@ export function TournamentPaymentModal({
     setErrorMsg(null);
     setInfoMsg(null);
     setPaidResult(null);
+    setShowCodeBox(false);
+    setUnlockCode('');
+    setRedeemingCode(false);
   }, [open, initialTicketsCount]);
 
   // Countdown timer for active Razorpay QR code
@@ -210,7 +221,8 @@ export function TournamentPaymentModal({
     status === 'generating_qr' ||
     status === 'checkout_loading' ||
     status === 'checkout_open' ||
-    status === 'verifying';
+    status === 'verifying' ||
+    redeemingCode;
   const qrExpired = activeQr ? qrRemainingSec <= 0 : false;
 
   const heading =
@@ -356,6 +368,55 @@ export function TournamentPaymentModal({
     });
   };
 
+  const handleRedeemUnlockCode = async () => {
+    const cleanCode = normalizeUnlockCodeInput(unlockCode);
+    if (!cleanCode) {
+      setErrorMsg('Please enter a valid Tournament Unlock Code.');
+      return;
+    }
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setRedeemingCode(true);
+    try {
+      const authHeaders = await getPaymentAuthHeaders();
+      const res = await redeemCustomerTournamentCode(cleanCode, authHeaders);
+      if (!res.ok || !res.pass) {
+        setErrorMsg(res.error || 'Invalid or expired Tournament Unlock Code.');
+        return;
+      }
+      const pass = res.pass;
+      const validDays = clampTournamentDays(pass.duration_days || safeDays, 1);
+      const createdAt = pass.redeemed_at || new Date().toISOString();
+      const createdMs = Date.parse(createdAt) || Date.now();
+      const expiresAt =
+        pass.expires_at || new Date(createdMs + validDays * MS_PER_DAY).toISOString();
+      const verified: VerifiedRazorpayTournamentPayment = {
+        balanceTickets: validDays,
+        orderId: `CODE_${pass.code}`,
+        razorpayOrderId: pass.code,
+        paymentMethod: 'razorpay',
+        paymentId: `CODE_${pass.code}`,
+        utr: null,
+        validDays,
+        amountPaid: 0,
+        createdAt,
+        expiresAt,
+        status: 'active',
+      };
+      settledRef.current = true;
+      emitTournamentQuotaRefresh();
+      setPaidResult(verified);
+      setStatus('idle');
+      onPaymentVerified?.(verified.balanceTickets, verified);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not redeem unlock code. Please retry.'
+      );
+    } finally {
+      setRedeemingCode(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto"
@@ -407,39 +468,57 @@ export function TournamentPaymentModal({
               <div className="w-14 h-14 mx-auto rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 className="w-8 h-8" aria-hidden="true" />
               </div>
-              <div className="space-y-1">
-                <h3 className="font-display font-bold text-lg text-slate-900">
-                  {mode === 'renew'
-                    ? 'Tournament Renewed & Unlocked!'
-                    : mode === 'create'
-                      ? 'Tournament Created & Active!'
-                      : 'Tournament Days Unlocked!'}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-600">
-                  Paid <strong className="font-mono">₹{paidResult.amountPaid}</strong> for{' '}
-                  <strong>
-                    {paidResult.validDays} {paidResult.validDays === 1 ? 'Day' : 'Days'}
-                  </strong>
-                  . Active until{' '}
-                  <strong>{formatPaymentDateTimeLong(paidResult.expiresAt)}</strong> — expires
-                  automatically after that.
-                </p>
-              </div>
+              {(() => {
+                const isCodeUnlock = paidResult.orderId.startsWith('CODE_');
+                return (
+                  <>
+                    <div className="space-y-1">
+                      <h3 className="font-display font-bold text-lg text-slate-900">
+                        {mode === 'renew'
+                          ? 'Tournament Renewed & Unlocked!'
+                          : mode === 'create'
+                            ? 'Tournament Created & Active!'
+                            : 'Tournament Days Unlocked!'}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600">
+                        {isCodeUnlock ? (
+                          <>
+                            Unlock code <strong className="font-mono">{paidResult.razorpayOrderId}</strong>{' '}
+                            applied for{' '}
+                          </>
+                        ) : (
+                          <>
+                            Paid <strong className="font-mono">₹{paidResult.amountPaid}</strong> for{' '}
+                          </>
+                        )}
+                        <strong>
+                          {paidResult.validDays} {paidResult.validDays === 1 ? 'Day' : 'Days'}
+                        </strong>
+                        . Active until{' '}
+                        <strong>{formatPaymentDateTimeLong(paidResult.expiresAt)}</strong> — expires
+                        automatically after that.
+                      </p>
+                    </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
-                <div>
-                  <p className="text-slate-500">Razorpay Payment ID</p>
-                  <p className="font-mono font-bold text-slate-900 truncate mt-0.5">
-                    {paidResult.paymentId}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-slate-500">Order ID</p>
-                  <p className="font-mono font-bold text-slate-900 truncate mt-0.5">
-                    {paidResult.orderId}
-                  </p>
-                </div>
-              </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs">
+                      <div>
+                        <p className="text-slate-500">
+                          {isCodeUnlock ? 'Unlock Code' : 'Razorpay Payment ID'}
+                        </p>
+                        <p className="font-mono font-bold text-slate-900 truncate mt-0.5">
+                          {isCodeUnlock ? paidResult.razorpayOrderId : paidResult.paymentId}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500">Order ID</p>
+                        <p className="font-mono font-bold text-slate-900 truncate mt-0.5">
+                          {paidResult.orderId}
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
 
               <button
                 type="button"
@@ -632,22 +711,87 @@ export function TournamentPaymentModal({
                     )}
                   </button>
 
-                  {(showCheckoutFallback || status === 'checkout_loading' || status === 'verifying') && (
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
+                    {(showCheckoutFallback || status === 'checkout_loading' || status === 'verifying') && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleRazorpayCheckoutFallback()}
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[4px] bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
+                      >
+                        <CreditCard className="w-4 h-4" aria-hidden="true" />
+                        <span>
+                          {status === 'verifying'
+                            ? 'VERIFYING PAYMENT...'
+                            : status === 'checkout_loading'
+                              ? 'OPENING RAZORPAY...'
+                              : 'PAY VIA RAZORPAY CHECKOUT'}
+                        </span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => void handleRazorpayCheckoutFallback()}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-[4px] bg-[#0284C7] hover:bg-[#0369A1] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
+                      onClick={() => {
+                        setErrorMsg(null);
+                        setInfoMsg(null);
+                        setShowCodeBox((prev) => !prev);
+                      }}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[4px] bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer"
                     >
-                      <CreditCard className="w-4 h-4" aria-hidden="true" />
-                      <span>
-                        {status === 'verifying'
-                          ? 'VERIFYING PAYMENT...'
-                          : status === 'checkout_loading'
-                            ? 'OPENING RAZORPAY...'
-                            : 'PAY VIA RAZORPAY CHECKOUT'}
-                      </span>
+                      <KeyRound className="w-4 h-4" aria-hidden="true" />
+                      <span>{showCodeBox ? 'HIDE CODE BOX' : 'UNLOCK WITH CODE'}</span>
                     </button>
+                  </div>
+
+                  {showCodeBox && (
+                    <div className="w-full max-w-md rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 space-y-2.5">
+                      <label
+                        htmlFor="tournament-unlock-code-input"
+                        className="block text-[11px] font-bold uppercase tracking-wider text-amber-900 text-left"
+                      >
+                        Enter Tournament Unlock Code
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="tournament-unlock-code-input"
+                          type="text"
+                          value={unlockCode}
+                          disabled={redeemingCode}
+                          onChange={(e) => setUnlockCode(normalizeUnlockCodeInput(e.target.value))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              void handleRedeemUnlockCode();
+                            }
+                          }}
+                          placeholder="e.g. STAR-XXXX-XXXX"
+                          className="flex-1 px-3 py-2 rounded-lg bg-white border border-amber-300 focus:border-[#0D9488] focus:outline-none text-xs font-mono font-bold uppercase tracking-wider text-slate-900"
+                        />
+                        <button
+                          type="button"
+                          disabled={redeemingCode || !unlockCode.trim()}
+                          onClick={() => void handleRedeemUnlockCode()}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0D9488] hover:bg-[#0F766E] disabled:opacity-55 text-white text-xs font-extrabold uppercase tracking-wider whitespace-nowrap cursor-pointer"
+                        >
+                          {redeemingCode ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              <span>Checking...</span>
+                            </>
+                          ) : (
+                            <>
+                              <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Apply &amp; Unlock</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-amber-800/90 text-left">
+                        Admin se mila hua Tournament Unlock Code dalein — turant unlock ho jayega.
+                      </p>
+                    </div>
                   )}
 
                   <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 text-center">
