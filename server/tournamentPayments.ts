@@ -12,7 +12,7 @@ import {
   sanitizeUpiUtr,
 } from './cashfreePayments.ts';
 
-export const TOURNAMENT_TICKET_PRICE_INR = 1;
+export const TOURNAMENT_TICKET_PRICE_INR = 99;
 export const MIN_TOURNAMENT_TICKETS = 1;
 export const MAX_TOURNAMENT_TICKETS = 30;
 export const MIN_TOURNAMENT_DAYS = 1;

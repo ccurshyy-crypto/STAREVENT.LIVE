@@ -35,7 +35,7 @@ export function hasStarPulseThemeAccess(userId: string | null | undefined): bool
 }
 
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
-export const CARBON_RED_PRICE_PER_DAY_INR = 99;
+export const CARBON_RED_PRICE_PER_DAY_INR = 0;
 export const CARBON_RED_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
   'STAREVENTLIVE2652',
@@ -48,11 +48,7 @@ export function hasCarbonRedEarlyAccess(userId: string | null | undefined): bool
 
 export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<UnlockItemId, number>>>>
-> = {
-  BROTHERSPORT221: {
-    'lightning-pro': 49,
-  },
-};
+> = {};
 
 export function getCustomThemeFixedPriceInr(
   userId: string | null | undefined,
@@ -79,26 +75,26 @@ export interface ThemeDurationOption {
   amountInr: number;
 }
 
-export const THEME_PRICE_PER_DAY_INR = 1;
+export const THEME_PRICE_PER_DAY_INR = 0;
 
 export const CARBON_RED_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
   {
     days: 1,
     shortTitle: '1 Day (24 Hours)',
-    label: '1 Day (24 Hours) - ₹99',
-    amountInr: 1 * CARBON_RED_PRICE_PER_DAY_INR,
+    label: '1 Day (24 Hours) - Free',
+    amountInr: 0,
   },
   {
     days: 3,
     shortTitle: '3 Days (72 Hours)',
-    label: '3 Days (72 Hours) - ₹297',
-    amountInr: 3 * CARBON_RED_PRICE_PER_DAY_INR,
+    label: '3 Days (72 Hours) - Free',
+    amountInr: 0,
   },
   {
     days: 7,
     shortTitle: '7 Days',
-    label: '7 Days - ₹693',
-    amountInr: 7 * CARBON_RED_PRICE_PER_DAY_INR,
+    label: '7 Days - Free',
+    amountInr: 0,
   },
 ] as const;
 
@@ -106,20 +102,20 @@ export const THEME_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
   {
     days: 1,
     shortTitle: '1 Day (24 Hours)',
-    label: '1 Day (24 Hours) - ₹1',
-    amountInr: 1,
+    label: '1 Day (24 Hours) - Free',
+    amountInr: 0,
   },
   {
     days: 3,
     shortTitle: '3 Days (72 Hours)',
-    label: '3 Days (72 Hours) - ₹3',
-    amountInr: 3,
+    label: '3 Days (72 Hours) - Free',
+    amountInr: 0,
   },
   {
     days: 7,
     shortTitle: '7 Days',
-    label: '7 Days - ₹7',
-    amountInr: 7,
+    label: '7 Days - Free',
+    amountInr: 0,
   },
 ] as const;
 

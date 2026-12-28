@@ -896,11 +896,11 @@ export function MatchListView({
   };
 
   const handleTossNextClick = () => {
-    if (draftCreatedMatchId) {
-      // Save any last-second toss change before proceeding
-      commitCreateOrUpdateMatch(true);
+    if (!draftCreatedMatchId) {
+      setFormError('Please press CREATE button first to save the toss, then press NEXT.');
       return;
     }
+    // Save any last-second toss change before proceeding
     commitCreateOrUpdateMatch(true);
   };
 
@@ -990,7 +990,7 @@ export function MatchListView({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-xs transition-colors cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Renew Tournament (₹1/Day)</span>
+            <span>Renew Tournament (₹99/Day)</span>
           </button>
         </div>
       )}
@@ -1040,7 +1040,7 @@ export function MatchListView({
               ? computeFinalMatchResultText(m, state.teams)
               : '';
             const bottomBannerText = isTourExpired
-              ? 'Tournament Expired — Renew (₹1/Day)'
+              ? 'Tournament Expired — Renew (₹99/Day)'
               : isCompleted
                 ? finalResultText || 'Match Completed'
                 : 'Match is going on';
@@ -1384,8 +1384,15 @@ export function MatchListView({
 
                   <button
                     type="button"
+                    disabled={!draftCreatedMatchId}
+                    aria-disabled={!draftCreatedMatchId}
+                    title={
+                      !draftCreatedMatchId
+                        ? 'Press CREATE first to unlock NEXT'
+                        : 'Proceed to Scoring Dashboard'
+                    }
                     onClick={handleTossNextClick}
-                    className="inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-[4px] bg-white hover:bg-[#FFF3E0] text-[#EA580C] border-2 border-[#FF8C00] font-display font-bold text-sm uppercase tracking-wider shadow-sm transition-colors"
+                    className="inline-flex items-center justify-center gap-2.5 px-6 py-2.5 rounded-[4px] bg-white hover:bg-[#FFF3E0] disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white text-[#EA580C] border-2 border-[#FF8C00] font-display font-bold text-sm uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
                   >
                     <span>NEXT</span>
                     <SendHorizontal className="w-4 h-4 fill-current" aria-hidden="true" />

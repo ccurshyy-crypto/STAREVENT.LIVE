@@ -32,10 +32,10 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
     indexLabel: '01',
     name: 'Carbon Red Pro Theme',
     editionLabel: {
-      en: '₹1 / Day · Glossy Carbon Black & Crimson Red',
-      mr: 'फक्त ₹1 / दिवस · ग्लॉसी कार्बन ब्लॅक व क्रिमसन रेड',
-      hi: 'सिर्फ ₹1 / दिन · ग्लॉसी कार्बन ब्लैक और क्रिमसन रेड',
-      gu: 'ફક્ત ₹1 / દિવસ · ગ્લોસી કાર્બન બ્લેક અને ક્રિમસન રેડ',
+      en: '100% Free Edition · Glossy Carbon Black & Crimson Red',
+      mr: '100% मोफत · ग्लॉसी कार्बन ब्लॅक व क्रिमसन रेड',
+      hi: '100% फ्री · ग्लॉसी कार्बन ब्लैक और क्रिमसन रेड',
+      gu: '100% ફ્રી · ગ્લોસી કાર્બન બ્લેક અને ક્રિમસન રેડ',
     },
     imagePath: '/assets/aistudio/AUCTION__20261130_170055_0000_5c0fd920.png',
     imageAlt:
@@ -223,12 +223,12 @@ export function NewThemesShowcaseSection({
 
   const kickerText =
     lang === 'mr'
-      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99/दिवस व LIGHTNING मोफत'
+      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED व LIGHTNING 100% मोफत'
       : lang === 'hi'
-        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED ₹99/दिन और LIGHTNING फ्री'
+        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED और LIGHTNING 100% फ्री'
         : lang === 'gu'
-          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · CARBON RED ₹99/દિવસ અને LIGHTNING ફ્રી'
-          : 'NEW BROADCAST THEMES · CARBON RED PRO ₹99/DAY & LIGHTNING FREE';
+          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · CARBON RED અને LIGHTNING 100% ફ્રી'
+          : 'NEW BROADCAST THEMES · CARBON RED PRO & LIGHTNING 100% FREE';
 
   const headingText =
     lang === 'mr'
@@ -330,7 +330,7 @@ export function NewThemesShowcaseSection({
                     </h3>
                   </div>
                   <span className="font-mono text-[11px] font-extrabold text-white/95 whitespace-nowrap shrink-0">
-                    {theme.id === 'carbon-red-pro' ? '₹99 / DAY · HD 16:9' : 'FREE · HD 16:9'}
+                    FREE · HD 16:9
                   </span>
                 </div>
 

@@ -71,7 +71,7 @@ import {
 import { TournamentRowCountdownBadge } from './TournamentCountdownBadge';
 import { MultiDateCalendarModal } from './MultiDateCalendarModal';
 
-const HOSTING_PRICE_PER_DAY_INR = 1;
+const HOSTING_PRICE_PER_DAY_INR = 99;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const VALIDITY_DAY_OPTIONS = Array.from(
   { length: TOURNAMENT_MAX_DAYS - TOURNAMENT_MIN_DAYS + 1 },
@@ -240,7 +240,7 @@ export function TournamentManagerView({
 
   const openEditTournament = (t: Tournament) => {
     if (isTournamentExpired(t)) {
-      onToast('This tournament has expired. Click "Renew Tournament (₹1/Day)" to extend validity and unlock editing.');
+      onToast('This tournament has expired. Click "Renew Tournament (₹99/Day)" to extend validity and unlock editing.');
       return;
     }
     setEditingId(t.id);
@@ -875,7 +875,7 @@ export function TournamentManagerView({
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#EA580C] hover:bg-[#C2410C] text-white text-[11px] font-extrabold uppercase tracking-wider shadow-xs"
                         >
                           <RefreshCw className="w-3 h-3" aria-hidden="true" />
-                          <span>Renew Tournament (₹1/Day)</span>
+                          <span>Renew Tournament (₹99/Day)</span>
                         </button>
                       </div>
                     )}
@@ -1082,7 +1082,7 @@ export function TournamentManagerView({
                                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-extrabold bg-[#EA580C] hover:bg-[#C2410C] text-white shadow-xs whitespace-nowrap"
                                 >
                                   <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                                  <span>Renew Tournament (₹1/Day)</span>
+                                  <span>Renew Tournament (₹99/Day)</span>
                                 </button>
                               ) : (
                                 <>

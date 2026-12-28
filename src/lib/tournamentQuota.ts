@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useOverlayAccess } from '../context/OverlayAccessContext';
 import { toSafeErrorMessage, toSafeTimestampMs } from './safeRender';
 
-export const TOURNAMENT_TICKET_PRICE_INR = 1;
+export const TOURNAMENT_TICKET_PRICE_INR = 99;
 export const TOURNAMENT_MIN_DAYS = 1;
 export const TOURNAMENT_MAX_DAYS = 30;
 export const TOURNAMENT_VALIDITY_PRESETS = [1, 2, 3, 7, 15, 30] as const;

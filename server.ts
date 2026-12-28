@@ -6292,10 +6292,10 @@ export function createApiApp(): express.Express {
   });
 
   // =========================================================================
-  // 8. TOURNAMENT QUOTA ONLINE PAYMENT (₹1 ONLY PER TOURNAMENT TICKET)
+  // 8. TOURNAMENT QUOTA ONLINE PAYMENT (₹99 PER DAY)
   //    - Supports Direct Owner UPI QR (with unique 12-digit UTR instant quota unlock)
   //      and Razorpay HMAC-SHA256 verified checkout when env keys are configured.
-  //    - Price is strictly fixed on the server (₹1/ticket) — never client-controlled.
+  //    - Price is strictly fixed on the server (₹99/day) — never client-controlled.
   //    - Resilient across Vercel serverless cold starts & optional env/DB configs.
   // =========================================================================
   app.get('/api/tournaments/quota/status', async (req, res) => {
@@ -6359,7 +6359,7 @@ export function createApiApp(): express.Express {
         res.status(401).json({
           ok: false,
           code: 'AUTH_REQUIRED',
-          error: 'Session expired or not signed in. Please sign in again to generate the ₹1 UPI QR.',
+          error: 'Session expired or not signed in. Please sign in again to generate the ₹99 UPI QR.',
         });
         return;
       }

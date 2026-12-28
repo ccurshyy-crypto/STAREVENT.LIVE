@@ -21,7 +21,7 @@ export function TournamentValiditySelector({
   selectedDays,
   onChange,
   title = 'Select Tournament Validity',
-  subtitle = '₹1 per day · Valid from 1 to 30 days',
+  subtitle = '₹99 per day · Valid from 1 to 30 days',
   compact = false,
   darkSurface = false,
   disabled = false,

@@ -375,23 +375,23 @@ export function AdminPaymentsPanel({ adminToken, onLockAdmin }: AdminPaymentsPan
         </div>
       )}
 
-      {/* Pending ₹1 Tournament Quota Payments */}
+      {/* Pending ₹99 Tournament Quota Payments */}
       <div className="rounded-2xl border border-emerald-400/35 bg-emerald-950/20 p-4 sm:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <QrCode className="w-4 h-4 text-emerald-300" aria-hidden="true" />
             <h4 className="font-display font-bold text-sm text-white">
-              Tournament Quota Payments — ₹1 Only ({pendingTournamentOrders.length} Pending)
+              Tournament Quota Payments — ₹99/Day ({pendingTournamentOrders.length} Pending)
             </h4>
           </div>
           <span className="text-[11px] text-emerald-200/80">
-            Approve after verifying ₹1/ticket UPI receipt on {ownerUpiId}
+            Approve after verifying ₹99/day UPI receipt on {ownerUpiId}
           </span>
         </div>
 
         {pendingTournamentOrders.length === 0 ? (
           <p className="text-xs text-zinc-400 py-1">
-            No pending ₹1 tournament ticket payments right now ({tournamentOrders.length} total
+            No pending ₹99/day tournament payments right now ({tournamentOrders.length} total
             orders).
           </p>
         ) : (

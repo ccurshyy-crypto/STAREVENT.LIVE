@@ -50,7 +50,7 @@ export const ScoringTournamentCountdown = memo(function ScoringTournamentCountdo
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white text-[#C2410C] hover:bg-orange-50 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide shadow-xs transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" aria-hidden="true" />
-          <span>{countdown.isExpired ? 'Renew ₹1/Day' : 'Extend'}</span>
+          <span>{countdown.isExpired ? 'Renew ₹99/Day' : 'Extend'}</span>
         </button>
       )}
     </>
@@ -85,7 +85,7 @@ export const MatchListTournamentCountdown = memo(function MatchListTournamentCou
     <button
       type="button"
       onClick={() => onSelectRenew(tournament.id)}
-      title="Click to extend tournament validity (₹1/Day)"
+      title="Click to extend tournament validity (₹99/Day)"
       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold tabular-nums border transition-colors cursor-pointer ${
         countdown.urgency === 'critical'
           ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'

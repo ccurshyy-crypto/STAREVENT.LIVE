@@ -11,7 +11,6 @@ import {
   History,
   Lock,
   Palette,
-  QrCode,
   RotateCcw,
   Save,
   Settings,
@@ -48,14 +47,9 @@ import {
 } from './UserAccountBillingView';
 
 import {
-  CARBON_RED_DURATION_OPTIONS,
-  CARBON_RED_PRICE_PER_DAY_INR,
-  formatThemeRemainingTime,
-  getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
   hasStarPulseThemeAccess,
-  type ThemeUnlockDays,
   type ThemeUnlockRecord,
   type UnlockItemId,
   type UserUnlockedThemesMap,
@@ -134,7 +128,6 @@ export function SidebarToolsViews({
 
   // ===== THEME UNLOCK STATE =====
   const [carbonQrOpen, setCarbonQrOpen] = useState(false);
-  const [carbonDays, setCarbonDays] = useState<ThemeUnlockDays>(1);
   const [lightningQrOpen, setLightningQrOpen] = useState(false);
 
   const activeTournamentId =
@@ -949,19 +942,8 @@ export function SidebarToolsViews({
       hasCarbonRedEarlyAccess(themeUnlockUserId) ||
       hasCarbonRedEarlyAccess(roomUserId) ||
       hasCarbonRedEarlyAccess(state.uid);
-    const carbonCustomPrice = hasCarbonEarlyAccess
-      ? null
-      : (getCustomThemeFixedPriceInr(themeUnlockUserId, 'carbon-red-pro') ??
-          getCustomThemeFixedPriceInr(roomUserId, 'carbon-red-pro') ??
-          getCustomThemeFixedPriceInr(state.uid, 'carbon-red-pro'));
-    const lightningCustomPrice =
-      getCustomThemeFixedPriceInr(themeUnlockUserId, 'lightning-pro') ??
-      getCustomThemeFixedPriceInr(roomUserId, 'lightning-pro') ??
-      getCustomThemeFixedPriceInr(state.uid, 'lightning-pro');
-    const isCarbonRedUnlocked =
-      hasCarbonEarlyAccess || (isThemeUnlocked ? isThemeUnlocked('carbon-red-pro') : false);
-    const isLightningUnlocked =
-      lightningCustomPrice === null || (isThemeUnlocked ? isThemeUnlocked('lightning-pro') : false);
+    const isCarbonRedUnlocked = true;
+    const isLightningUnlocked = true;
     const carbonRedEntry = getThemeUnlockEntry ? getThemeUnlockEntry('carbon-red-pro') : null;
     const lightningEntry = getThemeUnlockEntry ? getThemeUnlockEntry('lightning-pro') : null;
     const resolvedThemeUserId = themeUnlockUserId || roomUserId || state.uid;
@@ -973,7 +955,6 @@ export function SidebarToolsViews({
       hasStarPulseThemeAccess(themeUnlockUserId) ||
       hasStarPulseThemeAccess(roomUserId) ||
       hasStarPulseThemeAccess(state.uid);
-    const hasAnyCustomPricing = carbonCustomPrice !== null || lightningCustomPrice !== null;
     const effectiveActiveThemeId: OverlayThemeId =
       (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
       (state.user.userTheme === 'ispl-pro' && !hasIsplAccess) ||
@@ -1002,16 +983,6 @@ export function SidebarToolsViews({
       refreshThemeUnlocks ?? (async () => ({}) as UserUnlockedThemesMap);
 
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
-      if (themeId === 'carbon-red-pro' && !isCarbonRedUnlocked) {
-        setCarbonQrOpen(true);
-        onToast(`Unlock Carbon Red Pro for ₹${CARBON_RED_PRICE_PER_DAY_INR}/day to apply it live.`);
-        return;
-      }
-      if (themeId === 'lightning-pro' && !isLightningUnlocked) {
-        setLightningQrOpen(true);
-        onToast(`Unlock Lightning Premier for ₹${lightningCustomPrice} to apply it live.`);
-        return;
-      }
       if (themeId === 'ispl-pro' && !hasIsplAccess) {
         onToast('ISPL Theme is Coming Soon (Early Access only).');
         return;
@@ -1070,53 +1041,14 @@ export function SidebarToolsViews({
                   Scoreboard Themes
                 </h2>
                 <p className="text-xs text-white/85 mt-1">
-                  {hasCarbonEarlyAccess ? (
-                    <>
-                      <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
-                      <span className="text-emerald-400 font-bold">
-                        {lightningCustomPrice !== null
-                          ? `₹${lightningCustomPrice}`
-                          : hasIsplAccess
-                            ? 'Free Early Access'
-                            : '100% Free & Unlocked'}
-                      </span>
-                      .{' '}
-                      <span className="text-sky-300 font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-emerald-400 font-bold">Free Early Access</span>.{' '}
-                      <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
-                      <span className="text-sky-300 font-bold">
-                        {hasIsplAccess ? 'Free Early Access' : 'Coming Soon'}
-                      </span>
-                      .
-                    </>
-                  ) : hasAnyCustomPricing ? (
-                    <>
-                      <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-[#FBBF24] font-bold">
-                        ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day
-                      </span>
-                      .{' '}
-                      <span className="text-sky-300 font-bold">Lightning Premier Theme</span> is{' '}
-                      <span className="text-emerald-400 font-bold">
-                        {lightningCustomPrice !== null ? `₹${lightningCustomPrice}` : 'Free'}
-                      </span>
-                      .{' '}
-                      <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
-                      <span className="text-sky-300 font-bold">
-                        {hasIsplAccess ? 'Early Access (Unlocked)' : 'Coming Soon'}
-                      </span>
-                      .
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> is{' '}
-                      <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
-                      <span className="text-[#FBBF24] font-bold">Carbon Red Pro Theme (Black)</span> is{' '}
-                      <span className="text-[#FBBF24] font-bold">₹{CARBON_RED_PRICE_PER_DAY_INR} / Day</span> — instant auto-unlock via UPI / Razorpay.{' '}
-                      <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
-                      <span className="text-sky-300 font-bold">Coming Soon</span>.
-                    </>
-                  )}
+                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> &amp;{' '}
+                  <span className="text-emerald-400 font-bold">Carbon Red Pro Theme</span> are{' '}
+                  <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
+                  <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
+                  <span className="text-sky-300 font-bold">
+                    {hasIsplAccess ? 'Free Early Access' : 'Coming Soon'}
+                  </span>
+                  {hasCarbonEarlyAccess && !hasIsplAccess ? '' : ''}.
                 </p>
               </div>
             </div>
@@ -1397,25 +1329,6 @@ export function SidebarToolsViews({
                 >
                   <div className="flex flex-wrap items-center justify-end gap-3">
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isCarbonRedPro && !hasCarbonEarlyAccess && carbonCustomPrice === null && (
-                        <div className="flex items-center gap-1 bg-[#09090D] p-1 rounded-lg border border-red-900/50">
-                          {CARBON_RED_DURATION_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.days}
-                              type="button"
-                              onClick={() => setCarbonDays(opt.days)}
-                              className={`px-2.5 py-1.5 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                                carbonDays === opt.days
-                                  ? 'bg-[#F59E0B] text-slate-950'
-                                  : 'text-white/80 hover:text-white hover:bg-white/10'
-                              }`}
-                            >
-                              {opt.days}D · ₹{opt.amountInr}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
                       {isStarPulsePro && !hasStarPulseAccess ? (
                         <button
                           type="button"
@@ -1434,37 +1347,8 @@ export function SidebarToolsViews({
                           <Lock className="w-4 h-4" aria-hidden="true" />
                           <span>Coming Soon</span>
                         </button>
-                      ) : isCarbonRedPro && isLocked ? (
-                        <button
-                          type="button"
-                          onClick={() => setCarbonQrOpen(true)}
-                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.35)] cursor-pointer"
-                        >
-                          <QrCode className="w-4 h-4" aria-hidden="true" />
-                          <span>
-                            Unlock · ₹{carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
-                          </span>
-                        </button>
-                      ) : isLightningPro && isLocked && lightningCustomPrice !== null ? (
-                        <button
-                          type="button"
-                          onClick={() => setLightningQrOpen(true)}
-                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#F59E0B] via-[#FBBF24] to-[#F59E0B] hover:from-[#FBBF24] hover:to-[#FDE047] text-slate-950 shadow-[0_6px_20px_rgba(245,158,11,0.35)] cursor-pointer"
-                        >
-                          <QrCode className="w-4 h-4" aria-hidden="true" />
-                          <span>Unlock · ₹{lightningCustomPrice}</span>
-                        </button>
                       ) : (
                         <>
-                          {isCarbonRedPro && !hasCarbonEarlyAccess && carbonCustomPrice === null && (
-                            <button
-                              type="button"
-                              onClick={() => setCarbonQrOpen(true)}
-                              className="px-3 py-2.5 rounded-lg text-xs font-bold bg-[#1B1B24] hover:bg-[#2A2A38] border border-amber-400/40 text-amber-300 transition-colors cursor-pointer"
-                            >
-                              Extend · ₹{carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => applyThemeNow(theme.id, theme.name)}
@@ -1507,9 +1391,9 @@ export function SidebarToolsViews({
           userId={resolvedThemeUserId}
           themeId="carbon-red-pro"
           themeName="Carbon Red Pro Theme"
-          days={carbonDays}
-          fixedAmountInr={carbonDays * CARBON_RED_PRICE_PER_DAY_INR}
-          lifetime={false}
+          days={1}
+          fixedAmountInr={0}
+          lifetime={true}
           currentUnlockEntry={carbonRedEntry}
           refreshUnlocks={safeRefreshUnlocks}
           onClose={() => setCarbonQrOpen(false)}
@@ -1542,8 +1426,8 @@ export function SidebarToolsViews({
           themeId="lightning-pro"
           themeName="Lightning Premier Theme"
           days={1}
-          fixedAmountInr={lightningCustomPrice ?? undefined}
-          lifetime={lightningCustomPrice !== null}
+          fixedAmountInr={0}
+          lifetime={true}
           currentUnlockEntry={lightningEntry}
           refreshUnlocks={safeRefreshUnlocks}
           onClose={() => setLightningQrOpen(false)}

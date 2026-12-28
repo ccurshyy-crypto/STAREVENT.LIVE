@@ -2230,7 +2230,7 @@ export function ScoringDashboardView({
                 {getTournamentExpiryDate(tournament) || tournament.endDate
                   ? ` (${formatSingleDateHuman(getTournamentExpiryDate(tournament) || tournament.endDate)})`
                   : ''}
-                . Renew validity at ₹1/day to immediately unlock live scoring and broadcast updates.
+                . Renew validity at ₹99/day to immediately unlock live scoring and broadcast updates.
               </p>
             </div>
           </div>
@@ -2241,7 +2241,7 @@ export function ScoringDashboardView({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-300 hover:bg-amber-200 text-slate-950 text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Renew Tournament (₹1/Day)</span>
+              <span>Renew Tournament (₹99/Day)</span>
             </button>
             {onNavigateToMatches && (
               <button
