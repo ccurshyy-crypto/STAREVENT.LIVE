@@ -6290,3 +6290,152 @@ main:has(.scoring-dashboard-light) {
   );
   animation: aucSysTvGlowPulse 6.5s ease-in-out infinite;
 }
+
+/* Video-Matched Live Auction Broadcast Motion Graphics */
+@keyframes aucSysCardWipe {
+  0% {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aucSysPriceSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-105%, 0, 0);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(6px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes aucSysBadgeFlip {
+  0% {
+    transform: perspective(700px) rotateY(-82deg) scale(0.92);
+    filter: brightness(1.35);
+  }
+  60% {
+    transform: perspective(700px) rotateY(10deg) scale(1.06);
+    filter: brightness(1.18);
+  }
+  100% {
+    transform: perspective(700px) rotateY(0deg) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes aucSysRolePop {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes aucSysSoldCrestStamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.8) rotate(-14deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.92) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes aucSysTeamsVerticalScroll {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, -50%, 0);
+  }
+}
+
+@keyframes aucSysSoldTickerHorizontal {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes aucSysBidderGlow {
+  0%, 100% {
+    box-shadow: inset 0 0 0 2px #facc15, 0 0 14px rgba(250, 204, 21, 0.35);
+  }
+  50% {
+    box-shadow: inset 0 0 0 3px #fde047, 0 0 28px rgba(250, 204, 21, 0.72);
+  }
+}
+
+.auc-sys-card-wipe {
+  animation: aucSysCardWipe 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.auc-sys-card-wipe-delay {
+  animation: aucSysCardWipe 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
+}
+
+.auc-sys-price-slide {
+  animation: aucSysPriceSlideIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.22s both;
+}
+
+.auc-sys-badge-flip {
+  animation: aucSysBadgeFlip 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auc-sys-role-pop {
+  animation: aucSysRolePop 0.42s cubic-bezier(0.16, 1, 0.3, 1) 0.18s both;
+}
+
+.auc-sys-sold-crest {
+  animation: aucSysSoldCrestStamp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auc-sys-teams-marquee {
+  animation-name: aucSysTeamsVerticalScroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.auc-sys-sold-ticker-track {
+  animation-name: aucSysSoldTickerHorizontal;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.auc-sys-bidder-active {
+  animation: aucSysBidderGlow 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auc-sys-teams-marquee,
+  .auc-sys-sold-ticker-track,
+  .auc-sys-sheen,
+  .auc-sys-tv-glow,
+  .auc-sys-bidder-active {
+    animation: none;
+  }
+}

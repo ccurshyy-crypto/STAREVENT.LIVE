@@ -11,6 +11,11 @@ import {
   computeAuctionStats,
   formatPoints,
 } from '../../lib/auctionPointsEngine';
+import {
+  AuctionPlayerLowerThird,
+  AuctionSoldPlayersTicker,
+  AuctionTeamsAutoScrollTable,
+} from './AuctionLiveBroadcastWidgets';
 
 interface AuctionBroadcastStageProps {
   state: AuctionRoomState;
@@ -181,7 +186,7 @@ export function AuctionBroadcastStage({
               </div>
             </div>
 
-            {showSponsor && (state.tournament.sponsorLogo || state.tournament.sponsorName) && (
+            {screen !== 'live' && showSponsor && (state.tournament.sponsorLogo || state.tournament.sponsorName) && (
               <div className="flex items-center gap-3 px-5 py-2 rounded-xl bg-[#090506]/92 border border-[#f59e0b]/45 shadow-[0_10px_28px_rgba(0,0,0,0.65)]">
                 <div className="text-right">
                   <div className="text-[11px] font-bold tracking-[0.22em] text-[#fbbf24] uppercase">
@@ -203,141 +208,71 @@ export function AuctionBroadcastStage({
           </div>
         )}
 
-        {/* ==================== 1. MAIN AUCTION OVERLAY ==================== */}
-        {screen === 'live' && activePlayer && (
-          <div className="absolute inset-x-12 bottom-10 z-10 auc-sys-enter-bottom">
-            <div className="relative flex items-stretch rounded-2xl overflow-hidden border-2 border-[#f59e0b]/85 shadow-[0_24px_80px_rgba(0,0,0,0.9)] bg-gradient-to-r from-[#070405] via-[#1c070b] to-[#0a0506]">
-              {/* Animated gold top edge sheen */}
-              <div className="auc-sys-sheen pointer-events-none" />
-
-              {/* Left Player Cutout Frame */}
-              <div className="relative w-[330px] h-[300px] shrink-0 bg-gradient-to-b from-[#2b0c12] to-[#090406] border-r-2 border-[#f59e0b]/60 overflow-hidden">
-                <img
-                  src={activePlayer.photo || DEFAULT_PLAYER_SILHOUETTE}
-                  alt={activePlayer.name}
-                  className="w-full h-full object-cover object-top auc-sys-photo-rise"
-                />
-                <div className="absolute top-3 left-3 px-3 py-1 rounded bg-[#dc2626] border border-[#fde047] text-white font-black text-[18px] tracking-widest">
-                  #{activePlayer.number || '01'}
-                </div>
-                <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black via-black/80 to-transparent px-4 py-2 text-[14px] font-black tracking-[0.2em] text-[#fde047] uppercase text-center">
-                  {activePlayer.category || 'CRICKETER'}
-                </div>
-              </div>
-
-              {/* Center Player Details & Base Points */}
-              <div className="flex-1 flex flex-col justify-between px-9 py-6">
-                <div>
-                  <div className="flex items-center gap-3 mb-1">
-                    <span className="px-3 py-0.5 rounded bg-red-600/90 text-[14px] font-black tracking-[0.24em] text-white uppercase">
-                      LIVE AUCTION
-                    </span>
-                    <span className="text-[15px] font-bold tracking-[0.18em] text-[#fbbf24] uppercase">
-                      {state.tournament.auctionId}
-                    </span>
-                  </div>
-                  <h1 className="text-[64px] font-black text-white uppercase tracking-tight leading-[1.02] drop-shadow-[0_4px_18px_rgba(0,0,0,0.85)] truncate">
-                    {activePlayer.name}
-                  </h1>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-[22px] font-bold text-amber-100/90 uppercase">
-                    <span>{activePlayer.stats || 'FEATURED PLAYER'}</span>
-                    {activePlayer.city && <span className="text-red-400">• {activePlayer.city}</span>}
-                    {activePlayer.age && <span className="text-amber-300">• AGE {activePlayer.age}</span>}
-                  </div>
-                </div>
-
-                {/* Base Points & Bid Stats Strip */}
-                <div className="flex items-center gap-8 pt-4 border-t border-[#f59e0b]/30">
-                  <div>
-                    <div className="text-[14px] font-black tracking-[0.22em] text-[#fbbf24] uppercase">
-                      BASE POINTS
-                    </div>
-                    <div className="text-[38px] font-black text-white tabular-nums leading-none mt-1">
-                      {formatPoints(activePlayer.customBasePoints)}
-                    </div>
-                  </div>
-                  <div className="h-12 w-px bg-[#f59e0b]/35" />
-                  <div>
-                    <div className="text-[14px] font-black tracking-[0.22em] text-red-400 uppercase">
-                      BID INCREMENT
-                    </div>
-                    <div className="text-[38px] font-black text-amber-200 tabular-nums leading-none mt-1">
-                      +{formatPoints(state.bid.customIncrement)}
-                    </div>
-                  </div>
-                  {highestBidderTeam && (
-                    <>
-                      <div className="h-12 w-px bg-[#f59e0b]/35" />
-                      <div className="flex items-center gap-3">
-                        {showLiveTeamLogo && (
-                          <img
-                            src={highestBidderTeam.logo || DEFAULT_TEAM_CREST}
-                            alt={highestBidderTeam.name}
-                            className="w-16 h-16 rounded-xl object-contain bg-black/70 border-2 border-[#facc15] p-1"
-                          />
-                        )}
-                        <div>
-                          <div className="text-[13px] font-black tracking-[0.2em] text-[#facc15] uppercase">
-                            {isPlayerSold ? 'SOLD TO' : 'HIGHEST BIDDER'}
-                          </div>
-                          <div className="text-[32px] font-black text-white uppercase leading-tight truncate max-w-[340px]">
-                            {highestBidderTeam.name}
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Right Current Bid Mega Counter */}
-              <div
-                key={`bid-${bidPulseKey}`}
-                className="relative w-[430px] shrink-0 flex flex-col items-center justify-center px-8 py-6 bg-gradient-to-br from-[#7f1d1d] via-[#b91c1c] to-[#450a0a] border-l-4 border-[#facc15] auc-sys-bid-pop"
-              >
-                {bidDeltaBadge !== null && (
-                  <div className="auc-sys-delta-float absolute -top-9 right-8 px-4 py-1 rounded-full bg-[#facc15] text-black font-black text-[26px] shadow-[0_6px_24px_rgba(250,204,21,0.7)]">
-                    +{formatPoints(bidDeltaBadge)} PTS
-                  </div>
-                )}
-                <div className="text-[19px] font-black tracking-[0.28em] text-[#fde047] uppercase">
-                  {isPlayerSold ? 'SOLD POINTS' : 'CURRENT BID'}
-                </div>
-                <div className="mt-2 text-[94px] font-black text-white tabular-nums leading-none drop-shadow-[0_6px_20px_rgba(0,0,0,0.8)]">
-                  {formatPoints(currentBidDisplay)}
-                </div>
-                <div className="mt-2 text-[22px] font-black tracking-[0.28em] text-amber-200 uppercase">
-                  POINTS
-                </div>
-              </div>
-
-              {/* Mini stamp overlay if SOLD/UNSOLD triggered on live view */}
-              {isPlayerSold && (
-                <div
-                  key={`sold-stamp-${soldCelebrationKey}`}
-                  className="auc-sys-stamp-slam absolute inset-0 bg-black/55 flex items-center justify-center z-30 pointer-events-none"
-                >
-                  <div className="px-16 py-5 rounded-2xl border-4 border-[#facc15] bg-gradient-to-r from-[#991b1b] via-[#dc2626] to-[#991b1b] shadow-[0_0_90px_rgba(250,204,21,0.75)] -rotate-3">
-                    <div className="text-[88px] font-black tracking-[0.22em] text-[#fde047] leading-none">
-                      SOLD!
-                    </div>
-                  </div>
-                </div>
-              )}
-              {isPlayerUnsold && (
-                <div
-                  key={`unsold-stamp-${soldCelebrationKey}`}
-                  className="auc-sys-stamp-slam absolute inset-0 bg-black/65 flex items-center justify-center z-30 pointer-events-none"
-                >
-                  <div className="px-16 py-5 rounded-2xl border-4 border-red-500 bg-black/95 shadow-[0_0_80px_rgba(220,38,38,0.65)] rotate-3">
-                    <div className="text-[82px] font-black tracking-[0.22em] text-red-500 leading-none">
-                      UNSOLD
-                    </div>
-                  </div>
-                </div>
-              )}
+        {/* ==================== 1. MAIN AUCTION OVERLAY (VIDEO-MATCHED CHOREOGRAPHY) ==================== */}
+        {screen === 'live' && (
+          <>
+            {/* Top-right auto-scrolling TEAMS | BALANCE | PLAYERS leaderboard */}
+            <div className="auc-sys-enter-top absolute top-8 right-12 z-20 pointer-events-none">
+              <AuctionTeamsAutoScrollTable
+                teamMetrics={teamMetrics}
+                activeBidderTeamId={state.bid.highestBidderTeamId || activePlayer?.soldToTeamId || null}
+                showTeamLogo={showLiveTeamLogo}
+                maxVisibleRows={5}
+              />
             </div>
-          </div>
+
+            {/* Subtle confetti burst on live screen when player is SOLD */}
+            {isPlayerSold && (
+              <div
+                key={`live-confetti-${soldCelebrationKey}`}
+                className="absolute inset-0 pointer-events-none overflow-hidden z-10"
+              >
+                {CONFETTI_PIECES.map((c) => (
+                  <span
+                    key={c.id}
+                    className="auc-sys-confetti absolute -top-8 rounded-sm"
+                    style={{
+                      left: c.left,
+                      width: c.size,
+                      height: c.size,
+                      background: c.color,
+                      animationDelay: c.delay,
+                      animationDuration: c.duration,
+                      transform: `rotate(${c.rotate})`,
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Bottom-left slanted player entrance card with flip badge & team crest stamp */}
+            {activePlayer && (
+              <div className="absolute left-12 bottom-[74px] z-20 pointer-events-none">
+                <AuctionPlayerLowerThird
+                  player={activePlayer}
+                  currentBidDisplay={currentBidDisplay}
+                  bidStarted={Boolean(state.bid.bidStarted)}
+                  isSold={isPlayerSold}
+                  isUnsold={isPlayerUnsold}
+                  winningTeam={highestBidderTeam}
+                  bidPulseKey={bidPulseKey}
+                  bidDeltaBadge={bidDeltaBadge}
+                  soldCelebrationKey={soldCelebrationKey}
+                  showTeamLogo={showLiveTeamLogo}
+                />
+              </div>
+            )}
+
+            {/* Bottom full-width infinite SOLD PLAYERS marquee ticker */}
+            <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none">
+              <AuctionSoldPlayersTicker
+                players={state.players}
+                teams={state.teams}
+                tournamentName={state.tournament.name}
+                showTeamLogo={showLiveTeamLogo}
+              />
+            </div>
+          </>
         )}
 
         {/* ==================== 2. PLAYER INTRODUCTION ==================== */}

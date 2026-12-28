@@ -11,6 +11,10 @@ import {
   computeAuctionStats,
   formatPoints,
 } from '../../lib/auctionPointsEngine';
+import {
+  AuctionSoldPlayersTicker,
+  AuctionTeamsAutoScrollTable,
+} from './AuctionLiveBroadcastWidgets';
 
 interface AuctionTvStageProps {
   state: AuctionRoomState;
@@ -273,37 +277,52 @@ export function AuctionTvStage({ state, screen }: AuctionTvStageProps) {
 
           {/* PLAYER INTRO */}
           {resolvedScreen === 'player' && activePlayer && (
-            <div className="flex-1 flex items-center gap-16 auc-sys-enter-bottom">
-              <div className="relative w-[620px] h-[780px] rounded-[40px] overflow-hidden border-[6px] border-[#facc15] bg-black shadow-[0_30px_100px_rgba(0,0,0,0.9)] shrink-0">
+            <div
+              key={`tv-player-${activePlayer.id}`}
+              className="flex-1 flex items-center gap-10 auc-sys-enter-bottom"
+            >
+              <div className="relative w-[490px] h-[690px] rounded-[36px] overflow-hidden border-[5px] border-[#facc15] bg-black shadow-[0_30px_100px_rgba(0,0,0,0.9)] shrink-0">
                 <img
                   src={activePlayer.photo || DEFAULT_PLAYER_SILHOUETTE}
                   alt={activePlayer.name}
                   className="w-full h-full object-cover object-top auc-sys-photo-rise"
                 />
-                <div className="absolute top-8 left-8 px-6 py-2 rounded-2xl bg-[#dc2626] border-2 border-[#fde047] text-[40px] font-black text-white">
+                <div className="absolute top-6 left-6 px-5 py-2 rounded-2xl bg-[#dc2626] border-2 border-[#fde047] text-[34px] font-black text-white">
                   #{activePlayer.number || '01'}
                 </div>
               </div>
-              <div className="flex-1">
-                <div className="inline-block px-7 py-2 rounded-xl bg-red-600 text-[24px] font-black tracking-[0.3em] text-white uppercase mb-6">
+              <div className="flex-1 min-w-0">
+                <div className="auc-sys-role-pop inline-block px-6 py-1.5 rounded-xl bg-red-600 text-[22px] font-black tracking-[0.28em] text-white uppercase mb-5">
                   CURRENT PLAYER
                 </div>
-                <h1 className="text-[112px] font-black text-white uppercase leading-[0.98] tracking-tight">
-                  {activePlayer.name}
-                </h1>
-                <div className="mt-5 text-[44px] font-black text-[#facc15] uppercase tracking-wider">
+                <div className="auc-sys-card-wipe">
+                  <h1 className="text-[78px] font-black text-white uppercase leading-[1.02] tracking-tight break-words">
+                    {activePlayer.name}
+                  </h1>
+                </div>
+                <div className="mt-4 text-[34px] font-black text-[#facc15] uppercase tracking-wider">
                   {activePlayer.category} {activePlayer.city ? `• ${activePlayer.city}` : ''}
                 </div>
-                <div className="mt-8 p-8 rounded-3xl bg-black/55 border-2 border-[#f59e0b]/40 text-[34px] font-bold text-amber-100 uppercase">
+                <div className="mt-6 p-6 rounded-3xl bg-black/55 border-2 border-[#f59e0b]/40 text-[28px] font-bold text-amber-100 uppercase">
                   {activePlayer.stats || 'READY FOR LIVE BIDDING'}
                 </div>
-                <div className="mt-10 inline-flex items-baseline gap-6 px-12 py-6 rounded-3xl bg-gradient-to-r from-[#7f1d1d] via-[#b91c1c] to-[#7f1d1d] border-4 border-[#facc15]">
-                  <span className="text-[26px] font-black tracking-[0.26em] text-[#fde047] uppercase">
+                <div className="auc-sys-badge-flip mt-8 inline-flex items-baseline gap-5 px-10 py-5 rounded-3xl bg-gradient-to-r from-[#7f1d1d] via-[#b91c1c] to-[#7f1d1d] border-4 border-[#facc15]">
+                  <span className="text-[22px] font-black tracking-[0.24em] text-[#fde047] uppercase">
                     BASE POINTS
                   </span>
-                  <span className="text-[92px] font-black text-white tabular-nums leading-none">
+                  <span className="text-[78px] font-black text-white tabular-nums leading-none">
                     {formatPoints(activePlayer.customBasePoints)}
                   </span>
+                </div>
+              </div>
+              <div className="w-[578px] shrink-0 flex items-center justify-end">
+                <div className="origin-right scale-[0.85]">
+                  <AuctionTeamsAutoScrollTable
+                    teamMetrics={teamMetrics}
+                    activeBidderTeamId={state.bid.highestBidderTeamId || activePlayer.soldToTeamId || null}
+                    showTeamLogo={showLogo}
+                    maxVisibleRows={6}
+                  />
                 </div>
               </div>
             </div>
@@ -311,65 +330,82 @@ export function AuctionTvStage({ state, screen }: AuctionTvStageProps) {
 
           {/* LIVE BIDDING SCREEN */}
           {resolvedScreen === 'live-bid' && activePlayer && (
-            <div className="flex-1 flex items-center gap-12 auc-sys-enter-bottom">
-              <div className="relative w-[540px] h-[740px] rounded-[36px] overflow-hidden border-[5px] border-[#facc15] bg-black shrink-0 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
+            <div
+              key={`tv-livebid-${activePlayer.id}`}
+              className="flex-1 flex items-center gap-8 auc-sys-enter-bottom"
+            >
+              <div className="relative w-[420px] h-[710px] rounded-[32px] overflow-hidden border-[5px] border-[#facc15] bg-black shrink-0 shadow-[0_24px_80px_rgba(0,0,0,0.85)]">
                 <img
                   src={activePlayer.photo || DEFAULT_PLAYER_SILHOUETTE}
                   alt={activePlayer.name}
-                  className="w-full h-full object-cover object-top"
+                  className="w-full h-full object-cover object-top auc-sys-photo-rise"
                 />
-                <div className="absolute bottom-0 inset-x-0 p-6 bg-gradient-to-t from-black via-black/85 to-transparent">
-                  <div className="text-[22px] font-black tracking-[0.2em] text-[#fde047] uppercase">
+                <div className="absolute bottom-0 inset-x-0 p-5 bg-gradient-to-t from-black via-black/90 to-transparent">
+                  <div className="text-[20px] font-black tracking-[0.2em] text-[#fde047] uppercase">
                     #{activePlayer.number} • {activePlayer.category}
                   </div>
-                  <div className="text-[46px] font-black text-white uppercase leading-tight truncate">
+                  <div className="text-[38px] font-black text-white uppercase leading-tight truncate">
                     {activePlayer.name}
                   </div>
                 </div>
               </div>
 
-              <div className="flex-1 flex flex-col justify-between h-[740px]">
+              <div className="flex-1 min-w-0 flex flex-col justify-between h-[710px]">
                 <div
                   key={`tvbid-${bidPopKey}`}
-                  className="rounded-[36px] p-12 bg-gradient-to-br from-[#991b1b] via-[#dc2626] to-[#450a0a] border-[6px] border-[#facc15] text-center shadow-[0_0_90px_rgba(220,38,38,0.45)] auc-sys-bid-pop"
+                  className="rounded-[34px] p-10 bg-gradient-to-br from-[#991b1b] via-[#dc2626] to-[#450a0a] border-[6px] border-[#facc15] text-center shadow-[0_0_90px_rgba(220,38,38,0.45)] auc-sys-bid-pop"
                 >
-                  <div className="text-[32px] font-black tracking-[0.34em] text-[#fde047] uppercase">
+                  <div className="text-[28px] font-black tracking-[0.3em] text-[#fde047] uppercase">
                     CURRENT BID
                   </div>
-                  <div className="text-[184px] font-black text-white tabular-nums leading-[0.95] mt-2 drop-shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
+                  <div className="text-[148px] font-black text-white tabular-nums leading-[0.95] mt-2 drop-shadow-[0_10px_28px_rgba(0,0,0,0.75)]">
                     {formatPoints(currentBid)}
                   </div>
-                  <div className="text-[34px] font-black tracking-[0.3em] text-amber-200 uppercase mt-2">
+                  <div className="text-[30px] font-black tracking-[0.28em] text-amber-200 uppercase mt-2">
                     POINTS
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-6">
-                  <div className="rounded-3xl p-8 bg-black/70 border-2 border-[#f59e0b]/60 flex items-center gap-6">
+                <div className="grid grid-cols-1 gap-4">
+                  <div className="rounded-3xl px-7 py-6 bg-black/75 border-2 border-[#f59e0b]/60 flex items-center gap-5">
                     {highestTeam && showLogo && (
                       <img
                         src={highestTeam.logo || DEFAULT_TEAM_CREST}
                         alt={highestTeam.name}
-                        className="w-28 h-28 rounded-2xl object-contain bg-black border-2 border-[#facc15] p-2 shrink-0"
+                        className="w-24 h-24 rounded-2xl object-contain bg-black border-2 border-[#facc15] p-1.5 shrink-0"
                       />
                     )}
-                    <div className="min-w-0">
-                      <div className="text-[18px] font-black tracking-[0.24em] text-[#facc15] uppercase">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[17px] font-black tracking-[0.24em] text-[#facc15] uppercase">
                         HIGHEST BIDDER
                       </div>
-                      <div className="text-[46px] font-black text-white uppercase leading-tight truncate mt-1">
+                      <div className="text-[40px] font-black text-white uppercase leading-tight truncate mt-1">
                         {highestTeam ? highestTeam.name : 'OPENING BID'}
                       </div>
                     </div>
                   </div>
-                  <div className="rounded-3xl p-8 bg-black/70 border-2 border-red-500/50 flex flex-col justify-center">
-                    <div className="text-[18px] font-black tracking-[0.24em] text-red-400 uppercase">
-                      BASE POINTS / INCREMENT
-                    </div>
-                    <div className="text-[46px] font-black text-white tabular-nums mt-1">
-                      {formatPoints(activePlayer.customBasePoints)} <span className="text-[#fde047] text-[34px]">/ +{formatPoints(state.bid.customIncrement)}</span>
-                    </div>
+                  <div className="rounded-3xl px-7 py-5 bg-black/75 border-2 border-red-500/50 flex items-center justify-between">
+                    <span className="text-[18px] font-black tracking-[0.22em] text-red-400 uppercase">
+                      BASE / INCREMENT
+                    </span>
+                    <span className="text-[36px] font-black text-white tabular-nums">
+                      {formatPoints(activePlayer.customBasePoints)}{' '}
+                      <span className="text-[#fde047] text-[28px]">
+                        / +{formatPoints(state.bid.customIncrement)}
+                      </span>
+                    </span>
                   </div>
+                </div>
+              </div>
+
+              <div className="w-[578px] shrink-0 flex items-center justify-end">
+                <div className="origin-right scale-[0.85]">
+                  <AuctionTeamsAutoScrollTable
+                    teamMetrics={teamMetrics}
+                    activeBidderTeamId={state.bid.highestBidderTeamId || activePlayer.soldToTeamId || null}
+                    showTeamLogo={showLogo}
+                    maxVisibleRows={6}
+                  />
                 </div>
               </div>
             </div>
@@ -649,13 +685,16 @@ export function AuctionTvStage({ state, screen }: AuctionTvStageProps) {
           )}
         </main>
 
-        {/* Bottom Venue Ticker */}
-        <footer className="absolute bottom-0 inset-x-0 h-[68px] bg-gradient-to-r from-[#7f1d1d] via-[#b91c1c] to-[#7f1d1d] border-t-2 border-[#facc15] flex items-center px-14 justify-between text-[22px] font-black tracking-[0.18em] text-white uppercase z-20">
-          <span>STAR EVENT LIVE • {state.tournament.venue}</span>
-          <span className="text-[#fde047]">
-            SOLD: {stats.soldCount} &nbsp;|&nbsp; UNSOLD: {stats.unsoldCount} &nbsp;|&nbsp; TOTAL USED: {formatPoints(stats.totalUsedPoints)} POINTS
-          </span>
-        </footer>
+        {/* Bottom Scrolling SOLD PLAYERS Marquee Ticker */}
+        <div className="absolute bottom-0 inset-x-0 z-20">
+          <AuctionSoldPlayersTicker
+            players={state.players}
+            teams={state.teams}
+            tournamentName={state.tournament.name}
+            showTeamLogo={showLogo}
+            heightClassName="h-[68px]"
+          />
+        </div>
       </div>
     </div>
   );
