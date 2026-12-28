@@ -1176,6 +1176,13 @@ export function SidebarToolsViews({
                         <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                         {themeUnlockLoading && (isCarbonRedPro || isLightningPro) ? 'Checking...' : 'Locked'}
                       </span>
+                    ) : (isStarPulsePro && hasStarPulseAccess) ||
+                      (isIsplPro && hasIsplAccess) ||
+                      (isCarbonRedPro && hasCarbonEarlyAccess) ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#fde047]">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
+                        Early Access
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
                         <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />

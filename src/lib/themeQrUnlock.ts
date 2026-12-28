@@ -12,6 +12,7 @@ export const AUCTION_UNLOCK_PRICE_INR = 3500;
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
   'STAREVENTLIVE2652',
+  'SAHYADRIEVENTLIVE',
 ]);
 
 export const ISPL_THEME_ID = 'ispl-pro' as const;
@@ -28,6 +29,7 @@ export function hasIsplThemeAccess(userId: string | null | undefined): boolean {
 export const STAR_PULSE_THEME_ID = 'star-pulse-pro' as const;
 export const STAR_PULSE_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'STAREVENTLIVE2652',
+  'SAHYADRIEVENTLIVE',
 ]);
 
 export function hasStarPulseThemeAccess(userId: string | null | undefined): boolean {
