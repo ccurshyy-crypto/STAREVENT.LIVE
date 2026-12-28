@@ -4,6 +4,7 @@ import {
   createInitialCricketSuiteState,
   ensureMatchInningsIntegrity,
   isTournamentExpired,
+  isTournamentUpcoming,
   reconcileMatchCompletion,
 } from '../data/cricketSampleData';
 import {
@@ -943,22 +944,29 @@ function reconcileActiveTournamentList(
   const resolvedActiveId = activeTour?.id || '';
 
   const reconciled = tournaments.map((t) => {
+    const isDateOrExplicitExpired = isTournamentExpired(t, now);
+    const isPending = !isDateOrExplicitExpired && isTournamentUpcoming(t, now);
     if (resolvedActiveId && t.id === resolvedActiveId) {
       return {
         ...t,
-        isActive: true,
-        status: t.status === 'expired' ? ('active' as const) : t.status || ('active' as const),
+        isActive: !isPending && t.status !== 'completed',
+        status: isPending
+          ? ('upcoming' as const)
+          : t.status === 'completed'
+            ? ('completed' as const)
+            : ('active' as const),
       };
     }
-    const isDateOrExplicitExpired = isTournamentExpired(t, now);
     return {
       ...t,
       isActive: false,
       status: isDateOrExplicitExpired
         ? ('expired' as const)
-        : t.status === 'expired'
-          ? ('active' as const)
-          : t.status || ('active' as const),
+        : isPending
+          ? ('upcoming' as const)
+          : t.status === 'expired'
+            ? ('active' as const)
+            : t.status || ('active' as const),
     };
   });
 
@@ -1180,13 +1188,19 @@ function normalizeLoadedState(
           const safeOwnerEmail = toSafeText(t.ownerEmail, '').trim().toLowerCase() || undefined;
           const safeOwnerUserId = toSafeText(t.ownerUserId, '').trim().toLowerCase() || undefined;
           // Preserve 'expired' status strictly so older tournaments NEVER auto-reactivate on reload!
+          const rawStatusStr = String(t.status || '');
           const resolvedStatus: CricketSuiteState['tournaments'][number]['status'] =
-            t.status === 'expired' || t.status === 'active' || t.status === 'completed' || t.status === 'upcoming'
-              ? t.status
-              : t.isActive
-                ? 'active'
-                : 'expired';
-          const resolvedIsActive = resolvedStatus !== 'expired' && Boolean(t.isActive);
+            rawStatusStr === 'pending'
+              ? 'upcoming'
+              : t.status === 'expired' || t.status === 'active' || t.status === 'completed' || t.status === 'upcoming'
+                ? t.status
+                : t.isActive
+                  ? 'active'
+                  : 'expired';
+          const resolvedIsActive =
+            resolvedStatus !== 'expired' &&
+            resolvedStatus !== 'upcoming' &&
+            Boolean(t.isActive);
 
           return {
             ...t,

@@ -627,6 +627,19 @@ export function formatCountdownFromExpiresAt(
   };
 }
 
+export function getTournamentStartDate(
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate'> | null
+): string | null {
+  if (!tournament) return null;
+  const dates = getTournamentDatesList(tournament);
+  if (dates.length > 0) {
+    return dates[0];
+  }
+  if (isValidIsoDateStr(tournament.startDate)) return tournament.startDate;
+  if (isValidIsoDateStr(tournament.endDate)) return tournament.endDate;
+  return null;
+}
+
 export function isTournamentUpcoming(
   tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
   now: Date = new Date()
@@ -635,6 +648,22 @@ export function isTournamentUpcoming(
   const dates = getTournamentDatesList(tournament);
   if (dates.length === 0) return false;
   return dates[0] > getTodayLocalDateStr(now);
+}
+
+export function isTournamentPending(
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
+  now: Date = new Date()
+): boolean {
+  return isTournamentUpcoming(tournament, now);
+}
+
+export function getTournamentLifecycleStatus(
+  tournament?: Pick<Tournament, 'tournamentDates' | 'startDate' | 'endDate' | 'status' | 'expiresAt'> | null,
+  now: Date = new Date()
+): 'pending' | 'active' | 'expired' {
+  if (!tournament || isTournamentExpired(tournament, now)) return 'expired';
+  if (isTournamentUpcoming(tournament, now)) return 'pending';
+  return 'active';
 }
 
 export function getTournamentRemainingDays(

@@ -31,6 +31,7 @@ import {
   getTodayLocalDateStr,
   getTournamentDatesList,
   getTournamentExpiresAtMs,
+  getTournamentStartDate,
   isTournamentExpired,
   isTournamentUpcoming,
   isValidIsoDateStr,
@@ -194,7 +195,21 @@ export function TournamentManagerView({
   const [groupTeamIds, setGroupTeamIds] = useState<string[]>([]);
   const [selectedGroupViewId, setSelectedGroupViewId] = useState<string>('');
 
-  const activeTour = getActiveTournament(state.tournaments, state.activeTournamentId);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const liveNowDate = new Date(nowMs);
+  const activeTour = getActiveTournament(
+    state.tournaments,
+    state.activeTournamentId,
+    liveNowDate
+  );
   const activeOnlyTournaments = activeTour ? [activeTour] : [];
 
   const [selectedTourId, setSelectedTourId] = useState<string>(activeTour?.id || '');
@@ -203,13 +218,59 @@ export function TournamentManagerView({
     setSelectedTourId(activeTour?.id || '');
   }, [activeTour?.id]);
 
+  // Auto-transition tournaments in real time as dates roll over (Pending -> Active -> Expired)
+  useEffect(() => {
+    const checkDate = new Date(nowMs);
+    const hasLifecycleChange = state.tournaments.some((t) => {
+      const expired = isTournamentExpired(t, checkDate);
+      const pending = !expired && isTournamentUpcoming(t, checkDate);
+      if (expired) {
+        return t.status !== 'expired' || t.isActive;
+      }
+      if (pending) {
+        return t.status !== 'upcoming' || t.isActive;
+      }
+      if (t.id === state.activeTournamentId) {
+        return t.status === 'upcoming' || (!t.isActive && t.status !== 'completed');
+      }
+      return t.status === 'upcoming';
+    });
+    if (!hasLifecycleChange) return;
+
+    updateState((prev) => ({
+      ...prev,
+      tournaments: prev.tournaments.map((t) => {
+        const expired = isTournamentExpired(t, checkDate);
+        const pending = !expired && isTournamentUpcoming(t, checkDate);
+        if (expired) {
+          return { ...t, status: 'expired' as const, isActive: false };
+        }
+        if (pending) {
+          return { ...t, status: 'upcoming' as const, isActive: false };
+        }
+        if (t.id === prev.activeTournamentId) {
+          return {
+            ...t,
+            status: t.status === 'completed' ? ('completed' as const) : ('active' as const),
+            isActive: t.status !== 'completed',
+          };
+        }
+        return {
+          ...t,
+          status: t.status === 'upcoming' ? ('active' as const) : t.status,
+          isActive: false,
+        };
+      }),
+    }));
+  }, [nowMs, state.tournaments, state.activeTournamentId, updateState]);
+
   const effectiveTourId =
     activeTour && selectedTourId === activeTour.id
       ? selectedTourId
       : activeTour?.id || '';
 
   const effectiveTour = activeTour;
-  const isEffectiveTourExpired = isTournamentExpired(effectiveTour);
+  const isEffectiveTourExpired = isTournamentExpired(effectiveTour, liveNowDate);
 
   const [savingTournament, setSavingTournament] = useState(false);
 
@@ -425,8 +486,17 @@ export function TournamentManagerView({
           return;
         }
         const editDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
+        const editStartDate = editDates[0] || firstDate;
         const editEndDate = editDates[editDates.length - 1] || lastDate || firstDate;
         const editValidDays = Math.max(1, editDates.length);
+        const editLifecycleStatus: Tournament['status'] =
+          editEndDate < today
+            ? 'expired'
+            : editStartDate > today
+              ? 'upcoming'
+              : tStatus === 'completed'
+                ? 'completed'
+                : 'active';
         const updatedTour: Tournament = {
           ...existing,
           name: cleanName,
@@ -437,7 +507,7 @@ export function TournamentManagerView({
           oversPerInnings: overs,
           ballType: tBallType,
           matchFormat: tFormat,
-          startDate: firstDate,
+          startDate: editStartDate,
           endDate: editEndDate,
           tournamentDates: editDates,
           totalTeams: Math.max(2, Number.parseInt(tTotalTeams, 10) || 8),
@@ -450,7 +520,10 @@ export function TournamentManagerView({
           createdAt: existing.createdAt || new Date().toISOString(),
           ownerEmail: existing.ownerEmail || normalizedOwnerEmail || undefined,
           ownerUserId: existing.ownerUserId || normalizedOwnerUserId || undefined,
-          status: tStatus === 'expired' ? 'active' : tStatus,
+          status: editLifecycleStatus,
+          isActive:
+            editLifecycleStatus === 'active' &&
+            (existing.id === state.activeTournamentId || Boolean(existing.isActive)),
         };
         updateState((prev) => ({
           ...prev,
@@ -530,12 +603,14 @@ export function TournamentManagerView({
               addDaysToIsoDate(baseStart, paidDays - 1),
               TOURNAMENT_MAX_DAYS
             );
+      const finalStartDate = finalDates[0] || baseStart;
       const finalEndDate =
         finalDates[finalDates.length - 1] ||
         addDaysToIsoDate(baseStart, Math.max(0, paidDays - 1));
       const todayIso = getTodayLocalDateStr();
+      const isPending = finalStartDate > todayIso;
       const expiresAt =
-        finalEndDate > todayIso && isValidIsoDateStr(finalEndDate)
+        finalEndDate >= todayIso && isValidIsoDateStr(finalEndDate)
           ? (() => {
               const [y, m, d] = finalEndDate.split('-').map(Number);
               return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
@@ -570,7 +645,7 @@ export function TournamentManagerView({
         oversPerInnings: draft.oversPerInnings,
         ballType: draft.ballType,
         matchFormat: draft.matchFormat,
-        startDate: finalDates[0] || baseStart,
+        startDate: finalStartDate,
         endDate: finalEndDate,
         tournamentDates: finalDates,
         totalTeams: draft.totalTeams,
@@ -579,8 +654,8 @@ export function TournamentManagerView({
         wagonWheelEnabled: draft.wagonWheelEnabled,
         quickAddPlayerProps: draft.quickAddPlayerProps,
         validDays: paidDays,
-        isActive: true,
-        status: 'active',
+        isActive: !isPending,
+        status: isPending ? 'upcoming' : 'active',
         amountPaid: paidAmount,
         paymentId: details?.paymentId || details?.orderId,
         orderId: details?.orderId,
@@ -627,13 +702,17 @@ export function TournamentManagerView({
         const cloudRes = await onFlushCloudSave();
         if (!cloudRes.ok && cloudRes.error) {
           onToast(
-            `Tournament "${draft.name}" created (${paidDays}D · ₹${paidAmount} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+            isPending
+              ? `Tournament "${draft.name}" scheduled (Pending — activates on ${formatSingleDateHuman(finalStartDate)}, ₹${paidAmount}, PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+              : `Tournament "${draft.name}" created (${paidDays}D · ₹${paidAmount} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
           );
           return;
         }
       }
       onToast(
-        `Tournament "${draft.name}" created & active for ${paidDays} Day${paidDays > 1 ? 's' : ''} (₹${paidAmount})! PIN: ${pin}`
+        isPending
+          ? `Tournament "${draft.name}" created (Pending) — activates on ${formatSingleDateHuman(finalStartDate)} & expires after ${formatSingleDateHuman(finalEndDate)} (₹${paidAmount})! PIN: ${pin}`
+          : `Tournament "${draft.name}" created & active for ${paidDays} Day${paidDays > 1 ? 's' : ''} (₹${paidAmount})! PIN: ${pin}`
       );
       return;
     }
@@ -653,11 +732,9 @@ export function TournamentManagerView({
       const paidAmount = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
       const createdAt = details?.createdAt || new Date(nowTime).toISOString();
       const nextEndDate = getTodayLocalDateStr(new Date(Date.parse(nextExpiresAt)));
-      const nextDates = expandDateRange(
-        target.startDate || getTodayLocalDateStr(),
-        nextEndDate,
-        60
-      );
+      const nextStartDate = target.startDate || getTodayLocalDateStr();
+      const nextIsPending = nextStartDate > getTodayLocalDateStr();
+      const nextDates = expandDateRange(nextStartDate, nextEndDate, 60);
 
       updateState((prev) => ({
         ...prev,
@@ -684,8 +761,8 @@ export function TournamentManagerView({
           t.id === target.id
             ? {
                 ...t,
-                status: 'active',
-                isActive: true,
+                status: nextIsPending ? 'upcoming' : 'active',
+                isActive: !nextIsPending,
                 validDays: (t.validDays || 0) + paidDays,
                 expiresAt: nextExpiresAt,
                 endDate: nextEndDate,
@@ -748,21 +825,32 @@ export function TournamentManagerView({
       onToast('This tournament has expired. Create a new tournament to continue.');
       return;
     }
+    if (isTournamentUpcoming(target, nowDate)) {
+      const startLabel = formatSingleDateHuman(getTournamentStartDate(target) || target.startDate);
+      onToast(`This tournament is Pending — it will activate automatically on ${startLabel}.`);
+      return;
+    }
     updateState((prev) => ({
       ...prev,
       activeTournamentId: target.id,
-      tournaments: prev.tournaments.map((t) => ({
-        ...t,
-        isActive: t.id === target.id,
-        status:
-          t.id === target.id
-            ? 'active'
-            : isTournamentExpired(t, nowDate)
-              ? 'expired'
-              : t.status === 'expired'
-                ? 'active'
-                : t.status || 'active',
-      })),
+      tournaments: prev.tournaments.map((t) => {
+        const otherExpired = isTournamentExpired(t, nowDate);
+        const otherPending = !otherExpired && isTournamentUpcoming(t, nowDate);
+        return {
+          ...t,
+          isActive: t.id === target.id,
+          status:
+            t.id === target.id
+              ? 'active'
+              : otherExpired
+                ? 'expired'
+                : otherPending
+                  ? 'upcoming'
+                  : t.status === 'expired'
+                    ? 'active'
+                    : t.status || 'active',
+        };
+      }),
     }));
     setSelectedTourId(target.id);
     onToast(`"${target.name}" is now active.`);
@@ -876,10 +964,13 @@ export function TournamentManagerView({
             {/* Mobile Tournament Cards */}
             <div className="md:hidden space-y-3">
               {filtered.map((t) => {
-                const nowDate = new Date();
+                const nowDate = new Date(nowMs);
                 const expired = isTournamentExpired(t, nowDate);
-                const upcoming = !expired && isTournamentUpcoming(t, nowDate);
-                const isActive = !expired && t.id === state.activeTournamentId;
+                const pending = !expired && isTournamentUpcoming(t, nowDate);
+                const isActive = !expired && !pending && t.id === state.activeTournamentId;
+                const startDateLabel = formatSingleDateHuman(
+                  getTournamentStartDate(t) || t.startDate
+                );
                 const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                 const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                 const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
@@ -924,14 +1015,14 @@ export function TournamentManagerView({
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
                               expired
                                 ? 'bg-red-600 text-white'
-                                : isActive
-                                  ? 'bg-emerald-600 text-white'
-                                  : upcoming
-                                    ? 'bg-amber-100 text-amber-800'
+                                : pending
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                  : isActive
+                                    ? 'bg-emerald-600 text-white'
                                     : 'bg-slate-200 text-slate-700'
                             }`}
                           >
-                            {expired ? 'Expired' : isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
+                            {expired ? 'Expired' : pending ? 'Pending' : isActive ? 'Active' : 'Inactive'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 truncate">
@@ -943,6 +1034,12 @@ export function TournamentManagerView({
                         <p className="text-[11px] text-slate-700 font-medium mt-1 leading-snug">
                           {datesLabel}
                         </p>
+                        {pending && (
+                          <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                            <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>Pending · Activates on {startDateLabel}</span>
+                          </div>
+                        )}
 
                         {/* Live Countdown Badge */}
                         <TournamentRowCountdownBadge tournament={t} wrapInFlex />
@@ -977,13 +1074,18 @@ export function TournamentManagerView({
                         type="button"
                         role="switch"
                         aria-checked={isActive}
-                        disabled={expired}
+                        disabled={expired || pending}
+                        title={
+                          pending
+                            ? `Will activate automatically on ${startDateLabel}`
+                            : undefined
+                        }
                         onClick={() => handleSetActiveTournament(t.id)}
                         className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
                       >
                         <span
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
-                            isActive ? 'bg-emerald-500' : 'bg-slate-300'
+                            isActive ? 'bg-emerald-500' : pending ? 'bg-amber-300' : 'bg-slate-300'
                           }`}
                         >
                           <span
@@ -992,7 +1094,9 @@ export function TournamentManagerView({
                             }`}
                           />
                         </span>
-                        <span>{expired ? 'Locked' : isActive ? 'Activated' : 'Activate'}</span>
+                        <span>
+                          {expired ? 'Locked' : pending ? 'Pending' : isActive ? 'Activated' : 'Activate'}
+                        </span>
                       </button>
 
                       <div className="flex items-center gap-1.5">
@@ -1065,10 +1169,13 @@ export function TournamentManagerView({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filtered.map((t) => {
-                      const nowDate = new Date();
+                      const nowDate = new Date(nowMs);
                       const expired = isTournamentExpired(t, nowDate);
-                      const upcoming = !expired && isTournamentUpcoming(t, nowDate);
-                      const isActive = !expired && t.id === state.activeTournamentId;
+                      const pending = !expired && isTournamentUpcoming(t, nowDate);
+                      const isActive = !expired && !pending && t.id === state.activeTournamentId;
+                      const startDateLabel = formatSingleDateHuman(
+                        getTournamentStartDate(t) || t.startDate
+                      );
                       const datesLabel = toSafeText(formatTournamentDatesDisplay(t), '—');
                       const teamCount = state.teams.filter((tm) => tm.tournamentId === t.id).length;
                       const matchCount = state.matches.filter((m) => m.tournamentId === t.id).length;
@@ -1125,6 +1232,12 @@ export function TournamentManagerView({
                           <td className="px-4 py-3 text-xs text-slate-700">{safeLocation}</td>
                           <td className="px-4 py-3 text-xs text-slate-700 max-w-[230px] space-y-1">
                             <p className="leading-snug font-medium">{datesLabel}</p>
+                            {pending && (
+                              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800">
+                                <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                <span>Activates on {startDateLabel}</span>
+                              </div>
+                            )}
                             <TournamentRowCountdownBadge tournament={t} />
                           </td>
                           <td className="px-4 py-3 text-center">
@@ -1132,15 +1245,22 @@ export function TournamentManagerView({
                               type="button"
                               role="switch"
                               aria-checked={isActive}
-                              disabled={expired}
+                              disabled={expired || pending}
+                              title={
+                                pending
+                                  ? `Will activate automatically on ${startDateLabel}`
+                                  : undefined
+                              }
                               aria-label={`Activate ${t.name}`}
                               onClick={() => handleSetActiveTournament(t.id)}
                               className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors ${
                                 expired
                                   ? 'bg-slate-200 cursor-not-allowed opacity-60'
-                                  : isActive
-                                    ? 'bg-emerald-500 cursor-pointer'
-                                    : 'bg-slate-300 hover:bg-slate-400 cursor-pointer'
+                                  : pending
+                                    ? 'bg-amber-300 cursor-not-allowed opacity-80'
+                                    : isActive
+                                      ? 'bg-emerald-500 cursor-pointer'
+                                      : 'bg-slate-300 hover:bg-slate-400 cursor-pointer'
                               }`}
                             >
                               <span
@@ -1155,14 +1275,14 @@ export function TournamentManagerView({
                               className={`inline-flex items-center justify-center px-3 py-1 rounded-full text-xs font-bold ${
                                 expired
                                   ? 'bg-red-600 text-white'
-                                  : isActive
-                                    ? 'bg-emerald-600 text-white'
-                                    : upcoming
-                                      ? 'bg-amber-100 text-amber-800'
+                                  : pending
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    : isActive
+                                      ? 'bg-emerald-600 text-white'
                                       : 'bg-slate-200 text-slate-700'
                               }`}
                             >
-                              {expired ? 'Expired' : isActive ? 'Active' : upcoming ? 'Upcoming' : 'Inactive'}
+                              {expired ? 'Expired' : pending ? 'Pending' : isActive ? 'Active' : 'Inactive'}
                             </span>
                           </td>
                           <td className="px-4 py-3">
@@ -1333,28 +1453,55 @@ export function TournamentManagerView({
                       </span>
                       <Calendar className="w-4 h-4 text-[#00897B] shrink-0" aria-hidden="true" />
                     </button>
-                    {tSelectedDates.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {tSelectedDates.map((d) => (
-                          <span
-                            key={d}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800"
-                          >
-                            <span>{formatSingleDateHuman(d)}</span>
-                            {tSelectedDates.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveSingleDate(d)}
-                                aria-label={`Remove ${formatSingleDateHuman(d)}`}
-                                className="text-teal-500 hover:text-red-600"
+                    {tSelectedDates.length > 0 && (() => {
+                      const sorted = normalizeTournamentDates(tSelectedDates);
+                      const firstD = sorted[0];
+                      const lastD = sorted[sorted.length - 1];
+                      const todayStr = getTodayLocalDateStr(liveNowDate);
+                      const previewPending = Boolean(firstD && firstD > todayStr);
+                      const previewExpired = Boolean(lastD && lastD < todayStr);
+                      return (
+                        <div className="mt-2 space-y-1.5">
+                          <div className="flex flex-wrap gap-1.5">
+                            {tSelectedDates.map((d) => (
+                              <span
+                                key={d}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800"
                               >
-                                <X className="w-3 h-3" />
-                              </button>
-                            )}
-                          </span>
-                        ))}
-                      </div>
-                    )}
+                                <span>{formatSingleDateHuman(d)}</span>
+                                {tSelectedDates.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSingleDate(d)}
+                                    aria-label={`Remove ${formatSingleDateHuman(d)}`}
+                                    className="text-teal-500 hover:text-red-600"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                          {firstD && lastD && (
+                            <p
+                              className={`text-[11px] font-semibold ${
+                                previewExpired
+                                  ? 'text-red-600'
+                                  : previewPending
+                                    ? 'text-amber-700'
+                                    : 'text-emerald-700'
+                              }`}
+                            >
+                              {previewExpired
+                                ? `Selected date(s) already ended (${formatSingleDateHuman(lastD)})`
+                                : previewPending
+                                  ? `Status: Pending until ${formatSingleDateHuman(firstD)} · Expires after ${formatSingleDateHuman(lastD)}`
+                                  : `Status: Active today · Expires after ${formatSingleDateHuman(lastD)}`}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
