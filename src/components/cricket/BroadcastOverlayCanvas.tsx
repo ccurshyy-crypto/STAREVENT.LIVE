@@ -456,8 +456,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       overlay.mainCard.mode === 'Match Summary'
   );
   const isCarbonRedFullScreenCardActive = Boolean(
-    useCarbonRedProPatti &&
-      match &&
+    match &&
       overlay.mainCard.kind === 'MATCH_STATS' &&
       (overlay.mainCard.mode === 'Match Summary' ||
         overlay.mainCard.mode === '1st inn Batting card' ||
@@ -479,21 +478,20 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         overlay.mainCard.mode === 'Bowling Playing XI')
   );
   const isCarbonRedVersusWithLogoActive = Boolean(
-    useCarbonRedProPatti &&
+    !useStarPulseProPatti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
   const isCarbonRedNeedCardActive = Boolean(
-    useCarbonRedProPatti &&
+    !useStarPulseProPatti &&
       match &&
       overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
   const isCarbonRedFullScreenEventActive = Boolean(
-    useCarbonRedProPatti &&
-      overlay.fullScreenEventOverlay &&
+    overlay.fullScreenEventOverlay &&
       showTransition &&
       activeTransition
   );
@@ -1266,79 +1264,34 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       if (mMode.includes('Wagonwheel') || mMode.includes('Runs Map')) {
         const useInn2 = mMode.startsWith('2nd');
         const targetInn = useInn2 ? match.innings[1] : match.innings[0];
-        if (useCarbonRedProPatti) {
-          const stadiumMode = mMode.includes('Runs Wagonwheel')
-            ? 'runs-wagonwheel'
-            : mMode.includes('Runs Map')
-              ? 'runs-map'
-              : 'wagonwheel';
-          return (
-            <CarbonRedStadiumOverlay
-              mode={stadiumMode}
-              innings={targetInn}
-              team={teamMap.get(targetInn.battingTeamId)}
-              fieldPositions={safeFieldPositions}
-            />
-          );
-        }
+        const stadiumMode = mMode.includes('Runs Wagonwheel')
+          ? 'runs-wagonwheel'
+          : mMode.includes('Runs Map')
+            ? 'runs-map'
+            : 'wagonwheel';
         return (
-          <CardShell
-            title={mMode.toUpperCase()}
-            subtitle={teamMap.get(targetInn.battingTeamId)?.name}
-            wide={false}
-          >
-            {renderWagonWheelSvg(targetInn.balls, mMode)}
-          </CardShell>
+          <CarbonRedStadiumOverlay
+            mode={stadiumMode}
+            innings={targetInn}
+            team={teamMap.get(targetInn.battingTeamId)}
+            fieldPositions={safeFieldPositions}
+          />
         );
       }
 
       if (mMode === 'Player Position') {
-        if (useCarbonRedProPatti) {
-          return (
-            <CarbonRedStadiumOverlay
-              mode="player-position"
-              innings={activeInn ?? match.innings[0]}
-              team={bowlTeam}
-              fieldPositions={safeFieldPositions}
-            />
-          );
-        }
         return (
-          <CardShell title="FIELDING POSITIONS" subtitle={bowlTeam?.name} wide={false}>
-            <div className="flex justify-center">
-              <svg viewBox="0 0 260 220" className="w-72 h-60">
-                <ellipse cx="130" cy="110" rx="115" ry="98" fill="#15803D" stroke="#FFF" strokeWidth="2.5" />
-                <rect x="125" y="92" width="10" height="36" rx="2" fill="#E5C07B" />
-                {safeFieldPositions.map((spot) => (
-                  <g key={spot.id}>
-                    <circle
-                      cx={spot.x * 2.6}
-                      cy={spot.y * 2.2}
-                      r="5"
-                      fill={theme.accent}
-                      stroke="#0F172A"
-                      strokeWidth="1.2"
-                    />
-                    <text
-                      x={spot.x * 2.6}
-                      y={spot.y * 2.2 - 7}
-                      textAnchor="middle"
-                      fontSize="7.5"
-                      fill="#FFFFFF"
-                      fontWeight="700"
-                    >
-                      {spot.label}
-                    </text>
-                  </g>
-                ))}
-              </svg>
-            </div>
-          </CardShell>
+          <CarbonRedStadiumOverlay
+            mode="player-position"
+            innings={activeInn ?? match.innings[0]}
+            team={bowlTeam}
+            fieldPositions={safeFieldPositions}
+          />
         );
       }
 
       if (mMode.includes('Playing XI')) {
-        if (useCarbonRedProPatti) {
+        if (!useStarPulseProPatti) {
           const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
             mMode === 'Batting Playing XI'
               ? 'Batting Playing XI'
@@ -1429,7 +1382,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Summary') {
-        if (useCarbonRedProPatti) {
+        if (!useStarPulseProPatti) {
           return (
             <CarbonRedMatchSummaryOverlay
               match={match}
@@ -1471,100 +1424,40 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Comparison') {
-        if (useCarbonRedProPatti) {
-          return <CarbonRedMatchComparisonCard match={match} teamMap={teamMap} />;
-        }
-        return (
-          <CardShell title={mMode.toUpperCase()} subtitle={match.resultText}>
-            <div className="grid grid-cols-2 gap-4">
-              {([0, 1] as const).map((i) => {
-                const inn = match.innings[i];
-                const t = teamMap.get(inn.battingTeamId);
-                return (
-                  <div key={i} className="rounded-xl bg-white/10 p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-display font-bold text-base">{t?.name || `Team ${i + 1}`}</span>
-                      <span className="font-display font-black text-2xl" style={{ color: theme.accent }}>
-                        {inn.runs}/{inn.wickets}
-                      </span>
-                    </div>
-                    <p className="text-xs text-white/75">
-                      Overs: {formatOvers(inn.legalBalls)}/{inn.maxOvers} · RR:{' '}
-                      {calcRunRate(inn.runs, inn.legalBalls)}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-          </CardShell>
-        );
+        return <CarbonRedMatchComparisonCard match={match} teamMap={teamMap} />;
       }
 
       if (mMode.includes('Bowling')) {
-        if (useCarbonRedProPatti) {
-          const useFirstInn =
-            mMode === '1st inn Bowling card' || match.currentInningsIndex === 0;
-          const targetInn = useFirstInn
-            ? match.innings[0]
-            : activeInn ?? match.innings[0];
-          if (mMode === 'Mini Bowling card') {
-            return (
-              <CarbonRedMiniBowlingCard
-                match={match}
-                innings={activeInn ?? match.innings[0]}
-                teamMap={teamMap}
-              />
-            );
-          }
+        const useFirstInn =
+          mMode === '1st inn Bowling card' || match.currentInningsIndex === 0;
+        const targetInn = useFirstInn
+          ? match.innings[0]
+          : activeInn ?? match.innings[0];
+        if (mMode === 'Mini Bowling card') {
           return (
-            <CarbonRedClassicBowlingCard
+            <CarbonRedMiniBowlingCard
               match={match}
-              innings={targetInn}
-              tournament={activeMatchTournament ?? tournament}
+              innings={activeInn ?? match.innings[0]}
               teamMap={teamMap}
-              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
             />
           );
         }
-        const rows = mMode.startsWith('1st') ? inn1BowlCard : bowlingCard;
         return (
-          <CardShell title={mMode.toUpperCase()} subtitle={bowlTeam?.name}>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-xs uppercase border-b border-white/20" style={{ color: theme.accent }}>
-                  <th className="py-2 text-left">Bowler</th>
-                  <th className="py-2 text-right">O</th>
-                  <th className="py-2 text-right">M</th>
-                  <th className="py-2 text-right">R</th>
-                  <th className="py-2 text-right">W</th>
-                  <th className="py-2 text-right">Eco</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/10">
-                {rows.slice(0, 7).map((r) => (
-                  <tr key={r.playerId}>
-                    <td className="py-1.5 font-bold">{r.playerName}</td>
-                    <td className="py-1.5 text-right tabular-nums">{r.overs}</td>
-                    <td className="py-1.5 text-right tabular-nums">{r.maidens}</td>
-                    <td className="py-1.5 text-right tabular-nums">{r.runs}</td>
-                    <td className="py-1.5 text-right font-black" style={{ color: theme.accent }}>
-                      {r.wickets}
-                    </td>
-                    <td className="py-1.5 text-right tabular-nums">{r.economy}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardShell>
+          <CarbonRedClassicBowlingCard
+            match={match}
+            innings={targetInn}
+            tournament={activeMatchTournament ?? tournament}
+            teamMap={teamMap}
+            channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+          />
         );
       }
 
       // Default Match Stats: Batting card / Mini Batting card / 1st inn Batting card
       if (
-        useCarbonRedProPatti &&
-        (mMode === '1st inn Batting card' ||
-          mMode === 'Batting card' ||
-          mMode === 'Mini Batting card')
+        mMode === '1st inn Batting card' ||
+        mMode === 'Batting card' ||
+        mMode === 'Mini Batting card'
       ) {
         if (mMode === 'Mini Batting card') {
           return (
@@ -1708,7 +1601,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     if (mode === 'Last Wicket' || mode === 'Last Bowler') return null;
 
     const liveActiveEvent =
-      showTransition && activeTransition
+      !overlay.fullScreenEventOverlay && showTransition && activeTransition
         ? { id: activeTransition.id, type: activeTransition.type }
         : null;
 
@@ -2191,6 +2084,48 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : sharedIsOverCompletedWaitingBowler
           ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
           : thisOverBalls;
+
+    if (!useStarPulseProPatti && overlay.mainCard.kind === 'NONE' && !showTransition) {
+      if (mode === 'Mini Curr. Partnership') {
+        return (
+          <CarbonRedMiniPartnershipBar
+            match={match}
+            innings={activeInn}
+            teamMap={teamMap}
+            crr={crr}
+            rrr={rrr}
+          />
+        );
+      }
+      if (mode === 'Tournament Name') {
+        return (
+          <CarbonRedTournamentRibbon
+            tournamentName={(
+              activeMatchTournament?.name ||
+              tournament?.name ||
+              safeUser?.channelTitle ||
+              'STAR EVENT LIVE'
+            ).toUpperCase()}
+          />
+        );
+      }
+      if (mode === 'Versus') {
+        const venueLabel = (
+          match.venue ||
+          activeMatchTournament?.location ||
+          tournament?.location ||
+          safeUser?.channelTitle ||
+          'LIVE BROADCAST'
+        ).toUpperCase();
+        return (
+          <CarbonRedClassicVersusBar
+            team1={team1 ?? batTeam}
+            team2={team2 ?? bowlTeam}
+            venueText={`LIVE FROM ${venueLabel}`}
+          />
+        );
+      }
+    }
 
     if (useTataIplPatti) {
       const ballList = sharedSourceBalls.map((b) => ({
@@ -3595,8 +3530,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
     }
 
-    // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler
-    if (useCarbonRedProPatti) {
+    // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler (enabled across all themes except IPL 25 dedicated cards & ISPL photo cards)
+    if (!useStarPulseProPatti && !(useIsplProPatti && activePhotoUrl)) {
       const emblemLogo = isWicketMode ? batTeam?.logoUrl : bowlTeam?.logoUrl;
       const emblemCode = isWicketMode
         ? (batTeam?.shortName || batTeam?.name || 'BAT').slice(0, 3).toUpperCase()
@@ -3943,7 +3878,27 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
 
-      {/* Full-Screen Broadcast Sunburst Overlay for Black & White Theme (ONLY when Full Screen toggle is ON) */}
+      {/* Floating Tournament 4's / 6's Boundary Badge across all non-CarbonRed/non-IPL25 themes */}
+      {!useCarbonRedProPatti &&
+        !useStarPulseProPatti &&
+        match &&
+        activeInn &&
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        (overlay.bottomScoreMode === "6's" || overlay.bottomScoreMode === "4's") && (
+          <CarbonRedTournamentBoundaryBadge
+            kind={overlay.bottomScoreMode === "6's" ? 'SIXES' : 'FOURS'}
+            count={computeTournamentStats(
+              state,
+              activeMatchTournament?.id ?? tournament?.id
+            ).reduce(
+              (sum, s) => sum + (overlay.bottomScoreMode === "6's" ? s.sixes : s.fours),
+              0
+            )}
+          />
+        )}
+
+      {/* Full-Screen Broadcast Sunburst Overlay (ALL themes when Full Screen toggle is ON) */}
       {isCarbonRedFullScreenEventActive && activeTransition && (
         <CarbonRedFullScreenEventOverlay
           eventId={activeTransition.id}
