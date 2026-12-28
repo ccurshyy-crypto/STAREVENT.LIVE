@@ -1269,32 +1269,41 @@ export function SidebarToolsViews({
                 >
                   {isStarPulsePro ? (
                     <StarPulseScoreboardBar
-                      batTeamName="KARIM XI"
-                      batTeamCode="KARIM XI"
-                      bowlTeamName="JAYRAJ XI"
-                      bowlTeamCode="JAYRAJ XI"
-                      runs={0}
-                      wickets={0}
-                      oversText="0.0"
-                      maxOvers={5}
-                      projectedScore={0}
+                      batTeamName="SARA XI"
+                      batTeamCode="SXI"
+                      bowlTeamName="NERAL ROYALS"
+                      bowlTeamCode="NER"
+                      runs={58}
+                      wickets={1}
+                      oversText="0.5"
+                      maxOvers={10}
+                      projectedScore={116}
                       inningsNumber={1}
-                      crr="0.00"
-                      batter1Name="KARIM C"
-                      batter1Runs={0}
-                      batter1Balls={0}
-                      batter2Name="ASLAM"
-                      batter2Runs={0}
-                      batter2Balls={0}
+                      crr="11.60"
+                      batter1Name="PAPYA"
+                      batter1Runs={34}
+                      batter1Balls={18}
+                      batter2Name="SURAJ"
+                      batter2Runs={21}
+                      batter2Balls={13}
                       strikerIndex={1}
-                      bowlerName="JAYRAJ C"
-                      bowlerFigs="0-0"
-                      bowlerOvers="0.0"
-                      balls={[]}
-                      tournamentName="CHINCHPADA PREMIER LEAGUE SESSION"
-                      tossWinnerName="Karim Xi"
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="1-16"
+                      bowlerOvers="0.5"
+                      balls={[
+                        { id: 'sp-1', label: '1' },
+                        { id: 'sp-2', label: '4', isBoundary4: true },
+                        { id: 'sp-3', label: 'WD', isExtra: true },
+                        { id: 'sp-4', label: '6', isBoundary6: true },
+                        { id: 'sp-5', label: 'W', isWicket: true },
+                        { id: 'sp-6', label: '0' },
+                      ]}
+                      tickerTitle="STAR PREMIER LEAGUE"
+                      tournamentName="STAR PREMIER LEAGUE"
+                      tossText="SARA XI WON (BAT)"
+                      tossWinnerName="SARA XI"
                       tossDecision="bat"
-                      brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+                      brandTitle="STAR EVENT LIVE"
                       compact
                     />
                   ) : isIsplPro ? (
