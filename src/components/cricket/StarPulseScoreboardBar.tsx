@@ -606,16 +606,41 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
     return raw;
   }, [bowlerOvers, hasBallBeenBowled]);
 
-  // Exactly 6 crisp square ball boxes
+  // Dynamic over ball boxes: 6 legal boxes by default; every wide/no-ball adds 1 extra slot so remaining legal empty boxes stay visible, and all boxes auto-shrink to fit seamlessly
   const visibleBallSlots = useMemo(() => {
-    const slotCount = 6;
-    const trimmed = balls.slice(-slotCount);
-    const out: Array<ProScoreboardBallDot | null> = [...trimmed];
-    while (out.length < slotCount) {
+    const isRebowledExtra = (b: ProScoreboardBallDot) => {
+      const upper = String(b.label || '').trim().toUpperCase();
+      if (upper.includes('WD') || upper.includes('NB')) return true;
+      if (Boolean(b.isExtra) && !upper.includes('LB') && !/^\d*B$/i.test(upper)) return true;
+      return false;
+    };
+    const extraCount = balls.reduce((acc, b) => acc + (isRebowledExtra(b) ? 1 : 0), 0);
+    const legalCount = Math.max(0, balls.length - extraCount);
+    const remainingLegal = overCompletedDimmed ? 0 : Math.max(0, 6 - legalCount);
+    const totalSlots = Math.max(balls.length, balls.length + remainingLegal);
+    const out: Array<ProScoreboardBallDot | null> = [...balls];
+    while (out.length < totalSlots) {
       out.push(null);
     }
     return out;
-  }, [balls]);
+  }, [balls, overCompletedDimmed]);
+
+  // Responsive box metrics so 6, 7, 8, 9, 10+ deliveries always fit cleanly inside the bowler panel
+  const firstInnSlotCount = Math.max(6, visibleBallSlots.length);
+  const firstInnGap = firstInnSlotCount <= 7 ? 8 : firstInnSlotCount <= 9 ? 6 : 4;
+  const firstInnBoxW = Math.max(
+    22,
+    Math.min(44, Math.floor((412 - firstInnGap * (firstInnSlotCount - 1)) / firstInnSlotCount))
+  );
+  const firstInnBoxH = firstInnSlotCount <= 8 ? 42 : firstInnSlotCount <= 10 ? 38 : 34;
+
+  const secondInnSlotCount = Math.max(6, visibleBallSlots.length);
+  const secondInnGap = secondInnSlotCount <= 7 ? 9 : secondInnSlotCount <= 9 ? 6 : 4;
+  const secondInnBoxW = Math.max(
+    22,
+    Math.min(40, Math.floor((438 - secondInnGap * (secondInnSlotCount - 1)) / secondInnSlotCount))
+  );
+  const secondInnBoxH = secondInnSlotCount <= 9 ? 36 : 32;
 
   const eventSpec = useMemo(() => {
     if (!activeEvent?.type) return null;
@@ -1422,10 +1447,12 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 8,
+                      gap: firstInnGap,
                       opacity: overCompletedDimmed ? 0.42 : 1,
                       transition: 'opacity 220ms ease',
                       minHeight: 44,
+                      maxWidth: '100%',
+                      overflow: 'hidden',
                     }}
                   >
                     {visibleBallSlots.map((ball, idx) => {
@@ -1434,12 +1461,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           <div
                             key={`empty-f1-${idx}`}
                             style={{
-                              width: 44,
-                              height: 42,
+                              width: firstInnBoxW,
+                              height: firstInnBoxH,
                               borderRadius: 3,
                               background: '#FFFFFF',
                               border: '1.5px solid rgba(8, 18, 90, 0.25)',
                               flexShrink: 0,
+                              transition: 'width 180ms ease, height 180ms ease',
                             }}
                           />
                         );
@@ -1478,39 +1506,47 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         displayText = '4';
                       }
 
+                      const baseFont =
+                        displayText.length >= 3
+                          ? 16
+                          : displayText.length === 2
+                            ? 20
+                            : isWicket
+                              ? 24
+                              : 26;
+                      const scaledFont = Math.max(
+                        11,
+                        Math.round((baseFont * firstInnBoxW) / 44)
+                      );
+                      const dotSize = Math.max(6, Math.round((10 * firstInnBoxW) / 44));
+
                       return (
                         <div
                           key={ball.id || `${rawLabel}-${idx}`}
                           className="sep-anim-ball-pop tabular-nums"
                           style={{
-                            width: 44,
-                            height: 42,
+                            width: firstInnBoxW,
+                            height: firstInnBoxH,
                             borderRadius: 3,
                             background: boxBg,
                             border: boxBorder,
                             color: boxText,
                             fontFamily: SP_FONT_DISPLAY,
                             fontWeight: 700,
-                            fontSize:
-                              displayText.length >= 3
-                                ? 16
-                                : displayText.length === 2
-                                  ? 20
-                                  : isWicket
-                                    ? 24
-                                    : 26,
+                            fontSize: scaledFont,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             lineHeight: 1,
                             flexShrink: 0,
+                            transition: 'width 180ms ease, height 180ms ease',
                           }}
                         >
                           {isDot ? (
                             <span
                               style={{
-                                width: 10,
-                                height: 10,
+                                width: dotSize,
+                                height: dotSize,
                                 borderRadius: '50%',
                                 background: '#596170',
                                 display: 'block',
@@ -2134,14 +2170,16 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     </div>
                   </div>
 
-                  {/* 6 Square Bordered Ball Boxes */}
+                  {/* Dynamic Square Bordered Ball Boxes (6 legal + auto extra boxes for WD/NB) */}
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 9,
+                      gap: secondInnGap,
                       opacity: overCompletedDimmed ? 0.42 : 1,
                       transition: 'opacity 220ms ease',
+                      maxWidth: '100%',
+                      overflow: 'hidden',
                     }}
                   >
                     {visibleBallSlots.map((ball, idx) => {
@@ -2150,12 +2188,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           <div
                             key={`empty-slot-${idx}`}
                             style={{
-                              width: 40,
-                              height: 36,
+                              width: secondInnBoxW,
+                              height: secondInnBoxH,
                               borderRadius: 2,
                               background: 'transparent',
                               border: `2px solid ${colors.rightEmptyBallBorder}`,
                               flexShrink: 0,
+                              transition: 'width 180ms ease, height 180ms ease',
                             }}
                           />
                         );
@@ -2186,25 +2225,32 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxText = '#0A0A0A';
                       }
 
+                      const baseFont2 = upper.length > 2 ? 15 : upper.length === 2 ? 19 : 25;
+                      const scaledFont2 = Math.max(
+                        11,
+                        Math.round((baseFont2 * secondInnBoxW) / 40)
+                      );
+
                       return (
                         <div
                           key={ball.id || `${ball.label}-${idx}`}
                           className="sep-anim-ball-pop tabular-nums"
                           style={{
-                            width: 40,
-                            height: 36,
+                            width: secondInnBoxW,
+                            height: secondInnBoxH,
                             borderRadius: 2,
                             background: boxBg,
                             border: `2px solid ${boxBorder}`,
                             color: boxText,
                             fontFamily: SP_FONT_DISPLAY,
                             fontWeight: 600,
-                            fontSize: upper.length > 2 ? 15 : upper.length === 2 ? 19 : 25,
+                            fontSize: scaledFont2,
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
                             lineHeight: 1,
                             flexShrink: 0,
+                            transition: 'width 180ms ease, height 180ms ease',
                           }}
                         >
                           {upper}
