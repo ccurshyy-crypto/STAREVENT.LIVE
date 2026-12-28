@@ -165,6 +165,24 @@ function formatTwoDigit(val: number | string | undefined): string {
   return String(val);
 }
 
+function getWingTeamFontSize(name: string): string {
+  const len = name.length;
+  const maxWordLen = name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
+  if (len <= 8 && maxWordLen <= 8) return '17px';
+  if (len <= 13 && maxWordLen <= 10) return '14.5px';
+  if (len <= 18 && maxWordLen <= 12) return '13px';
+  if (len <= 24 && maxWordLen <= 14) return '11.5px';
+  return '10.5px';
+}
+
+function getVersusTeamFontSize(left: string, right: string): string {
+  const total = left.length + right.length;
+  if (total <= 18) return '22px';
+  if (total <= 28) return '19px';
+  if (total <= 38) return '16px';
+  return '14px';
+}
+
 function LightningDivider({ uid, flip = false }: { uid: string; flip?: boolean }) {
   return (
     <svg
@@ -236,7 +254,7 @@ function LightningProScoreboardBarInner({
   const outerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
 
-  const BASE_WIDTH = 1120;
+  const BASE_WIDTH = 1200;
   const BASE_HEIGHT = 104;
 
   useLayoutEffect(() => {
@@ -337,7 +355,7 @@ function LightningProScoreboardBarInner({
       className="mx-auto select-none relative"
       style={{
         width: compact ? `${BASE_WIDTH}px` : '100%',
-        maxWidth: compact ? `${BASE_WIDTH}px` : '1180px',
+        maxWidth: compact ? `${BASE_WIDTH}px` : '1260px',
         height: `${BASE_HEIGHT}px`,
         fontFamily: '"Roboto Condensed", "Oswald", var(--font-display), sans-serif',
       }}
@@ -450,25 +468,25 @@ function LightningProScoreboardBarInner({
         >
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div
-            className="w-[156px] shrink-0 flex items-center justify-center pl-6 pr-3 relative overflow-hidden"
+            className="w-[196px] shrink-0 flex items-center justify-center pl-6 pr-2.5 relative overflow-hidden"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 w-full">
               <img
                 src={effectiveShowLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO}
                 alt={cleanBatCode}
                 referrerPolicy="no-referrer"
-                className="w-10 h-10 object-contain shrink-0 block"
+                className="w-9 h-9 object-contain shrink-0 block"
                 style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
               />
               <span
-                className="font-black uppercase tracking-tight truncate"
+                className="font-black uppercase tracking-tight leading-[1.06] text-left break-words min-w-0 flex-1 line-clamp-2"
                 style={{
                   color: '#09154A',
-                  fontSize: cleanBatName.length > 10 ? '14px' : '17px',
-                  lineHeight: 1.05,
+                  fontSize: getWingTeamFontSize(cleanBatName),
+                  overflowWrap: 'anywhere',
                 }}
               >
                 {cleanBatName}
@@ -603,7 +621,15 @@ function LightningProScoreboardBarInner({
               <div className="flex-1 flex items-center justify-center gap-4 px-6 overflow-hidden">
                 {effectiveBanner.kind === 'VERSUS' ? (
                   <>
-                    <span className="font-black uppercase italic text-white text-[22px] tracking-wide truncate">
+                    <span
+                      className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
+                      style={{
+                        fontSize: getVersusTeamFontSize(
+                          effectiveBanner.leftTeamName || cleanBatName,
+                          effectiveBanner.rightTeamName || cleanBowlName
+                        ),
+                      }}
+                    >
                       {effectiveBanner.leftTeamName || cleanBatName}
                     </span>
                     <span
@@ -616,7 +642,15 @@ function LightningProScoreboardBarInner({
                     >
                       VS
                     </span>
-                    <span className="font-black uppercase italic text-white text-[22px] tracking-wide truncate">
+                    <span
+                      className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
+                      style={{
+                        fontSize: getVersusTeamFontSize(
+                          effectiveBanner.leftTeamName || cleanBatName,
+                          effectiveBanner.rightTeamName || cleanBowlName
+                        ),
+                      }}
+                    >
                       {effectiveBanner.rightTeamName || cleanBowlName}
                     </span>
                   </>
@@ -1071,31 +1105,37 @@ function LightningProScoreboardBarInner({
 
           {/* 5. FAR RIGHT WHITE WING: BOWLING TEAM NAME + SHORT CODE */}
           <div
-            className="w-[152px] shrink-0 flex flex-col items-center justify-center pl-3 pr-6 relative overflow-hidden"
+            className="w-[196px] shrink-0 flex items-center justify-center pl-2.5 pr-6 relative overflow-hidden"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            <div className="flex items-center gap-1.5 min-w-0">
-              <div className="min-w-0 text-right">
+            <div className="flex items-center gap-2 min-w-0 w-full justify-end">
+              <div className="min-w-0 flex-1 text-right">
                 <div
-                  className="font-black uppercase tracking-tight truncate"
-                  style={{ color: '#09154A', fontSize: '15px', lineHeight: 1.05 }}
+                  className="font-black uppercase tracking-tight leading-[1.06] break-words line-clamp-2"
+                  style={{
+                    color: '#09154A',
+                    fontSize: getWingTeamFontSize(cleanBowlName),
+                    overflowWrap: 'anywhere',
+                  }}
                 >
                   {cleanBowlName}
                 </div>
-                <div
-                  className="font-extrabold uppercase tracking-wider"
-                  style={{ color: '#1E293B', fontSize: '11px', lineHeight: 1.1 }}
-                >
-                  {cleanBowlCode}
-                </div>
+                {cleanBowlName.length <= 20 && cleanBowlCode && cleanBowlCode !== cleanBowlName && (
+                  <div
+                    className="font-extrabold uppercase tracking-wider mt-0.5 whitespace-nowrap"
+                    style={{ color: '#1E293B', fontSize: '10px', lineHeight: 1 }}
+                  >
+                    {cleanBowlCode}
+                  </div>
+                )}
               </div>
               <img
                 src={effectiveShowLogo && bowlTeamLogo ? bowlTeamLogo : STAR_EVENT_LIVE_LOGO}
                 alt={cleanBowlCode}
                 referrerPolicy="no-referrer"
-                className="w-10 h-10 object-contain shrink-0 block"
+                className="w-9 h-9 object-contain shrink-0 block"
                 style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
               />
             </div>
