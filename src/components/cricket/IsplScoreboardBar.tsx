@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -182,31 +183,19 @@ function IsplTeamEmblem({
   showTeamLogo?: boolean;
 }) {
   const short = (code || name || 'TM').slice(0, 4).toUpperCase();
-  const hasLogo = Boolean(showTeamLogo && logo);
+  const effectiveSrc = showTeamLogo && logo ? logo : STAR_EVENT_LIVE_LOGO;
   return (
     <div
-      className="relative z-10 w-[70px] h-[70px] flex items-center justify-center overflow-hidden shrink-0"
-      style={
-        hasLogo
-          ? { background: 'transparent' }
-          : { background: '#18181B', borderRadius: '9999px' }
-      }
+      className="relative z-10 w-[70px] h-[70px] flex items-center justify-center shrink-0"
+      style={{ background: 'transparent', border: 'none', borderRadius: 0 }}
     >
-      {hasLogo ? (
-        <img
-          src={logo}
-          alt={name || short}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-contain"
-        />
-      ) : (
-        <span
-          className="font-black uppercase text-white leading-none tracking-tight text-center px-1"
-          style={{ fontSize: short.length > 3 ? 16 : 18 }}
-        >
-          {short}
-        </span>
-      )}
+      <img
+        src={effectiveSrc}
+        alt={name || short}
+        referrerPolicy="no-referrer"
+        className="w-full h-full object-contain block"
+        style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
+      />
     </div>
   );
 }

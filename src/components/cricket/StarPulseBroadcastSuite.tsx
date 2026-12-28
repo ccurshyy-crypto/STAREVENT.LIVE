@@ -248,115 +248,28 @@ function SpTeamLogoBadge({
       ? logoUrl
       : fallbackLogo && !failed
         ? fallbackLogo
-        : '';
-
-  if (hexagonal) {
-    return (
-      <div
-        className="sep-anim-logo-zoom"
-        style={{
-          width: size,
-          height: size,
-          clipPath: 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)',
-          background: goldBorder ? GOLD_GRADIENT : 'rgba(255,255,255,0.45)',
-          padding: 4,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          flexShrink: 0,
-          filter: 'drop-shadow(0 8px 18px rgba(0,0,0,0.62))',
-        }}
-      >
-        <div
-          style={{
-            width: '100%',
-            height: '100%',
-            clipPath: 'polygon(50% 0%, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%)',
-            background: effectiveUrl ? 'rgba(8, 15, 30, 0.82)' : bg,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            overflow: 'hidden',
-          }}
-        >
-          {effectiveUrl ? (
-            <img
-              src={effectiveUrl}
-              alt={code}
-              referrerPolicy="no-referrer"
-              onError={() => setFailed(true)}
-              style={{ width: '80%', height: '80%', objectFit: 'contain' }}
-            />
-          ) : (
-            <span
-              style={{
-                fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
-                fontSize: Math.round(size * 0.28),
-                color: '#FFFFFF',
-                textShadow: '0 2px 6px rgba(0,0,0,0.45)',
-              }}
-            >
-              {(code || 'TM').slice(0, 3).toUpperCase()}
-            </span>
-          )}
-        </div>
-      </div>
-    );
-  }
+        : STAR_EVENT_LIVE_LOGO;
 
   return (
-    <div
+    <img
+      src={effectiveUrl}
+      alt={code || 'Team Logo'}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!failed) setFailed(true);
+      }}
       className="sep-anim-logo-zoom"
       style={{
         width: size,
         height: size,
-        borderRadius: '9999px',
-        padding: 4,
-        background: goldBorder ? GOLD_GRADIENT : 'rgba(255,255,255,0.45)',
-        boxShadow: '0 6px 20px rgba(0,0,0,0.55), 0 0 18px rgba(245,197,66,0.35)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+        objectFit: 'contain',
+        display: 'block',
         flexShrink: 0,
+        border: 'none',
+        borderRadius: 0,
+        background: 'transparent',
       }}
-    >
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          borderRadius: '9999px',
-          background: effectiveUrl ? 'rgba(8, 15, 30, 0.82)' : bg,
-          border: '1.5px solid rgba(255,255,255,0.32)',
-          overflow: 'hidden',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        {effectiveUrl ? (
-          <img
-            src={effectiveUrl}
-            alt={code}
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            style={{ width: '86%', height: '86%', objectFit: 'contain' }}
-          />
-        ) : (
-          <span
-            style={{
-              fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 600,
-              fontSize: Math.round(size * 0.3),
-              color: '#FFFFFF',
-              textShadow: '0 2px 6px rgba(0,0,0,0.45)',
-            }}
-          >
-            {(code || 'TM').slice(0, 4).toUpperCase()}
-          </span>
-        )}
-      </div>
-    </div>
+    />
   );
 }
 

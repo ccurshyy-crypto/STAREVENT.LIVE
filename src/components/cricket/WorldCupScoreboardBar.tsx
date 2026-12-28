@@ -1,4 +1,5 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -158,69 +159,19 @@ function renderTeamFlagOrCrest(
   code: string,
   logoUrl: string | undefined,
   showTeamLogo: boolean,
-  teamColor: string | undefined,
-  teamTextColor: string | undefined,
-  side: 'left' | 'right'
+  _teamColor: string | undefined,
+  _teamTextColor: string | undefined,
+  _side: 'left' | 'right'
 ) {
-  if (showTeamLogo && logoUrl) {
-    return (
-      <img
-        src={logoUrl}
-        alt={code}
-        referrerPolicy="no-referrer"
-        className="w-full h-full object-cover"
-      />
-    );
-  }
-
-  const upper = (code || '').trim().toUpperCase();
-
-  if (upper === 'IND') {
-    return (
-      <svg viewBox="0 0 60 40" className="w-full h-full block" aria-label="IND Flag">
-        <rect width="60" height="13.34" y="0" fill="#FF9933" />
-        <rect width="60" height="13.34" y="13.33" fill="#FFFFFF" />
-        <rect width="60" height="13.34" y="26.66" fill="#138808" />
-        <circle cx="30" cy="20" r="5" fill="none" stroke="#000080" strokeWidth="1.2" />
-        <circle cx="30" cy="20" r="1.1" fill="#000080" />
-      </svg>
-    );
-  }
-
-  if (upper === 'AUS') {
-    return (
-      <svg viewBox="0 0 60 40" className="w-full h-full block" aria-label="AUS Flag">
-        <rect width="60" height="40" fill="#00008B" />
-        {/* Union Jack canton */}
-        <rect width="28" height="18" fill="#012169" />
-        <path d="M0,0 L28,18 M28,0 L0,18" stroke="#FFFFFF" strokeWidth="3.2" />
-        <path d="M0,0 L28,18 M28,0 L0,18" stroke="#C8102E" strokeWidth="1.5" />
-        <path d="M14,0 V18 M0,9 H28" stroke="#FFFFFF" strokeWidth="5" />
-        <path d="M14,0 V18 M0,9 H28" stroke="#C8102E" strokeWidth="2.8" />
-        {/* Commonwealth & Southern Cross stars */}
-        <circle cx="14" cy="29" r="3" fill="#FFFFFF" />
-        <circle cx="44" cy="11" r="1.7" fill="#FFFFFF" />
-        <circle cx="51" cy="18" r="1.7" fill="#FFFFFF" />
-        <circle cx="44" cy="28" r="2" fill="#FFFFFF" />
-        <circle cx="38" cy="19" r="1.5" fill="#FFFFFF" />
-        <circle cx="47" cy="22" r="1.1" fill="#FFFFFF" />
-      </svg>
-    );
-  }
-
-  const bg = teamColor || (side === 'left' ? '#002B80' : '#B91C1C');
-  const fg = teamTextColor || '#FFFFFF';
-
+  const effectiveSrc = showTeamLogo && logoUrl ? logoUrl : STAR_EVENT_LIVE_LOGO;
   return (
-    <div
-      className="w-full h-full flex items-center justify-center font-display font-black text-[13px] tracking-wider uppercase"
-      style={{
-        background: `linear-gradient(145deg, ${bg} 0%, #09132E 100%)`,
-        color: fg,
-      }}
-    >
-      {(upper || 'TM').slice(0, 3)}
-    </div>
+    <img
+      src={effectiveSrc}
+      alt={code || 'Team Logo'}
+      referrerPolicy="no-referrer"
+      className="w-full h-full object-contain block"
+      style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
+    />
   );
 }
 
@@ -460,11 +411,10 @@ function WorldCupScoreboardBarInner({
             gridColumn: '1 / 2',
             gridRow: '2 / 3',
             height: '44px',
-            background: '#D1D5DB',
-            border: '2px solid #E5E7EB',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+            background: 'transparent',
+            border: 'none',
           }}
-          className="overflow-hidden"
+          className="flex items-center justify-center"
         >
           {renderTeamFlagOrCrest(
             cleanBat,
@@ -849,11 +799,10 @@ function WorldCupScoreboardBarInner({
             gridColumn: '7 / 8',
             gridRow: '2 / 3',
             height: '44px',
-            background: '#D1D5DB',
-            border: '2px solid #E5E7EB',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.35)',
+            background: 'transparent',
+            border: 'none',
           }}
-          className="overflow-hidden"
+          className="flex items-center justify-center"
         >
           {renderTeamFlagOrCrest(
             cleanBowl,

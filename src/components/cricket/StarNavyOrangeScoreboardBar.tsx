@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -399,22 +400,13 @@ function SideFlipSlot({
           >
             {teamName}
           </div>
-        ) : teamLogo && showTeamLogo ? (
-          <img
-            src={teamLogo}
-            alt={teamName}
-            referrerPolicy="no-referrer"
-            className="w-[66px] h-[66px] object-contain shrink-0"
-            style={{ filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45))' }}
-          />
         ) : (
-          <div
-            className="w-[62px] h-[62px] rounded-full flex items-center justify-center overflow-hidden shrink-0"
-            style={{
-              background: circleBg,
-              border: `3px solid ${circleBorder}`,
-              boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
-            }}
+          <img
+            src={teamLogo && showTeamLogo ? teamLogo : STAR_EVENT_LIVE_LOGO}
+            alt={teamName || 'Team Logo'}
+            referrerPolicy="no-referrer"
+            className="w-[70px] h-[70px] object-contain shrink-0 block"
+            style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
           />
         )}
       </div>

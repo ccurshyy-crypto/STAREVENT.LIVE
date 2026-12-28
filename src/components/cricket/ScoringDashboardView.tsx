@@ -2206,7 +2206,7 @@ export function ScoringDashboardView({
   }, [team1, team2]);
 
   return (
-    <div className="space-y-4">
+    <div className="scoring-dashboard-light keep-light-surface bg-white text-slate-900 rounded-2xl p-2 sm:p-4 space-y-4">
       {isTournamentExpiredFlag && tournament && (
         <div
           role="alert"

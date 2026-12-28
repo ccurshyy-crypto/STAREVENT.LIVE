@@ -219,11 +219,9 @@ function resolveIpl25Event(type: string, leftMain: string): Ipl25EventSpec {
 }
 
 function TeamCornerIdentity({
-  name,
   code,
   logoUrl,
   showTeamLogo,
-  textColor,
 }: {
   name: string;
   code: string;
@@ -237,60 +235,29 @@ function TeamCornerIdentity({
     setImgFailed(false);
   }, [logoUrl]);
 
-  const showImg = Boolean(showTeamLogo && logoUrl && logoUrl.trim() && !imgFailed);
-  if (showImg) {
-    return (
-      <img
-        src={logoUrl}
-        alt={code}
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-        style={{
-          width: 78,
-          height: 78,
-          objectFit: 'contain',
-          display: 'block',
-          filter: 'drop-shadow(0 3px 8px rgba(0, 0, 0, 0.35))',
-        }}
-      />
-    );
-  }
-
-  const words = (name || code || 'TEAM').toUpperCase().trim().split(/\s+/).filter(Boolean);
-  const lines = words.length <= 1 ? [words[0] || code] : words.slice(0, 3);
+  const effectiveSrc =
+    showTeamLogo && logoUrl && logoUrl.trim() && !imgFailed
+      ? logoUrl
+      : STAR_EVENT_LIVE_LOGO;
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        textAlign: 'center',
-        lineHeight: 0.96,
-        color: textColor,
-        fontFamily: SP_FONT_DISPLAY,
-        fontWeight: 600,
-        letterSpacing: '0.025em',
-        textTransform: 'uppercase',
-        maxWidth: 146,
+    <img
+      src={effectiveSrc}
+      alt={code || 'Team Logo'}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!imgFailed) setImgFailed(true);
       }}
-    >
-      {lines.map((line, i) => (
-        <span
-          key={i}
-          style={{
-            fontSize: lines.length === 1 ? 34 : lines.length === 2 ? 23 : 19,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            maxWidth: '100%',
-          }}
-        >
-          {line}
-        </span>
-      ))}
-    </div>
+      style={{
+        width: 88,
+        height: 88,
+        objectFit: 'contain',
+        display: 'block',
+        border: 'none',
+        borderRadius: 0,
+        background: 'transparent',
+      }}
+    />
   );
 }
 
@@ -414,7 +381,6 @@ function Ipl25CricketBallIcon() {
 function Ipl25FirstInnTeamLogo({
   logoUrl,
   code,
-  tone,
   showTeamLogo,
 }: {
   logoUrl?: string;
@@ -427,51 +393,31 @@ function Ipl25FirstInnTeamLogo({
     setFailed(false);
   }, [logoUrl]);
 
-  const showImg = Boolean(showTeamLogo && logoUrl && logoUrl.trim() && !failed);
+  const effectiveSrc =
+    showTeamLogo && logoUrl && logoUrl.trim() && !failed
+      ? logoUrl
+      : STAR_EVENT_LIVE_LOGO;
+
   return (
-    <div
+    <img
+      src={effectiveSrc}
+      alt={code || 'Team Logo'}
+      referrerPolicy="no-referrer"
+      onError={() => {
+        if (!failed) setFailed(true);
+      }}
       style={{
         position: 'relative',
-        width: 88,
-        height: 88,
-        borderRadius: '50%',
-        background: tone === 'yellow' ? '#141414' : '#081248',
-        border: tone === 'yellow' ? '2.5px solid #2A2200' : '2.5px solid #F5CF30',
-        boxShadow:
-          tone === 'yellow'
-            ? '0 2px 12px rgba(0,0,0,0.38)'
-            : '0 2px 14px rgba(0,0,0,0.48), 0 0 10px rgba(245,207,48,0.28)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        overflow: 'hidden',
+        width: 94,
+        height: 94,
+        objectFit: 'contain',
+        display: 'block',
+        border: 'none',
+        borderRadius: 0,
+        background: 'transparent',
         zIndex: 2,
       }}
-    >
-      {showImg ? (
-        <img
-          src={logoUrl}
-          alt={code}
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-        />
-      ) : (
-        <span
-          style={{
-            fontFamily: SP_FONT_DISPLAY,
-            fontWeight: 700,
-            fontSize: code.length > 3 ? 20 : 28,
-            color: tone === 'yellow' ? '#FFE638' : '#FFFFFF',
-            letterSpacing: '0.02em',
-            lineHeight: 1,
-            textAlign: 'center',
-          }}
-        >
-          {code.slice(0, 4).toUpperCase()}
-        </span>
-      )}
-    </div>
+    />
   );
 }
 

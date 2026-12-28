@@ -1,4 +1,5 @@
 import { memo, useId } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -242,62 +243,19 @@ function TataIplScoreboardBarInner({
         <div className="ipl-wing-shield-left">
           <div className="ipl-wing-inner-left">
             <div className="ipl-team-crest-box">
-              {effectiveShowLogo && batTeamLogo ? (
-                <img
-                  src={batTeamLogo}
-                  alt={cleanBat}
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <svg
-                  width={compact ? 36 : 54}
-                  height={compact ? 32 : 48}
-                  viewBox="0 0 64 56"
-                  aria-label={`${cleanBat} Crest`}
-                >
-                  <defs>
-                    <linearGradient id={`gtShieldGrad-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor={batTeamColor || '#99040b'} />
-                      <stop offset="55%" stopColor={batTeamColor || '#4a0208'} />
-                      <stop offset="100%" stopColor="#070b28" />
-                    </linearGradient>
-                    <linearGradient id={`gtGoldGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#fff04d" />
-                      <stop offset="50%" stopColor="#ffe600" />
-                      <stop offset="100%" stopColor="#d97706" />
-                    </linearGradient>
-                  </defs>
-                  <polygon
-                    points="32,3 57,14 50,44 32,53 14,44 7,14"
-                    fill={`url(#gtShieldGrad-${uid})`}
-                    stroke={`url(#gtGoldGrad-${uid})`}
-                    strokeWidth="2.6"
-                  />
-                  <path
-                    d="M16,19 L32,11 L48,19"
-                    fill="none"
-                    stroke={batTeamColor || '#ef1a1a'}
-                    strokeWidth="2.2"
-                  />
-                  <text
-                    x="32"
-                    y="34"
-                    textAnchor="middle"
-                    fill={batTeamTextColor || '#ffffff'}
-                    fontFamily="Oswald, sans-serif"
-                    fontWeight="700"
-                    fontSize={leftShieldLabel.length > 4 ? '11.5' : '13.5'}
-                    letterSpacing="0.5"
-                  >
-                    {leftShieldLabel}
-                  </text>
-                  <path
-                    d="M17,40 L47,40"
-                    stroke={`url(#gtGoldGrad-${uid})`}
-                    strokeWidth="2.2"
-                  />
-                </svg>
-              )}
+              <img
+                src={effectiveShowLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO}
+                alt={cleanBat}
+                referrerPolicy="no-referrer"
+                style={{
+                  width: compact ? 36 : 52,
+                  height: compact ? 36 : 52,
+                  objectFit: 'contain',
+                  border: 'none',
+                  borderRadius: 0,
+                  background: 'transparent',
+                }}
+              />
             </div>
           </div>
         </div>
@@ -598,68 +556,19 @@ function TataIplScoreboardBarInner({
         <div className="ipl-wing-shield-right">
           <div className="ipl-wing-inner-right">
             <div className="ipl-team-crest-box">
-              {effectiveShowLogo && bowlTeamLogo ? (
-                <img
-                  src={bowlTeamLogo}
-                  alt={cleanBowl}
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <svg
-                  width={compact ? 35 : 52}
-                  height={compact ? 34 : 50}
-                  viewBox="0 0 60 60"
-                  aria-label={`${cleanBowl} Crest`}
-                >
-                  <defs>
-                    <linearGradient id={`rrGold-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#fff04d" />
-                      <stop offset="50%" stopColor="#ffe600" />
-                      <stop offset="100%" stopColor="#d97706" />
-                    </linearGradient>
-                  </defs>
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r="25.5"
-                    fill={bowlTeamColor || '#3b0207'}
-                    stroke={`url(#rrGold-${uid})`}
-                    strokeWidth="2.8"
-                  />
-                  <circle
-                    cx="30"
-                    cy="30"
-                    r="20.5"
-                    fill={bowlTeamColor || '#070b28'}
-                    stroke="#ffe600"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x="30"
-                    y="32"
-                    textAnchor="middle"
-                    fill={bowlTeamTextColor || '#facc15'}
-                    fontFamily="Oswald, sans-serif"
-                    fontWeight="700"
-                    fontSize={rightShieldLabel.length > 3 ? '13.5' : '18.5'}
-                    letterSpacing="0.5"
-                  >
-                    {rightShieldLabel}
-                  </text>
-                  <text
-                    x="30"
-                    y="43.5"
-                    textAnchor="middle"
-                    fill="#ffffff"
-                    fontFamily="Inter, sans-serif"
-                    fontWeight="800"
-                    fontSize="6.5"
-                    letterSpacing="0.7"
-                  >
-                    {rightShieldSub}
-                  </text>
-                </svg>
-              )}
+              <img
+                src={effectiveShowLogo && bowlTeamLogo ? bowlTeamLogo : STAR_EVENT_LIVE_LOGO}
+                alt={cleanBowl}
+                referrerPolicy="no-referrer"
+                style={{
+                  width: compact ? 36 : 52,
+                  height: compact ? 36 : 52,
+                  objectFit: 'contain',
+                  border: 'none',
+                  borderRadius: 0,
+                  background: 'transparent',
+                }}
+              />
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import type {
@@ -454,43 +455,25 @@ function LightningProScoreboardBarInner({
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            {effectiveShowLogo && batTeamLogo ? (
-              <div className="flex items-center gap-1.5 min-w-0">
-                <img
-                  src={batTeamLogo}
-                  alt={cleanBatCode}
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 object-contain shrink-0"
-                />
-                <span
-                  className="font-black uppercase tracking-tight truncate"
-                  style={{
-                    color: '#09154A',
-                    fontSize: cleanBatName.length > 10 ? '14px' : '17px',
-                    lineHeight: 1.05,
-                  }}
-                >
-                  {cleanBatName}
-                </span>
-              </div>
-            ) : (
+            <div className="flex items-center gap-1.5 min-w-0">
+              <img
+                src={effectiveShowLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO}
+                alt={cleanBatCode}
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 object-contain shrink-0 block"
+                style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
+              />
               <span
-                className="font-black uppercase tracking-tight text-center leading-tight line-clamp-2"
+                className="font-black uppercase tracking-tight truncate"
                 style={{
                   color: '#09154A',
-                  fontSize:
-                    cleanBatName.length > 12
-                      ? '16px'
-                      : cleanBatName.length > 8
-                        ? '19px'
-                        : '22px',
-                  lineHeight: 1,
-                  letterSpacing: '-0.02em',
+                  fontSize: cleanBatName.length > 10 ? '14px' : '17px',
+                  lineHeight: 1.05,
                 }}
               >
                 {cleanBatName}
               </span>
-            )}
+            </div>
           </div>
 
           <LightningDivider uid={`${uid}-1`} />
@@ -1093,50 +1076,29 @@ function LightningProScoreboardBarInner({
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            {effectiveShowLogo && bowlTeamLogo ? (
-              <div className="flex items-center gap-1.5 min-w-0">
-                <div className="min-w-0 text-right">
-                  <div
-                    className="font-black uppercase tracking-tight truncate"
-                    style={{ color: '#09154A', fontSize: '15px', lineHeight: 1.05 }}
-                  >
-                    {cleanBowlName}
-                  </div>
-                  <div
-                    className="font-extrabold uppercase tracking-wider"
-                    style={{ color: '#1E293B', fontSize: '11px', lineHeight: 1.1 }}
-                  >
-                    {cleanBowlCode}
-                  </div>
-                </div>
-                <img
-                  src={bowlTeamLogo}
-                  alt={cleanBowlCode}
-                  referrerPolicy="no-referrer"
-                  className="w-9 h-9 object-contain shrink-0"
-                />
-              </div>
-            ) : (
-              <>
-                <span
-                  className="font-black uppercase tracking-tight text-center truncate max-w-full"
-                  style={{
-                    color: '#09154A',
-                    fontSize: cleanBowlName.length > 10 ? '16px' : '19px',
-                    lineHeight: 1.05,
-                    letterSpacing: '-0.02em',
-                  }}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="min-w-0 text-right">
+                <div
+                  className="font-black uppercase tracking-tight truncate"
+                  style={{ color: '#09154A', fontSize: '15px', lineHeight: 1.05 }}
                 >
                   {cleanBowlName}
-                </span>
-                <span
-                  className="font-extrabold uppercase tracking-wider mt-0.5"
-                  style={{ color: '#1E293B', fontSize: '13px', lineHeight: 1 }}
+                </div>
+                <div
+                  className="font-extrabold uppercase tracking-wider"
+                  style={{ color: '#1E293B', fontSize: '11px', lineHeight: 1.1 }}
                 >
                   {cleanBowlCode}
-                </span>
-              </>
-            )}
+                </div>
+              </div>
+              <img
+                src={effectiveShowLogo && bowlTeamLogo ? bowlTeamLogo : STAR_EVENT_LIVE_LOGO}
+                alt={cleanBowlCode}
+                referrerPolicy="no-referrer"
+                className="w-10 h-10 object-contain shrink-0 block"
+                style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -2672,11 +2672,12 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 .ipl-team-crest-box img {
-  max-width: 50px;
-  max-height: 46px;
+  max-width: 52px;
+  max-height: 48px;
   object-fit: contain;
-  border-radius: 6px;
-  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.75));
+  border-radius: 0;
+  border: none;
+  background: transparent;
 }
 
 .ipl-patti-wrapper.is-compact .ipl-team-crest-box img {
@@ -5467,3 +5468,165 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .lightning-hood-slide {
   animation: lightningHoodSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+/* ================= SCORING DASHBOARD WHITE BACKGROUND & HIGH-CONTRAST TEXT ================= */
+/* White background behind Scoring Dashboard page area */
+main:has(.scoring-dashboard-light) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+/* Cards & white surfaces -> pure white with dark border & crisp black text */
+.cricket-suite-animated .scoring-dashboard-light .wo-card:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .bg-white:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .bg-slate-50:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .bg-slate-50\/70:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .bg-slate-100:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+/* Light accent strips (active tab, current inning box, Need/Toss banner) -> soft tint + sharp black text */
+.cricket-suite-animated .scoring-dashboard-light .bg-\[\#FFF3E0\]\/75:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .bg-\[\#FFF3E0\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .bg-\[\#FFF7ED\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background-color: #fef3c7 !important;
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .bg-orange-50\/35:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background-color: #eff6ff !important;
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .bg-orange-50\/90:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  background-color: #fef3c7 !important;
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .border-slate-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .border-slate-300:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .divide-slate-200:not([data-scoreboard-preview] *):not(.overlay-instant-render *) > :not([hidden]) ~ :not([hidden]) {
+  border-color: #cbd5e1 !important;
+}
+
+/* High-contrast text: black/dark on white surfaces */
+.cricket-suite-animated .scoring-dashboard-light .text-slate-900:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .text-slate-800:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #0f172a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .text-slate-700:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .text-slate-600:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #1e293b !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .text-slate-500:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #475569 !important;
+}
+
+/* Crisp royal-blue highlights instead of pale blue on white */
+.cricket-suite-animated .scoring-dashboard-light .text-\[\#FF8C00\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .text-\[\#E87500\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *),
+.cricket-suite-animated .scoring-dashboard-light .text-\[\#EA580C\]:not([data-scoreboard-preview] *):not(.overlay-instant-render *) {
+  color: #1d4ed8 !important;
+}
+
+/* Dark/navy headers stay dark with crisp white text */
+.cricket-suite-animated .scoring-dashboard-light .wo-header {
+  background: linear-gradient(105deg, #061344 0%, #0b1f6b 55%, #123199 100%) !important;
+  color: #ffffff !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-header .text-white,
+.cricket-suite-animated .scoring-dashboard-light .wo-header span,
+.cricket-suite-animated .scoring-dashboard-light .wo-header p {
+  color: #ffffff;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-header .text-orange-100 {
+  color: #e2e8f0 !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-header .bg-white {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* Keypad buttons: white background -> black text, colored buttons -> crisp contrast */
+.cricket-suite-animated .scoring-dashboard-light .wo-btn-secondary {
+  background: #ffffff !important;
+  border: 1.5px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9 !important;
+  border-color: #64748b !important;
+  color: #020617 !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-trans-btn {
+  background: #eff6ff !important;
+  border: 1.5px solid #93c5fd !important;
+  color: #1e3a8a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-trans-btn:hover:not(:disabled) {
+  background: #1d4ed8 !important;
+  border-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-btn-soft {
+  background: #eff6ff !important;
+  border: 1.5px solid #93c5fd !important;
+  color: #1e3a8a !important;
+}
+
+.cricket-suite-animated .scoring-dashboard-light .wo-btn-soft:hover:not(:disabled) {
+  background: #1d4ed8 !important;
+  border-color: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+/* UNDO button on white bg: crisp dark amber text */
+.cricket-suite-animated .scoring-dashboard-light .text-\[\#D97706\] {
+  color: #92400e !important;
+}
+
+/* Form controls inside Scoring Dashboard */
+.cricket-suite-animated .scoring-dashboard-light input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-scoreboard-preview] *),
+.cricket-suite-animated .scoring-dashboard-light select:not([data-scoreboard-preview] *),
+.cricket-suite-animated .scoring-dashboard-light textarea:not([data-scoreboard-preview] *) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Ensure white text on solid dark/colored pills/buttons inside Scoring Dashboard stays white */
+.cricket-suite-animated .scoring-dashboard-light .wo-btn-primary,
+.cricket-suite-animated .scoring-dashboard-light .bg-\[\#EF4444\],
+.cricket-suite-animated .scoring-dashboard-light .bg-\[\#EF2323\],
+.cricket-suite-animated .scoring-dashboard-light .bg-red-600,
+.cricket-suite-animated .scoring-dashboard-light .bg-emerald-600,
+.cricket-suite-animated .scoring-dashboard-light .bg-blue-600 {
+  color: #ffffff !important;
+}
+

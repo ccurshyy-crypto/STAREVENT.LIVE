@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import { ScoreboardEventLineStrip } from './ScoreboardEventLineStrip';
@@ -295,7 +296,6 @@ function getBallBoxStyle(ball: ProScoreboardBallDot | null): {
 }
 
 function TeamCircleEmblem({
-  code,
   name,
   logo,
   showTeamLogo,
@@ -305,31 +305,19 @@ function TeamCircleEmblem({
   logo?: string;
   showTeamLogo: boolean;
 }) {
-  if (showTeamLogo && logo) {
-    return (
-      <img
-        src={logo}
-        alt={name}
-        referrerPolicy="no-referrer"
-        className="w-[46px] h-[46px] object-contain rounded-full bg-black/60 p-[2px]"
-        style={{
-          filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.9))',
-        }}
-      />
-    );
-  }
+  const effectiveSrc = showTeamLogo && logo ? logo : STAR_EVENT_LIVE_LOGO;
   return (
-    <div
-      className="w-[42px] h-[42px] rounded-full flex items-center justify-center font-black uppercase tracking-tight text-white"
+    <img
+      src={effectiveSrc}
+      alt={name || 'Team Logo'}
+      referrerPolicy="no-referrer"
+      className="w-[52px] h-[52px] object-contain shrink-0 block"
       style={{
-        fontSize: 13,
-        background: 'radial-gradient(circle at 30% 25%, #27272a 0%, #050507 85%)',
-        border: '1.5px solid rgba(255, 255, 255, 0.45)',
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.9)',
+        border: 'none',
+        borderRadius: 0,
+        background: 'transparent',
       }}
-    >
-      {(code || name || 'TM').slice(0, 3)}
-    </div>
+    />
   );
 }
 
