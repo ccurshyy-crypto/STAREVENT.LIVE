@@ -350,6 +350,7 @@ export function TournamentManagerView({
   };
 
   const handleValidityDaysChange = (days: number) => {
+    if (editingId) return;
     setTFormError(null);
     const clampedDays = clampTournamentDays(days, 1);
     setTDaysInput(String(clampedDays));
@@ -361,23 +362,17 @@ export function TournamentManagerView({
   };
 
   const handleStartDateChange = (nextStart: string) => {
+    if (editingId) return;
     setTFormError(null);
     setTStartDate(nextStart);
     if (!isValidIsoDateStr(nextStart)) return;
-    if (!editingId) {
-      const nextEnd = addDaysToIsoDate(nextStart, validDays - 1);
-      setTEndDate(nextEnd);
-      setTSelectedDates(expandDateRange(nextStart, nextEnd, 365));
-      return;
-    }
-    const nextEnd = tEndDate && tEndDate < nextStart ? nextStart : tEndDate || nextStart;
+    const nextEnd = addDaysToIsoDate(nextStart, validDays - 1);
     setTEndDate(nextEnd);
-    if (isValidIsoDateStr(nextEnd)) {
-      setTSelectedDates(expandDateRange(nextStart, nextEnd, 365));
-    }
+    setTSelectedDates(expandDateRange(nextStart, nextEnd, 365));
   };
 
   const handleEndDateChange = (nextEnd: string) => {
+    if (editingId) return;
     setTFormError(null);
     setTEndDate(nextEnd);
     const nextStart = tStartDate && nextEnd && nextEnd < tStartDate ? nextEnd : tStartDate || nextEnd;
@@ -385,13 +380,14 @@ export function TournamentManagerView({
     if (isValidIsoDateStr(nextStart) && isValidIsoDateStr(nextEnd)) {
       const expanded = expandDateRange(nextStart, nextEnd, 365);
       setTSelectedDates(expanded);
-      if (!editingId && expanded.length > 0) {
+      if (expanded.length > 0) {
         setTDaysInput(String(expanded.length));
       }
     }
   };
 
   const handleAddSingleDate = () => {
+    if (editingId) return;
     setTFormError(null);
     if (!isValidIsoDateStr(tAddDateInput)) return;
     const merged = normalizeTournamentDates([...tSelectedDates, tAddDateInput]);
@@ -399,22 +395,19 @@ export function TournamentManagerView({
     if (merged.length > 0) {
       setTStartDate(merged[0]);
       setTEndDate(merged[merged.length - 1]);
-      if (!editingId) {
-        setTDaysInput(String(merged.length));
-      }
+      setTDaysInput(String(merged.length));
     }
   };
 
   const handleRemoveSingleDate = (dateStr: string) => {
+    if (editingId) return;
     setTFormError(null);
     const remaining = tSelectedDates.filter((d) => d !== dateStr);
     setTSelectedDates(remaining);
     if (remaining.length > 0) {
       setTStartDate(remaining[0]);
       setTEndDate(remaining[remaining.length - 1]);
-      if (!editingId) {
-        setTDaysInput(String(remaining.length));
-      }
+      setTDaysInput(String(remaining.length));
     }
   };
 
@@ -485,18 +478,24 @@ export function TournamentManagerView({
           setModalOpen(false);
           return;
         }
-        const editDates = normalizedDates.length > 0 ? normalizedDates : [firstDate];
-        const editStartDate = editDates[0] || firstDate;
-        const editEndDate = editDates[editDates.length - 1] || lastDate || firstDate;
-        const editValidDays = Math.max(1, editDates.length);
-        const editLifecycleStatus: Tournament['status'] =
-          editEndDate < today
-            ? 'expired'
-            : editStartDate > today
-              ? 'upcoming'
-              : tStatus === 'completed'
-                ? 'completed'
-                : 'active';
+        const existingDates = getTournamentDatesList(existing);
+        const lockedStartDate = existing.startDate || existingDates[0] || today;
+        const lockedEndDate =
+          existing.endDate || existingDates[existingDates.length - 1] || lockedStartDate;
+        const lockedValidDays = existing.validDays
+          ? Math.max(1, Math.trunc(existing.validDays))
+          : Math.max(1, existingDates.length);
+        const lockedExpiresAt = existing.expiresAt || buildEndOfLocalDayIso(lockedEndDate);
+        const nowDate = new Date();
+        const existingExpired = isTournamentExpired(existing, nowDate);
+        const existingPending = !existingExpired && isTournamentUpcoming(existing, nowDate);
+        const editLifecycleStatus: Tournament['status'] = existingExpired
+          ? 'expired'
+          : existingPending
+            ? 'upcoming'
+            : existing.status === 'completed'
+              ? 'completed'
+              : 'active';
         const updatedTour: Tournament = {
           ...existing,
           name: cleanName,
@@ -507,16 +506,19 @@ export function TournamentManagerView({
           oversPerInnings: overs,
           ballType: tBallType,
           matchFormat: tFormat,
-          startDate: editStartDate,
-          endDate: editEndDate,
-          tournamentDates: editDates,
+          startDate: lockedStartDate,
+          endDate: lockedEndDate,
+          tournamentDates:
+            existing.tournamentDates && existing.tournamentDates.length > 0
+              ? existing.tournamentDates
+              : existingDates,
           totalTeams: Math.max(2, Number.parseInt(tTotalTeams, 10) || 8),
           teamsInPool: Math.max(1, Number.parseInt(tTeamsInPool, 10) || 4),
           matchType: tMatchType,
           wagonWheelEnabled: tWagonWheel,
           quickAddPlayerProps: tQuickAddProps,
-          validDays: editValidDays,
-          expiresAt: buildEndOfLocalDayIso(editEndDate),
+          validDays: lockedValidDays,
+          expiresAt: lockedExpiresAt,
           createdAt: existing.createdAt || new Date().toISOString(),
           ownerEmail: existing.ownerEmail || normalizedOwnerEmail || undefined,
           ownerUserId: existing.ownerUserId || normalizedOwnerUserId || undefined,
@@ -1438,20 +1440,32 @@ export function TournamentManagerView({
                   </div>
 
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      Select Multiple Tournament Dates
+                    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 mb-1">
+                      <span>{editingId ? 'Tournament Dates (Locked)' : 'Select Multiple Tournament Dates'}</span>
+                      {editingId && <Lock className="w-3 h-3 text-amber-600 shrink-0" aria-hidden="true" />}
                     </label>
                     <button
                       type="button"
-                      onClick={() => setCalendarOpen(true)}
-                      className="w-full text-left flex items-center justify-between gap-2 bg-transparent border-0 border-b border-slate-300 hover:border-[#FF8C00] focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 focus:outline-none cursor-pointer"
+                      disabled={Boolean(editingId)}
+                      onClick={() => {
+                        if (!editingId) setCalendarOpen(true);
+                      }}
+                      className={`w-full text-left flex items-center justify-between gap-2 bg-transparent border-0 border-b border-slate-300 py-1.5 text-sm text-slate-900 focus:outline-none ${
+                        editingId
+                          ? 'opacity-70 cursor-not-allowed'
+                          : 'hover:border-[#FF8C00] focus:border-b-2 focus:border-[#FF8C00] cursor-pointer'
+                      }`}
                     >
                       <span className="truncate font-medium">
                         {tSelectedDates.length > 0
                           ? tSelectedDates.map((d) => formatSingleDateHuman(d)).join(', ')
                           : 'Tap to pick dates'}
                       </span>
-                      <Calendar className="w-4 h-4 text-[#00897B] shrink-0" aria-hidden="true" />
+                      {editingId ? (
+                        <Lock className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Calendar className="w-4 h-4 text-[#00897B] shrink-0" aria-hidden="true" />
+                      )}
                     </button>
                     {tSelectedDates.length > 0 && (() => {
                       const sorted = normalizeTournamentDates(tSelectedDates);
@@ -1469,7 +1483,7 @@ export function TournamentManagerView({
                                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-[11px] font-semibold text-teal-800"
                               >
                                 <span>{formatSingleDateHuman(d)}</span>
-                                {tSelectedDates.length > 1 && (
+                                {!editingId && tSelectedDates.length > 1 && (
                                   <button
                                     type="button"
                                     onClick={() => handleRemoveSingleDate(d)}
@@ -1499,6 +1513,15 @@ export function TournamentManagerView({
                                   : `Status: Active today · Expires after ${formatSingleDateHuman(lastD)}`}
                             </p>
                           )}
+                          {editingId && (
+                            <p className="text-[11px] font-semibold text-amber-700 flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                              <span>
+                                Dates are locked to your unlocked plan ({Number(tDaysInput) || tSelectedDates.length}{' '}
+                                {(Number(tDaysInput) || tSelectedDates.length) === 1 ? 'Day' : 'Days'}). Use Extend to add more days.
+                              </span>
+                            </p>
+                          )}
                         </div>
                       );
                     })()}
@@ -1521,16 +1544,23 @@ export function TournamentManagerView({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                      Tournament Days
+                    <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 mb-1">
+                      <span>{editingId ? 'Unlocked Days' : 'Tournament Days'}</span>
+                      {editingId && <Lock className="w-3 h-3 text-amber-600 shrink-0" aria-hidden="true" />}
                     </label>
                     <input
                       type="number"
                       min={1}
                       max={365}
-                      value={tSelectedDates.length || Number(tDaysInput) || 1}
+                      disabled={Boolean(editingId)}
+                      readOnly={Boolean(editingId)}
+                      value={editingId ? Number(tDaysInput) || tSelectedDates.length || 1 : tSelectedDates.length || Number(tDaysInput) || 1}
                       onChange={(e) => handleValidityDaysChange(Number(e.target.value) || 1)}
-                      className="w-full bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none"
+                      className={`w-full bg-transparent border-0 border-b border-slate-300 py-1.5 text-sm text-slate-900 tabular-nums focus:outline-none ${
+                        editingId
+                          ? 'opacity-70 cursor-not-allowed'
+                          : 'focus:border-b-2 focus:border-[#FF8C00]'
+                      }`}
                     />
                   </div>
                   <div>
@@ -1753,10 +1783,14 @@ export function TournamentManagerView({
             </form>
 
             <MultiDateCalendarModal
-              open={calendarOpen}
+              open={!editingId && calendarOpen}
               selectedDates={tSelectedDates}
               onCancel={() => setCalendarOpen(false)}
               onConfirm={(dates) => {
+                if (editingId) {
+                  setCalendarOpen(false);
+                  return;
+                }
                 const normalized = normalizeTournamentDates(dates);
                 setTSelectedDates(normalized);
                 if (normalized.length > 0) {
