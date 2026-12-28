@@ -590,6 +590,12 @@ export function MatchListView({
       setFormError(TOURNAMENT_EXPIRED_MESSAGE);
       return false;
     }
+    if (!stageBadge) {
+      setFormError(
+        'Please select a match option (General, Quater, Semi-Final, Final, or League).'
+      );
+      return false;
+    }
     if (!totalOvers.trim() || Number(totalOvers) < 1) {
       setFormError('Please enter valid Overs (1 to 50).');
       return false;
@@ -998,20 +1004,10 @@ export function MatchListView({
           placeholder="Search match by team name, stage, or day..."
           className="w-full sm:w-auto sm:flex-1 min-w-0 sm:min-w-[200px] py-1.5 px-1 bg-transparent border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] focus:outline-none text-sm text-slate-800 placeholder:text-slate-400 transition-colors"
         />
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <MatchListTournamentCountdown
-            tournament={activeTourForBanner}
-            onSelectRenew={(tid) => setRenewTargetTournamentId(tid)}
-          />
-          <button
-            type="button"
-            onClick={openCreateMatch}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md wo-btn-primary text-white font-display font-bold text-xs uppercase tracking-wider shadow-sm cursor-pointer shrink-0"
-          >
-            <span>CREATE MATCH</span>
-            <SendHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-          </button>
-        </div>
+        <MatchListTournamentCountdown
+          tournament={activeTourForBanner}
+          onSelectRenew={(tid) => setRenewTargetTournamentId(tid)}
+        />
       </div>
 
       {/* 3-Column Compact Match Cards Grid (Matching Video Layout @ 00:00-00:14) */}
@@ -1537,7 +1533,7 @@ export function MatchListView({
                         htmlFor="create-match-stage"
                         className="block text-[11px] font-medium text-slate-400 mb-1"
                       >
-                        Match Select(General,Quater,Semi-Final,Final)
+                        Match Select(General,Quater,Semi-Final,Final) <span className="text-red-500 font-bold">*</span>
                       </label>
                       <InlineSelectDropdown
                         id="create-match-stage"
