@@ -43,20 +43,6 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import {
-  StarPulseBottomNeedStrip,
-  StarPulseLast15BallsStrip,
-  StarPulseLastBowlerCard,
-  StarPulseLastWicketCard,
-  StarPulseMatchSixesStrip,
-  StarPulseNeedBoxCard,
-  StarPulsePartnershipStrip,
-  StarPulsePlayerOfMatchStrip,
-  StarPulseResultStrip,
-  StarPulseTossUpdateStrip,
-  StarPulseTournamentBanner,
-  StarPulseVersusStrip,
-} from './StarPulseBroadcastSuite';
-import {
   type AccountSectionTab,
   UserAccountBillingView,
 } from './UserAccountBillingView';
@@ -150,13 +136,6 @@ export function SidebarToolsViews({
   const [carbonQrOpen, setCarbonQrOpen] = useState(false);
   const [carbonDays, setCarbonDays] = useState<ThemeUnlockDays>(1);
   const [lightningQrOpen, setLightningQrOpen] = useState(false);
-  const [starPulseDemoEvent, setStarPulseDemoEvent] = useState<{ id: number; type: string } | null>(
-    null
-  );
-  const [starPulseDemoVariant, setStarPulseDemoVariant] = useState<'blue-pink' | 'orange-white'>(
-    'blue-pink'
-  );
-  const [starPulseDemoMode, setStarPulseDemoMode] = useState<string>('main');
 
   const activeTournamentId =
     activeTourId && ptTournamentId === activeTourId ? ptTournamentId : activeTourId;
@@ -1257,112 +1236,19 @@ export function SidebarToolsViews({
                     <h3 className="font-display font-extrabold text-sm sm:text-base text-white tracking-wide truncate">
                       {theme.name}
                     </h3>
-                    <span className="text-[11px] font-mono text-white/60 hidden sm:inline">
-                      {theme.id}
-                    </span>
                   </div>
 
                   <div className="flex items-center gap-3 text-xs">
-                    {isStarPulsePro ? (
-                      hasStarPulseAccess ? (
-                        <>
-                          <span className="font-bold text-orange-300 uppercase tracking-wider text-[11px]">
-                            Free Early Access
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                            Unlocked
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-bold text-orange-300 uppercase tracking-wider text-[11px]">
-                            Work In Progress
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
-                            <Lock className="w-3.5 h-3.5 text-orange-300" aria-hidden="true" />
-                            Locked
-                          </span>
-                        </>
-                      )
-                    ) : isIsplPro ? (
-                      hasIsplAccess ? (
-                        <>
-                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
-                            Free Early Access
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                            Unlocked
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
-                            Coming Soon
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
-                            <Lock className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                            Locked
-                          </span>
-                        </>
-                      )
-                    ) : isCarbonRedPro ? (
-                      hasCarbonEarlyAccess ? (
-                        <>
-                          <span className="font-bold text-sky-300 uppercase tracking-wider text-[11px]">
-                            Free Early Access
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                            Unlocked
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
-                            ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day
-                          </span>
-                          {isLocked ? (
-                            <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
-                              <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                              {themeUnlockLoading ? 'Checking...' : 'Locked'}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                              Unlocked
-                            </span>
-                          )}
-                        </>
-                      )
-                    ) : lightningCustomPrice !== null ? (
-                      <>
-                        <span className="font-bold text-[#FBBF24] uppercase tracking-wider text-[11px]">
-                          ₹{lightningCustomPrice}
-                        </span>
-                        {isLocked ? (
-                          <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
-                            <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                            {themeUnlockLoading ? 'Checking...' : 'Locked'}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                            Unlocked
-                          </span>
-                        )}
-                      </>
+                    {isLocked ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
+                        <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                        {themeUnlockLoading && (isCarbonRedPro || isLightningPro) ? 'Checking...' : 'Locked'}
+                      </span>
                     ) : (
-                      <>
-                        <span className="font-bold text-emerald-400 uppercase tracking-wider text-[11px]">
-                          {hasCarbonEarlyAccess && hasIsplAccess ? 'Free Early Access' : 'Free'}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-                          Unlocked
-                        </span>
-                      </>
+                      <span className="inline-flex items-center gap-1.5 font-bold text-emerald-400">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                        Unlocked
+                      </span>
                     )}
                   </div>
                 </div>
@@ -1382,325 +1268,35 @@ export function SidebarToolsViews({
                   }}
                 >
                   {isStarPulsePro ? (
-                    <div className="w-full space-y-2.5">
-                      <div className="relative w-full overflow-hidden rounded-lg" style={{ minHeight: 150, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        {starPulseDemoMode === 'main' && (
-                          <StarPulseScoreboardBar
-                            batTeamName="KARIM XI"
-                            batTeamCode="KARIM XI"
-                            bowlTeamName="JAYRAJ XI"
-                            bowlTeamCode="JAYRAJ XI"
-                            runs={0}
-                            wickets={0}
-                            oversText="0.0"
-                            maxOvers={5}
-                            projectedScore={0}
-                            inningsNumber={1}
-                            crr="0.00"
-                            batter1Name="KARIM C"
-                            batter1Runs={0}
-                            batter1Balls={0}
-                            batter2Name="ASLAM"
-                            batter2Runs={0}
-                            batter2Balls={0}
-                            strikerIndex={1}
-                            bowlerName="JAYRAJ C"
-                            bowlerFigs="0-0"
-                            bowlerOvers="0.0"
-                            balls={[]}
-                            tournamentName="CHINCHPADA PREMIER LEAGUE SESSION"
-                            tossWinnerName="Karim Xi"
-                            tossDecision="bat"
-                            brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
-                            colorVariant={starPulseDemoVariant}
-                            activeEvent={starPulseDemoEvent}
-                            compact
-                          />
-                        )}
-                        {starPulseDemoMode === 'last15' && (
-                          <StarPulseLast15BallsStrip
-                            balls={[
-                              { id: 'l1', label: '1' },
-                              { id: 'l2', label: 'W', isWicket: true },
-                              { id: 'l3', label: '0' },
-                              { id: 'l4', label: '1' },
-                              { id: 'l5', label: '4', isBoundary4: true },
-                              { id: 'l6', label: '0' },
-                              { id: 'l7', label: '2' },
-                              { id: 'l8', label: '6', isBoundary6: true },
-                              { id: 'l9', label: '1' },
-                              { id: 'l10', label: '0' },
-                              { id: 'l11', label: 'W', isWicket: true },
-                              { id: 'l12', label: '1' },
-                              { id: 'l13', label: '0' },
-                              { id: 'l14', label: '4', isBoundary4: true },
-                              { id: 'l15', label: '1' },
-                            ]}
-                            scoreText="58-1"
-                            oversText="0.5"
-                            summaryText="LAST 15 BALLS: 21/1 (RR: 8.40)"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'wicket' && (
-                          <div className="relative w-full h-[180px]">
-                            <StarPulseLastWicketCard
-                              batterName="PAPYA"
-                              dismissalText="C SURAJ B CRUSHYY"
-                              runs={34}
-                              balls={18}
-                              fours={3}
-                              sixes={2}
-                              sr="188.9"
-                              fowText="58-1 (0.5 OV)"
-                              bowlerName="CRUSHYY"
-                              bowlerFigs="1-16 (0.5)"
-                              colorVariant={starPulseDemoVariant}
-                            />
-                          </div>
-                        )}
-                        {starPulseDemoMode === 'bowler' && (
-                          <div className="relative w-full h-[180px]">
-                            <StarPulseLastBowlerCard
-                              bowlerName="CRUSHYY"
-                              bowlingStyle="RIGHT-ARM FAST"
-                              wickets={1}
-                              runs={16}
-                              overs="0.5"
-                              maidens={0}
-                              economy="19.20"
-                              dots={1}
-                              recentBalls={[
-                                { id: 'b1', label: '1' },
-                                { id: 'b2', label: '4', isBoundary4: true },
-                                { id: 'b3', label: 'WD', isExtra: true },
-                                { id: 'b4', label: '6', isBoundary6: true },
-                                { id: 'b5', label: 'W', isWicket: true },
-                                { id: 'b6', label: '0' },
-                              ]}
-                              colorVariant={starPulseDemoVariant}
-                            />
-                          </div>
-                        )}
-                        {starPulseDemoMode === 'needbox' && (
-                          <div className="relative w-full h-[180px]">
-                            <StarPulseNeedBoxCard
-                              needRuns={59}
-                              needBalls={55}
-                              target={117}
-                              reqRr="6.44"
-                              crr="11.60"
-                              scoreText="58-1"
-                              colorVariant={starPulseDemoVariant}
-                            />
-                          </div>
-                        )}
-                        {starPulseDemoMode === 'bottomneed' && (
-                          <StarPulseBottomNeedStrip
-                            batTeam={{
-                              id: 'demo-akash',
-                              tournamentId: 'demo',
-                              name: 'AKASH XI',
-                              shortName: 'AKASH XI',
-                              place: '',
-                              colorTag: 'Blue',
-                              customColor: '#1665DA',
-                              players: [],
-                            }}
-                            bowlTeam={{
-                              id: 'demo-asif',
-                              tournamentId: 'demo',
-                              name: 'ASIF XI',
-                              shortName: 'ASIF XI',
-                              place: '',
-                              colorTag: 'Royal_purple',
-                              customColor: '#9B00BA',
-                              players: [],
-                            }}
-                            runs={48}
-                            wickets={4}
-                            oversText="3.5"
-                            maxOvers={5}
-                            batter1Name="AJAY DODDI"
-                            batter1Runs={1}
-                            batter1Balls={1}
-                            batter2Name="MANOJ"
-                            batter2Runs={16}
-                            batter2Balls={5}
-                            strikerIndex={2}
-                            needRuns={8}
-                            needBalls={7}
-                            target={56}
-                            reqRr="6.86"
-                            crr="12.52"
-                            tournamentName="IPL 25 PREMIER LEAGUE"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'toss' && (
-                          <StarPulseTossUpdateStrip
-                            tossWinnerName="SARA XI"
-                            decision="BAT"
-                            matchLabel="FINAL"
-                            noteText="1ST INN · 10 OV"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'versus' && (
-                          <StarPulseVersusStrip
-                            matchLabel="FINAL"
-                            tournamentName="STAR PREMIER LEAGUE"
-                            venueText="STAR ARENA"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'tournament' && (
-                          <StarPulseTournamentBanner
-                            tournamentName="STAR PREMIER LEAGUE"
-                            seasonText="2026"
-                            matchLabel="FINAL"
-                            teamsText="SXI VS NER"
-                            venueText="STAR ARENA"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'result' && (
-                          <StarPulseResultStrip
-                            team1Score="116-5 (10.0)"
-                            team2Score="119-3 (9.2)"
-                            headline="SARA XI WON BY 7 WICKETS"
-                            potmShort="POTM: PAPYA 34 (18)"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'sixes' && (
-                          <StarPulseMatchSixesStrip
-                            kind="SIXES"
-                            team1Count={6}
-                            team2Count={4}
-                            topHitters={[
-                              { name: 'PAPYA', count: 3 },
-                              { name: 'SURAJ', count: 2 },
-                            ]}
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'partnership' && (
-                          <StarPulsePartnershipStrip
-                            batter1Name="PAPYA"
-                            batter1Runs={34}
-                            batter1Balls={18}
-                            batter2Name="SURAJ"
-                            batter2Runs={21}
-                            batter2Balls={13}
-                            partnershipRuns={55}
-                            partnershipBalls={31}
-                            subtitle="SXI 58-1 (0.5) • PROJ 116"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                        {starPulseDemoMode === 'potm' && (
-                          <StarPulsePlayerOfMatchStrip
-                            playerName="PAPYA"
-                            teamName="SARA XI"
-                            mainStat="34 (18)"
-                            subStats="4s: 3 · 6s: 2 · SR: 188.9"
-                            matchLabel="FINAL"
-                            colorVariant={starPulseDemoVariant}
-                          />
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px]">
-                        <div className="flex flex-wrap items-center gap-1">
-                          {[
-                            { id: 'main', label: 'Score' },
-                            { id: 'last15', label: 'Last 15' },
-                            { id: 'wicket', label: 'Wicket' },
-                            { id: 'bowler', label: 'Bowler' },
-                            { id: 'needbox', label: 'Need Box' },
-                            { id: 'bottomneed', label: 'Need' },
-                            { id: 'toss', label: 'Toss' },
-                            { id: 'versus', label: 'VS' },
-                            { id: 'tournament', label: 'Tour' },
-                            { id: 'result', label: 'Result' },
-                            { id: 'sixes', label: "6's" },
-                            { id: 'partnership', label: 'P-Ship' },
-                            { id: 'potm', label: 'POTM' },
-                          ].map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setStarPulseDemoMode(opt.id)}
-                              className={`px-1.5 py-0.5 rounded font-bold uppercase tracking-wide border cursor-pointer transition-colors ${
-                                starPulseDemoMode === opt.id
-                                  ? 'bg-[#F5C542] text-[#050A14] border-[#FFF3B0]'
-                                  : 'bg-white/10 hover:bg-white/20 text-white/85 border-white/15'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1">
-                          {starPulseDemoMode !== 'main' && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setStarPulseDemoVariant((v) =>
-                                  v === 'blue-pink' ? 'orange-white' : 'blue-pink'
-                                )
-                              }
-                              className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 text-white/90 font-bold uppercase tracking-wider border border-white/20 cursor-pointer"
-                            >
-                              {starPulseDemoVariant === 'blue-pink'
-                                ? 'Strips: Blue / Pink'
-                                : 'Strips: Orange / White'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStarPulseDemoMode('main');
-                              setStarPulseDemoEvent({ id: Date.now(), type: 'FOUR' });
-                            }}
-                            className="px-2 py-1 rounded bg-[#EAB308] hover:bg-[#F5C542] text-[#050A14] font-extrabold uppercase tracking-wider cursor-pointer"
-                          >
-                            Demo 4
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStarPulseDemoMode('main');
-                              setStarPulseDemoEvent({ id: Date.now(), type: 'SIX' });
-                            }}
-                            className="px-2 py-1 rounded bg-white text-[#004BA0] hover:bg-blue-50 font-extrabold uppercase tracking-wider cursor-pointer"
-                          >
-                            Demo 6
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStarPulseDemoMode('main');
-                              setStarPulseDemoEvent({ id: Date.now(), type: 'FREE HIT' });
-                            }}
-                            className="px-2 py-1 rounded bg-[#1665DA] hover:bg-[#1D74F0] text-white font-extrabold uppercase tracking-wider cursor-pointer"
-                          >
-                            Demo Free Hit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setStarPulseDemoMode('main');
-                              setStarPulseDemoEvent({ id: Date.now(), type: 'WICKET' });
-                            }}
-                            className="px-2 py-1 rounded bg-[#DC2626] hover:bg-[#EF4444] text-white font-extrabold uppercase tracking-wider cursor-pointer"
-                          >
-                            Demo Wicket
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                    <StarPulseScoreboardBar
+                      batTeamName="KARIM XI"
+                      batTeamCode="KARIM XI"
+                      bowlTeamName="JAYRAJ XI"
+                      bowlTeamCode="JAYRAJ XI"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.0"
+                      maxOvers={5}
+                      projectedScore={0}
+                      inningsNumber={1}
+                      crr="0.00"
+                      batter1Name="KARIM C"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="ASLAM"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="JAYRAJ C"
+                      bowlerFigs="0-0"
+                      bowlerOvers="0.0"
+                      balls={[]}
+                      tournamentName="CHINCHPADA PREMIER LEAGUE SESSION"
+                      tossWinnerName="Karim Xi"
+                      tossDecision="bat"
+                      brandTitle={(state.user.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
+                      compact
+                    />
                   ) : isIsplPro ? (
                     <div className="w-full flex items-center justify-center">
                       <img
@@ -1790,68 +1386,7 @@ export function SidebarToolsViews({
                           : 'bg-[#071240] border-[#3B82F6]/25'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-0.5">
-                      {isStarPulsePro && !hasStarPulseAccess ? (
-                        <p className="text-xs font-bold text-orange-300 flex items-center gap-1.5">
-                          <Lock className="w-4 h-4 text-orange-300 shrink-0" aria-hidden="true" />
-                          <span>Work In Progress · Private testing only</span>
-                        </p>
-                      ) : isStarPulsePro && hasStarPulseAccess ? (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free Early Access · 16 Overlays · Dynamic Team Colors (1920x1080)</span>
-                        </p>
-                      ) : isIsplPro && !hasIsplAccess ? (
-                        <p className="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-                          <Lock className="w-4 h-4 text-sky-300 shrink-0" aria-hidden="true" />
-                          <span>Coming Soon · Public release opening shortly</span>
-                        </p>
-                      ) : isIsplPro && hasIsplAccess ? (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free Early Access · Ready for Live Broadcast</span>
-                        </p>
-                      ) : isCarbonRedPro && hasCarbonEarlyAccess ? (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Free Early Access · Ready for Live Broadcast</span>
-                        </p>
-                      ) : isCarbonRedPro && isLocked ? (
-                        <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
-                          <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
-                          <span>
-                            Unlock Black Scoreboard · ₹{CARBON_RED_PRICE_PER_DAY_INR} / Day via UPI / Razorpay
-                          </span>
-                        </p>
-                      ) : isCarbonRedPro && carbonRedEntry ? (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>{formatThemeRemainingTime(carbonRedEntry.expiresAt)}</span>
-                        </p>
-                      ) : isLightningPro && lightningCustomPrice !== null && isLocked ? (
-                        <p className="text-xs font-bold text-[#FBBF24] flex items-center gap-1.5">
-                          <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" aria-hidden="true" />
-                          <span>Unlock Lightning Premier · ₹{lightningCustomPrice} One-Time</span>
-                        </p>
-                      ) : isLightningPro && lightningCustomPrice !== null ? (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>Unlocked · Lifetime Access Enabled</span>
-                        </p>
-                      ) : (
-                        <p className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-                          <span>
-                            {hasCarbonEarlyAccess && hasIsplAccess
-                              ? 'Free Early Access · Ready for Live Broadcast'
-                              : 'Free & Ready for Live Broadcast'}
-                          </span>
-                        </p>
-                      )}
-                      <p className="text-xs text-white/80 truncate">{theme.subtitle}</p>
-                    </div>
-
+                  <div className="flex flex-wrap items-center justify-end gap-3">
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {isCarbonRedPro && !hasCarbonEarlyAccess && carbonCustomPrice === null && (
                         <div className="flex items-center gap-1 bg-[#09090D] p-1 rounded-lg border border-red-900/50">
