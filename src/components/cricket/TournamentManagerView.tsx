@@ -91,6 +91,11 @@ interface PendingTournamentDraft {
   endDate: string;
   tournamentDates: string[];
   selectedDays: number;
+  totalTeams: number;
+  teamsInPool: number;
+  matchType: 'Day' | 'Night' | 'Day-Night';
+  wagonWheelEnabled: boolean;
+  quickAddPlayerProps: boolean;
 }
 
 function generateSixDigitPin(): string {
@@ -208,8 +213,14 @@ export function TournamentManagerView({
 
   const [savingTournament, setSavingTournament] = useState(false);
 
-  const validDays = clampTournamentDays(Number.parseInt(tDaysInput, 10), 1);
-  const totalHostingAmountInr = validDays * HOSTING_PRICE_PER_DAY_INR;
+  const selectedDaysCount = Math.max(
+    1,
+    tSelectedDates.length > 0
+      ? tSelectedDates.length
+      : Number.parseInt(tDaysInput, 10) || 1
+  );
+  const validDays = clampTournamentDays(selectedDaysCount, 1);
+  const totalHostingAmountInr = selectedDaysCount * HOSTING_PRICE_PER_DAY_INR;
 
   const openCreateTournament = () => {
     setEditingId(null);
@@ -458,21 +469,16 @@ export function TournamentManagerView({
       return;
     }
 
-    // Create tournament immediately for FREE (no payment required)
+    // Require ₹99/day payment based on selected tournament dates before creating
     const finalDates =
       normalizedDates.length > 0
         ? normalizedDates
         : [firstDate];
     const finalStartDate = finalDates[0] || firstDate;
     const finalEndDate = finalDates[finalDates.length - 1] || lastDate || finalStartDate;
-    const computedValidDays = Math.max(1, finalDates.length);
-    const createdAt = new Date().toISOString();
-    const expiresAt = buildEndOfLocalDayIso(finalEndDate);
-    const pin = generateSixDigitPin();
-    const newId = `tour_${Date.now()}`;
+    const computedSelectedDays = clampTournamentDays(finalDates.length, 1);
 
-    const newTour: Tournament = {
-      id: newId,
+    const draft: PendingTournamentDraft = {
       name: cleanName,
       shortName: tShort.trim() || cleanName.slice(0, 12),
       logoUrl: tLogoUrl,
@@ -484,31 +490,123 @@ export function TournamentManagerView({
       startDate: finalStartDate,
       endDate: finalEndDate,
       tournamentDates: finalDates,
+      selectedDays: computedSelectedDays,
       totalTeams: Math.max(2, Number.parseInt(tTotalTeams, 10) || 8),
       teamsInPool: Math.max(1, Number.parseInt(tTeamsInPool, 10) || 4),
       matchType: tMatchType,
       wagonWheelEnabled: tWagonWheel,
       quickAddPlayerProps: tQuickAddProps,
-      validDays: computedValidDays,
-      isActive: true,
-      status: 'active',
-      amountPaid: 0,
-      createdAt,
-      expiresAt,
-      pin,
-      ownerEmail: normalizedOwnerEmail || undefined,
-      ownerUserId: normalizedOwnerUserId || undefined,
     };
 
-    setSavingTournament(true);
-    try {
+    setPendingCreateDraft(draft);
+    setRenewTargetTournament(null);
+    setPaymentModalMode('create');
+    setPaymentModalDays(computedSelectedDays);
+    setModalOpen(false);
+    setPaymentModalOpen(true);
+  };
+
+  const handlePaymentModalVerified = async (
+    nextBalance: number,
+    details?: VerifiedTournamentPaymentResult
+  ) => {
+    void refreshQuota();
+
+    // Complete New Tournament Creation after verified ₹99/day payment
+    if (paymentModalMode === 'create' && pendingCreateDraft) {
+      const draft = pendingCreateDraft;
+      const paidDays = clampTournamentDays(
+        details?.validDays ?? draft.selectedDays ?? paymentModalDays,
+        1
+      );
+      const paidAmount = details?.amountPaid ?? paidDays * HOSTING_PRICE_PER_DAY_INR;
+      const createdAt = details?.createdAt || new Date().toISOString();
+      const baseStart = draft.startDate || getTodayLocalDateStr();
+      const finalDates =
+        draft.tournamentDates.length === paidDays
+          ? draft.tournamentDates
+          : expandDateRange(
+              baseStart,
+              addDaysToIsoDate(baseStart, paidDays - 1),
+              TOURNAMENT_MAX_DAYS
+            );
+      const finalEndDate =
+        finalDates[finalDates.length - 1] ||
+        addDaysToIsoDate(baseStart, Math.max(0, paidDays - 1));
+      const expiresAt =
+        details?.expiresAt ||
+        (() => {
+          if (isValidIsoDateStr(finalEndDate)) {
+            const [y, m, d] = finalEndDate.split('-').map(Number);
+            return new Date(y, m - 1, d, 23, 59, 59, 999).toISOString();
+          }
+          return new Date(Date.now() + paidDays * MS_PER_DAY).toISOString();
+        })();
+      const pin = generateSixDigitPin();
+      const newId = `tour_${Date.now()}`;
+      const normalizedOwnerEmail = (
+        session?.email ||
+        state.user.userEmail ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      const normalizedOwnerUserId = (
+        getSessionCloudUserKey(session) ||
+        session?.accessId ||
+        state.uid ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+
+      const newTour: Tournament = {
+        id: newId,
+        name: draft.name,
+        shortName: draft.shortName,
+        logoUrl: draft.logoUrl,
+        location: draft.location,
+        tournamentType: draft.tournamentType,
+        oversPerInnings: draft.oversPerInnings,
+        ballType: draft.ballType,
+        matchFormat: draft.matchFormat,
+        startDate: finalDates[0] || baseStart,
+        endDate: finalEndDate,
+        tournamentDates: finalDates,
+        totalTeams: draft.totalTeams,
+        teamsInPool: draft.teamsInPool,
+        matchType: draft.matchType,
+        wagonWheelEnabled: draft.wagonWheelEnabled,
+        quickAddPlayerProps: draft.quickAddPlayerProps,
+        validDays: paidDays,
+        isActive: true,
+        status: 'active',
+        amountPaid: paidAmount,
+        paymentId: details?.paymentId || details?.orderId,
+        orderId: details?.orderId,
+        createdAt,
+        expiresAt,
+        pin,
+        ownerEmail: normalizedOwnerEmail || undefined,
+        ownerUserId: normalizedOwnerUserId || undefined,
+      };
+
       updateState((prev) => ({
         ...prev,
         activeTournamentId: newId,
         activeMatchId: '',
         user: {
           ...prev.user,
-          planName: 'Free Unlimited Plan',
+          balanceTournaments: Math.max(0, nextBalance),
+          subscriptionStartDate: formatPaymentDateLong(createdAt),
+          subscriptionEndDate: formatPaymentDateLong(expiresAt),
+          tournamentPassValidDays: paidDays,
+          tournamentPassCreatedAt: createdAt,
+          tournamentPassExpiresAt: expiresAt,
+          tournamentPassPaymentId: details?.paymentId || prev.user.tournamentPassPaymentId,
+          tournamentPassOrderId: details?.orderId || prev.user.tournamentPassOrderId,
+          tournamentPassAmountPaid:
+            toSafeNumber(prev.user.tournamentPassAmountPaid, 0) + paidAmount,
           tournamentPassStatus: 'active',
         },
         tournaments: [
@@ -523,28 +621,22 @@ export function TournamentManagerView({
 
       setPendingCreateDraft(null);
       setSelectedTourId(newId);
-      setModalOpen(false);
+      setPaymentModalOpen(false);
 
       if (onFlushCloudSave) {
         const cloudRes = await onFlushCloudSave();
         if (!cloudRes.ok && cloudRes.error) {
           onToast(
-            `Tournament "${cleanName}" created (Free · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
+            `Tournament "${draft.name}" created (${paidDays}D · ₹${paidAmount} · PIN: ${pin}). Sync note: ${toSafeErrorMessage(cloudRes.error, 'Saved locally.')}`
           );
           return;
         }
       }
-      onToast(`Tournament "${cleanName}" created (Free)! PIN: ${pin}`);
-    } finally {
-      setSavingTournament(false);
+      onToast(
+        `Tournament "${draft.name}" created & active for ${paidDays} Day${paidDays > 1 ? 's' : ''} (₹${paidAmount})! PIN: ${pin}`
+      );
+      return;
     }
-  };
-
-  const handlePaymentModalVerified = async (
-    nextBalance: number,
-    details?: VerifiedTournamentPaymentResult
-  ) => {
-    void refreshQuota();
 
     // Complete Tournament Renewal (extends expiresAt and unlocks expired tournament)
     if (paymentModalMode === 'renew' && renewTargetTournament) {
@@ -692,24 +784,24 @@ export function TournamentManagerView({
 
     return (
       <div className="space-y-4">
-        {/* Free Unlimited Tournament Hosting Banner */}
-        <div className="rounded-xl bg-white border border-emerald-200 p-3.5 sm:p-4 shadow-xs">
+        {/* Tournament Hosting Pricing Banner */}
+        <div className="rounded-xl bg-white border border-orange-200 p-3.5 sm:p-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+              <div className="w-9 h-9 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-4 h-4 text-[#EA580C]" aria-hidden="true" />
               </div>
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-slate-900">
-                  Free Tournament Hosting · Unlimited Tournaments &amp; Live Scoring
+                  Tournament Hosting · ₹{HOSTING_PRICE_PER_DAY_INR} / Day
                 </p>
                 <p className="text-[11px] text-slate-600">
-                  Create unlimited tournaments, teams, matches, and live OBS / vMix overlays completely free — no payment or renewal required.
+                  Select your tournament dates — pay ₹{HOSTING_PRICE_PER_DAY_INR} × selected days to create &amp; unlock live scoring and OBS / vMix overlays. All scoreboard themes are free.
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold uppercase tracking-wider">
-              FREE · UNLIMITED
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-orange-50 border border-orange-200 text-[#EA580C] text-xs font-extrabold uppercase tracking-wider tabular-nums">
+              ₹{HOSTING_PRICE_PER_DAY_INR} / DAY
             </span>
           </div>
         </div>
@@ -1473,6 +1565,28 @@ export function TournamentManagerView({
                 </div>
               </div>
 
+              {!editingId && (
+                <div className="mx-6 mb-1 rounded-xl bg-white/10 border border-white/25 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-xs text-white/90">
+                    <span className="font-bold text-white">
+                      {selectedDaysCount} {selectedDaysCount === 1 ? 'Day' : 'Days'} Selected
+                    </span>
+                    <span className="mx-2 text-white/50">×</span>
+                    <span className="font-mono font-bold text-amber-300">
+                      ₹{HOSTING_PRICE_PER_DAY_INR}/Day
+                    </span>
+                  </div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-white/75">
+                      Total Payable
+                    </span>
+                    <span className="font-mono text-lg font-black text-amber-300 tabular-nums">
+                      ₹{totalHostingAmountInr.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               <div className="px-6 py-4 bg-white border-t border-slate-100 flex items-center justify-center gap-3">
                 <button
                   type="submit"
@@ -1485,7 +1599,7 @@ export function TournamentManagerView({
                       ? 'Saving...'
                       : editingId
                         ? 'Save Changes'
-                        : 'Create'}
+                        : `Pay ₹${totalHostingAmountInr.toLocaleString('en-IN')} & Create`}
                   </span>
                 </button>
               </div>

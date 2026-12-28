@@ -334,20 +334,20 @@ export function UserAccountBillingView({
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Plan Name</p>
-              <p className="font-bold text-emerald-700 mt-1">
-                Free Unlimited Plan (₹0)
+              <p className="font-bold text-slate-900 mt-1">
+                Per-Day Tournament Pass
               </p>
             </div>
-            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-              <p className="text-emerald-700 font-bold">Tournament Hosting</p>
-              <p className="font-mono font-black text-lg text-emerald-700 mt-0.5">
-                UNLIMITED (FREE)
+            <div className="p-3 rounded-lg bg-orange-50 border border-orange-200">
+              <p className="text-[#EA580C] font-bold">Tournament Hosting</p>
+              <p className="font-mono font-black text-lg text-[#EA580C] mt-0.5">
+                ₹99 / DAY
               </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
               <p className="text-slate-500 font-medium">Validity Status</p>
-              <p className="font-bold mt-1 text-emerald-700">
-                Free Forever · Never Expires
+              <p className="font-bold mt-1 text-slate-900">
+                Pay as per selected dates
               </p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
