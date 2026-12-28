@@ -89,6 +89,22 @@ import {
   TOURNAMENT_TICKET_PRICE_INR,
   verifyTournamentRazorpayPayment,
 } from './server/tournamentPayments.ts';
+import {
+  createRental as createAuctionRentalRecord,
+  deleteAuctionRoom,
+  deleteRental as deleteAuctionRentalRecord,
+  findRentalByAuctionId,
+  getAuctionRoom,
+  getRentalDashboardStats,
+  isRentalExpiredServer,
+  listAuctionRooms,
+  listPackages as listAuctionRentalPackages,
+  listRentals as listAuctionRentalRecords,
+  listRentalsForCustomer,
+  saveAuctionRoom,
+  updateRental as updateAuctionRentalRecord,
+  upsertPackage as upsertAuctionRentalPackage,
+} from './server/auctionRentalStore.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -6813,6 +6829,206 @@ export function createApiApp(): express.Express {
       next(err);
     }
   );
+
+  // ============================================================
+  // STAR EVENT LIVE — Auction Rental System & Multi-Tournament API
+  // Zero changes to existing login, payments, Firebase, or liveAuctions.
+  // ============================================================
+
+  // Public read of rental packages (marketing/info)
+  app.get('/api/auction-system/packages', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, packages: listAuctionRentalPackages() });
+  });
+
+  // Public read of an auction room snapshot (for OBS / vMix / TV Wall URLs without login)
+  app.get('/api/auction-system/rooms/:auctionId', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const auctionId = String(req.params.auctionId || '').trim();
+    if (!auctionId || auctionId.length > 64) {
+      res.status(400).json({ ok: false, error: 'Invalid auction ID.' });
+      return;
+    }
+    const room = getAuctionRoom(auctionId);
+    const rental = findRentalByAuctionId(auctionId);
+    const rentalExpired = rental ? !rental.active || isRentalExpiredServer(rental.expiryDate) : false;
+    res.json({
+      ok: true,
+      room,
+      rental: rental
+        ? {
+            id: rental.id,
+            auctionId: rental.auctionId,
+            packageName: rental.packageName,
+            startDate: rental.startDate,
+            expiryDate: rental.expiryDate,
+            active: rental.active,
+            expired: rentalExpired,
+          }
+        : null,
+    });
+  });
+
+  // List tournaments/rooms isolated by customer login ID (or all for owner admin)
+  app.get('/api/auction-system/rooms', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const ownerFilter = typeof req.query.owner === 'string' ? req.query.owner.trim() : '';
+    const rooms = listAuctionRooms(ownerFilter);
+    const customerRentals = ownerFilter ? listRentalsForCustomer(ownerFilter) : [];
+    res.json({
+      ok: true,
+      rooms: rooms.map((r) => ({
+        auctionId: r.auctionId,
+        ownerUserId: r.ownerUserId,
+        tournamentName: r.tournamentName,
+        season: r.season,
+        status: r.status,
+        updatedAt: r.updatedAt,
+        revision: r.revision,
+        tournament:
+          r.state && typeof r.state.tournament === 'object' ? r.state.tournament : undefined,
+      })),
+      rentals: customerRentals.map((r) => ({
+        ...r,
+        expired: !r.active || isRentalExpiredServer(r.expiryDate),
+      })),
+    });
+  });
+
+  // Save/sync an auction room snapshot (enforces rental expiry for non-admin customers)
+  app.post('/api/auction-system/rooms/:auctionId', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const auctionId = String(req.params.auctionId || '').trim();
+    if (!auctionId || auctionId.length > 64) {
+      res.status(400).json({ ok: false, error: 'Invalid auction ID.' });
+      return;
+    }
+    const body = (req.body || {}) as {
+      state?: Record<string, unknown>;
+      ownerUserId?: string;
+      isAdmin?: boolean;
+    };
+    if (!body.state || typeof body.state !== 'object') {
+      res.status(400).json({ ok: false, error: 'Missing room state payload.' });
+      return;
+    }
+
+    // Check if caller has an active owner admin token before bypassing rental expiry
+    const bearer = extractBearerToken(req);
+    const adminCheck = bearer ? verifySignedToken(bearer, 'owner_admin') : { valid: false };
+    const isAdminVerified = adminCheck.valid;
+
+    const existingRental = findRentalByAuctionId(auctionId);
+    if (!isAdminVerified && existingRental && (!existingRental.active || isRentalExpiredServer(existingRental.expiryDate))) {
+      res.status(403).json({
+        ok: false,
+        code: 'RENTAL_EXPIRED',
+        error: 'Auction rental has expired. Data is preserved; contact admin to reactivate.',
+      });
+      return;
+    }
+
+    const saved = saveAuctionRoom(auctionId, body.state, String(body.ownerUserId || ''));
+    res.json({ ok: true, room: saved });
+  });
+
+  // Delete an auction room (tournament)
+  app.delete('/api/auction-system/rooms/:auctionId', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const auctionId = String(req.params.auctionId || '').trim();
+    if (!auctionId) {
+      res.status(400).json({ ok: false, error: 'Invalid auction ID.' });
+      return;
+    }
+    const deleted = deleteAuctionRoom(auctionId);
+    res.json({ ok: true, deleted });
+  });
+
+  // --- Admin Rental Management Routes (strictly requireOwnerAdmin) ---
+  app.get('/api/admin/auction-rentals/overview', requireOwnerAdmin, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const rentals = listAuctionRentalRecords().map((r) => ({
+      ...r,
+      expired: !r.active || isRentalExpiredServer(r.expiryDate),
+    }));
+    res.json({
+      ok: true,
+      stats: getRentalDashboardStats(),
+      packages: listAuctionRentalPackages(),
+      rentals,
+      rooms: listAuctionRooms().map((r) => ({
+        auctionId: r.auctionId,
+        ownerUserId: r.ownerUserId,
+        tournamentName: r.tournamentName,
+        season: r.season,
+        status: r.status,
+        updatedAt: r.updatedAt,
+      })),
+    });
+  });
+
+  app.post('/api/admin/auction-rentals', requireOwnerAdmin, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const customerName = String(body.customerName || '').trim();
+    const assignedLoginId = String(body.assignedLoginId || '').trim();
+    if (!customerName) {
+      res.status(400).json({ ok: false, error: 'Customer name is required.' });
+      return;
+    }
+    const created = createAuctionRentalRecord({
+      customerName,
+      customerPhone: String(body.customerPhone || ''),
+      customerEmail: String(body.customerEmail || ''),
+      assignedLoginId: assignedLoginId || customerName.toUpperCase().replace(/[^A-Z0-9_-]/g, '-'),
+      packageId: String(body.packageId || 'pkg_basic'),
+      startDate: String(body.startDate || new Date().toISOString().slice(0, 10)),
+      expiryDate: String(body.expiryDate || new Date().toISOString().slice(0, 10)),
+      auctionId: body.auctionId ? String(body.auctionId) : undefined,
+      notes: String(body.notes || ''),
+      actor: 'Owner Admin',
+    });
+    res.json({ ok: true, rental: { ...created, expired: !created.active || isRentalExpiredServer(created.expiryDate) } });
+  });
+
+  app.patch('/api/admin/auction-rentals/:id', requireOwnerAdmin, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const updated = updateAuctionRentalRecord(id, {
+      ...body,
+      actor: 'Owner Admin',
+    });
+    if (!updated) {
+      res.status(404).json({ ok: false, error: 'Rental record not found.' });
+      return;
+    }
+    res.json({ ok: true, rental: { ...updated, expired: !updated.active || isRentalExpiredServer(updated.expiryDate) } });
+  });
+
+  app.delete('/api/admin/auction-rentals/:id', requireOwnerAdmin, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const deleted = deleteAuctionRentalRecord(id);
+    if (!deleted) {
+      res.status(404).json({ ok: false, error: 'Rental record not found.' });
+      return;
+    }
+    res.json({ ok: true, deleted: true });
+  });
+
+  app.put('/api/admin/auction-packages/:id', requireOwnerAdmin, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const saved = upsertAuctionRentalPackage({
+      id,
+      name: typeof body.name === 'string' ? body.name : undefined,
+      priceInr: body.priceInr !== undefined ? Number(body.priceInr) : undefined,
+      durationDays: body.durationDays !== undefined ? Number(body.durationDays) : undefined,
+      maxTeams: body.maxTeams !== undefined ? Number(body.maxTeams) : undefined,
+      maxPlayers: body.maxPlayers !== undefined ? Number(body.maxPlayers) : undefined,
+      features: Array.isArray(body.features) ? (body.features as string[]) : undefined,
+      active: typeof body.active === 'boolean' ? body.active : true,
+    });
+    res.json({ ok: true, package: saved });
+  });
 
   return app;
 }

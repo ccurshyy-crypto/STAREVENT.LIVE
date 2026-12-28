@@ -35,6 +35,7 @@ import { AdminAccessKeysPanel } from './AdminAccessKeysPanel';
 import { AdminPaymentsPanel } from './AdminPaymentsPanel';
 import { AdminTournamentCodesPanel } from './AdminTournamentCodesPanel';
 import { GenerateUserPanel } from './GenerateUserPanel';
+import { AuctionRentalAdminPanel } from './auction/AuctionRentalAdminPanel';
 
 interface OwnerAdminPageProps {
   ownerGateToken?: string;
@@ -962,7 +963,12 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
   const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<
-    'overlay-accounts' | 'access-keys' | 'tournament-codes' | 'generate-users' | 'payments'
+    | 'overlay-accounts'
+    | 'access-keys'
+    | 'tournament-codes'
+    | 'generate-users'
+    | 'payments'
+    | 'auction-rentals'
   >(() => {
     if (typeof window === 'undefined') return 'overlay-accounts';
     try {
@@ -972,7 +978,8 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
         saved === 'access-keys' ||
         saved === 'tournament-codes' ||
         saved === 'generate-users' ||
-        saved === 'payments'
+        saved === 'payments' ||
+        saved === 'auction-rentals'
       ) {
         return saved;
       }
@@ -1184,6 +1191,17 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   >
                     Payments Ledger
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('auction-rentals')}
+                    className={`flex-1 min-w-[130px] sm:min-w-[155px] px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all ${
+                      activeTab === 'auction-rentals'
+                        ? 'bg-gradient-to-r from-[#dc2626] to-[#991b1b] border border-[#facc15] text-white'
+                        : 'overlay-home-btn text-[#fde047]'
+                    }`}
+                  >
+                    Auction Rentals
+                  </button>
                 </div>
 
                 {activeTab === 'overlay-accounts' ? (
@@ -1200,6 +1218,11 @@ export function OwnerAdminPage({ ownerGateToken, onBackHome }: OwnerAdminPagePro
                   />
                 ) : activeTab === 'payments' ? (
                   <AdminPaymentsPanel
+                    adminToken={adminToken}
+                    onLockAdmin={() => void handleLockAdmin()}
+                  />
+                ) : activeTab === 'auction-rentals' ? (
+                  <AuctionRentalAdminPanel
                     adminToken={adminToken}
                     onLockAdmin={() => void handleLockAdmin()}
                   />

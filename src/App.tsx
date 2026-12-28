@@ -21,6 +21,14 @@ import { OwnerAdminPage } from './components/OwnerAdminPage';
 import { StandaloneOverlayPage } from './components/cricket/StandaloneOverlayPage';
 import { StandaloneAuctionOverlayPage } from './components/cricket/StandaloneAuctionOverlayPage';
 import { StandaloneAuctionTvPage } from './components/cricket/StandaloneAuctionTvPage';
+import { StandaloneAuctionBroadcastPage } from './components/auction/StandaloneAuctionBroadcastPage';
+import { StandaloneAuctionTvDisplayPage } from './components/auction/StandaloneAuctionTvDisplayPage';
+import {
+  AUCTION_BROADCAST_SCREENS,
+  AUCTION_TV_SCREENS,
+  type AuctionBroadcastScreen,
+  type AuctionTvScreen,
+} from './types/auctionSystem';
 import { KabaddiControlDashboard } from './components/kabaddi/KabaddiControlDashboard';
 import { StandaloneKabaddiOverlayPage } from './components/kabaddi/StandaloneKabaddiOverlayPage';
 import { useOverlayAccess } from './context/OverlayAccessContext';
@@ -47,6 +55,33 @@ function isStandaloneAuctionOverlayRoute(): boolean {
 function isStandaloneAuctionTvRoute(): boolean {
   if (typeof window === 'undefined') return false;
   return /^\/auction-tv\/?$/i.test(window.location.pathname);
+}
+
+const VALID_BROADCAST_SLUGS = new Set<string>(AUCTION_BROADCAST_SCREENS.map((s) => s.pathSlug));
+const VALID_TV_SLUGS = new Set<string>(AUCTION_TV_SCREENS.map((s) => s.pathSlug));
+
+function parseAuctionSystemRoute():
+  | { kind: 'broadcast'; screen: AuctionBroadcastScreen; auctionId: string }
+  | { kind: 'tv'; screen: AuctionTvScreen; auctionId: string }
+  | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.replace(/\/+$/, '');
+  const tvMatch = path.match(/^\/auction\/tv\/([^/]+)(?:\/([^/]+))?$/i);
+  if (tvMatch) {
+    const auctionId = decodeURIComponent(tvMatch[1] || 'STAR-AUCTION');
+    const rawScreen = (tvMatch[2] || 'main').toLowerCase();
+    const screen = (VALID_TV_SLUGS.has(rawScreen) ? rawScreen : 'main') as AuctionTvScreen;
+    return { kind: 'tv', auctionId, screen };
+  }
+  const bcMatch = path.match(/^\/auction\/([^/]+)\/([^/]+)$/i);
+  if (bcMatch) {
+    const rawScreen = (bcMatch[1] || 'live').toLowerCase();
+    if (VALID_BROADCAST_SLUGS.has(rawScreen)) {
+      const auctionId = decodeURIComponent(bcMatch[2] || 'STAR-AUCTION');
+      return { kind: 'broadcast', screen: rawScreen as AuctionBroadcastScreen, auctionId };
+    }
+  }
+  return null;
 }
 
 function isOwnerAdminRoute(): boolean {
@@ -118,6 +153,9 @@ export default function App() {
   );
   const [standaloneAuctionTv, setStandaloneAuctionTv] = useState<boolean>(() =>
     isStandaloneAuctionTvRoute()
+  );
+  const [auctionSystemRoute, setAuctionSystemRoute] = useState(() =>
+    parseAuctionSystemRoute()
   );
   const [ownerAdminRoute, setOwnerAdminRoute] = useState<boolean>(() =>
     isOwnerAdminRoute()
@@ -217,6 +255,7 @@ export default function App() {
       setStandaloneKabaddiOverlay(isStandaloneKabaddiOverlayRoute());
       setStandaloneAuctionOverlay(isStandaloneAuctionOverlayRoute());
       setStandaloneAuctionTv(isStandaloneAuctionTvRoute());
+      setAuctionSystemRoute(parseAuctionSystemRoute());
       setOwnerAdminRoute(isOwnerAdminRoute());
       setOverlayUid(getOverlayUidFromUrl());
       setOverlayMatchId(getOverlayMatchIdFromUrl());
@@ -382,6 +421,24 @@ export default function App() {
 
   if (standaloneKabaddiOverlay) {
     return <StandaloneKabaddiOverlayPage uid={overlayUid || 'STAR-KABADDI'} />;
+  }
+
+  if (auctionSystemRoute?.kind === 'broadcast') {
+    return (
+      <StandaloneAuctionBroadcastPage
+        auctionId={auctionSystemRoute.auctionId}
+        screen={auctionSystemRoute.screen}
+      />
+    );
+  }
+
+  if (auctionSystemRoute?.kind === 'tv') {
+    return (
+      <StandaloneAuctionTvDisplayPage
+        auctionId={auctionSystemRoute.auctionId}
+        screen={auctionSystemRoute.screen}
+      />
+    );
   }
 
   if (standaloneAuctionOverlay) {
