@@ -2712,6 +2712,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               showTeamLogo={overlay.showTeamLogo}
               leftColor={resolveTeamBrandHex(batTeam ?? team1)}
               rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
+              runs={activeInn.runs}
+              wickets={activeInn.wickets}
+              oversText={formatOvers(activeInn.legalBalls)}
+              maxOvers={activeInn.maxOvers}
+              batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
+              batter1Runs={displayBatter1 ? displayBatter1.runs : ''}
+              batter1Balls={displayBatter1 ? displayBatter1.balls : ''}
+              batter1Dimmed={batter1Dimmed}
+              batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
+              batter2Runs={displayBatter2 ? displayBatter2.runs : ''}
+              batter2Balls={displayBatter2 ? displayBatter2.balls : ''}
+              batter2Dimmed={batter2Dimmed}
+              strikerIndex={1}
+              tournamentName={starPulseTournamentName}
+              winnerTeamName={winnerTeam?.name || winnerTeam?.shortName}
+              winnerHeadline={isMatchCompleted ? winnerHeadline : undefined}
+              isMatchCompleted={isMatchCompleted}
             />
           );
         }

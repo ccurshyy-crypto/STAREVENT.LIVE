@@ -668,6 +668,84 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   animation-fill-mode: both !important;
 }
 
+@keyframes ipl25NeedTextCycle {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ipl25NeedStatCycle {
+  0% {
+    opacity: 0;
+    transform: translateY(-7px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ipl25NeedNumPop {
+  0% {
+    opacity: 0.4;
+    transform: scale(1.24);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ipl25HaloSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.ipl25-anim-need-text,
+.overlay-instant-render .ipl25-anim-need-text {
+  animation-name: ipl25NeedTextCycle !important;
+  animation-duration: 420ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+.ipl25-anim-need-stat,
+.overlay-instant-render .ipl25-anim-need-stat {
+  animation-name: ipl25NeedStatCycle !important;
+  animation-duration: 420ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+.ipl25-anim-need-num-pop,
+.overlay-instant-render .ipl25-anim-need-num-pop {
+  animation-name: ipl25NeedNumPop !important;
+  animation-duration: 380ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+.ipl25-anim-halo-spin,
+.overlay-instant-render .ipl25-anim-halo-spin {
+  animation-name: ipl25HaloSpin !important;
+  animation-duration: 28s !important;
+  animation-timing-function: linear !important;
+  animation-iteration-count: infinite !important;
+}
+
 @keyframes sepStripReveal {
   0% {
     opacity: 0;

@@ -1500,12 +1500,43 @@ export function SidebarToolsViews({
                         )}
                         {starPulseDemoMode === 'bottomneed' && (
                           <StarPulseBottomNeedStrip
-                            needRuns={59}
-                            needBalls={55}
-                            target={117}
-                            reqRr="6.44"
-                            crr="11.60"
-                            partnershipText="PSHIP 55 (31)"
+                            batTeam={{
+                              id: 'demo-akash',
+                              tournamentId: 'demo',
+                              name: 'AKASH XI',
+                              shortName: 'AKASH XI',
+                              place: '',
+                              colorTag: 'Blue',
+                              customColor: '#1665DA',
+                              players: [],
+                            }}
+                            bowlTeam={{
+                              id: 'demo-asif',
+                              tournamentId: 'demo',
+                              name: 'ASIF XI',
+                              shortName: 'ASIF XI',
+                              place: '',
+                              colorTag: 'Royal_purple',
+                              customColor: '#9B00BA',
+                              players: [],
+                            }}
+                            runs={48}
+                            wickets={4}
+                            oversText="3.5"
+                            maxOvers={5}
+                            batter1Name="AJAY DODDI"
+                            batter1Runs={1}
+                            batter1Balls={1}
+                            batter2Name="MANOJ"
+                            batter2Runs={16}
+                            batter2Balls={5}
+                            strikerIndex={2}
+                            needRuns={8}
+                            needBalls={7}
+                            target={56}
+                            reqRr="6.86"
+                            crr="12.52"
+                            tournamentName="IPL 25 PREMIER LEAGUE"
                             colorVariant={starPulseDemoVariant}
                           />
                         )}
