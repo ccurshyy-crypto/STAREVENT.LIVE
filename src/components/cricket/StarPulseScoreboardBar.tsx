@@ -1469,14 +1469,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxText = '#FFFFFF';
                         displayText = 'W';
                       } else if (isSix) {
-                        boxBg = '#2B7FFF';
-                        boxBorder = '1.5px solid #0B3E9E';
-                        boxText = '#0A0A0A';
                         displayText = '6';
                       } else if (isFour) {
-                        boxBg = '#0EA5E9';
-                        boxBorder = '1.5px solid #0369A1';
-                        boxText = '#FFFFFF';
                         displayText = '4';
                       }
 
@@ -2176,8 +2170,6 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
                       const upper = ball.label.toUpperCase();
                       const isWicket = Boolean(ball.isWicket) || upper === 'W';
-                      const isFour = Boolean(ball.isBoundary4) || upper === '4';
-                      const isSix = Boolean(ball.isBoundary6) || upper === '6';
                       const isExtra =
                         Boolean(ball.isExtra) || upper.startsWith('WD') || upper.startsWith('NB');
 
@@ -2189,11 +2181,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxBg = '#DC2626';
                         boxBorder = '#450A0A';
                         boxText = '#FFFFFF';
-                      } else if (isSix) {
-                        boxBg = colors.sixBallBg;
-                        boxBorder = colors.sixBallBorder;
-                        boxText = colors.sixBallText;
-                      } else if (isFour || isExtra) {
+                      } else if (isExtra) {
                         boxBg = '#55A1BC';
                         boxBorder = '#1C3E4D';
                         boxText = '#0A0A0A';
