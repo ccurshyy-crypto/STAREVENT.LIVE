@@ -477,7 +477,7 @@ export function CricketSuiteApp({
           </span>
           {isAuctionAdminGranted ? (
             <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[9px] font-black uppercase tracking-wide shrink-0 whitespace-nowrap">
-              Access to Admin
+              Admin Access
             </span>
           ) : (
             !auctionUnlockLoading &&

@@ -47,6 +47,7 @@ import {
 } from './UserAccountBillingView';
 
 import {
+  hasAdminFreeAccess,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
   hasStarPulseThemeAccess,
@@ -938,6 +939,10 @@ export function SidebarToolsViews({
   // ================= 4. THEME SETUP (LIGHTNING · CARBON RED PRO · ISPL) =================
   if (route === 'theme') {
     const customColors = state.user.customThemeColors;
+    const isAdminFreeUser =
+      hasAdminFreeAccess(themeUnlockUserId) ||
+      hasAdminFreeAccess(roomUserId) ||
+      hasAdminFreeAccess(state.uid);
     const hasCarbonEarlyAccess =
       hasCarbonRedEarlyAccess(themeUnlockUserId) ||
       hasCarbonRedEarlyAccess(roomUserId) ||
@@ -1046,7 +1051,11 @@ export function SidebarToolsViews({
                   <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
                   <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
                   <span className="text-sky-300 font-bold">
-                    {hasIsplAccess ? 'Free Early Access' : 'Coming Soon'}
+                    {hasIsplAccess
+                      ? isAdminFreeUser
+                        ? 'Free Admin Access'
+                        : 'Free Early Access'
+                      : 'Coming Soon'}
                   </span>
                   {hasCarbonEarlyAccess && !hasIsplAccess ? '' : ''}.
                 </p>
@@ -1175,6 +1184,11 @@ export function SidebarToolsViews({
                       <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
                         <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
                         {themeUnlockLoading && (isCarbonRedPro || isLightningPro) ? 'Checking...' : 'Locked'}
+                      </span>
+                    ) : isAdminFreeUser ? (
+                      <span className="inline-flex items-center gap-1.5 font-bold text-[#fde047]">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
+                        Admin Access
                       </span>
                     ) : (isStarPulsePro && hasStarPulseAccess) ||
                       (isIsplPro && hasIsplAccess) ||

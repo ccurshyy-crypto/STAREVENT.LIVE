@@ -1472,7 +1472,7 @@ export function MatchListView({
                   </div>
                 ) : (
                   <>
-                    {/* Active Tournament Selector (ONLY active tournament — old expired tournaments hidden) */}
+                    {/* Active Tournament (Fixed / Read-only — cannot be changed here) */}
                     <div>
                       <label
                         htmlFor="create-match-tournament"
@@ -1480,18 +1480,22 @@ export function MatchListView({
                       >
                         Tournament
                       </label>
-                      <InlineSelectDropdown
+                      <div
                         id="create-match-tournament"
-                        ariaLabel="Tournament"
-                        variant="underline"
-                        value={tournamentId || activeTourId}
-                        onChange={handleTournamentChange}
-                        placeholder="Choose Tournament"
-                        options={activeTournaments.map((t) => ({
-                          value: t.id,
-                          label: t.name,
-                        }))}
-                      />
+                        aria-readonly="true"
+                        className="w-full pb-2 pt-1 border-b border-slate-400 bg-transparent text-base font-medium text-slate-900 flex items-center justify-between gap-2 cursor-default select-none"
+                      >
+                        <span className="truncate">
+                          {activeTournaments.find((t) => t.id === (tournamentId || activeTourId))
+                            ?.name ||
+                            activeTournaments[0]?.name ||
+                            '—'}
+                        </span>
+                        <Lock
+                          className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </div>
                     </div>
 
                     {/* Row 1: Day No | Match No */}

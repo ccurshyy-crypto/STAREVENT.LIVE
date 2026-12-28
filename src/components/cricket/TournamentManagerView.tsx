@@ -832,7 +832,7 @@ export function TournamentManagerView({
                 )}
                 <span>
                   {auctionAdminGranted
-                    ? 'AUCTION · ACCESS TO ADMIN'
+                    ? 'AUCTION · ADMIN ACCESS'
                     : auctionLocked
                       ? 'AUCTION (₹3,500)'
                       : 'AUCTION SCOREBOARD'}

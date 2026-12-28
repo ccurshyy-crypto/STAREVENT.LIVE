@@ -48,6 +48,14 @@ export function hasCarbonRedEarlyAccess(userId: string | null | undefined): bool
   return CARBON_RED_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
 }
 
+export const ADMIN_ACCESS_IDS: ReadonlySet<string> = new Set([
+  'STAREVENTLIVE2652',
+]);
+
+export function hasAdminFreeAccess(userId: string | null | undefined): boolean {
+  return ADMIN_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+}
+
 export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<UnlockItemId, number>>>>
 > = {};
