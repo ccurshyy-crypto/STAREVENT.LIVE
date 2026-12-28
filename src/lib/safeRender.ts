@@ -258,3 +258,20 @@ export function unwrapFirestoreValues<T>(value: T, depth = 0): T {
   }
   return out as T;
 }
+
+/**
+ * Guarantees a value is a real array.
+ * - Returns the original array reference untouched when already an array (zero allocation).
+ * - Converts Firebase RTDB numeric-keyed / dictionary objects (`{ 0: ..., 1: ... }`) into arrays.
+ * - Falls back to `[]` for `undefined`, `null`, or primitives so `.map()` can never crash.
+ */
+export function toSafeArray<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value as T[];
+  if (value && typeof value === 'object' && !(value instanceof Date) && !isFirestoreTimestampLike(value)) {
+    return Object.values(value as Record<string, unknown>).filter(
+      (item): item is T => item !== null && item !== undefined
+    );
+  }
+  return [];
+}
+

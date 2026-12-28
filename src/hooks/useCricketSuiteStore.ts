@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   createInitialCricketSuiteState,
@@ -65,6 +65,7 @@ import {
   subscribeWorkspaceFromRtdb,
 } from '../lib/rtdbDatabase';
 import {
+  toSafeArray,
   toSafeErrorMessage,
   toSafeIsoDateString,
   toSafeNumber,
@@ -1003,6 +1004,115 @@ function compareCloudStatesDesc(a: CricketSuiteState, b: CricketSuiteState): num
   return bTs - aTs;
 }
 
+function ensureSuiteStateIntegrity(input: CricketSuiteState): CricketSuiteState {
+  if (!input || typeof input !== 'object') return input;
+  let changed = false;
+
+  const rawTours = input.tournaments;
+  const safeTours = toSafeArray<CricketSuiteState['tournaments'][number]>(rawTours);
+  if (!Array.isArray(rawTours)) changed = true;
+
+  const rawTeams = input.teams;
+  const baseTeams = toSafeArray<CricketSuiteState['teams'][number]>(rawTeams);
+  if (!Array.isArray(rawTeams)) changed = true;
+  let teamsChanged = false;
+  const safeTeams = baseTeams.map((t) => {
+    if (!t || typeof t !== 'object') {
+      teamsChanged = true;
+      return {
+        id: '',
+        tournamentId: '',
+        name: 'Team',
+        shortName: 'TM',
+        place: '',
+        colorTag: 'Defoult' as const,
+        logoUrl: '',
+        players: [],
+      };
+    }
+    if (!Array.isArray(t.players)) {
+      teamsChanged = true;
+      return { ...t, players: toSafeArray<CricketSuiteState['teams'][number]['players'][number]>(t.players) };
+    }
+    return t;
+  });
+  if (teamsChanged) changed = true;
+
+  const rawMatches = input.matches;
+  const baseMatches = toSafeArray<CricketSuiteState['matches'][number]>(rawMatches);
+  if (!Array.isArray(rawMatches)) changed = true;
+  let matchesChanged = false;
+  const safeMatches = baseMatches.map((m) => {
+    if (!m || typeof m !== 'object') {
+      matchesChanged = true;
+      return m;
+    }
+    const inn0 = Array.isArray(m.innings) ? m.innings[0] : undefined;
+    const inn1 = Array.isArray(m.innings) ? m.innings[1] : undefined;
+    const needsFix =
+      !Array.isArray(m.innings) ||
+      m.innings.length < 2 ||
+      !Array.isArray(m.playingXI1) ||
+      !Array.isArray(m.playingXI2) ||
+      !Array.isArray(m.undoStack) ||
+      !inn0 ||
+      !Array.isArray(inn0.balls) ||
+      !Array.isArray(inn0.battingOrder) ||
+      !Array.isArray(inn0.fallOfWickets) ||
+      !inn1 ||
+      !Array.isArray(inn1.balls) ||
+      !Array.isArray(inn1.battingOrder) ||
+      !Array.isArray(inn1.fallOfWickets);
+    if (needsFix) {
+      matchesChanged = true;
+      return ensureMatchInningsIntegrity(m);
+    }
+    return m;
+  }).filter((m): m is CricketSuiteState['matches'][number] => Boolean(m && typeof m === 'object'));
+  if (matchesChanged) changed = true;
+
+  const rawGroups = input.groups;
+  const baseGroups = toSafeArray<CricketSuiteState['groups'][number]>(rawGroups);
+  if (!Array.isArray(rawGroups)) changed = true;
+  let groupsChanged = false;
+  const safeGroups = baseGroups.map((g) => {
+    if (!g || typeof g !== 'object') {
+      groupsChanged = true;
+      return { id: '', tournamentId: '', name: 'Group', teamIds: [] };
+    }
+    if (!Array.isArray(g.teamIds)) {
+      groupsChanged = true;
+      return { ...g, teamIds: toSafeArray<string>(g.teamIds) };
+    }
+    return g;
+  });
+  if (groupsChanged) changed = true;
+
+  const rawOverrides = input.pointTableOverrides;
+  const safeOverrides = toSafeArray<CricketSuiteState['pointTableOverrides'][number]>(rawOverrides);
+  if (!Array.isArray(rawOverrides)) changed = true;
+
+  const rawAudit = input.pointTableAuditLog;
+  const safeAudit = toSafeArray<CricketSuiteState['pointTableAuditLog'][number]>(rawAudit);
+  if (!Array.isArray(rawAudit)) changed = true;
+
+  const rawFieldPos = input.fieldPositions;
+  const safeFieldPos = toSafeArray<CricketSuiteState['fieldPositions'][number]>(rawFieldPos);
+  if (!Array.isArray(rawFieldPos)) changed = true;
+
+  if (!changed) return input;
+  return {
+    ...input,
+    tournaments: safeTours,
+    teams: safeTeams,
+    matches: safeMatches,
+    groups: safeGroups,
+    pointTableOverrides: safeOverrides,
+    pointTableAuditLog: safeAudit,
+    fieldPositions: safeFieldPos,
+  };
+}
+
 function normalizeLoadedState(
   rawInput: Partial<CricketSuiteState> | null | undefined,
   uid: string,
@@ -1262,15 +1372,20 @@ function normalizeLoadedState(
       themeUpdatedAt: normalizedThemeUpdatedAt || undefined,
     },
     tournaments: reconciledTours.tournaments,
-    groups: Array.isArray(raw.groups) ? raw.groups : [],
+    groups: toSafeArray<CricketSuiteState['groups'][number]>(raw.groups).map((g) => ({
+      ...g,
+      teamIds: toSafeArray<string>(g?.teamIds),
+    })),
     teams: normalizedTeams,
     matches: normalizedMatches,
-    pointTableOverrides: Array.isArray(raw.pointTableOverrides) ? raw.pointTableOverrides : [],
+    pointTableOverrides: toSafeArray<CricketSuiteState['pointTableOverrides'][number]>(
+      raw.pointTableOverrides
+    ),
     pointTableAuditLog: normalizedAuditLog,
-    fieldPositions:
-      Array.isArray(raw.fieldPositions) && raw.fieldPositions.length > 0
-        ? raw.fieldPositions
-        : base.fieldPositions,
+    fieldPositions: (() => {
+      const parsed = toSafeArray<CricketSuiteState['fieldPositions'][number]>(raw.fieldPositions);
+      return parsed.length > 0 ? parsed : base.fieldPositions;
+    })(),
   };
 }
 
@@ -4762,9 +4877,10 @@ export function useCricketSuiteStore(
     ) => {
       if (!uid || !cloudUserKey || !isHydratedRef.current) return;
 
-      const prev = stateRef.current;
+      const prev = ensureSuiteStateIntegrity(stateRef.current);
       const nextRaw = updater(prev);
       if (nextRaw === prev) return;
+      const safeNextRaw = ensureSuiteStateIntegrity(nextRaw);
 
       const nowMs = Date.now();
       const themeChanged =
@@ -4784,22 +4900,24 @@ export function useCricketSuiteStore(
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
-      const next: CricketSuiteState = compactStateForPersistence({
-        ...nextRaw,
-        version: 2,
-        uid,
-        revision: nextRevision,
-        updatedAt: nowMs,
-        lastModifiedByDevice: CLIENT_DEVICE_ID,
-        user: {
-          ...nextRaw.user,
-          userThemeUpdatedAt: nextThemeUpdatedAt || undefined,
-        },
-        overlay: {
-          ...nextRaw.overlay,
-          themeUpdatedAt: nextThemeUpdatedAt || undefined,
-        },
-      });
+      const next: CricketSuiteState = ensureSuiteStateIntegrity(
+        compactStateForPersistence({
+          ...safeNextRaw,
+          version: 2,
+          uid,
+          revision: nextRevision,
+          updatedAt: nowMs,
+          lastModifiedByDevice: CLIENT_DEVICE_ID,
+          user: {
+            ...safeNextRaw.user,
+            userThemeUpdatedAt: nextThemeUpdatedAt || undefined,
+          },
+          overlay: {
+            ...safeNextRaw.overlay,
+            themeUpdatedAt: nextThemeUpdatedAt || undefined,
+          },
+        })
+      );
 
       if (themeChanged && nextThemeUpdatedAt > 0) {
         saveLockedTheme(uid, next.user.userTheme, nextThemeUpdatedAt);
@@ -4999,10 +5117,15 @@ export function useCricketSuiteStore(
 
   // All tournaments are free and unlimited — no automatic expiration watcher needed.
 
+  const safeState = useMemo(
+    () => (state ? ensureSuiteStateIntegrity(state) : state),
+    [state]
+  );
+
   return {
     uid,
     canonicalRoomId,
-    state,
+    state: safeState,
     loadStatus,
     loadError,
     isHydrated: loadStatus === 'ready' || loadStatus === 'offline-cache',

@@ -1228,7 +1228,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               {(!Array.isArray(targetInn.fallOfWickets) || targetInn.fallOfWickets.length === 0) ? (
                 <p className="text-white/70">No wickets fallen.</p>
               ) : (
-                targetInn.fallOfWickets.map((f) => (
+                (Array.isArray(targetInn.fallOfWickets) ? targetInn.fallOfWickets : []).map((f) => (
                   <div
                     key={f.wicketNumber}
                     className="px-3.5 py-2 rounded-lg bg-white/10 text-sm"

@@ -28,7 +28,8 @@ export function AuctionScoreboardStage({
   const [scale, setScale] = useState(0.5);
 
   const activeStyle: AuctionStyleId = overrideStyle ?? state.style;
-  const activePlayer = state.players[state.activeIdx] ?? state.players[0];
+  const activePlayerList = Array.isArray(state.players) ? state.players : [];
+  const activePlayer = activePlayerList[state.activeIdx] ?? activePlayerList[0];
   const activeView = overrideStyle ? 'auction' : state.activeView || 'auction';
   const allCleared = !overrideStyle && Boolean(state.allCleared);
   const showTicker = !overrideStyle && !allCleared && state.tickerVisible !== false;
@@ -49,12 +50,17 @@ export function AuctionScoreboardStage({
     return () => ro.disconnect();
   }, []);
 
+  const safePlayers = useMemo(
+    () => (Array.isArray(state.players) ? state.players : []),
+    [state.players]
+  );
+
   // Compute live team balances, sold lists & Top 5 Highest Bids
   const teamStatsList = useMemo(() => {
     const teams: AuctionTeam[] = Array.isArray(state.teams) ? state.teams : [];
     return teams.map((t, idx) => {
       const key = t.name.trim().toUpperCase();
-      const bought = state.players.filter(
+      const bought = safePlayers.filter(
         (p) =>
           p.status === 'SOLD' &&
           (p.soldToTeamId === t.id || p.soldTo.trim().toUpperCase() === key)
@@ -74,11 +80,11 @@ export function AuctionScoreboardStage({
         isExhausted,
       };
     });
-  }, [state.players, state.teams]);
+  }, [safePlayers, state.teams]);
 
   const soldPlayers = useMemo(
-    () => state.players.filter((p) => p.status === 'SOLD'),
-    [state.players]
+    () => safePlayers.filter((p) => p.status === 'SOLD'),
+    [safePlayers]
   );
 
   const top5SoldPlayers = useMemo(() => {

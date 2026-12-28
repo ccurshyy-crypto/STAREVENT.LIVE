@@ -13,7 +13,7 @@ import {
   formatOvers,
   getActiveTournament,
 } from '../data/cricketSampleData';
-import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
+import { toSafeArray, toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
   LiveTournamentSummary,
 } from './firestoreLiveSync';
@@ -757,21 +757,23 @@ export function applyRtdbPayloadToSuiteState(
     : Math.max(prevRev, incomingRev);
 
   const nextTeamsMap = new Map<string, Team>();
-  for (const t of base.teams) {
-    if (t?.id) nextTeamsMap.set(t.id, t);
+  for (const t of toSafeArray<Team>(base.teams)) {
+    if (t?.id) {
+      nextTeamsMap.set(t.id, { ...t, players: toSafeArray<Team['players'][number]>(t.players) });
+    }
   }
-  for (const incomingTeam of unwrapped.teams || []) {
+  for (const incomingTeam of toSafeArray<Team>(unwrapped.teams)) {
     if (!incomingTeam?.id) continue;
     const prevTeam = nextTeamsMap.get(incomingTeam.id);
+    const incomingPlayers = toSafeArray<Team['players'][number]>(incomingTeam.players);
     if (!prevTeam) {
-      nextTeamsMap.set(incomingTeam.id, incomingTeam);
+      nextTeamsMap.set(incomingTeam.id, { ...incomingTeam, players: incomingPlayers });
       continue;
     }
+    const prevPlayers = toSafeArray<Team['players'][number]>(prevTeam.players);
     const prevPlayerPhotoMap = new Map(
-      (prevTeam.players || []).map((p) => [p.id, p.photoUrl])
+      prevPlayers.map((p) => [p.id, p.photoUrl])
     );
-    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
-    const incomingPlayers = Array.isArray(incomingTeam.players) ? incomingTeam.players : [];
     const playerMap = new Map<string, Team['players'][number]>();
     for (const pp of prevPlayers) {
       if (pp?.id) playerMap.set(pp.id, pp);

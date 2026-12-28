@@ -339,9 +339,9 @@ export function TeamManagerView({
     updateState((prev) => ({
       ...prev,
       teams: prev.teams.filter((tm) => tm.id !== id),
-      groups: prev.groups.map((g) => ({
+      groups: (Array.isArray(prev.groups) ? prev.groups : []).map((g) => ({
         ...g,
-        teamIds: g.teamIds.filter((tid) => tid !== id),
+        teamIds: (Array.isArray(g.teamIds) ? g.teamIds : []).filter((tid) => tid !== id),
       })),
     }));
     setDeleteConfirmId(null);

@@ -279,7 +279,7 @@ function FullMatchScorecardSections({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[#0A1C4E]">
-                {inn.battingCard.length === 0 ? (
+                {!Array.isArray(inn.battingCard) || inn.battingCard.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="px-3 py-4 text-slate-500 text-xs">
                       No batting data recorded yet for this innings.
@@ -354,7 +354,7 @@ function FullMatchScorecardSections({
             </div>
           </div>
 
-          {inn.didNotBat.length > 0 && (
+          {Array.isArray(inn.didNotBat) && inn.didNotBat.length > 0 && (
             <p className="text-xs text-slate-600 pt-1">
               <strong className="text-[#0A1C4E]">Did Not Bat:</strong>{' '}
               {inn.didNotBat.map((p) => p.name).join(', ')}
@@ -382,7 +382,7 @@ function FullMatchScorecardSections({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[#0A1C4E]">
-                {inn.bowlingCard.length === 0 ? (
+                {!Array.isArray(inn.bowlingCard) || inn.bowlingCard.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-3 py-4 text-slate-500 text-xs">
                       No bowling figures recorded yet.
@@ -453,7 +453,7 @@ function FullMatchScorecardSections({
             <h4 className="font-display font-bold text-xs uppercase tracking-wider text-[#0A1C4E]">
               Batting Partnerships
             </h4>
-            {inn.partnerships.length === 0 ? (
+            {!Array.isArray(inn.partnerships) || inn.partnerships.length === 0 ? (
               <p className="text-xs text-slate-500 py-2">No partnerships recorded yet.</p>
             ) : (
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 text-xs">
@@ -485,7 +485,7 @@ function FullMatchScorecardSections({
           <h4 className="font-display font-bold text-xs uppercase tracking-wider text-[#0A1C4E]">
             Over-by-Over Summary
           </h4>
-          {inn.overByOver.length === 0 ? (
+          {!Array.isArray(inn.overByOver) || inn.overByOver.length === 0 ? (
             <p className="text-xs text-slate-500 py-2">No overs bowled yet.</p>
           ) : (
             <div className="overflow-x-auto border border-slate-200 rounded-lg">
@@ -507,7 +507,7 @@ function FullMatchScorecardSections({
                         Over {ov.overNumber}
                       </td>
                       <td className="px-3 py-2 font-mono text-[11px] text-slate-600 whitespace-nowrap">
-                        {ov.balls.map((b) => getBallPillLabel(b)).join(' · ')}
+                        {(Array.isArray(ov?.balls) ? ov.balls : []).map((b) => getBallPillLabel(b)).join(' · ')}
                       </td>
                       <td className="px-3 py-2 text-right font-mono font-bold tabular-nums">
                         {ov.runsInOver}

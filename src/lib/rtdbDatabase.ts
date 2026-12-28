@@ -28,6 +28,7 @@ import type {
   TournamentUnlockCodeRecord,
 } from './tournamentUnlock';
 import { TOURNAMENT_PRICE_PER_DAY_INR } from './tournamentUnlock';
+import { toSafeArray } from './safeRender';
 
 // ============================================================================
 // Shared Key Normalization & Sanitization Helpers
@@ -390,14 +391,20 @@ function assembleStateFromRtdbNode(
     tournaments,
     teams: hydratedTeams,
     matches,
-    groups: recordMapToList(ws.groups) as CricketSuiteState['groups'],
-    pointTableOverrides:
-      (ws.pointTableOverrides as CricketSuiteState['pointTableOverrides']) || base.pointTableOverrides,
-    pointTableAuditLog: Array.isArray(ws.pointTableAuditLog)
-      ? (ws.pointTableAuditLog as CricketSuiteState['pointTableAuditLog'])
-      : base.pointTableAuditLog,
-    fieldPositions:
-      (ws.fieldPositions as CricketSuiteState['fieldPositions']) || base.fieldPositions,
+    groups: recordMapToList(ws.groups).map((g) => ({
+      ...(g as CricketSuiteState['groups'][number]),
+      teamIds: toSafeArray<string>((g as { teamIds?: unknown }).teamIds),
+    })),
+    pointTableOverrides: toSafeArray<CricketSuiteState['pointTableOverrides'][number]>(
+      ws.pointTableOverrides
+    ),
+    pointTableAuditLog: toSafeArray<CricketSuiteState['pointTableAuditLog'][number]>(
+      ws.pointTableAuditLog
+    ),
+    fieldPositions: (() => {
+      const parsed = toSafeArray<CricketSuiteState['fieldPositions'][number]>(ws.fieldPositions);
+      return parsed.length > 0 ? parsed : base.fieldPositions;
+    })(),
     activeTournamentId:
       typeof ws.activeTournamentId === 'string' ? ws.activeTournamentId : base.activeTournamentId,
     activeMatchId:

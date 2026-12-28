@@ -12,7 +12,7 @@ import {
   Tournament,
   WicketType,
 } from '../types/cricketSuite';
-import { toSafeText, toSafeYmdString } from '../lib/safeRender';
+import { toSafeArray, toSafeText, toSafeYmdString } from '../lib/safeRender';
 
 export const TEAM_COLOR_MAP: Record<
   TeamColorTag,
@@ -223,9 +223,9 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
     strikerId: raw?.strikerId || '',
     nonStrikerId: raw?.nonStrikerId || '',
     bowlerId: raw?.bowlerId || '',
-    battingOrder: Array.isArray(raw?.battingOrder) ? raw.battingOrder : [],
-    balls: Array.isArray(raw?.balls) ? raw.balls : [],
-    fallOfWickets: Array.isArray(raw?.fallOfWickets) ? raw.fallOfWickets : [],
+    battingOrder: toSafeArray<string>(raw?.battingOrder),
+    balls: toSafeArray<BallEvent>(raw?.balls),
+    fallOfWickets: toSafeArray<InningsState['fallOfWickets'][number]>(raw?.fallOfWickets),
     target: typeof raw?.target === 'number' && Number.isFinite(raw.target) ? raw.target : null,
     completed: Boolean(raw?.completed),
     pendingBowlerChange: Boolean(raw?.pendingBowlerChange),
@@ -233,7 +233,7 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
     ...(raw?.pendingBatterSlot ? { pendingBatterSlot: raw.pendingBatterSlot } : {}),
   });
 
-  const rawInnings = Array.isArray(match.innings) ? match.innings : [];
+  const rawInnings = toSafeArray<Partial<InningsState>>(match.innings);
   const inn1 = makeSafeInnings(rawInnings[0], match.team1Id || '', match.team2Id || '');
   const inn2 = makeSafeInnings(
     rawInnings[1],
@@ -245,9 +245,9 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
     ...match,
     currentInningsIndex: match.currentInningsIndex === 1 ? 1 : 0,
     innings: [inn1, inn2],
-    playingXI1: Array.isArray(match.playingXI1) ? match.playingXI1 : [],
-    playingXI2: Array.isArray(match.playingXI2) ? match.playingXI2 : [],
-    undoStack: Array.isArray(match.undoStack) ? match.undoStack : [],
+    playingXI1: toSafeArray<string>(match.playingXI1),
+    playingXI2: toSafeArray<string>(match.playingXI2),
+    undoStack: toSafeArray<CricketMatch['undoStack'][number]>(match.undoStack),
   };
 }
 
@@ -1538,7 +1538,9 @@ export function applyDeliveryToMatch(
 
     // Do NOT auto-pick next batter silently; only assign if scorer explicitly chose a valid, not-out incoming batter
     const rawIncomingId = (input.nextBatterId || '').trim();
-    const alreadyOutIds = new Set(inn.fallOfWickets.map((f) => f.playerId));
+    const alreadyOutIds = new Set(
+      toSafeArray<InningsState['fallOfWickets'][number]>(inn.fallOfWickets).map((f) => f.playerId)
+    );
     const isValidIncoming =
       Boolean(rawIncomingId) &&
       rawIncomingId !== dismissedId &&

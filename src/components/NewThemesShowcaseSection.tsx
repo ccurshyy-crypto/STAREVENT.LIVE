@@ -10,16 +10,20 @@ import {
 } from 'lucide-react';
 import { Language, STUDIO_CONTACT } from '../data/content';
 import { CarbonRedScoreboardBar } from './cricket/CarbonRedScoreboardBar';
+import { StarPulseScoreboardBar } from './cricket/StarPulseScoreboardBar';
 
 interface HighlightedThemeItem {
-  id: 'carbon-red-pro' | 'lightning-pro';
+  id: 'star-pulse-pro' | 'carbon-red-pro' | 'lightning-pro';
   indexLabel: string;
   name: string;
+  badgeLabel: string;
   editionLabel: Record<Language, string>;
   imagePath: string;
   imageAlt: string;
+  renderLiveStarPulse?: boolean;
   renderLiveCarbonRed?: boolean;
-  stageStyle: 'carbon-studio' | 'electric-stadium';
+  featuredFullWidth?: boolean;
+  stageStyle: 'ipl25-stadium' | 'carbon-studio' | 'electric-stadium';
   accentColor: string;
   tagline: Record<Language, string>;
   highlights: Record<Language, string[]>;
@@ -28,9 +32,59 @@ interface HighlightedThemeItem {
 
 const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
   {
-    id: 'carbon-red-pro',
+    id: 'star-pulse-pro',
     indexLabel: '01',
+    name: 'IPL 25 Theme',
+    badgeLabel: 'NEW · HD 16:9',
+    featuredFullWidth: true,
+    editionLabel: {
+      en: 'Latest Release · Royal Blue, Pure Black & Golden Yellow · Dynamic Team Colors',
+      mr: 'नवीन रिलीज · रॉयल ब्लू, प्युअर ब्लॅक व गोल्डन यलो · डायनॅमिक टीम कलर्स',
+      hi: 'लेटेस्ट रिलीज़ · रॉयल ब्लू, प्योर ब्लैक और गोल्डन येलो · डायनेमिक टीम कलर्स',
+      gu: 'લેટેસ્ટ રિલીઝ · રોયલ બ્લુ, પ્યોર બ્લેક અને ગોલ્ડન યલો · ડાયનેમિક ટીમ કલર્સ',
+    },
+    imagePath: '',
+    imageAlt:
+      'IPL 25 Live Cricket Scoreboard Theme — Royal Blue, Black & Gold Broadcast Strip with Dynamic Team Colors and Live 2nd Innings Chase',
+    renderLiveStarPulse: true,
+    stageStyle: 'ipl25-stadium',
+    accentColor: '#E8B92C',
+    tagline: {
+      en: 'Our newest flagship IPL 25 broadcast scoreboard featuring dotted team halos, rotating center stat box (Inning / Projected / CRR), automatic 1st & 2nd innings dynamic team colors, clean white ball-by-ball boxes, and full-screen chase banners.',
+      mr: 'आमची सर्वात नवीन IPL 25 फ्लॅगशिप ब्रॉडकास्ट स्कोअरबोर्ड थीम — डॉटेड टीम हेलो, रोटेटिंग सेंटर स्टॅट बॉक्स, 1ली व 2री इनिंग डायनॅमिक टीम कलर्स, स्वच्छ पांढरे बॉल बॉक्सेस आणि लाईव्ह चेस बॅनरसह.',
+      hi: 'हमारी सबसे नई IPL 25 फ्लैगशिप ब्रॉडकास्ट स्कोरबोर्ड थीम — डॉटेड टीम हेलो, रोटेटिंग सेंटर स्टैट बॉक्स, पहली व दूसरी पारी के डायनेमिक टीम कलर्स, क्लीन व्हाइट बॉल बॉक्स और लाइव चेज़ बैनर के साथ।',
+      gu: 'અમારી સૌથી નવી IPL 25 ફ્લેગશિપ બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ — ડોટેડ ટીમ હેલો, રોટેટિંગ સેન્ટર સ્ટેટ બોક્સ, પહેલી અને બીજી ઇનિંગ ડાયનેમિક ટીમ કલર્સ, ક્લીન વ્હાઇટ બોલ બોક્સ અને લાઇવ ચેઝ બેનર સાથે.',
+    },
+    highlights: {
+      en: [
+        'Dynamic Team Colors on Both 1st & 2nd Innings Broadcast Bars',
+        'Crisp White Square Ball Boxes (0 · 1 · 2 · 4 · 6) & Bold Wicket Indicators',
+        '1920×1080 Transparent OBS Studio & vMix Live Ready with Chase Graphics',
+      ],
+      mr: [
+        '1ली व 2री दोन्ही इनिंग्ससाठी डायनॅमिक टीम कलर्स सपोर्ट',
+        'स्वच्छ पांढरे बॉल बॉक्सेस (0 · 1 · 2 · 4 · 6) आणि बोल्ड विकेट इंडिकेटर',
+        '1920×1080 ट्रान्सपरंट OBS Studio व vMix लाईव्ह रेडी',
+      ],
+      hi: [
+        'पहली और दूसरी दोनों पारियों के लिए डायनेमिक टीम कलर्स सपोर्ट',
+        'क्लीन व्हाइट बॉल बॉक्स (0 · 1 · 2 · 4 · 6) और बोल्ड विकेट इंडिकेटर',
+        '1920×1080 ट्रांसपेरेंट OBS Studio और vMix लाइव रेडी',
+      ],
+      gu: [
+        'પહેલી અને બીજી બંને ઇનિંગ માટે ડાયનેમિક ટીમ કલર્સ સપોર્ટ',
+        'ક્લીન વ્હાઇટ બોલ બોક્સ (0 · 1 · 2 · 4 · 6) અને બોલ્ડ વિકેટ ઇન્ડિકેટર',
+        '1920×1080 ટ્રાન્સપરન્ટ OBS Studio અને vMix લાઇવ રેડી',
+      ],
+    },
+    whatsappText:
+      'Hello Star Event Live, I saw the new IPL 25 Broadcast Scoreboard Theme highlighted on your home page and want to use it for my live cricket broadcast.',
+  },
+  {
+    id: 'carbon-red-pro',
+    indexLabel: '02',
     name: 'Carbon Red Pro Theme',
+    badgeLabel: 'FREE · HD 16:9',
     editionLabel: {
       en: '100% Free Edition · Glossy Carbon Black & Crimson Red',
       mr: '100% मोफत · ग्लॉसी कार्बन ब्लॅक व क्रिमसन रेड',
@@ -76,8 +130,9 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
   },
   {
     id: 'lightning-pro',
-    indexLabel: '02',
+    indexLabel: '03',
     name: 'Lightning Premier Theme',
+    badgeLabel: 'FREE · HD 16:9',
     editionLabel: {
       en: '100% Free Edition · Electric Blue, Magenta & Gold',
       mr: '१००% मोफत एडिशन · इलेक्ट्रिक ब्लू, मॅजेंटा व गोल्ड',
@@ -121,6 +176,80 @@ const NEW_BROADCAST_THEMES: readonly HighlightedThemeItem[] = [
       'Hello Star Event Live, I saw the new Lightning Premier Broadcast Scoreboard Theme on your home page and want to use it for my live cricket broadcast.',
   },
 ];
+
+function Ipl25ShowcasePreview() {
+  return (
+    <div className="w-full space-y-3.5 pointer-events-none select-none">
+      <StarPulseScoreboardBar
+        batTeamName="STAR XI"
+        batTeamCode="SXI"
+        bowlTeamName="ROYALS XI"
+        bowlTeamCode="RXL"
+        runs={64}
+        wickets={2}
+        oversText="4.4"
+        maxOvers={6}
+        inningsNumber={1}
+        projectedScore={82}
+        crr="13.71"
+        batter1Name="ROHIT"
+        batter1Runs={36}
+        batter1Balls={16}
+        batter2Name="SAGAR"
+        batter2Runs={21}
+        batter2Balls={10}
+        strikerIndex={1}
+        bowlerName="KARAN"
+        bowlerFigs="1-18"
+        bowlerOvers="1.4"
+        balls={[
+          { id: 'home-ipl-1', label: '1' },
+          { id: 'home-ipl-2', label: '4', isBoundary4: true },
+          { id: 'home-ipl-3', label: '6', isBoundary6: true },
+          { id: 'home-ipl-4', label: 'W', isWicket: true },
+        ]}
+        tournamentName="STAR EVENT PREMIER LEAGUE"
+        tossText="STAR XI WON & BAT"
+        tossWinnerName="STAR XI"
+        tossDecision="BAT"
+        compact
+      />
+      <StarPulseScoreboardBar
+        batTeamName="ROYALS XI"
+        batTeamCode="RXL"
+        bowlTeamName="STAR XI"
+        bowlTeamCode="SXI"
+        runs={48}
+        wickets={1}
+        oversText="4.2"
+        maxOvers={6}
+        inningsNumber={2}
+        target={65}
+        needRuns={17}
+        needBalls={10}
+        crr="11.08"
+        rrr="10.20"
+        batter1Name="AJAY"
+        batter1Runs={29}
+        batter1Balls={14}
+        batter2Name="VIKAS"
+        batter2Runs={15}
+        batter2Balls={9}
+        strikerIndex={1}
+        bowlerName="CRUSHYY"
+        bowlerFigs="1-14"
+        bowlerOvers="1.2"
+        balls={[
+          { id: 'home-ipl2-1', label: '2' },
+          { id: 'home-ipl2-2', label: '4', isBoundary4: true },
+        ]}
+        tournamentName="STAR EVENT PREMIER LEAGUE"
+        tossText="TARGET 65"
+        compact
+      />
+    </div>
+  );
+}
 
 function CarbonRedShowcasePreview() {
   return (
@@ -223,30 +352,30 @@ export function NewThemesShowcaseSection({
 
   const kickerText =
     lang === 'mr'
-      ? 'नवीन ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED व LIGHTNING 100% मोफत'
+      ? 'नवीन फ्लॅगशिप थीम · IPL 25 + CARBON RED व LIGHTNING'
       : lang === 'hi'
-        ? 'नई ब्रॉडकास्ट स्कोरबोर्ड थीम्स · CARBON RED और LIGHTNING 100% फ्री'
+        ? 'नई फ्लैगशिप थीम · IPL 25 + CARBON RED और LIGHTNING'
         : lang === 'gu'
-          ? 'નવી બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સ · CARBON RED અને LIGHTNING 100% ફ્રી'
-          : 'NEW BROADCAST THEMES · CARBON RED PRO & LIGHTNING 100% FREE';
+          ? 'નવી ફ્લેગશિપ થીમ · IPL 25 + CARBON RED અને LIGHTNING'
+          : 'NEW FLAGSHIP THEME · IPL 25 + CARBON RED PRO & LIGHTNING';
 
   const headingText =
     lang === 'mr'
-      ? 'नवीन 2 प्रो स्कोअरबोर्ड थीम्स'
+      ? 'नवीन IPL 25 व प्रो स्कोअरबोर्ड थीम्स'
       : lang === 'hi'
-        ? '2 नई प्रो लाइव स्कोरबोर्ड थीम्स'
+        ? 'नई IPL 25 व प्रो लाइव स्कोरबोर्ड थीम्स'
         : lang === 'gu'
-          ? '2 નવી પ્રો લાઇવ સ્કોરબોર્ડ થીમ્સ'
-          : '2 NEW PRO SCOREBOARD THEMES';
+          ? 'નવી IPL 25 અને પ્રો લાઇવ સ્કોરબોર્ડ થીમ્સ'
+          : 'NEW IPL 25 & PRO SCOREBOARD THEMES';
 
   const subcopyText =
     lang === 'mr'
-      ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेअरमध्ये नवीन जोडलेल्या Carbon Red Pro आणि Lightning Premier ब्रॉडकास्ट स्कोअरबोर्ड थीम्सची थेट झलक पहा.'
+      ? 'STAR EVENT LIVE मधील सर्वात नवीन IPL 25 ब्रॉडकास्ट स्कोअरबोर्ड थीमसह Carbon Red Pro आणि Lightning Premier ची थेट झलक पहा.'
       : lang === 'hi'
-        ? 'STAR EVENT LIVE क्रिकेट सॉफ्टवेयर में नई जोड़ी गई Carbon Red Pro और Lightning Premier ब्रॉडकास्ट स्कोरबोर्ड थीम्स का HD प्रीव्यू देखें।'
+        ? 'STAR EVENT LIVE में नई जोड़ी गई IPL 25 ब्रॉडकास्ट स्कोरबोर्ड थीम के साथ Carbon Red Pro और Lightning Premier का लाइव HD प्रीव्यू देखें।'
         : lang === 'gu'
-          ? 'STAR EVENT LIVE ક્રિકેટ સોફ્ટવેરમાં નવી ઉમેરાયેલી Carbon Red Pro અને Lightning Premier બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ્સનો HD પ્રીવ્યૂ જુઓ.'
-          : 'Explore the 2 newly added broadcast scoreboard themes — Carbon Red Pro and Lightning Premier — inside Star Event Live, ready for instant OBS Studio and vMix live streaming.';
+          ? 'STAR EVENT LIVE માં નવી ઉમેરાયેલી IPL 25 બ્રોડકાસ્ટ સ્કોરબોર્ડ થીમ સાથે Carbon Red Pro અને Lightning Premier નો લાઇવ HD પ્રીવ્યૂ જુઓ.'
+          : 'Featuring our brand-new flagship IPL 25 scoreboard theme with dynamic team colors & live chase graphics, alongside Carbon Red Pro and Lightning Premier — ready for OBS Studio and vMix.';
 
   const openStudioLabel =
     lang === 'mr'
@@ -306,31 +435,67 @@ export function NewThemesShowcaseSection({
           </p>
         </div>
 
-        {/* 2 Featured New Broadcast Theme Showcase Frames */}
+        {/* Featured New Broadcast Themes Showcase (IPL 25 Full-Width Hero + 2 Pro Themes Grid) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6 items-stretch">
           {NEW_BROADCAST_THEMES.map((theme) => {
             const whatsappHref = `https://wa.me/${STUDIO_CONTACT.whatsappNumber}?text=${encodeURIComponent(
               theme.whatsappText
             )}`;
             const isCarbonStudio = theme.stageStyle === 'carbon-studio';
+            const isIpl25 = theme.stageStyle === 'ipl25-stadium';
 
             return (
               <article
                 key={theme.id}
-                className="group relative rounded-2xl bg-white border border-orange-200 hover:border-[#FF8C00] overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 shadow-[0_14px_32px_-12px_rgba(15,23,42,0.12)]"
+                className={`group relative rounded-2xl bg-white overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-1 ${
+                  theme.featuredFullWidth
+                    ? 'lg:col-span-2 border-2 border-[#E8B92C] shadow-[0_20px_48px_-14px_rgba(22,101,218,0.28)]'
+                    : 'border border-orange-200 hover:border-[#FF8C00] shadow-[0_14px_32px_-12px_rgba(15,23,42,0.12)]'
+                }`}
               >
+                {isIpl25 && (
+                  <div
+                    aria-hidden="true"
+                    className="h-1.5 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #1665DA 0%, #000000 50%, #E8B92C 100%)',
+                    }}
+                  />
+                )}
+
                 {/* Top Broadcast Header Strip */}
-                <div className="overlay-home-header px-4 sm:px-5 py-3 flex items-center justify-between gap-3">
+                <div
+                  className={`px-4 sm:px-5 py-3 flex items-center justify-between gap-3 ${
+                    isIpl25 ? '' : 'overlay-home-header'
+                  }`}
+                  style={
+                    isIpl25
+                      ? {
+                          background:
+                            'linear-gradient(90deg, #0E3FA0 0%, #050B1C 52%, #7D5B08 100%)',
+                        }
+                      : undefined
+                  }
+                >
                   <div className="min-w-0 flex items-center gap-2.5">
-                    <span className="font-mono text-sm font-black text-orange-100 tabular-nums shrink-0">
+                    <span
+                      className={`font-mono text-sm font-black tabular-nums shrink-0 ${
+                        isIpl25 ? 'text-[#FDE047]' : 'text-orange-100'
+                      }`}
+                    >
                       {theme.indexLabel}.
                     </span>
-                    <h3 className="font-display text-base sm:text-lg font-black text-white tracking-tight truncate">
+                    <h3 className="font-display text-base sm:text-xl font-black text-white tracking-tight truncate">
                       {theme.name}
                     </h3>
                   </div>
-                  <span className="font-mono text-[11px] font-extrabold text-white/95 whitespace-nowrap shrink-0">
-                    FREE · HD 16:9
+                  <span
+                    className={`font-mono text-[11px] font-extrabold whitespace-nowrap shrink-0 ${
+                      isIpl25 ? 'text-[#FDE047]' : 'text-white/95'
+                    }`}
+                  >
+                    {theme.badgeLabel}
                   </span>
                 </div>
 
@@ -341,17 +506,25 @@ export function NewThemesShowcaseSection({
                       type="button"
                       onClick={() => setActiveZoom(theme)}
                       aria-label={`View ${theme.name} full screen preview`}
-                      className={`relative w-full rounded-xl overflow-hidden border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF8C00] block text-left ${
-                        isCarbonStudio
-                          ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-slate-200 shadow-inner'
-                          : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-slate-300 shadow-inner'
+                      className={`relative w-full rounded-xl overflow-hidden border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 block text-left ${
+                        isIpl25
+                          ? 'bg-[radial-gradient(ellipse_at_center,#102D6E_0%,#050B1D_65%,#02040B_100%)] border-[#1665DA]/50 focus-visible:ring-[#E8B92C] shadow-inner'
+                          : isCarbonStudio
+                            ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-slate-200 focus-visible:ring-[#FF8C00] shadow-inner'
+                            : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-slate-300 focus-visible:ring-[#FF8C00] shadow-inner'
                       }`}
                     >
                       <div
                         data-scoreboard-preview="true"
-                        className="relative px-3 py-6 sm:px-5 sm:py-8 min-h-[168px] sm:min-h-[210px] flex items-center justify-center"
+                        className={`relative px-3 py-6 sm:px-6 sm:py-8 flex items-center justify-center ${
+                          isIpl25 ? 'min-h-[190px] sm:min-h-[240px]' : 'min-h-[168px] sm:min-h-[210px]'
+                        }`}
                       >
-                        {theme.renderLiveCarbonRed ? (
+                        {theme.renderLiveStarPulse ? (
+                          <div className="w-full transition-transform duration-300 group-hover:scale-[1.01]">
+                            <Ipl25ShowcasePreview />
+                          </div>
+                        ) : theme.renderLiveCarbonRed ? (
                           <div className="w-full transition-transform duration-300 group-hover:scale-[1.015]">
                             <CarbonRedShowcasePreview />
                           </div>
@@ -458,7 +631,7 @@ export function NewThemesShowcaseSection({
             <span aria-hidden="true" className="text-orange-400">
               ·
             </span>
-            <span>Carbon Red Pro Theme &amp; Lightning Premier Theme · HD 16:9 Broadcast Ready</span>
+            <span>IPL 25 Theme, Carbon Red Pro &amp; Lightning Premier · HD 16:9 Broadcast Ready</span>
           </div>
 
           <button
@@ -512,12 +685,18 @@ export function NewThemesShowcaseSection({
             <div
               data-scoreboard-preview="true"
               className={`w-full rounded-xl p-4 sm:p-8 flex items-center justify-center overflow-hidden border ${
-                activeZoom.stageStyle === 'carbon-studio'
-                  ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-slate-200 keep-light-surface'
-                  : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-slate-300'
+                activeZoom.stageStyle === 'ipl25-stadium'
+                  ? 'bg-[radial-gradient(ellipse_at_center,#102D6E_0%,#050B1D_65%,#02040B_100%)] border-[#1665DA]/50'
+                  : activeZoom.stageStyle === 'carbon-studio'
+                    ? 'bg-gradient-to-br from-[#F8FAFC] via-[#E4E4E7] to-[#D4D4D8] border-slate-200 keep-light-surface'
+                    : 'bg-[radial-gradient(ellipse_at_center,#14308F_0%,#081036_64%,#04071A_100%)] border-slate-300'
               }`}
             >
-              {activeZoom.renderLiveCarbonRed ? (
+              {activeZoom.renderLiveStarPulse ? (
+                <div className="w-full py-2 sm:py-4">
+                  <Ipl25ShowcasePreview />
+                </div>
+              ) : activeZoom.renderLiveCarbonRed ? (
                 <div className="w-full py-2 sm:py-4">
                   <CarbonRedShowcasePreview />
                 </div>

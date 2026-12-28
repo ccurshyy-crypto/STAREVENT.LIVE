@@ -606,7 +606,7 @@ export function applyMinimalLiveScoreDeltaToSuiteState(
   let nextTeams = prevState.teams;
   if (updatedPlayerNames.size > 0) {
     let anyTeamChanged = false;
-    const mappedTeams = prevState.teams.map((team) => {
+    const mappedTeams = (Array.isArray(prevState.teams) ? prevState.teams : []).map((team) => {
       if (
         team.id !== nextInn.battingTeamId &&
         team.id !== nextInn.bowlingTeamId &&
@@ -616,7 +616,8 @@ export function applyMinimalLiveScoreDeltaToSuiteState(
         return team;
       }
       let teamPlayersChanged = false;
-      const nextPlayers = team.players.map((p) => {
+      const safePlayers = Array.isArray(team.players) ? team.players : [];
+      const nextPlayers = safePlayers.map((p) => {
         const freshName = updatedPlayerNames.get(p.id);
         if (freshName && freshName !== p.name) {
           teamPlayersChanged = true;

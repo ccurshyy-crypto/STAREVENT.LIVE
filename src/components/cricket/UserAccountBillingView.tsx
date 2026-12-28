@@ -513,7 +513,7 @@ export function UserAccountBillingView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {quota.payments.length === 0 ? (
+                {!Array.isArray(quota.payments) || quota.payments.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-10 px-4 text-center text-slate-500 text-xs">
                       No tournament payments yet. Go to <strong>Online Payment</strong> and click{' '}
@@ -587,7 +587,7 @@ export function UserAccountBillingView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {quota.usage.length === 0 ? (
+                {!Array.isArray(quota.usage) || quota.usage.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-10 px-4 text-center text-slate-500 text-xs">
                       No tournament days used yet.

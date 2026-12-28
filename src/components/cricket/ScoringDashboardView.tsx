@@ -1543,7 +1543,7 @@ export function ScoringDashboardView({
           t.id === teamId
             ? {
                 ...t,
-                players: t.players.map((p) =>
+                players: (Array.isArray(t.players) ? t.players : []).map((p) =>
                   p.id === playerId ? { ...p, name: cleanName } : p
                 ),
               }
@@ -1622,7 +1622,7 @@ export function ScoringDashboardView({
           t.id === teamId
             ? {
                 ...t,
-                players: t.players.map((p) =>
+                players: (Array.isArray(t.players) ? t.players : []).map((p) =>
                   p.id === playerId ? { ...p, name: cleanName } : p
                 ),
               }
@@ -1716,7 +1716,7 @@ export function ScoringDashboardView({
             t.id === targetTeamId
               ? {
                   ...t,
-                  players: t.players.map((p) =>
+                  players: (Array.isArray(t.players) ? t.players : []).map((p) =>
                     p.id === existingPlayer.id ? { ...p, role: nextRole } : p
                   ),
                 }
@@ -1938,7 +1938,7 @@ export function ScoringDashboardView({
         t.id === teamId
           ? {
               ...t,
-              players: t.players.map((p) =>
+              players: (Array.isArray(t.players) ? t.players : []).map((p) =>
                 p.id === playerId ? { ...p, name: clean } : p
               ),
             }
@@ -4602,7 +4602,7 @@ export function ScoringDashboardView({
 
                         {/* Ball-by-Ball Row */}
                         <div className="px-3 py-2 flex flex-wrap items-center gap-1.5 bg-white">
-                          {ov.balls.map((ball) => {
+                          {(Array.isArray(ov?.balls) ? ov.balls : []).map((ball) => {
                             const rawLabel = getBallPillLabel(ball).trim().toUpperCase();
                             const isWicket = Boolean(ball.isWicket) || rawLabel === 'W';
                             const isRunOutWithRuns =

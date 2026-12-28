@@ -1708,7 +1708,7 @@ export function TournamentManagerView({
       if (editingGroupId) {
         updateState((prev) => ({
           ...prev,
-          groups: prev.groups.map((g) =>
+          groups: (Array.isArray(prev.groups) ? prev.groups : []).map((g) =>
             g.id === editingGroupId
               ? { ...g, name: groupName.trim(), teamIds: groupTeamIds }
               : g
@@ -2098,9 +2098,9 @@ export function TournamentManagerView({
     }
     updateState((prev) => ({
       ...prev,
-      groups: prev.groups.map((g) => {
+      groups: (Array.isArray(prev.groups) ? prev.groups : []).map((g) => {
         if (g.tournamentId !== effectiveTourId) return g;
-        const without = g.teamIds.filter((id) => id !== teamId);
+        const without = (Array.isArray(g.teamIds) ? g.teamIds : []).filter((id) => id !== teamId);
         if (g.id === nextGroupId) {
           return { ...g, teamIds: [...without, teamId] };
         }

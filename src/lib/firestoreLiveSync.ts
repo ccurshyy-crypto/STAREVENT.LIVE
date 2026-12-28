@@ -633,11 +633,12 @@ export function applyLiveDocToSuiteState(
     if (!t?.id) continue;
     const prevTeam = nextTeamsMap.get(t.id);
     if (!prevTeam) {
-      nextTeamsMap.set(t.id, t);
+      nextTeamsMap.set(t.id, { ...t, players: Array.isArray(t.players) ? t.players : [] });
       continue;
     }
+    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
     const prevPhotos = new Map<string, string>();
-    for (const p of prevTeam.players || []) {
+    for (const p of prevPlayers) {
       if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
     }
     nextTeamsMap.set(t.id, {
@@ -648,7 +649,7 @@ export function applyLiveDocToSuiteState(
             ...p,
             photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
           }))
-        : prevTeam.players,
+        : prevPlayers,
     });
   }
 

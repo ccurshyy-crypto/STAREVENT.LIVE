@@ -379,7 +379,7 @@ export function SidebarToolsViews({
               Points Table Audit History
             </h3>
           </div>
-          {state.pointTableAuditLog.length === 0 ? (
+          {(!Array.isArray(state.pointTableAuditLog) || state.pointTableAuditLog.length === 0) ? (
             <p className="px-4 py-6 text-xs text-slate-400 text-center">
               No manual edits have been recorded yet.
             </p>
@@ -729,7 +729,7 @@ export function SidebarToolsViews({
       : [];
 
     const allPlayers = activeTourTeams.flatMap((t) =>
-      t.players.map((p) => ({ ...p, teamShort: t.shortName }))
+      (Array.isArray(t?.players) ? t.players : []).map((p) => ({ ...p, teamShort: t.shortName }))
     );
 
     return (
@@ -868,7 +868,7 @@ export function SidebarToolsViews({
                   opacity="0.7"
                 />
                 <rect x="125" y="92" width="10" height="36" rx="2" fill="#E5C07B" />
-                {state.fieldPositions.map((spot) => (
+                {(Array.isArray(state.fieldPositions) ? state.fieldPositions : []).map((spot) => (
                   <g key={spot.id}>
                     <circle
                       cx={spot.x * 2.6}
@@ -898,7 +898,7 @@ export function SidebarToolsViews({
                 Assign Fielders (Syncs to Overlay)
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
-                {state.fieldPositions.map((spot) => (
+                {(Array.isArray(state.fieldPositions) ? state.fieldPositions : []).map((spot) => (
                   <div
                     key={spot.id}
                     className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1"
@@ -912,7 +912,7 @@ export function SidebarToolsViews({
                         const val = e.target.value || null;
                         updateState((prev) => ({
                           ...prev,
-                          fieldPositions: prev.fieldPositions.map((fp) =>
+                          fieldPositions: (Array.isArray(prev.fieldPositions) ? prev.fieldPositions : []).map((fp) =>
                             fp.id === spot.id ? { ...fp, playerId: val } : fp
                           ),
                         }));
