@@ -21,9 +21,13 @@ export interface CarbonRedScoreboardBarProps {
   batTeamName: string;
   batTeamCode: string;
   batTeamLogo?: string;
+  batTeamColor?: string;
+  batTeamTextColor?: string;
   bowlTeamName: string;
   bowlTeamCode: string;
   bowlTeamLogo?: string;
+  bowlTeamColor?: string;
+  bowlTeamTextColor?: string;
   showTeamLogo?: boolean;
   runs: number;
   wickets: number;
@@ -325,9 +329,13 @@ function CarbonRedScoreboardBarInner({
   batTeamName,
   batTeamCode,
   batTeamLogo,
+  batTeamColor,
+  batTeamTextColor,
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
+  bowlTeamColor,
+  bowlTeamTextColor,
   showTeamLogo = true,
   runs,
   wickets,
@@ -980,22 +988,28 @@ function CarbonRedScoreboardBarInner({
               width: '20.75%',
               top: '5%',
               height: '86%',
-              background:
-                'linear-gradient(180deg, rgba(2, 2, 4, 0.94) 0%, rgba(0, 0, 0, 0.97) 100%)',
+              background: batTeamColor
+                ? `linear-gradient(180deg, ${batTeamColor}E6 0%, ${batTeamColor}B8 100%)`
+                : 'linear-gradient(180deg, rgba(2, 2, 4, 0.94) 0%, rgba(0, 0, 0, 0.97) 100%)',
+              borderBottom: batTeamColor ? `3px solid ${batTeamColor}` : undefined,
               boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
             }}
           >
             {/* Left Stack: Team Name + Brand Title */}
             <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
-                className="font-black uppercase tracking-tight text-white truncate leading-none"
-                style={{ fontSize: 13 }}
+                className="font-black uppercase tracking-tight truncate leading-none"
+                style={{ fontSize: 13, color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF' }}
               >
                 {displayTeamLabel}
               </span>
               <span
-                className="font-black uppercase tracking-tight text-white truncate leading-none mt-[7px]"
-                style={{ fontSize: 13, opacity: 0.46 }}
+                className="font-black uppercase tracking-tight truncate leading-none mt-[7px]"
+                style={{
+                  fontSize: 13,
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                  opacity: 0.62,
+                }}
               >
                 {cleanBrandTitle}
               </span>
@@ -1006,18 +1020,22 @@ function CarbonRedScoreboardBarInner({
               <RollingScoreText
                 animated
                 value={`${runs}-${wickets}`}
-                className="font-black text-white leading-none"
+                className="font-black leading-none"
                 style={{
                   fontSize: 25,
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
                   letterSpacing: '-0.4px',
-                  textShadow: '0 2px 8px rgba(0,0,0,0.9)',
+                  textShadow: '0 2px 8px rgba(0,0,0,0.45)',
                 }}
               />
               <RollingScoreText
                 animated
                 value={formattedOversParens}
-                className="font-extrabold text-zinc-200 leading-none"
-                style={{ fontSize: 13.5 }}
+                className="font-extrabold leading-none"
+                style={{
+                  fontSize: 13.5,
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#e4e4e7',
+                }}
               />
             </div>
           </div>
@@ -1183,15 +1201,19 @@ function CarbonRedScoreboardBarInner({
               width: '9.45%',
               top: '4%',
               height: '88%',
-              background:
-                'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.14)',
+              background: bowlTeamColor
+                ? `linear-gradient(180deg, ${bowlTeamColor}E6 0%, ${bowlTeamColor}B8 100%)`
+                : 'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
+              border: bowlTeamColor
+                ? `1px solid ${bowlTeamColor}`
+                : '1px solid rgba(255, 255, 255, 0.14)',
             }}
           >
             <span
-              className="font-black uppercase text-white leading-tight line-clamp-2 max-w-full"
+              className="font-black uppercase leading-tight line-clamp-2 max-w-full"
               style={{
                 fontSize: displayBowlTeamLabel.length > 14 ? 12.5 : 14.5,
+                color: bowlTeamColor && bowlTeamTextColor ? bowlTeamTextColor : '#FFFFFF',
                 letterSpacing: '-0.01em',
               }}
             >

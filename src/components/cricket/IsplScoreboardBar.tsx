@@ -14,9 +14,13 @@ export interface IsplScoreboardBarProps {
   batTeamName: string;
   batTeamCode: string;
   batTeamLogo?: string;
+  batTeamColor?: string;
+  batTeamTextColor?: string;
   bowlTeamName: string;
   bowlTeamCode: string;
   bowlTeamLogo?: string;
+  bowlTeamColor?: string;
+  bowlTeamTextColor?: string;
   showTeamLogo?: boolean;
   runs: number;
   wickets: number;
@@ -250,9 +254,13 @@ function IsplScoreboardBarInner({
   batTeamName,
   batTeamCode,
   batTeamLogo,
+  batTeamColor,
+  batTeamTextColor,
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
+  bowlTeamColor,
+  bowlTeamTextColor,
   showTeamLogo = true,
   runs,
   wickets,
@@ -488,24 +496,51 @@ function IsplScoreboardBarInner({
         <>
           {/* Team Name + Score & Overs Zone (exact PNG slot x_bar=117..474) */}
           <div
-            className="absolute z-10 inset-y-0 flex items-center justify-between pl-2 pr-4"
-            style={{ left: '6.17%', width: '18.84%' }}
+            className="absolute z-10 inset-y-0 flex items-center justify-between pl-2 pr-4 rounded-l-[7px]"
+            style={{
+              left: '6.17%',
+              width: '18.84%',
+              top: batTeamColor ? '3.54%' : 0,
+              height: batTeamColor ? '92.92%' : '100%',
+              background: batTeamColor
+                ? `linear-gradient(180deg, ${batTeamColor}F2 0%, ${batTeamColor}CC 100%)`
+                : undefined,
+            }}
           >
             <div className="min-w-0 flex-1 flex flex-col items-center justify-center text-center">
               <span
-                className="font-black uppercase text-white leading-none truncate w-full tracking-wide"
-                style={{ fontSize: displayTeamLabel.length > 11 ? 18 : 22 }}
+                className="font-black uppercase leading-none truncate w-full tracking-wide"
+                style={{
+                  fontSize: displayTeamLabel.length > 11 ? 18 : 22,
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                }}
               >
                 {displayTeamLabel}
               </span>
-              <span className="mt-1.5 w-[7px] h-[2.5px] bg-white" aria-hidden="true" />
+              <span
+                className="mt-1.5 w-[7px] h-[2.5px]"
+                style={{
+                  backgroundColor: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                }}
+                aria-hidden="true"
+              />
             </div>
 
             <div className="flex flex-col items-center justify-center shrink-0 tabular-nums leading-none min-w-[78px]">
-              <span className="font-black text-white text-[34px] tracking-tight leading-none">
+              <span
+                className="font-black text-[34px] tracking-tight leading-none"
+                style={{
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                }}
+              >
                 {compact ? `${runs}-${wickets}` : <RollingScoreText value={`${runs}-${wickets}`} />}
               </span>
-              <span className="font-bold text-white text-[18px] mt-1 leading-none">
+              <span
+                className="font-bold text-[18px] mt-1 leading-none"
+                style={{
+                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                }}
+              >
                 {compact ? oversText : <RollingScoreText value={oversText} />}
               </span>
             </div>
@@ -675,8 +710,18 @@ function IsplScoreboardBarInner({
 
           {/* Center CRR / RR / TARGET Zone (exact PNG slot x_bar=1085..1276) */}
           <div
-            className="absolute z-10 inset-y-0 flex items-center justify-center overflow-hidden px-1"
-            style={{ left: '57.26%', width: '10.08%' }}
+            className="absolute z-10 flex items-center justify-center overflow-hidden px-1 rounded-[5px]"
+            style={{
+              left: '57.26%',
+              width: '10.08%',
+              top: bowlTeamColor || batTeamColor ? '3.54%' : 0,
+              height: bowlTeamColor || batTeamColor ? '92.92%' : '100%',
+              background: bowlTeamColor
+                ? `linear-gradient(180deg, ${bowlTeamColor}EE 0%, ${bowlTeamColor}C8 100%)`
+                : batTeamColor
+                  ? `linear-gradient(180deg, ${batTeamColor}EE 0%, ${batTeamColor}C8 100%)`
+                  : undefined,
+            }}
           >
             <div
               key={`ispl-rate-${activeRate.label}-${activeRate.value}`}
@@ -685,14 +730,32 @@ function IsplScoreboardBarInner({
               }`}
             >
               <span
-                className="font-black uppercase text-white tracking-wide truncate max-w-full leading-none"
-                style={{ fontSize: activeRate.label.length > 7 ? 14 : 21 }}
+                className="font-black uppercase tracking-wide truncate max-w-full leading-none"
+                style={{
+                  fontSize: activeRate.label.length > 7 ? 14 : 21,
+                  color:
+                    (bowlTeamColor && bowlTeamTextColor) ||
+                    (!bowlTeamColor && batTeamColor && batTeamTextColor)
+                      ? bowlTeamColor
+                        ? bowlTeamTextColor
+                        : batTeamTextColor
+                      : '#FFFFFF',
+                }}
               >
                 {activeRate.label}
               </span>
               <span
-                className="font-bold text-white mt-1.5 tracking-wide truncate max-w-full leading-none"
-                style={{ fontSize: activeRate.value.length > 8 ? 13 : 18 }}
+                className="font-bold mt-1.5 tracking-wide truncate max-w-full leading-none"
+                style={{
+                  fontSize: activeRate.value.length > 8 ? 13 : 18,
+                  color:
+                    (bowlTeamColor && bowlTeamTextColor) ||
+                    (!bowlTeamColor && batTeamColor && batTeamTextColor)
+                      ? bowlTeamColor
+                        ? bowlTeamTextColor
+                        : batTeamTextColor
+                      : '#FFFFFF',
+                }}
               >
                 {activeRate.value}
               </span>

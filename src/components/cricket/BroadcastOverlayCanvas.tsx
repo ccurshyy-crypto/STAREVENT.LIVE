@@ -11,6 +11,7 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getBallPillLabel,
+  getCustomTeamColorHex,
   getTeamColorHex,
   getTeamTextColorHex,
   getThemePalette,
@@ -2550,9 +2551,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
             batTeamLogo={displayLeftTeam?.logoUrl}
+            batTeamColor={getCustomTeamColorHex(displayLeftTeam)}
+            batTeamTextColor={displayLeftTeam?.textColor}
             bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
             bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
             bowlTeamLogo={displayRightTeam?.logoUrl}
+            bowlTeamColor={getCustomTeamColorHex(displayRightTeam)}
+            bowlTeamTextColor={displayRightTeam?.textColor}
             showTeamLogo={displayShowLogo}
             runs={activeInn.runs}
             wickets={activeInn.wickets}
@@ -2645,9 +2650,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
             batTeamLogo={displayLeftTeam?.logoUrl}
+            batTeamColor={getCustomTeamColorHex(displayLeftTeam)}
+            batTeamTextColor={displayLeftTeam?.textColor}
             bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
             bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
             bowlTeamLogo={displayRightTeam?.logoUrl}
+            bowlTeamColor={getCustomTeamColorHex(displayRightTeam)}
+            bowlTeamTextColor={displayRightTeam?.textColor}
             showTeamLogo={displayShowLogo}
             runs={activeInn.runs}
             wickets={activeInn.wickets}

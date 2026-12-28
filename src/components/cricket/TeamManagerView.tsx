@@ -15,6 +15,7 @@ import {
 import { processLogoImageFile } from '../../lib/imageUpload';
 import {
   getActiveTournament,
+  getCustomTeamColorHex,
   getTeamColorHex,
   getTeamTextColorHex,
   isTournamentExpired,
@@ -37,11 +38,12 @@ interface TeamManagerViewProps {
   onFlushCloudSave?: () => Promise<CloudSaveResult>;
 }
 
-const DEFAULT_TEAM_COLOR = '#FF8C00';
+const DEFAULT_TEAM_COLOR = '';
 const DEFAULT_TEXT_COLOR = '#FFFFFF';
+const PICKER_FALLBACK_HEX = '#475569';
 
 const TEAM_COLOR_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
-  { label: 'Default', hex: '#FF8C00' },
+  { label: 'Default Color', hex: '' },
   { label: 'Red', hex: '#DC2626' },
   { label: 'Dark Red', hex: '#991B1B' },
   { label: 'Light Red', hex: '#F87171' },
@@ -185,7 +187,7 @@ export function TeamManagerView({
     setName(team.name);
     setShortName(team.shortName);
     setPlace(team.place);
-    setTeamColorHex(getTeamColorHex(team));
+    setTeamColorHex(getCustomTeamColorHex(team) || '');
     setTextColorHex(getTeamTextColorHex(team));
     setTeamTourId(team.tournamentId);
     setLogoUrl(team.logoUrl || '');
@@ -255,7 +257,10 @@ export function TeamManagerView({
       return;
     }
     const cleanShort = (shortName.trim() || cleanName.slice(0, 4)).toUpperCase().slice(0, 8);
-    const resolvedTeamColor = normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR);
+    const resolvedTeamColor =
+      teamColorHex.trim() && isValidHexColor(teamColorHex)
+        ? normalizeHexColor(teamColorHex, PICKER_FALLBACK_HEX)
+        : '';
     const resolvedTextColor = normalizeHexColor(textColorHex, DEFAULT_TEXT_COLOR);
 
     const cleanLogoUrl = logoUrl.trim();
@@ -290,6 +295,7 @@ export function TeamManagerView({
                 name: cleanName,
                 shortName: cleanShort,
                 place: resolvedPlace,
+                colorTag: 'Defoult',
                 customColor: resolvedTeamColor,
                 textColor: resolvedTextColor,
                 tournamentId: teamTourId,
@@ -551,7 +557,8 @@ export function TeamManagerView({
           {/* Mobile Team Cards */}
           <div className="md:hidden space-y-3">
             {filteredTeams.map((team) => {
-              const bgHex = getTeamColorHex(team);
+              const customHex = getCustomTeamColorHex(team);
+              const bgHex = customHex || '#334155';
               const fgHex = getTeamTextColorHex(team);
               const expired = isTeamTourExpired(team);
               return (
@@ -610,12 +617,18 @@ export function TeamManagerView({
                         {tourMap.get(team.tournamentId) || 'Unassigned Tournament'} ·{' '}
                         {(Array.isArray(team.players) ? team.players.length : 0)} Players{team.place ? ` · ${team.place}` : ''}
                       </p>
-                      <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-slate-600">
-                        <span
-                          className="w-3.5 h-3.5 rounded-xs border border-black/15 shrink-0"
-                          style={{ backgroundColor: bgHex }}
-                        />
-                        <span>{bgHex}</span>
+                      <div className="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                        {customHex ? (
+                          <>
+                            <span
+                              className="w-3.5 h-3.5 rounded-xs border border-black/15 shrink-0"
+                              style={{ backgroundColor: customHex }}
+                            />
+                            <span className="font-mono">{customHex}</span>
+                          </>
+                        ) : (
+                          <span>Default Color</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -710,7 +723,8 @@ export function TeamManagerView({
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredTeams.map((team) => {
-                    const bgHex = getTeamColorHex(team);
+                    const customHex = getCustomTeamColorHex(team);
+                    const bgHex = customHex || '#334155';
                     const fgHex = getTeamTextColorHex(team);
                     const expired = isTeamTourExpired(team);
                     return (
@@ -740,13 +754,19 @@ export function TeamManagerView({
                           {team.shortName}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-slate-700">
-                            <span
-                              className="w-4 h-4 rounded-xs border border-black/15 shrink-0"
-                              style={{ backgroundColor: bgHex }}
-                            />
-                            <span>{bgHex}</span>
-                          </span>
+                          {customHex ? (
+                            <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold text-slate-700">
+                              <span
+                                className="w-4 h-4 rounded-xs border border-black/15 shrink-0"
+                                style={{ backgroundColor: customHex }}
+                              />
+                              <span>{customHex}</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs font-semibold text-slate-500">
+                              Default Color
+                            </span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-700">{team.place || '—'}</td>
                         <td className="px-4 py-3">
@@ -1026,20 +1046,23 @@ export function TeamManagerView({
                         className="flex-1 min-w-0 inline-flex items-center justify-between gap-2 text-left text-sm font-medium text-slate-900 focus:outline-none"
                       >
                         <span className="inline-flex items-center gap-2 min-w-0">
-                          <span
-                            className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
-                            style={{
-                              backgroundColor: isValidHexColor(teamColorHex)
-                                ? normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR)
-                                : DEFAULT_TEAM_COLOR,
-                            }}
-                          />
+                          {teamColorHex && isValidHexColor(teamColorHex) && (
+                            <span
+                              className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                              style={{
+                                backgroundColor: normalizeHexColor(teamColorHex, PICKER_FALLBACK_HEX),
+                              }}
+                            />
+                          )}
                           <span className="truncate">
-                            {TEAM_COLOR_PRESETS.find(
-                              (c) =>
-                                c.hex.toUpperCase() ===
-                                normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR).toUpperCase()
-                            )?.label || teamColorHex}
+                            {!teamColorHex.trim()
+                              ? 'Default Color'
+                              : TEAM_COLOR_PRESETS.find(
+                                  (c) =>
+                                    c.hex &&
+                                    c.hex.toUpperCase() ===
+                                      normalizeHexColor(teamColorHex, PICKER_FALLBACK_HEX).toUpperCase()
+                                )?.label || teamColorHex}
                           </span>
                         </span>
                         <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
@@ -1049,8 +1072,8 @@ export function TeamManagerView({
                         type="color"
                         value={
                           isValidHexColor(teamColorHex)
-                            ? normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR)
-                            : DEFAULT_TEAM_COLOR
+                            ? normalizeHexColor(teamColorHex, PICKER_FALLBACK_HEX)
+                            : PICKER_FALLBACK_HEX
                         }
                         onChange={(e) => setTeamColorHex(e.target.value.toUpperCase())}
                         aria-label="Pick custom team color"
@@ -1065,32 +1088,38 @@ export function TeamManagerView({
                         className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-lg bg-white border border-slate-200 shadow-xl py-1"
                       >
                         {TEAM_COLOR_PRESETS.map((preset) => {
-                          const isSelected =
-                            normalizeHexColor(teamColorHex, DEFAULT_TEAM_COLOR).toUpperCase() ===
-                            preset.hex.toUpperCase();
+                          const isSelected = preset.hex
+                            ? isValidHexColor(teamColorHex) &&
+                              normalizeHexColor(teamColorHex, PICKER_FALLBACK_HEX).toUpperCase() ===
+                                preset.hex.toUpperCase()
+                            : !teamColorHex.trim();
                           return (
                             <button
-                              key={`${preset.label}-${preset.hex}`}
+                              key={`${preset.label}-${preset.hex || 'default'}`}
                               type="button"
                               role="option"
                               aria-selected={isSelected}
                               onClick={() => {
-                                setTeamColorHex(preset.hex.toUpperCase());
+                                setTeamColorHex(preset.hex ? preset.hex.toUpperCase() : '');
                                 setTeamColorMenuOpen(false);
                               }}
                               className={`w-full px-3 py-2 flex items-center gap-2.5 text-left text-sm transition-colors ${
                                 isSelected
-                                  ? 'bg-[#FFF3E0] font-semibold text-[#C2410C]'
+                                  ? 'bg-slate-100 font-semibold text-slate-900'
                                   : 'hover:bg-slate-100 text-slate-800'
                               }`}
                             >
-                              <span
-                                className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
-                                style={{ backgroundColor: preset.hex }}
-                              />
+                              {preset.hex ? (
+                                <span
+                                  className="w-4 h-4 rounded-xs border border-black/20 shrink-0"
+                                  style={{ backgroundColor: preset.hex }}
+                                />
+                              ) : (
+                                <span className="w-4 h-4 rounded-xs border border-dashed border-slate-400 shrink-0" />
+                              )}
                               <span className="flex-1 truncate">{preset.label}</span>
                               <span className="font-mono text-[10px] text-slate-400">
-                                {preset.hex}
+                                {preset.hex || 'Theme'}
                               </span>
                             </button>
                           );
@@ -1102,9 +1131,9 @@ export function TeamManagerView({
                       value={teamColorHex}
                       onChange={(e) => setTeamColorHex(e.target.value.toUpperCase())}
                       maxLength={7}
-                      placeholder="#FF8C00"
+                      placeholder="Default Color"
                       aria-label="Custom team color hex code"
-                      className="mt-1 w-full bg-transparent text-[11px] font-mono font-semibold text-slate-500 focus:text-slate-900 focus:outline-none uppercase"
+                      className="mt-1 w-full bg-transparent text-[11px] font-mono font-semibold text-slate-500 focus:text-slate-900 focus:outline-none uppercase placeholder:normal-case placeholder:font-sans"
                     />
                   </div>
 

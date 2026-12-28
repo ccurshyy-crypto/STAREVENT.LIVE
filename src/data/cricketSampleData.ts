@@ -115,6 +115,26 @@ export function getTeamColorHex(
   return '#FF8C00';
 }
 
+export function isTeamUsingDefaultColor(
+  team?: Pick<Team, 'colorTag' | 'customColor'> | null
+): boolean {
+  if (!team) return true;
+  const raw = (team.customColor || '').trim().toUpperCase();
+  if (!raw || !isValidHexColor(raw)) return true;
+  // Legacy teams created before explicit Default Color saved #FF8C00 with colorTag 'Defoult'
+  if (raw === '#FF8C00' && (!team.colorTag || team.colorTag === 'Defoult')) {
+    return true;
+  }
+  return false;
+}
+
+export function getCustomTeamColorHex(
+  team?: Pick<Team, 'colorTag' | 'customColor'> | null
+): string | undefined {
+  if (isTeamUsingDefaultColor(team)) return undefined;
+  return normalizeHexColor(team!.customColor || '', '#FF8C00');
+}
+
 export function getTeamTextColorHex(
   team?: Pick<Team, 'textColor'> | null
 ): string {
