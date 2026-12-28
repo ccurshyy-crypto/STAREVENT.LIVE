@@ -807,6 +807,35 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
     const showTossInsteadOfBalls = isInitialZeroState && !overCompletedDimmed;
 
+    const hasCustomLeft = isValidHex(leftTeamColor);
+    const hasCustomRight = isValidHex(rightTeamColor);
+    const firstLeftMain = hasCustomLeft ? (leftTeamColor as string) : '#FFE838';
+    const firstRightMain = hasCustomRight ? (rightTeamColor as string) : '#0D1EFF';
+    const firstLeftIsLight = getHexLuminance(firstLeftMain) > 0.45;
+    const firstRightIsLight = getHexLuminance(firstRightMain) > 0.45;
+
+    const firstLeftPrimary = firstLeftIsLight ? '#0A0A0A' : '#FFFFFF';
+    const firstLeftSecondary = firstLeftIsLight ? '#141414' : 'rgba(255, 255, 255, 0.9)';
+    const firstLeftScoreColor = !hasCustomLeft
+      ? '#0D20E0'
+      : firstLeftIsLight
+        ? '#0D1B4C'
+        : '#FFE838';
+    const firstLeftDivider = firstLeftIsLight
+      ? 'rgba(10, 10, 10, 0.85)'
+      : 'rgba(255, 255, 255, 0.55)';
+
+    const firstRightPrimary = firstRightIsLight ? '#0A0A0A' : '#FFFFFF';
+    const firstRightSecondary = firstRightIsLight ? '#1F2937' : 'rgba(255, 255, 255, 0.95)';
+    const firstRightDivider = firstRightIsLight
+      ? 'rgba(10, 10, 10, 0.55)'
+      : 'rgba(255, 255, 255, 0.9)';
+
+    const firstInnBgGradient =
+      hasCustomLeft || hasCustomRight
+        ? `linear-gradient(90deg, ${shadeHex(firstLeftMain, -0.1)} 0%, ${firstLeftMain} 9%, ${firstLeftMain} 49%, ${shadeHex(firstLeftMain, -0.12)} 53.5%, ${shadeHex(firstLeftMain, -0.68)} 56.2%, #000000 57.5%, #000000 63.5%, ${shadeHex(firstRightMain, -0.62)} 66.2%, ${firstRightMain} 69%, ${firstRightMain} 86%, ${shadeHex(firstRightMain, -0.14)} 100%)`
+        : 'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 49%, #FFEC3D 53.5%, #5A540E 56.2%, #000000 57.5%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)';
+
     return (
       <div
         ref={wrapperRef}
@@ -837,8 +866,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               width: '100%',
               height: '100%',
               position: 'relative',
-              background:
-                'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 49%, #FFEC3D 53.5%, #5A540E 56.2%, #000000 57.5%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)',
+              background: firstInnBgGradient,
               overflow: 'hidden',
               boxShadow: '0 8px 28px rgba(0, 0, 0, 0.5)',
               fontFamily: SP_FONT_DISPLAY,
@@ -903,16 +931,16 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   overflow: 'hidden',
                 }}
               >
-                <Ipl25DottedHalo tone="yellow" />
+                <Ipl25DottedHalo tone={firstLeftIsLight ? 'yellow' : 'blue'} />
                 <Ipl25FirstInnTeamLogo
                   logoUrl={batTeamLogo}
                   code={cleanBatCode}
-                  tone="yellow"
+                  tone={firstLeftIsLight ? 'yellow' : 'blue'}
                   showTeamLogo={showTeamLogo}
                 />
               </div>
 
-              {/* ZONE 1: Team Name + Big Blue Score + Stacked Overs + Rotating Subtitle */}
+              {/* ZONE 1: Team Name + Big Score + Stacked Overs + Rotating Subtitle */}
               <div
                 style={{
                   width: 472,
@@ -941,7 +969,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       fontWeight: 700,
                       fontSize: 32,
                       lineHeight: 1,
-                      color: '#0A0A0A',
+                      color: firstLeftPrimary,
                       letterSpacing: '0.015em',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
@@ -961,7 +989,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       fontWeight: 700,
                       fontSize: 58,
                       lineHeight: 0.94,
-                      color: '#0D20E0',
+                      color: firstLeftScoreColor,
                       letterSpacing: '-0.01em',
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
@@ -989,7 +1017,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontFamily: SP_FONT_DISPLAY,
                         fontWeight: 700,
                         fontSize: 30,
-                        color: '#0A0A0A',
+                        color: firstLeftPrimary,
                       }}
                     >
                       {oversText || '0.0'}
@@ -999,7 +1027,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontFamily: SP_FONT_DISPLAY,
                         fontWeight: 600,
                         fontSize: 19,
-                        color: '#141414',
+                        color: firstLeftSecondary,
                       }}
                     >
                       {`(${displayMaxOvers})`}
@@ -1025,7 +1053,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       fontWeight: 600,
                       fontSize: 21,
                       lineHeight: 1.1,
-                      color: '#0A0A0A',
+                      color: firstLeftPrimary,
                       letterSpacing: '0.01em',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -1036,13 +1064,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 </div>
               </div>
 
-              {/* Vertical Dark Divider #1 */}
+              {/* Vertical Divider #1 */}
               <div
                 aria-hidden="true"
                 style={{
                   width: 2,
                   height: 82,
-                  background: 'rgba(10, 10, 10, 0.85)',
+                  background: firstLeftDivider,
                   flexShrink: 0,
                 }}
               />
@@ -1097,7 +1125,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontWeight: 600,
                         fontSize: 30,
                         lineHeight: 1,
-                        color: '#0A0A0A',
+                        color: firstLeftPrimary,
                         letterSpacing: '0.015em',
                         textTransform: 'uppercase',
                         whiteSpace: 'nowrap',
@@ -1125,7 +1153,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           fontWeight: 700,
                           fontSize: 38,
                           lineHeight: 1,
-                          color: '#0A0A0A',
+                          color: firstLeftPrimary,
                         }}
                       >
                         {bat.r}
@@ -1136,7 +1164,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           fontWeight: 600,
                           fontSize: 25,
                           lineHeight: 1,
-                          color: '#141414',
+                          color: firstLeftSecondary,
                           minWidth: 26,
                           textAlign: 'right',
                         }}
@@ -1148,13 +1176,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 ))}
               </div>
 
-              {/* Vertical Dark Divider #2 */}
+              {/* Vertical Divider #2 */}
               <div
                 aria-hidden="true"
                 style={{
                   width: 2,
                   height: 82,
-                  background: 'rgba(10, 10, 10, 0.85)',
+                  background: firstLeftDivider,
                   flexShrink: 0,
                 }}
               />
@@ -1249,13 +1277,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 )}
               </div>
 
-              {/* Vertical White Divider #3 */}
+              {/* Vertical Divider #3 */}
               <div
                 aria-hidden="true"
                 style={{
                   width: 2,
                   height: 82,
-                  background: 'rgba(255, 255, 255, 0.9)',
+                  background: firstRightDivider,
                   flexShrink: 0,
                 }}
               />
@@ -1301,7 +1329,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontWeight: 700,
                         fontSize: 31,
                         lineHeight: 1,
-                        color: '#FFFFFF',
+                        color: firstRightPrimary,
                         letterSpacing: '0.02em',
                         textTransform: 'uppercase',
                         whiteSpace: 'nowrap',
@@ -1320,7 +1348,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       alignItems: 'baseline',
                       gap: 10,
                       flexShrink: 0,
-                      color: '#FFFFFF',
+                      color: firstRightPrimary,
                     }}
                   >
                     <span
@@ -1340,7 +1368,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontWeight: 600,
                         fontSize: 23,
                         lineHeight: 0.96,
-                        color: 'rgba(255,255,255,0.95)',
+                        color: firstRightSecondary,
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -1368,7 +1396,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontFamily: SP_FONT_DISPLAY,
                         fontWeight: 600,
                         fontSize: 23,
-                        color: '#FFFFFF',
+                        color: firstRightPrimary,
                         letterSpacing: '0.015em',
                         whiteSpace: 'nowrap',
                       }}
@@ -1380,7 +1408,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         fontFamily: SP_FONT_DISPLAY,
                         fontWeight: 600,
                         fontSize: 22,
-                        color: '#FFFFFF',
+                        color: firstRightSecondary,
                         letterSpacing: '0.015em',
                         whiteSpace: 'nowrap',
                       }}
@@ -1523,11 +1551,11 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   overflow: 'hidden',
                 }}
               >
-                <Ipl25DottedHalo tone="blue" />
+                <Ipl25DottedHalo tone={firstRightIsLight ? 'yellow' : 'blue'} />
                 <Ipl25FirstInnTeamLogo
                   logoUrl={bowlTeamLogo}
                   code={cleanBowlCode}
-                  tone="blue"
+                  tone={firstRightIsLight ? 'yellow' : 'blue'}
                   showTeamLogo={showTeamLogo}
                 />
               </div>

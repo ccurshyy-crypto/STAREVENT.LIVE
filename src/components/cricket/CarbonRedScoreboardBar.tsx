@@ -68,6 +68,45 @@ export interface CarbonRedScoreboardBarProps {
   compact?: boolean;
 }
 
+function crIsLightHex(hex?: string): boolean {
+  if (!hex) return false;
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) return false;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const n = parseInt(full, 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] > 0.5;
+}
+
+function crShadeHex(hex: string, amount: number): string {
+  const clean = hex.replace('#', '').trim();
+  if (!/^[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(clean)) return hex;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const n = parseInt(full, 16);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const adjust = (c: number) =>
+    amount >= 0 ? clamp(c + (255 - c) * amount) : clamp(c * (1 + amount));
+  const r = adjust((n >> 16) & 255);
+  const g = adjust((n >> 8) & 255);
+  const b = adjust(n & 255);
+  return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
 function resolveCarbonRedEvent(
   type: string,
   batTeamCode: string,
@@ -963,11 +1002,98 @@ function CarbonRedScoreboardBarInner({
         </div>
       ) : (
         /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
+        (() => {
+          const hasBatColor = Boolean(batTeamColor && batTeamColor.trim());
+          const hasBowlColor = Boolean(bowlTeamColor && bowlTeamColor.trim());
+          const batIsLight = hasBatColor && crIsLightHex(batTeamColor);
+          const bowlIsLight = hasBowlColor && crIsLightHex(bowlTeamColor);
+
+          const batPrimaryText = hasBatColor
+            ? batTeamTextColor || (batIsLight ? '#0A0A0A' : '#FFFFFF')
+            : '#FFFFFF';
+          const batSecondaryText = hasBatColor
+            ? batTeamTextColor || (batIsLight ? '#27272A' : '#E4E4E7')
+            : '#D4D4D8';
+          const batDividerColor = hasBatColor
+            ? batIsLight
+              ? 'rgba(0,0,0,0.22)'
+              : 'rgba(255,255,255,0.28)'
+            : 'rgba(255,255,255,0.22)';
+          const batBaseHex = batTeamColor || '#000000';
+          const batDeepHex = hasBatColor ? crShadeHex(batBaseHex, -0.36) : '#000000';
+          const batSoftHex = hasBatColor ? crShadeHex(batBaseHex, -0.18) : '#060608';
+
+          const bowlPrimaryText = hasBowlColor
+            ? bowlTeamTextColor || (bowlIsLight ? '#0A0A0A' : '#FFFFFF')
+            : '#FFFFFF';
+          const bowlSecondaryText = hasBowlColor
+            ? bowlTeamTextColor || (bowlIsLight ? '#27272A' : '#E4E4E7')
+            : '#D4D4D8';
+          const bowlDividerColor = hasBowlColor
+            ? bowlIsLight
+              ? 'rgba(0,0,0,0.22)'
+              : 'rgba(255,255,255,0.28)'
+            : 'rgba(255,255,255,0.25)';
+          const bowlBaseHex = bowlTeamColor || '#000000';
+          const bowlDeepHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.36) : '#000000';
+          const bowlSoftHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.18) : '#060608';
+
+          return (
         <div
           key="cr-live-score-slots"
           className="absolute inset-0 z-10"
         >
-          {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left crimson red accent bar) */}
+          {/* FULL BATTING SIDE TEAM COLOR FILL (left edge through batters box — leaves center white box untouched) */}
+          {hasBatColor && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0"
+              style={{
+                width: '55.3%',
+                background: `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 18%, ${batBaseHex} 58%, ${batSoftHex} 82%, ${batDeepHex} 100%)`,
+                borderBottom: `3px solid ${crShadeHex(batBaseHex, 0.12)}`,
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)',
+              }}
+            >
+              {/* Subtle vertical divider between score pill & batters box */}
+              <div
+                className="absolute top-[12%] bottom-[12%] w-px"
+                style={{ left: '55.3%', background: batDividerColor }}
+              />
+              {/* Subtle horizontal divider between Batter 1 & Batter 2 */}
+              <div
+                className="absolute h-px"
+                style={{ left: '56.2%', right: '1.2%', top: '47%', background: batDividerColor }}
+              />
+            </div>
+          )}
+
+          {/* FULL BOWLING SIDE TEAM COLOR FILL (right of center white box through far-right edge — leaves center white box untouched) */}
+          {hasBowlColor && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0"
+              style={{
+                left: '63.28%',
+                background: `linear-gradient(90deg, ${bowlBaseHex} 0%, ${bowlBaseHex} 28%, ${bowlSoftHex} 60%, ${bowlDeepHex} 100%)`,
+                borderBottom: `3px solid ${crShadeHex(bowlBaseHex, 0.12)}`,
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)',
+              }}
+            >
+              {/* Subtle vertical divider between bowling team pill & bowling logo */}
+              <div
+                className="absolute top-[12%] bottom-[12%] w-px"
+                style={{ left: '26.1%', background: bowlDividerColor }}
+              />
+              {/* Subtle vertical divider between bowling logo & bowler panel */}
+              <div
+                className="absolute top-[12%] bottom-[12%] w-px"
+                style={{ left: '41.4%', background: bowlDividerColor }}
+              />
+            </div>
+          )}
+
+          {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left accent bar) */}
           <div
             className="absolute flex items-center justify-center"
             style={{ left: '3.6%', width: '5.8%', top: '4%', height: '84%' }}
@@ -988,18 +1114,17 @@ function CarbonRedScoreboardBarInner({
               width: '20.75%',
               top: '5%',
               height: '86%',
-              background: batTeamColor
-                ? `linear-gradient(180deg, ${batTeamColor}E6 0%, ${batTeamColor}B8 100%)`
+              background: hasBatColor
+                ? 'transparent'
                 : 'linear-gradient(180deg, rgba(2, 2, 4, 0.94) 0%, rgba(0, 0, 0, 0.97) 100%)',
-              borderBottom: batTeamColor ? `3px solid ${batTeamColor}` : undefined,
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)',
+              boxShadow: hasBatColor ? 'none' : 'inset 0 1px 0 rgba(255,255,255,0.08)',
             }}
           >
             {/* Left Stack: Team Name + Brand Title */}
             <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
                 className="font-black uppercase tracking-tight truncate leading-none"
-                style={{ fontSize: 13, color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF' }}
+                style={{ fontSize: 13, color: batPrimaryText }}
               >
                 {displayTeamLabel}
               </span>
@@ -1007,8 +1132,8 @@ function CarbonRedScoreboardBarInner({
                 className="font-black uppercase tracking-tight truncate leading-none mt-[7px]"
                 style={{
                   fontSize: 13,
-                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
-                  opacity: 0.62,
+                  color: batSecondaryText,
+                  opacity: 0.78,
                 }}
               >
                 {cleanBrandTitle}
@@ -1023,9 +1148,9 @@ function CarbonRedScoreboardBarInner({
                 className="font-black leading-none"
                 style={{
                   fontSize: 25,
-                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
+                  color: batPrimaryText,
                   letterSpacing: '-0.4px',
-                  textShadow: '0 2px 8px rgba(0,0,0,0.45)',
+                  textShadow: batIsLight ? 'none' : '0 2px 8px rgba(0,0,0,0.45)',
                 }}
               />
               <RollingScoreText
@@ -1034,7 +1159,7 @@ function CarbonRedScoreboardBarInner({
                 className="font-extrabold leading-none"
                 style={{
                   fontSize: 13.5,
-                  color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#e4e4e7',
+                  color: batSecondaryText,
                 }}
               />
             </div>
@@ -1069,7 +1194,7 @@ function CarbonRedScoreboardBarInner({
                 className="font-black uppercase truncate"
                 style={{
                   fontSize: 13.5,
-                  color: strikerIndex === 1 ? '#ffffff' : '#d4d4d8',
+                  color: strikerIndex === 1 ? batPrimaryText : batSecondaryText,
                 }}
               >
                 {batter1Name}
@@ -1079,14 +1204,14 @@ function CarbonRedScoreboardBarInner({
               <RollingScoreText
                 animated
                 value={batter1Runs === '' ? 0 : batter1Runs}
-                className="font-black text-white"
-                style={{ fontSize: 15 }}
+                className="font-black"
+                style={{ fontSize: 15, color: batPrimaryText }}
               />
               <RollingScoreText
                 animated
                 value={`(${batter1Balls === '' ? 0 : batter1Balls})`}
-                className="font-bold text-zinc-300"
-                style={{ fontSize: 11.5 }}
+                className="font-bold"
+                style={{ fontSize: 11.5, color: batSecondaryText }}
               />
             </div>
           </div>
@@ -1119,7 +1244,7 @@ function CarbonRedScoreboardBarInner({
                 className="font-black uppercase truncate"
                 style={{
                   fontSize: 13.5,
-                  color: strikerIndex === 2 ? '#ffffff' : '#d4d4d8',
+                  color: strikerIndex === 2 ? batPrimaryText : batSecondaryText,
                 }}
               >
                 {batter2Name}
@@ -1129,14 +1254,14 @@ function CarbonRedScoreboardBarInner({
               <RollingScoreText
                 animated
                 value={batter2Runs === '' ? 0 : batter2Runs}
-                className="font-black text-white"
-                style={{ fontSize: 15 }}
+                className="font-black"
+                style={{ fontSize: 15, color: batPrimaryText }}
               />
               <RollingScoreText
                 animated
                 value={`(${batter2Balls === '' ? 0 : batter2Balls})`}
-                className="font-bold text-zinc-300"
-                style={{ fontSize: 11.5 }}
+                className="font-bold"
+                style={{ fontSize: 11.5, color: batSecondaryText }}
               />
             </div>
           </div>
@@ -1201,11 +1326,11 @@ function CarbonRedScoreboardBarInner({
               width: '9.45%',
               top: '4%',
               height: '88%',
-              background: bowlTeamColor
-                ? `linear-gradient(180deg, ${bowlTeamColor}E6 0%, ${bowlTeamColor}B8 100%)`
+              background: hasBowlColor
+                ? 'transparent'
                 : 'linear-gradient(180deg, rgba(2, 2, 4, 0.96) 0%, rgba(0, 0, 0, 0.99) 100%)',
-              border: bowlTeamColor
-                ? `1px solid ${bowlTeamColor}`
+              border: hasBowlColor
+                ? 'none'
                 : '1px solid rgba(255, 255, 255, 0.14)',
             }}
           >
@@ -1213,21 +1338,21 @@ function CarbonRedScoreboardBarInner({
               className="font-black uppercase leading-tight line-clamp-2 max-w-full"
               style={{
                 fontSize: displayBowlTeamLabel.length > 14 ? 12.5 : 14.5,
-                color: bowlTeamColor && bowlTeamTextColor ? bowlTeamTextColor : '#FFFFFF',
+                color: bowlPrimaryText,
                 letterSpacing: '-0.01em',
               }}
             >
               {displayBowlTeamLabel}
             </span>
             <span
-              className="font-extrabold uppercase tracking-[0.14em] text-zinc-400 leading-none mt-1"
-              style={{ fontSize: 9 }}
+              className="font-extrabold uppercase tracking-[0.14em] leading-none mt-1"
+              style={{ fontSize: 9, color: bowlSecondaryText, opacity: 0.85 }}
             >
               BOWLING
             </span>
           </div>
 
-          {/* Right Halftone Circle (Bowling Team Emblem directly above right crimson red accent bar) */}
+          {/* Right Halftone Circle (Bowling Team Emblem directly above right accent bar) */}
           <div
             className="absolute flex items-center justify-center"
             style={{ left: '72.9%', width: '5.5%', top: '4%', height: '84%' }}
@@ -1250,38 +1375,44 @@ function CarbonRedScoreboardBarInner({
                 width: '16.5%',
                 top: '3%',
                 height: '93%',
-                background:
-                  'linear-gradient(180deg, rgba(2, 2, 4, 0.97) 0%, rgba(0, 0, 0, 0.99) 100%)',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
+                background: hasBowlColor
+                  ? 'transparent'
+                  : 'linear-gradient(180deg, rgba(2, 2, 4, 0.97) 0%, rgba(0, 0, 0, 0.99) 100%)',
+                border: hasBowlColor
+                  ? 'none'
+                  : '1px solid rgba(255, 255, 255, 0.14)',
               }}
             >
               <div className="flex flex-col items-center leading-none">
                 <span
-                  className="font-black uppercase text-orange-400 tracking-wider"
-                  style={{ fontSize: 11 }}
+                  className="font-black uppercase tracking-wider"
+                  style={{ fontSize: 11, color: hasBowlColor ? bowlSecondaryText : '#FB923C' }}
                 >
                   {bottomNeed.middleTop}
                 </span>
                 <RollingScoreText
                   animated
                   value={bottomNeed.runsValue}
-                  className="font-black text-white tabular-nums mt-0.5"
-                  style={{ fontSize: 23 }}
+                  className="font-black tabular-nums mt-0.5"
+                  style={{ fontSize: 23, color: bowlPrimaryText }}
                 />
               </div>
-              <div className="h-9 w-px bg-white/30" />
+              <div
+                className="h-9 w-px"
+                style={{ background: bowlDividerColor }}
+              />
               <div className="flex flex-col items-center leading-none">
                 <span
-                  className="font-black uppercase text-zinc-200 tracking-wider"
-                  style={{ fontSize: 11 }}
+                  className="font-black uppercase tracking-wider"
+                  style={{ fontSize: 11, color: bowlSecondaryText }}
                 >
                   {bottomNeed.rightLabel}
                 </span>
                 <RollingScoreText
                   animated
                   value={bottomNeed.ballsValue}
-                  className="font-black text-white tabular-nums mt-0.5"
-                  style={{ fontSize: 23 }}
+                  className="font-black tabular-nums mt-0.5"
+                  style={{ fontSize: 23, color: bowlPrimaryText }}
                 />
               </div>
             </div>
@@ -1294,34 +1425,36 @@ function CarbonRedScoreboardBarInner({
                 width: '17.3%',
                 top: '3%',
                 height: '93%',
-                background:
-                  'linear-gradient(180deg, #060608 0%, #000000 100%)',
+                background: hasBowlColor
+                  ? 'transparent'
+                  : 'linear-gradient(180deg, #060608 0%, #000000 100%)',
               }}
             >
               {/* Bowler Name + Animated Figures & Overs in Parentheses */}
               <div
-                className="flex items-center justify-between gap-1.5 border-b border-white/25 pb-[3px]"
+                className="flex items-center justify-between gap-1.5 pb-[3px]"
                 style={{
+                  borderBottom: `1px solid ${bowlDividerColor}`,
                   opacity: overCompletedDimmed ? 0.42 : 1,
                   transition: 'opacity 220ms ease',
                 }}
               >
                 <span
-                  className="font-black uppercase text-white truncate leading-none"
-                  style={{ fontSize: 13 }}
+                  className="font-black uppercase truncate leading-none"
+                  style={{ fontSize: 13, color: bowlPrimaryText }}
                 >
                   {bowlerName}
                 </span>
                 <span
-                  className="font-black text-zinc-100 tabular-nums shrink-0 leading-none inline-flex items-baseline gap-1"
-                  style={{ fontSize: 12.5 }}
+                  className="font-black tabular-nums shrink-0 leading-none inline-flex items-baseline gap-1"
+                  style={{ fontSize: 12.5, color: bowlPrimaryText }}
                 >
                   <RollingScoreText animated value={bowlerFigs} />
                   <RollingScoreText
                     animated
                     value={formattedBowlerOversParens}
-                    className="text-zinc-300 font-bold"
-                    style={{ fontSize: 11.5 }}
+                    className="font-bold"
+                    style={{ fontSize: 11.5, color: bowlSecondaryText }}
                   />
                 </span>
               </div>
@@ -1413,6 +1546,8 @@ function CarbonRedScoreboardBarInner({
             </div>
           )}
         </div>
+          );
+        })()
       )}
 
       {/* Continuous Looping Broadcast Wipe Sheen across the Live Black & White Scoreboard Bar only (disabled on website previews) */}
