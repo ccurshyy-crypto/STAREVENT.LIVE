@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AuctionBoardState,
   AuctionPlayer,
@@ -156,6 +156,106 @@ export function AuctionScoreboardStage({
         .join('')
         .slice(0, 3) || 'XI';
 
+  // Live animation state for bid increments, hammer strikes, confetti & team purchases
+  const prevBidRef = useRef<{ playerId: string; pts: number; nonce: number }>({
+    playerId: activePlayer?.id || '',
+    pts: currPts,
+    nonce: state.bidFlashNonce || 0,
+  });
+  const [bidBurst, setBidBurst] = useState<{ key: number; delta: number } | null>(null);
+
+  useEffect(() => {
+    const prev = prevBidRef.current;
+    const pid = activePlayer?.id || '';
+    const nonce = state.bidFlashNonce || 0;
+    const samePlayer = prev.playerId === pid;
+    const ptsIncreased = samePlayer && currPts > prev.pts;
+    const nonceBumped = nonce > prev.nonce;
+
+    if (samePlayer && (ptsIncreased || nonceBumped) && currPts > 0) {
+      const delta = ptsIncreased ? currPts - prev.pts : 0;
+      const key = Date.now() + Math.random();
+      setBidBurst({ key, delta });
+      const timer = window.setTimeout(() => {
+        setBidBurst((cur) => (cur?.key === key ? null : cur));
+      }, 980);
+      prevBidRef.current = { playerId: pid, pts: currPts, nonce };
+      return () => window.clearTimeout(timer);
+    }
+
+    prevBidRef.current = { playerId: pid, pts: currPts, nonce };
+  }, [activePlayer?.id, currPts, state.bidFlashNonce]);
+
+  const prevStrikeNonceRef = useRef<number>(state.hammerStrikeNonce || 0);
+  const [strikeKey, setStrikeKey] = useState<number>(0);
+  const [isStriking, setIsStriking] = useState<boolean>(false);
+
+  useEffect(() => {
+    const nonce = state.hammerStrikeNonce || 0;
+    if (nonce > prevStrikeNonceRef.current) {
+      prevStrikeNonceRef.current = nonce;
+      const nextKey = Date.now() + nonce;
+      setStrikeKey(nextKey);
+      setIsStriking(true);
+      const timer = window.setTimeout(() => {
+        setIsStriking(false);
+      }, 1450);
+      return () => window.clearTimeout(timer);
+    }
+    prevStrikeNonceRef.current = nonce;
+  }, [state.hammerStrikeNonce]);
+
+  const prevTeamCountsRef = useRef<Record<string, number>>({});
+  const [flashedTeamId, setFlashedTeamId] = useState<{ id: string; key: number } | null>(null);
+
+  useEffect(() => {
+    const prev = prevTeamCountsRef.current;
+    let newlyBoughtId: string | null = null;
+    const nextCounts: Record<string, number> = {};
+    for (const t of teamStatsList) {
+      nextCounts[t.id] = t.bought.length;
+      if (prev[t.id] !== undefined && t.bought.length > prev[t.id]) {
+        newlyBoughtId = t.id;
+      }
+    }
+    prevTeamCountsRef.current = nextCounts;
+    if (newlyBoughtId) {
+      const key = Date.now();
+      setFlashedTeamId({ id: newlyBoughtId, key });
+      const timer = window.setTimeout(() => {
+        setFlashedTeamId((cur) => (cur?.key === key ? null : cur));
+      }, 1050);
+      return () => window.clearTimeout(timer);
+    }
+  }, [teamStatsList]);
+
+  // Deterministic lightweight GPU confetti burst on SOLD hammer strike
+  const confettiSpecs = useMemo(() => {
+    const palette = ['#ffd700', '#fef08a', soldAccentColor, '#ffffff', '#f59e0b'];
+    return Array.from({ length: 14 }, (_, i) => {
+      const angle = ((i / 13) * 160 - 80) * (Math.PI / 180);
+      const dist = 210 + (i % 3) * 135;
+      const tx = Math.round(Math.sin(angle) * dist);
+      const ty = Math.round(-Math.cos(angle) * (120 + (i % 4) * 32));
+      const rot = (i % 2 === 0 ? 1 : -1) * (240 + (i % 4) * 95);
+      return {
+        id: i,
+        color: palette[i % palette.length],
+        tx: `${tx}px`,
+        ty: `${ty}px`,
+        rot: `${rot}deg`,
+        delay: `${(i % 5) * 0.035}s`,
+        w: i % 3 === 0 ? '16px' : '12px',
+        h: i % 2 === 0 ? '8px' : '10px',
+      };
+    });
+  }, [soldAccentColor]);
+
+  const playerAnimKey = `${activePlayer?.id || 'p'}-${activeStyle}`;
+  const showBidPop = Boolean(bidBurst);
+  const showBidPulse = Boolean(bidBurst && !isStriking);
+  const showStrikeFlash = isStriking && (state.redFlashMode === 'full-strike' || showBanner);
+
   const bgStyle =
     stageBackground === 'arena'
       ? {
@@ -185,6 +285,20 @@ export function AuctionScoreboardStage({
           transformOrigin: 'center center',
         }}
       >
+        {/* Live Bid Pulse & Hammer Full-Strike Flash Backdrop */}
+        {!overrideStyle && showBidPulse && (
+          <div
+            key={`bid-flash-${bidBurst?.key}`}
+            className="auction-red-flash is-active auc-anim-bid-flash"
+          />
+        )}
+        {!overrideStyle && showStrikeFlash && (
+          <div
+            key={`strike-flash-${strikeKey}`}
+            className="auction-red-flash is-full-strike auc-anim-strike-flash"
+          />
+        )}
+
         {/* ================= VIEW 1: AUCTION STAGE + RIGHT TEAM BALANCE ================= */}
         {!allCleared && activeView === 'auction' && (
           <>
@@ -193,57 +307,64 @@ export function AuctionScoreboardStage({
               state.teamBalanceVisible !== false &&
               teamStatsList.length > 0 && (
                 <div className="auc-right-teams-sidebar">
-                  {teamStatsList.slice(0, 10).map((team) => (
-                    <div
-                      key={team.id}
-                      className="auc-sidebar-team-frame"
-                      style={{
-                        background: `linear-gradient(135deg, ${team.color} 0%, #090d16 140%)`,
-                      }}
-                    >
-                      <div className="auc-sidebar-team-logo">
-                        <img
-                          src={team.logo}
-                          alt={team.name}
-                          onError={(e) => {
-                            if (e.currentTarget.src !== DEFAULT_AUCTION_TEAM_LOGO) {
-                              e.currentTarget.src = DEFAULT_AUCTION_TEAM_LOGO;
-                            }
-                          }}
-                        />
-                      </div>
-                      <div className="auc-sidebar-team-info">
-                        <div className="auc-sidebar-team-name">{team.name}</div>
-                        <div className="auc-sidebar-team-strip">
-                          <span
-                            className="auc-sidebar-team-purse tabular-nums"
-                            style={team.isExhausted ? { color: '#fca5a5' } : undefined}
-                          >
-                            {team.pursePts > 0
-                              ? team.isExhausted
-                                ? '0 LOCKED'
-                                : `${team.remaining}`
-                              : `${team.spent} PTS`}
-                          </span>
-                          <span className="auc-sidebar-team-count">
-                            {team.bought.length}P
-                          </span>
+                  {teamStatsList.slice(0, 10).map((team, tIdx) => {
+                    const isTeamJustBought = flashedTeamId?.id === team.id;
+                    return (
+                      <div
+                        key={isTeamJustBought ? `${team.id}-${flashedTeamId.key}` : team.id}
+                        className={`auc-sidebar-team-frame ${
+                          isTeamJustBought ? 'auc-anim-team-buy' : 'auc-anim-team-in'
+                        }`}
+                        style={{
+                          background: `linear-gradient(135deg, ${team.color} 0%, #090d16 140%)`,
+                          animationDelay: isTeamJustBought ? '0ms' : `${tIdx * 45}ms`,
+                        }}
+                      >
+                        <div className="auc-sidebar-team-logo">
+                          <img
+                            src={team.logo}
+                            alt={team.name}
+                            onError={(e) => {
+                              if (e.currentTarget.src !== DEFAULT_AUCTION_TEAM_LOGO) {
+                                e.currentTarget.src = DEFAULT_AUCTION_TEAM_LOGO;
+                              }
+                            }}
+                          />
+                        </div>
+                        <div className="auc-sidebar-team-info">
+                          <div className="auc-sidebar-team-name">{team.name}</div>
+                          <div className="auc-sidebar-team-strip">
+                            <span
+                              className="auc-sidebar-team-purse tabular-nums"
+                              style={team.isExhausted ? { color: '#fca5a5' } : undefined}
+                            >
+                              {team.pursePts > 0
+                                ? team.isExhausted
+                                  ? '0 LOCKED'
+                                  : `${team.remaining}`
+                                : `${team.spent} PTS`}
+                            </span>
+                            <span className="auc-sidebar-team-count">
+                              {team.bought.length}P
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
             {/* Bottom-Docked Multi-Style Auction Lower-Third */}
             <div
-              className={`auction-stage ${showTicker ? 'auc-stage-with-ticker' : ''} ${
-                !overrideStyle && !state.boardVisible ? 'is-hidden-board' : ''
-              }`}
+              className={`auction-stage ${
+                overrideStyle || state.boardVisible ? 'auc-anim-stage-enter' : 'is-hidden-board'
+              } ${showTicker ? 'auc-stage-with-ticker' : ''}`}
             >
               {/* Yellow/Gold Auction Hammer */}
               <svg
-                className="auction-gavel-hammer"
+                key={isStriking ? `hammer-${strikeKey}` : 'hammer-idle'}
+                className={`auction-gavel-hammer ${isStriking ? 'is-striking' : ''}`}
                 viewBox="0 0 110 110"
                 aria-hidden="true"
               >
@@ -317,6 +438,12 @@ export function AuctionScoreboardStage({
                   }
                 >
                   <div className="auction-gavel-ring" />
+                  {!overrideStyle && isStriking && (
+                    <div
+                      key={`shockwave-${strikeKey}`}
+                      className="auc-anim-shockwave"
+                    />
+                  )}
                   <img
                     key={`${activePlayer?.id || 'p'}-${photoSrc.length}-${photoSrc.slice(-24)}`}
                     src={photoSrc}
@@ -329,7 +456,7 @@ export function AuctionScoreboardStage({
                         img.src = DEFAULT_AUCTION_PLAYER_PHOTO;
                       }
                     }}
-                    className="auction-player-photo"
+                    className="auction-player-photo auc-anim-player-photo"
                     style={{ transform: `scale(${photoScale})` }}
                   />
                 </div>
@@ -337,8 +464,8 @@ export function AuctionScoreboardStage({
 
               {/* STYLE 1: 3-PLATE TRAPEZOID BAR */}
               {activeStyle === 'three-plate' && (
-                <div className="auction-three-plate-bar">
-                  <div className="auction-t-plate auction-plate-left">
+                <div key={playerAnimKey} className="auction-three-plate-bar">
+                  <div className="auction-t-plate auction-plate-left auc-anim-plate-left">
                     <div className="auction-t-inner">
                       <div className="auction-lbl-top">BASE POINTS</div>
                       <div className="auction-val-pts tabular-nums">{basePts} PTS</div>
@@ -346,7 +473,7 @@ export function AuctionScoreboardStage({
                   </div>
 
                   <div
-                    className="auction-t-plate auction-plate-center"
+                    className="auction-t-plate auction-plate-center auc-anim-plate-center"
                     style={
                       isSoldState
                         ? {
@@ -403,35 +530,73 @@ export function AuctionScoreboardStage({
                     </div>
                   </div>
 
-                  <div className="auction-t-plate auction-plate-right">
+                  <div
+                    key={showBidPop ? `r-plate-${bidBurst?.key}` : 'r-plate-idle'}
+                    className={`auction-t-plate auction-plate-right ${
+                      showBidPop ? 'auc-anim-bid-plate-glow' : 'auc-anim-plate-right'
+                    }`}
+                  >
                     <div className="auction-t-inner">
                       <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
                         {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                       </div>
-                      <div className="auction-val-pts tabular-nums">
+                      <div
+                        key={showBidPop ? `pts-3p-${bidBurst?.key}` : 'pts-3p'}
+                        className={`auction-val-pts tabular-nums ${
+                          showBidPop ? 'is-bid-flash auc-anim-bid-pop' : ''
+                        }`}
+                      >
                         {currPts} PTS
                       </div>
                     </div>
                   </div>
+                  {!overrideStyle && bidBurst && bidBurst.delta > 0 && (
+                    <span
+                      key={`delta-3p-${bidBurst.key}`}
+                      className="auc-anim-bid-delta"
+                      style={{ left: '84%', top: '-12px' }}
+                    >
+                      +{bidBurst.delta} PTS
+                    </span>
+                  )}
                 </div>
               )}
 
               {/* STYLE 2: TWO-PLATE METALLIC CARD */}
               {activeStyle === 'two-plate' && (
-                <div className="auction-two-plate-bar">
-                  <div className="auction-t-plate auction-two-left">
+                <div key={playerAnimKey} className="auction-two-plate-bar">
+                  <div
+                    key={showBidPop ? `2l-plate-${bidBurst?.key}` : '2l-plate-idle'}
+                    className={`auction-t-plate auction-two-left ${
+                      showBidPop ? 'auc-anim-bid-plate-glow' : 'auc-anim-plate-left'
+                    }`}
+                  >
                     <div className="auction-t-inner">
                       <div className="auction-lbl-top" style={{ color: '#ffd700' }}>
                         {isSoldState ? 'SOLD POINTS' : 'CURRENT POINTS'}
                       </div>
-                      <div className="auction-val-pts tabular-nums">
+                      <div
+                        key={showBidPop ? `pts-2p-${bidBurst?.key}` : 'pts-2p'}
+                        className={`auction-val-pts tabular-nums ${
+                          showBidPop ? 'is-bid-flash auc-anim-bid-pop' : ''
+                        }`}
+                      >
                         {currPts} PTS
                       </div>
                     </div>
                   </div>
+                  {!overrideStyle && bidBurst && bidBurst.delta > 0 && (
+                    <span
+                      key={`delta-2p-${bidBurst.key}`}
+                      className="auc-anim-bid-delta"
+                      style={{ left: '24%', top: '-12px' }}
+                    >
+                      +{bidBurst.delta} PTS
+                    </span>
+                  )}
 
                   <div
-                    className="auction-t-plate auction-two-right"
+                    className="auction-t-plate auction-two-right auc-anim-plate-right"
                     style={
                       isSoldState
                         ? {
@@ -473,7 +638,21 @@ export function AuctionScoreboardStage({
 
               {/* STYLE 3: COMPACT SINGLE-LINE STRIP */}
               {activeStyle === 'compact' && (
-                <div className="auction-compact-strip-wrap">
+                <div
+                  key={playerAnimKey}
+                  className={`auction-compact-strip-wrap auc-anim-compact-in ${
+                    showBidPop ? 'auc-anim-bid-plate-glow' : ''
+                  }`}
+                >
+                  {!overrideStyle && bidBurst && bidBurst.delta > 0 && (
+                    <span
+                      key={`delta-cp-${bidBurst.key}`}
+                      className="auc-anim-bid-delta"
+                      style={{ left: '84%', top: '-14px' }}
+                    >
+                      +{bidBurst.delta} PTS
+                    </span>
+                  )}
                   <div className="auction-compact-strip">
                     <div
                       style={{
@@ -526,11 +705,15 @@ export function AuctionScoreboardStage({
                         {isSoldState ? 'SOLD' : 'POINTS'}
                       </span>
                       <span
-                        className="tabular-nums"
+                        key={showBidPop ? `pts-cp-${bidBurst?.key}` : 'pts-cp'}
+                        className={`tabular-nums ${
+                          showBidPop ? 'auc-anim-bid-pop' : ''
+                        }`}
                         style={{
                           fontSize: '36px',
                           fontWeight: 900,
                           color: '#ffd700',
+                          display: 'inline-block',
                         }}
                       >
                         {currPts} PTS
@@ -540,8 +723,32 @@ export function AuctionScoreboardStage({
                 </div>
               )}
 
+              {/* Celebratory Gold + Team-Color Confetti Burst on SOLD Hammer Strike */}
+              {!overrideStyle && isStriking && !isUnsoldBanner && (isSoldState || state.bannerState.status === 'SOLD') && (
+                <div key={`confetti-${strikeKey}`} aria-hidden="true">
+                  {confettiSpecs.map((c) => (
+                    <span
+                      key={c.id}
+                      className="auc-confetti-particle"
+                      style={
+                        {
+                          width: c.w,
+                          height: c.h,
+                          backgroundColor: c.color,
+                          animationDelay: c.delay,
+                          '--tx': c.tx,
+                          '--ty': c.ty,
+                          '--rot': c.rot,
+                        } as CSSProperties
+                      }
+                    />
+                  ))}
+                </div>
+              )}
+
               {/* Team-Colored SOLD / Slate UNSOLD Wipe Banner */}
               <div
+                key={showBanner ? `banner-${state.bannerState.status}-${state.bannerState.playerName}-${strikeKey}` : 'banner-off'}
                 className={`auction-sold-banner ${showBanner ? 'is-active' : ''} ${
                   isUnsoldBanner ? 'is-unsold' : ''
                 }`}
@@ -556,6 +763,7 @@ export function AuctionScoreboardStage({
                     : {}),
                 }}
               >
+                {showBanner && <div className="auc-sold-sheen" aria-hidden="true" />}
                 <div
                   style={{
                     display: 'flex',
@@ -641,7 +849,10 @@ export function AuctionScoreboardStage({
               </div>
 
               {/* Bottom Details & Branding Strip */}
-              <div className="auction-bottom-strip-wrap">
+              <div
+                key={`bottom-${playerAnimKey}`}
+                className="auction-bottom-strip-wrap auc-anim-bottom-in"
+              >
                 <div className="auction-bottom-strip">
                   <div>
                     <span style={{ fontWeight: 700, color: '#ffffff' }}>{role}</span>
@@ -795,9 +1006,12 @@ export function AuctionScoreboardStage({
 
         {/* ================= VIEW 3: TEAM SQUAD 3x5 GRID (TOP 15) ================= */}
         {!allCleared && activeView === 'squad' && (
-          <div className="auc-squad-container">
+          <div
+            key={`squad-${selectedSquadTeam?.id || 'empty'}`}
+            className="auc-squad-container"
+          >
             <div
-              className="auc-squad-banner"
+              className="auc-squad-banner auc-anim-squad-banner"
               style={{
                 background: selectedSquadTeam
                   ? `linear-gradient(135deg, ${selectedSquadTeam.color} 0%, #090d16 140%)`
@@ -824,10 +1038,12 @@ export function AuctionScoreboardStage({
                 return (
                   <div
                     key={slotIdx}
+                    className="auc-anim-squad-slot"
                     style={{
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'center',
+                      animationDelay: `${60 + slotIdx * 28}ms`,
                     }}
                   >
                     <div
@@ -895,6 +1111,7 @@ export function AuctionScoreboardStage({
                         className="auc-top5-row"
                         style={{
                           background: `linear-gradient(110deg, ${rowColor} 0%, #090d16 145%)`,
+                          animationDelay: `${idx * 75}ms`,
                         }}
                       >
                         <div className="auc-top5-team-logo">
