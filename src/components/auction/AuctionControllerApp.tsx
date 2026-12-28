@@ -30,7 +30,6 @@ import {
   AuctionBroadcastScreen,
   AuctionRoomState,
   AuctionTournamentStatus,
-  AuctionTvScreen,
   AuctionUndoSnapshot,
 } from '../../types/auctionSystem';
 import {
@@ -760,7 +759,7 @@ export function AuctionControllerApp({
             ['teams', `Teams (${state.teams.length})`, Users],
             ['players', `Players (${state.players.length})`, Users],
             ['broadcast', 'Broadcast Graphics (16)', Monitor],
-            ['tv', 'TV / LED Controller (16)', Tv],
+            ['tv', 'TV / LCD Wall Display', Tv],
             ['history', 'History', History],
           ] as Array<[ControllerTab, string, typeof Gavel]>
         ).map(([id, label, Icon]) => (
@@ -1449,46 +1448,55 @@ export function AuctionControllerApp({
               </div>
             </div>
 
-            {/* Individual TV Display URLs */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {AUCTION_TV_SCREENS.map((item) => {
-                const url = getAuctionTvUrl(activeAuctionId, item.id as AuctionTvScreen);
-                return (
-                  <div
-                    key={item.id}
-                    className="rounded-xl bg-[#100608] border border-[#f59e0b]/35 p-3.5 space-y-2"
-                  >
-                    <div className="text-xs font-black text-white uppercase">{item.label}</div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        readOnly
-                        value={url}
-                        className="flex-1 px-2.5 py-1.5 rounded-lg bg-black/80 border border-white/15 font-mono text-[11px] text-[#fde047]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => copyUrl(url)}
-                        className="p-2 rounded-lg bg-black/70 border border-[#f59e0b]/40 text-amber-200"
-                      >
-                        {copiedUrl === url ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="p-2 rounded-lg bg-black/70 border border-[#f59e0b]/40 text-amber-200"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
+            {/* Single Full-Screen TV / LCD / LED Wall Display URL */}
+            {(() => {
+              const mainTvUrl = getAuctionTvUrl(activeAuctionId, 'main');
+              return (
+                <div className="rounded-2xl bg-gradient-to-r from-[#120709] via-[#1f080d] to-[#120709] border-2 border-[#f59e0b]/60 p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-sm font-black text-[#facc15] uppercase tracking-wider">
+                        Single Full-Screen TV / LCD / LED Wall Link
+                      </div>
+                      <p className="text-xs text-amber-100/75 mt-0.5">
+                        Keep this one link open in full-screen on your LCD, TV, projector, or LED wall.
+                        It automatically syncs with live bidding, SOLD, UNSOLD, and the screen buttons above.
+                      </p>
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      readOnly
+                      value={mainTvUrl}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-black/85 border border-[#f59e0b]/50 font-mono text-xs sm:text-sm font-bold text-[#fde047]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => copyUrl(mainTvUrl)}
+                      className="px-4 py-2.5 rounded-xl bg-black/80 hover:bg-[#f59e0b]/20 border border-[#f59e0b]/50 text-xs font-black text-[#fde047] uppercase flex items-center gap-1.5"
+                    >
+                      {copiedUrl === mainTvUrl ? (
+                        <>
+                          <Check className="w-4 h-4 text-emerald-400" /> Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" /> Copy
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={mainTvUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#dc2626] to-[#991b1b] border border-[#facc15] text-xs font-black text-white uppercase flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-4 h-4" /> Open LCD
+                    </a>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         )}
 
