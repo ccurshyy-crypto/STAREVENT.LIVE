@@ -1010,6 +1010,7 @@ function hasMeaningfulUserData(state: CricketSuiteState | null | undefined): boo
     state.user?.userTheme === 'royal-hex-pro' ||
     state.user?.userTheme === 'ispl-pro' ||
     state.user?.userTheme === 'star-pulse-pro' ||
+    state.user?.userTheme === 'cwc-23-2' ||
     Boolean(state.user?.worldcupUnlockExpiresAt) ||
     Boolean(state.user?.customThemeColors?.enabled)
   );
@@ -1486,6 +1487,7 @@ function normalizeLoadedState(
     raw.user?.userTheme === 'royal-hex-pro' ||
     raw.user?.userTheme === 'ispl-pro' ||
     raw.user?.userTheme === 'star-pulse-pro' ||
+    raw.user?.userTheme === 'cwc-23-2' ||
     raw.user?.userTheme === 'tata-ipl-2022'
       ? (raw.user.userTheme as OverlayThemeId)
       : 'tata-ipl-2022';
@@ -1986,7 +1988,8 @@ function loadLockedTheme(uid: string): { theme: OverlayThemeId; updatedAt: numbe
         parsed.theme === 'carbon-red-pro' ||
         parsed.theme === 'royal-hex-pro' ||
         parsed.theme === 'ispl-pro' ||
-        parsed.theme === 'star-pulse-pro') &&
+        parsed.theme === 'star-pulse-pro' ||
+        parsed.theme === 'cwc-23-2') &&
       typeof parsed.updatedAt === 'number' &&
       parsed.updatedAt > 0
     ) {

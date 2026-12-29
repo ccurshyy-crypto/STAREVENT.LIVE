@@ -149,6 +149,7 @@ function resolveThemeId(raw: unknown): OverlayThemeId {
     raw === 'royal-hex-pro' ||
     raw === 'ispl-pro' ||
     raw === 'star-pulse-pro' ||
+    raw === 'cwc-23-2' ||
     raw === 'tata-ipl-2022'
   ) {
     return raw;

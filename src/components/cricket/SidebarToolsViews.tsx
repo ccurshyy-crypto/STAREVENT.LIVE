@@ -41,6 +41,7 @@ import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
+import { Cwc23v2ScoreboardBar } from './Cwc23v2ScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -976,12 +977,15 @@ export function SidebarToolsViews({
           ? isLightningUnlocked
           : effectiveActiveThemeId === 'star-pulse-pro'
             ? hasStarPulseAccess
-            : hasIsplAccess;
+            : effectiveActiveThemeId === 'cwc-23-2'
+              ? true
+              : hasIsplAccess;
     const unlockedCount = BROADCAST_THEMES.filter((t) => {
       if (t.id === 'carbon-red-pro') return isCarbonRedUnlocked;
       if (t.id === 'lightning-pro') return isLightningUnlocked;
       if (t.id === 'ispl-pro') return hasIsplAccess;
       if (t.id === 'star-pulse-pro') return hasStarPulseAccess;
+      if (t.id === 'cwc-23-2') return true;
       return true;
     }).length;
     const safeRefreshUnlocks =
@@ -1046,8 +1050,9 @@ export function SidebarToolsViews({
                   Scoreboard Themes
                 </h2>
                 <p className="text-xs text-white/85 mt-1">
-                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span> &amp;{' '}
-                  <span className="text-emerald-400 font-bold">Carbon Red Pro Theme</span> are{' '}
+                  <span className="text-emerald-400 font-bold">Lightning Premier Theme</span>,{' '}
+                  <span className="text-emerald-400 font-bold">Carbon Red Pro Theme</span> &amp;{' '}
+                  <span className="text-emerald-400 font-bold">CWC 23 2.0</span> are{' '}
                   <span className="text-emerald-400 font-bold">100% Free &amp; Unlocked</span>.{' '}
                   <span className="text-zinc-200 font-bold">ISPL</span> is{' '}
                   <span className="text-sky-300 font-bold">
@@ -1090,6 +1095,7 @@ export function SidebarToolsViews({
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
             const isIsplPro = theme.id === 'ispl-pro';
             const isStarPulsePro = theme.id === 'star-pulse-pro';
+            const isCwc23v2 = theme.id === 'cwc-23-2';
             const isLocked =
               (isCarbonRedPro && !isCarbonRedUnlocked) ||
               (isLightningPro && !isLightningUnlocked) ||
@@ -1101,23 +1107,37 @@ export function SidebarToolsViews({
               <div
                 key={theme.id}
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isStarPulsePro
+                  isCwc23v2
                     ? isAppliedLive
-                      ? 'bg-[#081226] border-[#E8B92C] shadow-[0_0_30px_rgba(22,101,218,0.4)]'
-                      : 'bg-[#081226] border-[#1665DA]/60 hover:border-[#E8B92C]/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
-                    : isIsplPro
+                      ? 'bg-[#160538] border-[#F20F85]'
+                      : 'bg-[#160538] border-[#26075A] hover:border-[#F20F85]'
+                    : isStarPulsePro
                       ? isAppliedLive
-                        ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
-                        : 'bg-[#121316] border-zinc-500/55 hover:border-zinc-300/80 shadow-[0_12px_36px_rgba(0,0,0,0.62)]'
-                      : isCarbonRedPro
+                        ? 'bg-[#081226] border-[#E8B92C] shadow-[0_0_30px_rgba(22,101,218,0.4)]'
+                        : 'bg-[#081226] border-[#1665DA]/60 hover:border-[#E8B92C]/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                      : isIsplPro
                         ? isAppliedLive
-                          ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
-                          : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
-                        : isAppliedLive
-                          ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
-                          : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
+                          ? 'bg-[#121316] border-white/80 shadow-[0_0_28px_rgba(255,255,255,0.22)]'
+                          : 'bg-[#121316] border-zinc-500/55 hover:border-zinc-300/80 shadow-[0_12px_36px_rgba(0,0,0,0.62)]'
+                        : isCarbonRedPro
+                          ? isAppliedLive
+                            ? 'bg-[#09090D] border-[#F59E0B] shadow-[0_0_30px_rgba(220,38,38,0.34)]'
+                            : 'bg-[#09090D] border-[#DC2626]/55 hover:border-[#F59E0B]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                          : isAppliedLive
+                            ? 'bg-[#071240] border-[#1A75FF] shadow-[0_0_28px_rgba(26,117,255,0.28)]'
+                            : 'bg-[#071240] border-[#3B82F6]/50 hover:border-[#60A5FA]'
                 }`}
               >
+                {isCwc23v2 && (
+                  <div
+                    className="h-1.5 w-full flex"
+                  >
+                    <span className="flex-1 bg-[#1565C0]" />
+                    <span className="flex-1 bg-[#26075A]" />
+                    <span className="flex-1 bg-[#F20F85]" />
+                    <span className="flex-1 bg-[#E5B53A]" />
+                  </div>
+                )}
                 {isCarbonRedPro && (
                   <div
                     className="h-1 w-full"
@@ -1149,13 +1169,15 @@ export function SidebarToolsViews({
                 {/* Top Metadata Strip */}
                 <div
                   className={`px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2 ${
-                    isStarPulsePro
-                      ? 'bg-[#0B1730] border-[#1665DA]/45'
-                      : isIsplPro
-                        ? 'bg-[#1B1C20] border-zinc-600/45'
-                        : isCarbonRedPro
-                          ? 'bg-[#111116] border-red-900/50'
-                          : 'bg-[#050E36] border-[#3B82F6]/25'
+                    isCwc23v2
+                      ? 'bg-[#26075A] border-[#F20F85]/45'
+                      : isStarPulsePro
+                        ? 'bg-[#0B1730] border-[#1665DA]/45'
+                        : isIsplPro
+                          ? 'bg-[#1B1C20] border-zinc-600/45'
+                          : isCarbonRedPro
+                            ? 'bg-[#111116] border-red-900/50'
+                            : 'bg-[#050E36] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
@@ -1211,16 +1233,46 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isStarPulsePro
-                      ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
-                      : isIsplPro
-                        ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
-                        : isLightningPro
-                          ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
-                          : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
+                    background: isCwc23v2
+                      ? '#120829'
+                      : isStarPulsePro
+                        ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
+                        : isIsplPro
+                          ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
+                          : isLightningPro
+                            ? 'linear-gradient(135deg, #0D1633 0%, #172554 55%, #0A1128 100%)'
+                            : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isStarPulsePro ? (
+                  {isCwc23v2 ? (
+                    <Cwc23v2ScoreboardBar
+                      batTeamName="INDIA"
+                      batTeamCode="IND"
+                      bowlTeamName="AUSTRALIA"
+                      bowlTeamCode="AUS"
+                      leftTeamColor="#1565C0"
+                      rightTeamColor="#E5B53A"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.0"
+                      maxOvers={20}
+                      inningsNumber={1}
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={0}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={0}
+                      strikerIndex={1}
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0 - 0"
+                      bowlerOvers="0.0"
+                      balls={[]}
+                      currentOverNumber={1}
+                      tickerText="IND WON THE TOSS AND OPTED TO BAT"
+                      compact
+                    />
+                  ) : isStarPulsePro ? (
                     <StarPulseScoreboardBar
                       batTeamName="SARA XI"
                       batTeamCode="SXI"
@@ -1339,13 +1391,15 @@ export function SidebarToolsViews({
                 {/* Action Bar */}
                 <div
                   className={`p-4 border-t ${
-                    isStarPulsePro
-                      ? 'bg-[#1A130F] border-orange-500/35'
-                      : isIsplPro
-                        ? 'bg-[#1B1C20] border-zinc-600/45'
-                        : isCarbonRedPro
-                          ? 'bg-[#111116] border-red-900/50'
-                          : 'bg-[#071240] border-[#3B82F6]/25'
+                    isCwc23v2
+                      ? 'bg-[#1D0647] border-[#F20F85]/35'
+                      : isStarPulsePro
+                        ? 'bg-[#1A130F] border-orange-500/35'
+                        : isIsplPro
+                          ? 'bg-[#1B1C20] border-zinc-600/45'
+                          : isCarbonRedPro
+                            ? 'bg-[#111116] border-red-900/50'
+                            : 'bg-[#071240] border-[#3B82F6]/25'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-end gap-3">
@@ -1376,13 +1430,15 @@ export function SidebarToolsViews({
                             className={`px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider transition-all inline-flex items-center justify-center gap-2 ${
                               isAppliedLive
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
-                                : isStarPulsePro
-                                  ? 'bg-gradient-to-r from-[#EA580C] via-[#FF7A1A] to-[#EA580C] hover:from-[#FF7A1A] hover:to-[#FF9E2C] text-white border border-white/75 shadow-[0_6px_20px_rgba(255,107,0,0.42)]'
-                                  : isIsplPro
-                                    ? 'bg-gradient-to-r from-zinc-200 via-white to-zinc-300 hover:from-white hover:to-zinc-200 text-zinc-950 border border-white/80 shadow-[0_6px_20px_rgba(255,255,255,0.22)]'
-                                  : isCarbonRedPro
-                                    ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
-                                    : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
+                                : isCwc23v2
+                                  ? 'bg-[#F20F85] hover:bg-[#D40B73] text-white border border-white/70'
+                                  : isStarPulsePro
+                                    ? 'bg-gradient-to-r from-[#EA580C] via-[#FF7A1A] to-[#EA580C] hover:from-[#FF7A1A] hover:to-[#FF9E2C] text-white border border-white/75 shadow-[0_6px_20px_rgba(255,107,0,0.42)]'
+                                    : isIsplPro
+                                      ? 'bg-gradient-to-r from-zinc-200 via-white to-zinc-300 hover:from-white hover:to-zinc-200 text-zinc-950 border border-white/80 shadow-[0_6px_20px_rgba(255,255,255,0.22)]'
+                                    : isCarbonRedPro
+                                      ? 'bg-gradient-to-r from-[#B91C1C] via-[#DC2626] to-[#B91C1C] hover:from-[#DC2626] hover:to-[#EF4444] text-white border border-[#F59E0B]/60 shadow-[0_6px_20px_rgba(220,38,38,0.38)]'
+                                      : 'bg-gradient-to-r from-[#1460E0] via-[#1A75FF] to-[#2580FF] hover:from-[#1A75FF] hover:to-[#3B91FF] text-white border border-[#60A5FA]/50 shadow-[0_6px_20px_rgba(26,117,255,0.35)]'
                             }`}
                           >
                             {isAppliedLive ? (
