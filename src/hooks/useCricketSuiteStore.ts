@@ -62,6 +62,7 @@ import {
 import {
   beaconSaveTargetedChangesToRtdb,
   beaconSaveWorkspaceToRtdb,
+  deleteMatchFromRtdb,
   loadWorkspaceFromRtdb,
   normalizeCloudUserKey,
   saveTargetedChangesToRtdb,
@@ -211,6 +212,52 @@ function loadLocalActiveMatchId(cloudUserKey: string, uid: string): string {
     }
   }
   return '';
+}
+
+function clearLocalActiveMatchId(cloudUserKey: string, uid: string): void {
+  if (typeof window === 'undefined') return;
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      window.localStorage.removeItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function clearLocalLiveMatchScoreBackup(
+  cloudUserKey: string,
+  uid: string,
+  matchIds?: ReadonlySet<string>
+): void {
+  if (typeof window === 'undefined') return;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  for (const [mapKey, entry] of Array.from(pendingLiveBackupWrites.entries())) {
+    if (!matchIds || matchIds.has(entry.payload.matchId)) {
+      pendingLiveBackupWrites.delete(mapKey);
+    }
+  }
+  for (const key of keys) {
+    const storageKey = `${LIVE_SCORE_BACKUP_PREFIX}${key}`;
+    try {
+      if (!matchIds) {
+        window.localStorage.removeItem(storageKey);
+        continue;
+      }
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw) as { matchId?: string } | null;
+      if (!parsed?.matchId || matchIds.has(String(parsed.matchId))) {
+        window.localStorage.removeItem(storageKey);
+      }
+    } catch {
+      try {
+        window.localStorage.removeItem(storageKey);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
 }
 
 function convertMaybeMapToList<T extends { id?: string }>(raw: unknown): T[] {
@@ -533,7 +580,10 @@ function saveLocalLiveMatchScoreBackup(
   if (keys.length === 0) return;
   const activeMatch =
     state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
-  if (!activeMatch?.id) return;
+  if (!activeMatch?.id) {
+    clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
+    return;
+  }
 
   const playingTeamIds = new Set(
     [
@@ -5285,6 +5335,30 @@ export function useCricketSuiteStore(
       if (removedMatchIds.length > 0 || addedMatchIds.length > 0) {
         updateDeletedMatchIds(cloudUserKey, uid, removedMatchIds, addedMatchIds);
       }
+      if (removedMatchIds.length > 0) {
+        const removedSet = new Set(removedMatchIds);
+        for (const mid of removedMatchIds) {
+          dirtyMatchIdsRef.current.delete(mid);
+        }
+        clearLocalLiveMatchScoreBackup(cloudUserKey, uid, removedSet);
+        if (!next.activeMatchId || removedSet.has(prev.activeMatchId)) {
+          if (next.activeMatchId) {
+            saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
+          } else {
+            clearLocalActiveMatchId(cloudUserKey, uid);
+          }
+        }
+        for (const mid of removedMatchIds) {
+          void deleteMatchFromRtdb({
+            userKey: cloudUserKey,
+            roomId: uid,
+            matchId: mid,
+            nextActiveMatchId: next.activeMatchId || '',
+            revision: next.revision,
+            deviceId: CLIENT_DEVICE_ID,
+          });
+        }
+      }
 
       // Track explicitly deleted vs newly created team IDs so unioning teams across backends never resurrects deleted ones
       const nextTeamIds = new Set(next.teams.map((t) => t.id));
@@ -5386,6 +5460,8 @@ export function useCricketSuiteStore(
       }
       if (next.activeMatchId) {
         saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
+      } else {
+        clearLocalActiveMatchId(cloudUserKey, uid);
       }
       for (const tid of changedTeamIds) dirtyTeamIdsRef.current.add(tid);
       for (const mid of changedMatchIds) dirtyMatchIdsRef.current.add(mid);

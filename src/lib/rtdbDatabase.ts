@@ -838,6 +838,139 @@ export function beaconSaveTargetedChangesToRtdb(params: {
   }
 }
 
+/**
+ * Explicitly deletes a single match from EVERY Firebase RTDB node so deleted matches
+ * never linger in `matchSummaries`, `liveMatches`, `liveRooms/active`, or resurrect on refresh:
+ * - `users/{safeKey}/matches/{mKey}`
+ * - `users/{safeKey}/matchSummaries/{mKey}`
+ * - `users/{safeKey}/workspace/activeMatchId` (updated if provided)
+ * - `liveMatches/{ROOM}/{MATCH}`
+ * - `liveRooms/{ROOM}/active` (cleared only if it currently points to the deleted match)
+ */
+export async function deleteMatchFromRtdb(params: {
+  userKey: string;
+  roomId?: string;
+  matchId: string;
+  nextActiveMatchId?: string;
+  revision?: number;
+  deviceId?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  const rawMatchId = String(params.matchId || '').trim();
+  if (!safeKey || !rawMatchId) {
+    return { ok: false, error: 'Missing userKey or matchId.' };
+  }
+  const mKey = sanitizeRtdbKey(rawMatchId);
+  const liveMatchKey = rawMatchId.replace(/[.#$[\]/]/g, '_').slice(0, 128) || mKey;
+  const nowMs = Date.now();
+
+  const roomCandidates = new Set<string>();
+  const pushRoom = (val?: string) => {
+    const clean = String(val || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[.#$[\]/\s]/g, '_')
+      .slice(0, 64);
+    if (clean) roomCandidates.add(clean);
+  };
+  pushRoom(params.roomId);
+  pushRoom(params.userKey);
+
+  const userPatch: Record<string, unknown> = {
+    [`matches/${mKey}`]: null,
+    [`matchSummaries/${mKey}`]: null,
+    updatedAtServer: { '.sv': 'timestamp' },
+  };
+  if (params.nextActiveMatchId !== undefined) {
+    userPatch['workspace/activeMatchId'] = params.nextActiveMatchId || '';
+  }
+  if (params.revision !== undefined) {
+    userPatch['workspace/revision'] = Math.max(1, Math.floor(Number(params.revision) || 1));
+  }
+  userPatch['workspace/updatedAt'] = nowMs;
+  if (params.deviceId) {
+    userPatch['workspace/lastModifiedByDevice'] = params.deviceId;
+  }
+
+  let userOk = false;
+  let lastError = '';
+
+  const userRestRes = await writeRtdbJsonViaRest(
+    `users/${safeKey}`,
+    'PATCH',
+    userPatch,
+    RTDB_REST_TIMEOUT_MS
+  );
+  if (userRestRes.ok) {
+    userOk = true;
+  } else {
+    lastError = userRestRes.error || 'RTDB REST match delete failed.';
+    try {
+      const sdkUpdates: Record<string, unknown> = {};
+      for (const [relPath, val] of Object.entries(userPatch)) {
+        sdkUpdates[`users/${safeKey}/${relPath}`] =
+          relPath === 'updatedAtServer' ? serverTimestamp() : val;
+      }
+      await withRtdbTimeout(
+        update(ref(rtdb), sdkUpdates),
+        `delMatch:users/${safeKey}/${mKey}`,
+        RTDB_WRITE_TIMEOUT_MS
+      );
+      userOk = true;
+    } catch (sdkErr) {
+      lastError = classifyRtdbDbError(sdkErr).message || lastError;
+    }
+  }
+
+  // Also clear liveMatches/{ROOM}/{matchId} and stale liveRooms/{ROOM}/active pointers in parallel
+  const liveTasks = Array.from(roomCandidates).map(async (cleanRoom) => {
+    const liveMatchPath = `liveMatches/${cleanRoom}/${liveMatchKey}`;
+    try {
+      await fetch(`${RTDB_DATABASE_URL}/${liveMatchPath}.json`, {
+        method: 'DELETE',
+        keepalive: true,
+        headers: { Accept: 'application/json' },
+      });
+    } catch {
+      try {
+        await withRtdbTimeout(
+          remove(ref(rtdb, liveMatchPath)),
+          `del:${liveMatchPath}`,
+          RTDB_WRITE_TIMEOUT_MS
+        );
+      } catch {
+        // non-fatal
+      }
+    }
+
+    const activePath = `liveRooms/${cleanRoom}/active`;
+    try {
+      const activeRes = await fetchRtdbJsonViaRest(activePath, RTDB_READ_TIMEOUT_MS);
+      if (activeRes.ok && activeRes.exists && activeRes.data && typeof activeRes.data === 'object') {
+        const rec = activeRes.data as Record<string, unknown>;
+        const activeMid = String(rec.matchId || rec.activeMatchId || '').trim();
+        const activeSanitized = activeMid.replace(/[.#$[\]/]/g, '_').slice(0, 128);
+        if (
+          activeMid === rawMatchId ||
+          activeMid === mKey ||
+          activeSanitized === liveMatchKey
+        ) {
+          await fetch(`${RTDB_DATABASE_URL}/${activePath}.json`, {
+            method: 'DELETE',
+            keepalive: true,
+            headers: { Accept: 'application/json' },
+          });
+        }
+      }
+    } catch {
+      // non-fatal
+    }
+  });
+
+  await Promise.allSettled(liveTasks);
+  return userOk ? { ok: true } : { ok: false, error: lastError };
+}
+
 async function readSingleRtdbUserNode(safeKey: string): Promise<{
   ok: boolean;
   exists: boolean;

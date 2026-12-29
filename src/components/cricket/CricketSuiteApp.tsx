@@ -33,6 +33,7 @@ import {
 } from '../../context/OverlayAccessContext';
 import {
   getActiveTournament,
+  isMatchEffectivelyCompleted,
   isMatchTournamentExpired,
   TOURNAMENT_EXPIRED_MESSAGE,
 } from '../../data/cricketSampleData';
@@ -187,6 +188,15 @@ export function CricketSuiteApp({
     }
   }, [summaryMatchStorageKey, activeSummaryMatchId]);
 
+  useEffect(() => {
+    if (!activeSummaryMatchId) return;
+    if (loadStatus !== 'ready') return;
+    const stillExists = state.matches.some((m) => m.id === activeSummaryMatchId);
+    if (!stillExists) {
+      setActiveSummaryMatchId(undefined);
+    }
+  }, [activeSummaryMatchId, loadStatus, state.matches]);
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   const [tournamentMenuOpen, setTournamentMenuOpen] = useState(() =>
@@ -317,11 +327,24 @@ export function CricketSuiteApp({
     setDrawerOpen(false);
   }, []);
 
+  const handleOpenMatchSummary = useCallback((matchId?: string) => {
+    setActiveSummaryMatchId(matchId);
+    setActiveRoute('match-summary');
+    setDrawerOpen(false);
+  }, []);
+
   const handleOpenScoring = useCallback(
     (matchId: string) => {
       const targetMatch = state.matches.find((m) => m.id === matchId);
       if (targetMatch && isMatchTournamentExpired(targetMatch, state.tournaments)) {
         showToast(TOURNAMENT_EXPIRED_MESSAGE);
+        return;
+      }
+      if (targetMatch && isMatchEffectivelyCompleted(targetMatch)) {
+        setActiveSummaryMatchId(matchId);
+        setActiveRoute('match-summary');
+        setDrawerOpen(false);
+        showToast('Match completed — locked in view-only mode.');
         return;
       }
       updateState((prev) =>
@@ -332,12 +355,6 @@ export function CricketSuiteApp({
     },
     [state.matches, state.tournaments, showToast, updateState]
   );
-
-  const handleOpenMatchSummary = useCallback((matchId?: string) => {
-    setActiveSummaryMatchId(matchId);
-    setActiveRoute('match-summary');
-    setDrawerOpen(false);
-  }, []);
 
   const handleRequestLogout = useCallback(() => {
     setShowLogoutConfirm(true);
@@ -1047,6 +1064,7 @@ export function CricketSuiteApp({
                     onGoToGroups={() => navigateTo('tournament-groups')}
                     onOpenOverlayController={() => navigateTo('overlay')}
                     onNavigateToMatches={() => navigateTo('match')}
+                    onOpenMatchSummary={handleOpenMatchSummary}
                     onRequestLogout={handleRequestLogout}
                     onToast={showToast}
                     firestoreStatus={firestoreStatus}
