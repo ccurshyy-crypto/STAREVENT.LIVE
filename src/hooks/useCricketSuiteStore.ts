@@ -3,8 +3,10 @@ import type { User } from 'firebase/auth';
 import {
   createInitialCricketSuiteState,
   ensureMatchInningsIntegrity,
+  getMatchLineupRichness,
   isTournamentExpired,
   isTournamentUpcoming,
+  mergeMatchLineupIfMissing,
   reconcileMatchCompletion,
 } from '../data/cricketSampleData';
 import {
@@ -772,7 +774,9 @@ function loadLocalWorkspaceBackup(
         liveMatchBackup.updatedAt > (resolved.updatedAt || 0) ||
         liveMatchBackup.revision > (resolved.revision || 0) ||
         (existingMatch &&
-          getMatchProgressRank(liveMatchBackup.match) > getMatchProgressRank(existingMatch));
+          (getMatchProgressRank(liveMatchBackup.match) > getMatchProgressRank(existingMatch) ||
+            (getMatchProgressRank(liveMatchBackup.match) === getMatchProgressRank(existingMatch) &&
+              mergeMatchLineupIfMissing(existingMatch, liveMatchBackup.match).changed)));
       if (isLiveNewer) {
         let nextTeams = resolved.teams;
         if (Array.isArray(liveMatchBackup.teams) && liveMatchBackup.teams.length > 0) {
@@ -1008,6 +1012,17 @@ function compareCloudStatesDesc(a: CricketSuiteState, b: CricketSuiteState): num
 
   const revDiff = getRevision(b) - getRevision(a);
   if (revDiff !== 0) return revDiff;
+
+  const aActiveMatch = a.matches.find((m) => m.id === a.activeMatchId) ?? a.matches[0];
+  const bActiveMatch = b.matches.find((m) => m.id === b.activeMatchId) ?? b.matches[0];
+  if (aActiveMatch && bActiveMatch && aActiveMatch.id === bActiveMatch.id) {
+    const aRank = getMatchProgressRank(aActiveMatch);
+    const bRank = getMatchProgressRank(bActiveMatch);
+    if (aRank !== bRank) return bRank - aRank;
+    const aLineup = getMatchLineupRichness(aActiveMatch);
+    const bLineup = getMatchLineupRichness(bActiveMatch);
+    if (aLineup !== bLineup) return bLineup - aLineup;
+  }
 
   return bTs - aTs;
 }
@@ -1615,8 +1630,15 @@ function mergeMatchesNonDestructively(
       map.set(m.id, m);
       addedFromSecondary = true;
     } else if (getMatchProgressRank(m) > getMatchProgressRank(existing)) {
-      map.set(m.id, m);
+      const enriched = mergeMatchLineupIfMissing(m, existing).match;
+      map.set(m.id, enriched);
       addedFromSecondary = true;
+    } else if (getMatchProgressRank(m) === getMatchProgressRank(existing)) {
+      const lineupMerged = mergeMatchLineupIfMissing(existing, m);
+      if (lineupMerged.changed) {
+        map.set(m.id, lineupMerged.match);
+        addedFromSecondary = true;
+      }
     }
   }
   const merged = Array.from(map.values()).sort(
@@ -1681,7 +1703,12 @@ function mergeStatesNonDestructively(
     if (!existingLocal) {
       matchesMap.set(remoteMatch.id, remoteMatch);
     } else if (getMatchProgressRank(remoteMatch) > getMatchProgressRank(existingLocal)) {
-      matchesMap.set(remoteMatch.id, remoteMatch);
+      matchesMap.set(remoteMatch.id, mergeMatchLineupIfMissing(remoteMatch, existingLocal).match);
+    } else if (getMatchProgressRank(remoteMatch) === getMatchProgressRank(existingLocal)) {
+      const lineupMerged = mergeMatchLineupIfMissing(existingLocal, remoteMatch);
+      if (lineupMerged.changed) {
+        matchesMap.set(remoteMatch.id, lineupMerged.match);
+      }
     }
   }
 
@@ -2994,12 +3021,49 @@ export function useCricketSuiteStore(
         needsCanonicalBackfill = true;
       }
 
-      // Append missing teams/matches from localBackup when no cloud record exists yet or local has
-      // strictly newer unflushed edits — never resurrect teams/matches explicitly deleted.
+      // Append missing teams/players/lineup from localBackup when no cloud record exists yet,
+      // when local has strictly newer unflushed edits, OR when this tab recently added players/lineup
+      // right before a refresh before cloud propagation finished — never resurrect deleted items.
+      const localSameActiveTour = Boolean(
+        localBackup &&
+          mergedState.activeTournamentId &&
+          localBackup.activeTournamentId === mergedState.activeTournamentId
+      );
+      const localHasRecentLineupOrPlayers = Boolean(
+        localBackup &&
+          bestCloudState &&
+          localSameActiveTour &&
+          (localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID
+            ? getUpdatedAt(localBackup) >= getUpdatedAt(bestCloudState) - 5_000
+            : getUpdatedAt(localBackup) >= getUpdatedAt(bestCloudState) - 15_000) &&
+          (() => {
+            const activeCloudMatch = mergedState.matches.find(
+              (m) => m.id === mergedState.activeMatchId
+            );
+            const activeLocalMatch = activeCloudMatch
+              ? localBackup.matches.find((m) => m.id === activeCloudMatch.id)
+              : undefined;
+            if (
+              activeCloudMatch &&
+              activeLocalMatch &&
+              getMatchProgressRank(activeLocalMatch) === getMatchProgressRank(activeCloudMatch) &&
+              mergeMatchLineupIfMissing(activeCloudMatch, activeLocalMatch).changed
+            ) {
+              return true;
+            }
+            return localBackup.teams.some((lt) => {
+              if (!lt?.id || deletedTeamIds.has(lt.id)) return false;
+              const ct = mergedState.teams.find((t) => t.id === lt.id);
+              if (!ct) return false;
+              const cloudPlayerIds = new Set((ct.players || []).map((p) => p?.id).filter(Boolean));
+              return (lt.players || []).some((lp) => lp?.id && !cloudPlayerIds.has(lp.id));
+            });
+          })()
+      );
       if (
         localBackup &&
         localBackup !== primaryState &&
-        (!bestCloudState || localHasStrictlyNewerUnflushedEdit)
+        (!bestCloudState || localHasStrictlyNewerUnflushedEdit || localHasRecentLineupOrPlayers)
       ) {
         const localTeamMerge = mergeTeamsNonDestructively(
           mergedState.teams,
@@ -3074,8 +3138,11 @@ export function useCricketSuiteStore(
         );
         const rtdbAhead = Boolean(
           existingMatch &&
-            getMatchProgressRank(rtdbLiveSnap.matchState) > getMatchProgressRank(existingMatch) &&
-            rtdbTs >= wsUpdatedAt - 2_000
+            ((getMatchProgressRank(rtdbLiveSnap.matchState) > getMatchProgressRank(existingMatch) &&
+              rtdbTs >= wsUpdatedAt - 2_000) ||
+              (getMatchProgressRank(rtdbLiveSnap.matchState) === getMatchProgressRank(existingMatch) &&
+                rtdbTs >= wsUpdatedAt - 10_000 &&
+                mergeMatchLineupIfMissing(existingMatch, rtdbLiveSnap.matchState).changed))
         );
         if (sameActiveTour && (rtdbTs > wsUpdatedAt + 150 || rtdbAhead)) {
           const mergedRtdb = applyRtdbPayloadToSuiteState(
@@ -3106,8 +3173,11 @@ export function useCricketSuiteStore(
         );
         const liveMatchIsStrictlyAhead = Boolean(
           existingMatch &&
-            getMatchProgressRank(bestLiveSnap.matchState) > getMatchProgressRank(existingMatch) &&
-            liveUpdatedAt >= wsUpdatedAt - 2_000
+            ((getMatchProgressRank(bestLiveSnap.matchState) > getMatchProgressRank(existingMatch) &&
+              liveUpdatedAt >= wsUpdatedAt - 2_000) ||
+              (getMatchProgressRank(bestLiveSnap.matchState) === getMatchProgressRank(existingMatch) &&
+                liveUpdatedAt >= wsUpdatedAt - 10_000 &&
+                mergeMatchLineupIfMissing(existingMatch, bestLiveSnap.matchState).changed))
         );
         const liveTimestampIsStrictlyNewer = liveUpdatedAt > wsUpdatedAt + 150;
 
@@ -5035,7 +5105,7 @@ export function useCricketSuiteStore(
       lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
-      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq);
+      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, isImmediateFlush);
 
       if (isImmediateFlush) {
         if (localBackupTimerRef.current) {

@@ -251,6 +251,128 @@ export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
   };
 }
 
+export function getMatchLineupRichness(match: CricketMatch | null | undefined): number {
+  if (!match) return 0;
+  let score = match.tossWinnerId ? 1 : 0;
+  for (const inn of Array.isArray(match.innings) ? match.innings : []) {
+    if (!inn) continue;
+    if (inn.strikerId) score += 2;
+    if (inn.nonStrikerId) score += 2;
+    if (inn.bowlerId) score += 2;
+    if (Array.isArray(inn.battingOrder)) {
+      score += Math.min(11, inn.battingOrder.length);
+    }
+  }
+  return score;
+}
+
+/**
+ * Preserves already-selected striker, non-striker, bowler, and battingOrder entries
+ * when merging two snapshots of the same match at the same innings/ball progress.
+ * Never overwrites a non-empty slot, never refills a slot flagged as pending change
+ * (wicket/over completion), and never touches a completed innings.
+ */
+export function mergeMatchLineupIfMissing(
+  primary: CricketMatch,
+  secondary: CricketMatch | null | undefined
+): { match: CricketMatch; changed: boolean } {
+  if (!secondary || primary.id !== secondary.id) {
+    return { match: primary, changed: false };
+  }
+  const safePrimary = ensureMatchInningsIntegrity(primary);
+  const safeSecondary = ensureMatchInningsIntegrity(secondary);
+  let changed = false;
+
+  const nextInnings = safePrimary.innings.map((pInn, idx) => {
+    const sInn = safeSecondary.innings[idx];
+    if (!sInn || pInn.completed) return pInn;
+    if (pInn.balls.length !== sInn.balls.length) return pInn;
+    if (
+      pInn.battingTeamId &&
+      sInn.battingTeamId &&
+      pInn.battingTeamId !== sInn.battingTeamId
+    ) {
+      return pInn;
+    }
+
+    let innChanged = false;
+    let strikerId = pInn.strikerId;
+    let nonStrikerId = pInn.nonStrikerId;
+    let bowlerId = pInn.bowlerId;
+
+    const fowIds = new Set(
+      (Array.isArray(pInn.fallOfWickets) ? pInn.fallOfWickets : [])
+        .map((f) => f.playerId)
+        .filter(Boolean)
+    );
+    const prevOverBowler = pInn.previousOverBowlerId || '';
+    const blockPrevBowler =
+      Boolean(pInn.pendingBowlerChange) ||
+      (pInn.legalBalls > 0 && pInn.legalBalls % 6 === 0);
+
+    if (
+      !strikerId &&
+      sInn.strikerId &&
+      !pInn.pendingNewBatter &&
+      !fowIds.has(sInn.strikerId) &&
+      sInn.strikerId !== nonStrikerId
+    ) {
+      strikerId = sInn.strikerId;
+      innChanged = true;
+    }
+    if (
+      !nonStrikerId &&
+      sInn.nonStrikerId &&
+      !pInn.pendingNewBatter &&
+      !fowIds.has(sInn.nonStrikerId) &&
+      sInn.nonStrikerId !== strikerId
+    ) {
+      nonStrikerId = sInn.nonStrikerId;
+      innChanged = true;
+    }
+    if (
+      !bowlerId &&
+      sInn.bowlerId &&
+      !pInn.pendingBowlerChange &&
+      !(blockPrevBowler && prevOverBowler && sInn.bowlerId === prevOverBowler)
+    ) {
+      bowlerId = sInn.bowlerId;
+      innChanged = true;
+    }
+
+    let battingOrder = pInn.battingOrder;
+    if (Array.isArray(sInn.battingOrder) && sInn.battingOrder.length > 0) {
+      const seen = new Set(pInn.battingOrder);
+      const extras = sInn.battingOrder.filter((id) => id && !seen.has(id));
+      if (extras.length > 0) {
+        battingOrder = [...pInn.battingOrder, ...extras];
+        innChanged = true;
+      }
+    }
+
+    if (!innChanged) return pInn;
+    changed = true;
+    return {
+      ...pInn,
+      strikerId,
+      nonStrikerId,
+      bowlerId,
+      battingOrder,
+    };
+  }) as CricketMatch['innings'];
+
+  if (!changed) {
+    return { match: primary, changed: false };
+  }
+  return {
+    match: {
+      ...safePrimary,
+      innings: nextInnings,
+    },
+    changed: true,
+  };
+}
+
 export function isMatchEffectivelyCompleted(match: CricketMatch): boolean {
   if (!match) return false;
   if (match.status === 'completed' || Boolean(match.matchCompletedConfirmed)) {

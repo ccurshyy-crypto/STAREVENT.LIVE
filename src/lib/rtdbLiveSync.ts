@@ -12,6 +12,7 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
+  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import { toSafeArray, toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
@@ -802,12 +803,15 @@ export function applyRtdbPayloadToSuiteState(
   if (liveMatch?.id) {
     const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
     const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
+    const preservedLineup = prevMatch
+      ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
+      : safeLiveMatch;
     nextMatchesMap.set(safeLiveMatch.id, {
-      ...safeLiveMatch,
+      ...preservedLineup,
       undoStack:
-        Array.isArray(prevMatch?.undoStack) && safeLiveMatch.undoStack.length === 0
+        Array.isArray(prevMatch?.undoStack) && preservedLineup.undoStack.length === 0
           ? prevMatch.undoStack
-          : safeLiveMatch.undoStack,
+          : preservedLineup.undoStack,
     });
   }
 

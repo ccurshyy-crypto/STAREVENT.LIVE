@@ -6,6 +6,7 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
+  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import type {
   BallEvent,
@@ -728,7 +729,13 @@ export function applyCompactLiveSnapshotToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
+    const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
+    const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
+    const preservedLineup =
+      !snap.forceReset && prevMatch
+        ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
+        : safeLiveMatch;
+    nextMatchesMap.set(safeLiveMatch.id, preservedLineup);
   }
 
   const nextTournaments = [...base.tournaments];

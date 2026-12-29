@@ -14,6 +14,7 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
+  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
@@ -637,19 +638,25 @@ export function applyLiveDocToSuiteState(
       continue;
     }
     const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
-    const prevPhotos = new Map<string, string>();
-    for (const p of prevPlayers) {
-      if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
+    const incomingPlayers = Array.isArray(t.players) ? t.players : [];
+    const playerMap = new Map<string, Team['players'][number]>();
+    for (const pp of prevPlayers) {
+      if (pp?.id) playerMap.set(pp.id, pp);
+    }
+    for (const p of incomingPlayers) {
+      if (!p?.id) continue;
+      const prevP = playerMap.get(p.id);
+      playerMap.set(p.id, {
+        ...(prevP || {}),
+        ...p,
+        photoUrl: p.photoUrl || prevP?.photoUrl || '',
+      });
     }
     nextTeamsMap.set(t.id, {
+      ...prevTeam,
       ...t,
       logoUrl: t.logoUrl || prevTeam.logoUrl,
-      players: Array.isArray(t.players)
-        ? t.players.map((p) => ({
-            ...p,
-            photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
-          }))
-        : prevPlayers,
+      players: Array.from(playerMap.values()),
     });
   }
 
@@ -658,7 +665,12 @@ export function applyLiveDocToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
+    const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
+    const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
+    const preservedLineup = prevMatch
+      ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
+      : safeLiveMatch;
+    nextMatchesMap.set(safeLiveMatch.id, preservedLineup);
   }
 
   const nextTournaments = [...base.tournaments];
