@@ -1034,28 +1034,28 @@ export function TournamentManagerView({
         </div>
 
         {/* Clean White Search Strip */}
-        <div className="bg-white border-x border-b border-slate-200 px-3 sm:px-4 py-2.5 shadow-xs">
+        <div className="keep-light-surface bg-white border-x border-b border-[#E5E7EB] px-3 sm:px-4 py-2.5 shadow-xs">
           <div className="relative flex items-center">
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="search tournament by name,short name,place"
-              className="w-full py-1.5 pr-8 bg-transparent border-0 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+              className="keep-light-surface w-full py-1.5 pr-8 !bg-white border-0 text-sm !text-[#111827] placeholder:!text-[#6B7280] focus:outline-none"
             />
-            <Search className="w-4 h-4 text-slate-300 absolute right-1 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#6B7280] absolute right-1 pointer-events-none" />
           </div>
         </div>
 
         {filtered.length === 0 ? (
-          <div className="mt-4 rounded-xl bg-white border border-slate-200 p-12 text-center space-y-3 shadow-xs">
+          <div className="keep-light-surface mt-4 rounded-xl bg-white border border-[#E5E7EB] p-12 text-center space-y-3 shadow-xs">
             <div className="w-12 h-12 mx-auto rounded-xl bg-[#FFF3E0] border border-[#FF8C00]/30 flex items-center justify-center">
               <Trophy className="w-6 h-6 text-[#FF8C00]" />
             </div>
-            <h2 className="font-display font-bold text-base text-slate-900">
+            <h2 className="font-display font-bold text-base text-[#111827]">
               {search.trim() ? 'No Matching Tournaments Found' : 'No Tournaments Created Yet'}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-[#4B5563] max-w-md mx-auto">
               {search.trim()
                 ? 'Try searching with a different tournament name, short name, or place.'
                 : 'Tap the + button below to create a tournament. Future-dated tournaments appear as Upcoming and auto-activate on their start date.'}
@@ -1091,14 +1091,14 @@ export function TournamentManagerView({
                 return (
                   <div
                     key={`mobile-${toSafeText(t.id, safeName)}`}
-                    className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2.5 shadow-xs"
+                    className="keep-light-surface rounded-lg border border-[#E5E7EB] bg-white p-3.5 space-y-2.5 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-sm text-slate-800 break-words">
+                        <p className="font-semibold text-sm text-[#111827] break-words">
                           {safeName}
                         </p>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
+                        <p className="text-[11px] text-[#4B5563] mt-0.5">
                           {safeShort} · {safeLocation}
                         </p>
                       </div>
@@ -1117,7 +1117,7 @@ export function TournamentManagerView({
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-600 leading-snug">
+                    <p className="text-xs text-[#374151] leading-snug">
                       {datesLabel}
                     </p>
                     {upcoming && (
@@ -1157,7 +1157,7 @@ export function TournamentManagerView({
                             }`}
                           />
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-600">
+                        <span className="text-[11px] font-semibold text-[#1F2937]">
                           {expired ? 'Expired' : upcoming ? 'Auto-On' : isActive ? 'Active' : 'Activate'}
                         </span>
                       </button>
@@ -1194,23 +1194,23 @@ export function TournamentManagerView({
               })}
             </div>
 
-            {/* Desktop Table (exact layout matching screenshot) */}
-            <div className="hidden md:block bg-white border-x border-b border-slate-200 overflow-hidden shadow-xs">
+            {/* Desktop Table (crisp white surface with dark black text) */}
+            <div className="keep-light-surface hidden md:block bg-white border-x border-b border-[#E5E7EB] overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-center border-collapse">
-                  <thead className="bg-white border-b border-slate-200 text-xs font-bold text-slate-800">
+                  <thead className="keep-light-surface bg-white border-b border-[#E5E7EB] text-xs font-bold text-[#111827]">
                     <tr>
-                      <th className="px-4 py-4 font-bold">Name</th>
-                      <th className="px-4 py-4 font-bold">Short Name</th>
-                      <th className="px-4 py-4 font-bold">Place</th>
-                      <th className="px-4 py-4 font-bold">Tournament Dates</th>
-                      <th className="px-3 py-4 font-bold">Activate</th>
-                      <th className="px-3 py-4 font-bold">Status</th>
-                      <th className="px-3 py-4 font-bold">Banner</th>
-                      <th className="px-3 py-4 font-bold">Action</th>
+                      <th className="px-4 py-4 font-bold text-[#111827]">Name</th>
+                      <th className="px-4 py-4 font-bold text-[#111827]">Short Name</th>
+                      <th className="px-4 py-4 font-bold text-[#111827]">Place</th>
+                      <th className="px-4 py-4 font-bold text-[#111827]">Tournament Dates</th>
+                      <th className="px-3 py-4 font-bold text-[#111827]">Activate</th>
+                      <th className="px-3 py-4 font-bold text-[#111827]">Status</th>
+                      <th className="px-3 py-4 font-bold text-[#111827]">Banner</th>
+                      <th className="px-3 py-4 font-bold text-[#111827]">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200">
+                  <tbody className="divide-y divide-[#E5E7EB]">
                     {filtered.map((t, rowIdx) => {
                       const nowDate = new Date(nowMs);
                       const expired = isTournamentExpired(t, nowDate);
@@ -1227,20 +1227,20 @@ export function TournamentManagerView({
                       return (
                         <tr
                           key={toSafeText(t.id, `${safeName}-${rowIdx}`)}
-                          className={`${
-                            rowIdx % 2 === 0 ? 'bg-[#F3F4F6]/80' : 'bg-[#FAFAFB]'
-                          } hover:bg-slate-100/80 transition-colors`}
+                          className={`keep-light-surface ${
+                            rowIdx % 2 === 0 ? 'bg-[#F3F4F6]' : 'bg-white'
+                          } hover:bg-[#E5E7EB]/60 transition-colors`}
                         >
-                          <td className="px-4 py-4 text-[13px] font-medium text-slate-700 max-w-[260px]">
+                          <td className="px-4 py-4 text-[13px] font-semibold text-[#111827] max-w-[260px]">
                             {safeName}
                           </td>
-                          <td className="px-4 py-4 text-[13px] text-slate-700 max-w-[210px]">
+                          <td className="px-4 py-4 text-[13px] font-medium text-[#1F2937] max-w-[210px]">
                             {safeShort}
                           </td>
-                          <td className="px-4 py-4 text-[13px] text-slate-700 max-w-[190px]">
+                          <td className="px-4 py-4 text-[13px] font-medium text-[#1F2937] max-w-[190px]">
                             {safeLocation}
                           </td>
-                          <td className="px-4 py-4 text-[13px] text-slate-700 max-w-[260px] leading-relaxed">
+                          <td className="px-4 py-4 text-[13px] font-medium text-[#1F2937] max-w-[260px] leading-relaxed">
                             {datesLabel}
                           </td>
                           <td className="px-3 py-4 text-center">
