@@ -17,7 +17,13 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import { auth, signInWithGooglePopup, subscribeFirebaseAuth } from '../firebase';
+import {
+  auth,
+  signInWithGooglePopup,
+  signOutFirebaseAuth,
+  subscribeFirebaseAuth,
+  waitForFirebaseAuthReady,
+} from '../firebase';
 import {
   createFirebaseAccessAccount,
   deleteFirebaseAccessAccount,
@@ -117,6 +123,7 @@ function OverlayAccountsManager({
   onLockAdmin: () => void;
 }) {
   const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
+  const [fbAuthReady, setFbAuthReady] = useState<boolean>(() => Boolean(auth.currentUser));
   const [connectingGoogle, setConnectingGoogle] = useState(false);
   const [serverPersistent, setServerPersistent] = useState<boolean | null>(null);
 
@@ -153,9 +160,21 @@ function OverlayAccountsManager({
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
-    return subscribeFirebaseAuth((user) => {
-      setFbUser(user);
+    let active = true;
+    void waitForFirebaseAuthReady().then((restoredUser) => {
+      if (!active) return;
+      setFbUser(restoredUser);
+      setFbAuthReady(true);
     });
+    const unsub = subscribeFirebaseAuth((user) => {
+      if (!active) return;
+      setFbUser(user);
+      setFbAuthReady(true);
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const ownerGoogleReady = isOwnerGoogleUser(fbUser);
@@ -164,11 +183,40 @@ function OverlayAccountsManager({
     setErrorMsg(null);
     setConnectingGoogle(true);
     try {
-      await signInWithGooglePopup();
+      const user = await signInWithGooglePopup();
+      setFbUser(user);
+      setFbAuthReady(true);
+      // Best-effort sync of verified Google ID token to server cookie session
+      try {
+        const idToken = await user.getIdToken();
+        if (idToken) {
+          await fetch('/api/customer-auth/sync-firebase', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+        }
+      } catch {
+        // Non-fatal: Firebase Auth itself is already persisted permanently in browser
+      }
     } catch {
       setErrorMsg('Google sign-in was cancelled or blocked. Allow popups and try again.');
     } finally {
       setConnectingGoogle(false);
+    }
+  };
+
+  const handleDisconnectGoogle = async () => {
+    setErrorMsg(null);
+    try {
+      await signOutFirebaseAuth();
+      setFbUser(null);
+    } catch {
+      setErrorMsg('Could not disconnect Google account right now.');
     }
   };
 
@@ -553,27 +601,43 @@ function OverlayAccountsManager({
         </div>
       </div>
 
-      {!ownerGoogleReady && serverPersistent === false && (
+      {ownerGoogleReady ? (
+        <div className="rounded-xl bg-emerald-950/45 border border-emerald-500/40 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+            <span className="text-xs font-semibold text-emerald-100 truncate">
+              Google Sync Connected (Permanent) · {fbUser?.email}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleDisconnectGoogle()}
+            className="text-[11px] font-semibold text-emerald-200/80 hover:text-white underline underline-offset-2 whitespace-nowrap cursor-pointer"
+          >
+            Disconnect
+          </button>
+        </div>
+      ) : fbAuthReady && serverPersistent === false ? (
         <div className="rounded-xl bg-[#071E36] border border-[#3B82F6]/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <p className="text-xs font-bold text-[#93C5FD]">
               Connect Owner Google Account for Permanent Database Sync
             </p>
             <p className="text-[11px] text-zinc-300">
-              Sign in with ccurshyy@gmail.com so every generated user ID is saved permanently in Firebase Firestore and stays available across pages and reloads.
+              Sign in with ccurshyy@gmail.com once — your session stays saved permanently in this browser across pages and reloads.
             </p>
           </div>
           <button
             type="button"
             onClick={() => void handleConnectGoogle()}
             disabled={connectingGoogle}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#1A75FF] hover:bg-[#2580FF] disabled:opacity-60 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogIn className="w-3.5 h-3.5" />
             <span>{connectingGoogle ? 'Connecting...' : 'Connect Google'}</span>
           </button>
         </div>
-      )}
+      ) : null}
 
       {errorMsg && (
         <div

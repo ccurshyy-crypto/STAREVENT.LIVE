@@ -2307,6 +2307,7 @@ async function handleApiRequest(
     return jsonResponse({
       ok: true,
       accounts: Array.from(accounts.values()).map(serializeOverlayAccount),
+      persistentStoreConfigured: Boolean(env.THEME_UNLOCKS_KV),
     });
   }
 

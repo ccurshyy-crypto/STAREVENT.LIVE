@@ -17,6 +17,7 @@ import {
   getAccessAccountWorkspaceUid,
   getFirebaseAccessAccountById,
   isAccessAccountExpired,
+  isOwnerGoogleUser,
   verifyPasswordAgainstFirebaseAccount,
 } from '../lib/firebaseAccessAccounts';
 
@@ -200,7 +201,11 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
       credentials: 'include',
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
     }).catch(() => {});
-    void signOutFirebaseAuth().catch(() => {});
+    // Keep permanent Owner Google Firebase Auth active for Owner Admin database sync;
+    // non-owner users still sign out of Firebase Auth normally.
+    if (!isOwnerGoogleUser(firebaseAuth.currentUser)) {
+      void signOutFirebaseAuth().catch(() => {});
+    }
   }, []);
 
   const getPaymentAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
