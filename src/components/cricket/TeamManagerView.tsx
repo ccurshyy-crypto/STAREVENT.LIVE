@@ -441,8 +441,15 @@ export function TeamManagerView({
         : prev.overlay,
     }));
 
-    onToast(editingPlayerId ? 'Player updated.' : `Player "${cleanName}" added.`);
+    onToast(editingPlayerId ? 'Player updated & saving...' : `Player "${cleanName}" added & saving...`);
     resetPlayerForm();
+    if (onFlushCloudSave) {
+      void onFlushCloudSave().then((res) => {
+        if (!res.ok) {
+          onToast(`Player saved locally — Sync error: ${res.error || 'Cloud retry queued.'}`);
+        }
+      });
+    }
   };
 
   const handleDeletePlayer = (teamId: string, playerId: string) => {
@@ -461,6 +468,9 @@ export function TeamManagerView({
     }));
     if (editingPlayerId === playerId) resetPlayerForm();
     onToast('Player removed from squad.');
+    if (onFlushCloudSave) {
+      void onFlushCloudSave();
+    }
   };
 
   const filteredTeams = state.teams.filter((tm) => {

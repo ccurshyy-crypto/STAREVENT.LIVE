@@ -1850,9 +1850,9 @@ async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<Worke
       if (
         assembled &&
         (!best ||
-          (assembled.updatedAt || 0) > (best.updatedAt || 0) ||
-          ((assembled.updatedAt || 0) === (best.updatedAt || 0) &&
-            (assembled.revision || 0) >= (best.revision || 0)))
+          (assembled.revision || 0) > (best.revision || 0) ||
+          ((assembled.revision || 0) === (best.revision || 0) &&
+            (assembled.updatedAt || 0) >= (best.updatedAt || 0)))
       ) {
         best = assembled;
         break;
@@ -4563,12 +4563,15 @@ async function handleApiRequest(
       const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
       const incomingUpdatedAt = Math.max(0, Math.floor(Number(incoming.updatedAt) || 0));
       const nowTs = Date.now();
+      const maxAllowedClientTs = nowTs + 5 * 60 * 1000;
+      const safeIncomingTs =
+        incomingUpdatedAt > maxAllowedClientTs ? nowTs : incomingUpdatedAt;
       const committedRevision = existing
         ? incomingRev > existing.revision
           ? incomingRev
           : existing.revision + 1
         : incomingRev;
-      const committedUpdatedAt = Math.max(nowTs, incomingUpdatedAt);
+      const committedUpdatedAt = Math.max(nowTs, safeIncomingTs);
 
       const committedWorkspace: Record<string, unknown> = {
         ...incoming,

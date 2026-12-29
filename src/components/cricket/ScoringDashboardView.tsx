@@ -346,11 +346,30 @@ export function ScoringDashboardView({
     const activeTourId = currentActiveTour?.id || '';
     if (!activeTourId) return undefined;
     const matchesList = Array.isArray(state.matches) ? state.matches : [];
-    const found =
-      matchesList.find(
-        (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
-      ) ?? matchesList.find((m) => m.tournamentId === activeTourId);
-    return found ? ensureMatchInningsIntegrity(found) : undefined;
+    const exactMatch = matchesList.find(
+      (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
+    );
+    if (exactMatch) {
+      return ensureMatchInningsIntegrity(exactMatch);
+    }
+    const tourMatches = matchesList.filter((m) => m.tournamentId === activeTourId);
+    if (tourMatches.length === 0) return undefined;
+    const ranked = [...tourMatches].sort((a, b) => {
+      const aLive = a.status === 'live' ? 1 : 0;
+      const bLive = b.status === 'live' ? 1 : 0;
+      if (bLive !== aLive) return bLive - aLive;
+      const aCreated = Number(a.createdAt) || 0;
+      const bCreated = Number(b.createdAt) || 0;
+      if (bCreated !== aCreated) return bCreated - aCreated;
+      const aBalls =
+        (Array.isArray(a.innings?.[0]?.balls) ? a.innings[0].balls.length : 0) +
+        (Array.isArray(a.innings?.[1]?.balls) ? a.innings[1].balls.length : 0);
+      const bBalls =
+        (Array.isArray(b.innings?.[0]?.balls) ? b.innings[0].balls.length : 0) +
+        (Array.isArray(b.innings?.[1]?.balls) ? b.innings[1].balls.length : 0);
+      return bBalls - aBalls;
+    });
+    return ensureMatchInningsIntegrity(ranked[0]);
   }, [state.matches, state.activeMatchId, currentActiveTour?.id]);
 
   const tournament = useMemo(

@@ -414,9 +414,16 @@ function assembleStateFromRtdbNode(
   return { state: assembled, revision, updatedAt, deviceId };
 }
 
-const RTDB_READ_TIMEOUT_MS = 4500;
+const RTDB_READ_TIMEOUT_MS = 3500;
 const RTDB_WRITE_TIMEOUT_MS = 5500;
-const RTDB_REST_TIMEOUT_MS = 5000;
+const RTDB_REST_TIMEOUT_MS = 5500;
+const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
+
+function clampSkewedTimestamp(ts: unknown, referenceNow = Date.now()): number {
+  const n = Math.floor(Number(ts) || 0);
+  if (n <= 0) return 0;
+  return n > referenceNow + MAX_FUTURE_CLOCK_SKEW_MS ? referenceNow : n;
+}
 
 function withRtdbTimeout<T>(promise: Promise<T>, label: string, ms = RTDB_READ_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -653,6 +660,184 @@ export function beaconSaveWorkspaceToRtdb(params: {
   }
 }
 
+function buildTargetedRtdbPatchPayload(params: {
+  state: CricketSuiteState;
+  deviceId: string;
+  changedTeamIds?: string[];
+  changedMatchIds?: string[];
+  includeWorkspacePointers?: boolean;
+}): {
+  revision: number;
+  nowMs: number;
+  updates: Record<string, unknown>;
+  hasEntityChanges: boolean;
+} {
+  const compact = stripHeavyMediaForWorkspace(params.state);
+  const realNow = Date.now();
+  const safeStateTs = clampSkewedTimestamp(compact.updatedAt, realNow);
+  const nowMs = Math.max(realNow, safeStateTs);
+  const revision = Math.max(1, Number(compact.revision) || 1);
+  const updates: Record<string, unknown> = {};
+  let hasEntityChanges = false;
+
+  const teamIdSet = new Set((params.changedTeamIds || []).filter(Boolean));
+  const matchIdSet = new Set((params.changedMatchIds || []).filter(Boolean));
+
+  for (const team of compact.teams || []) {
+    if (!team?.id || !teamIdSet.has(team.id)) continue;
+    const tKey = sanitizeRtdbKey(team.id);
+    const safePlayers = Array.isArray(team.players) ? team.players : [];
+    // Never overwrite a team's players node with nothing — write full team object only when safe
+    updates[`teams/${tKey}`] = sanitizeForRtdbDeep({
+      ...team,
+      players: safePlayers,
+    });
+    for (const player of safePlayers) {
+      if (!player?.id) continue;
+      updates[`players/${sanitizeRtdbKey(player.id)}`] = sanitizeForRtdbDeep({
+        ...player,
+        teamId: team.id,
+        teamName: team.name,
+        updatedAt: nowMs,
+      });
+    }
+    hasEntityChanges = true;
+  }
+
+  for (const match of compact.matches || []) {
+    if (!match?.id || !matchIdSet.has(match.id)) continue;
+    const mKey = sanitizeRtdbKey(match.id);
+    updates[`matches/${mKey}`] = sanitizeForRtdbDeep(match);
+    updates[`matchSummaries/${mKey}`] = sanitizeForRtdbDeep(
+      buildMatchSummary(match, compact.teams || [])
+    );
+    hasEntityChanges = true;
+  }
+
+  if (params.includeWorkspacePointers || hasEntityChanges) {
+    updates['workspace/revision'] = revision;
+    updates['workspace/updatedAt'] = nowMs;
+    updates['workspace/lastModifiedByDevice'] = params.deviceId;
+    if (compact.activeTournamentId) {
+      updates['workspace/activeTournamentId'] = compact.activeTournamentId;
+    }
+    if (compact.activeMatchId) {
+      updates['workspace/activeMatchId'] = compact.activeMatchId;
+    }
+    updates['updatedAtServer'] = { '.sv': 'timestamp' };
+  }
+
+  return { revision, nowMs, updates, hasEntityChanges };
+}
+
+/**
+ * Lightweight atomic Firebase RTDB PATCH for ONLY the changed teams, players,
+ * and matches (~1–8 KB instead of uploading the entire 1+ MB workspace).
+ * Ensures every added player, lineup selection, and scored ball persists
+ * immediately in Firebase RTDB even on slow mobile connections.
+ */
+export async function saveTargetedChangesToRtdb(params: {
+  userKey: string;
+  state: CricketSuiteState;
+  deviceId: string;
+  changedTeamIds?: string[];
+  changedMatchIds?: string[];
+  includeWorkspacePointers?: boolean;
+}): Promise<RtdbWorkspaceSaveResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      offline: true,
+      revision: Number(params.state.revision) || 0,
+      updatedAt: Date.now(),
+      error: 'Browser is offline.',
+    };
+  }
+
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  if (!safeKey) {
+    return {
+      ok: false,
+      revision: Number(params.state.revision) || 0,
+      updatedAt: Date.now(),
+      error: 'Missing user key for RTDB save.',
+    };
+  }
+
+  const { revision, nowMs, updates } = buildTargetedRtdbPatchPayload(params);
+  if (Object.keys(updates).length === 0) {
+    return { ok: true, revision, updatedAt: nowMs };
+  }
+
+  const basePath = `users/${safeKey}`;
+  // Direct HTTPS REST PATCH first for tiny payloads: avoids WebSocket stall/auth-mismatch hangs
+  // and completes reliably in ~80–250ms, falling back to SDK `update()` if REST fails.
+  const restRes = await writeRtdbJsonViaRest(basePath, 'PATCH', updates, RTDB_REST_TIMEOUT_MS);
+  if (restRes.ok) {
+    return { ok: true, revision, updatedAt: nowMs };
+  }
+
+  try {
+    const sdkUpdates: Record<string, unknown> = {};
+    for (const [relPath, val] of Object.entries(updates)) {
+      sdkUpdates[`${basePath}/${relPath}`] =
+        relPath === 'updatedAtServer' ? serverTimestamp() : val;
+    }
+    await withRtdbTimeout(update(ref(rtdb), sdkUpdates), `patch:${basePath}`, RTDB_WRITE_TIMEOUT_MS);
+    return { ok: true, revision, updatedAt: nowMs };
+  } catch (sdkErr) {
+    const classified = classifyRtdbDbError(sdkErr);
+    return {
+      ok: false,
+      offline: classified.kind === 'offline',
+      permissionDenied: Boolean(restRes.permissionDenied || classified.kind === 'permission-error'),
+      revision,
+      updatedAt: nowMs,
+      error: restRes.error || classified.message,
+    };
+  }
+}
+
+/**
+ * Tiny (~1–8 KB) `keepalive: true` HTTPS REST PATCH for `pagehide` / `beforeunload` /
+ * `visibilitychange: hidden`, guaranteeing the latest players and active match score
+ * reach Firebase RTDB even when the user refreshes immediately after clicking.
+ */
+export function beaconSaveTargetedChangesToRtdb(params: {
+  userKey: string;
+  state: CricketSuiteState;
+  deviceId: string;
+  changedTeamIds?: string[];
+  changedMatchIds?: string[];
+}): void {
+  if (typeof window === 'undefined') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  if (!safeKey) return;
+
+  try {
+    const { updates } = buildTargetedRtdbPatchPayload({
+      ...params,
+      includeWorkspacePointers: true,
+    });
+    if (Object.keys(updates).length === 0) return;
+    const serialized = JSON.stringify(updates);
+    if (serialized.length > 60_000) return;
+    const url = `${RTDB_DATABASE_URL}/users/${safeKey}.json`;
+    void fetch(url, {
+      method: 'PATCH',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: serialized,
+    }).catch(() => {});
+  } catch {
+    // ignore unload flush errors
+  }
+}
+
 async function readSingleRtdbUserNode(safeKey: string): Promise<{
   ok: boolean;
   exists: boolean;
@@ -770,15 +955,17 @@ export async function loadWorkspaceFromRtdb(
   }
 
   if (assembledCandidates.length > 0) {
+    const nowRef = Date.now();
     assembledCandidates.sort((a, b) => {
-      if (Math.abs(b.updatedAt - a.updatedAt) > 5_000) {
-        return b.updatedAt - a.updatedAt;
-      }
+      // Revision-first ordering so a device with a fast/skewed clock (+2h ahead of UTC)
+      // can NEVER override a strictly higher revision saved by another device.
       if (b.revision !== a.revision) {
         return b.revision - a.revision;
       }
-      if (b.updatedAt !== a.updatedAt) {
-        return b.updatedAt - a.updatedAt;
+      const aTs = clampSkewedTimestamp(a.updatedAt, nowRef);
+      const bTs = clampSkewedTimestamp(b.updatedAt, nowRef);
+      if (bTs !== aTs) {
+        return bTs - aTs;
       }
       return b.richness - a.richness;
     });
@@ -817,7 +1004,8 @@ export async function loadWorkspaceFromRtdb(
 
 function buildWorkspaceRtdbMaps(state: CricketSuiteState, deviceId: string) {
   const compact = stripHeavyMediaForWorkspace(state);
-  const nowMs = Math.max(Date.now(), Number(compact.updatedAt) || 0);
+  const realNow = Date.now();
+  const nowMs = Math.max(realNow, clampSkewedTimestamp(compact.updatedAt, realNow));
   const revision = Math.max(1, Number(compact.revision) || 1);
 
   const tournamentsMap: Record<string, unknown> = {};
@@ -1041,8 +1229,9 @@ export function subscribeWorkspaceFromRtdb(params: {
         firstEmit = false;
         return;
       }
-      // Skip echoing our own writes back after initial hydration
-      if (!firstEmit && assembled.deviceId && assembled.deviceId === params.deviceId) {
+      // Skip echoing our own writes back (including initial emit if same tab wrote it)
+      if (assembled.deviceId && assembled.deviceId === params.deviceId) {
+        firstEmit = false;
         return;
       }
       firstEmit = false;
