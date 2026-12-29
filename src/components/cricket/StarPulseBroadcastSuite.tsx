@@ -1419,59 +1419,31 @@ function getNeedStripLuminance(hex: string): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
-function resolveIpl25NeedStripColors(leftTeamColor?: string, rightTeamColor?: string) {
-  const hasLeft = isNeedStripHex(leftTeamColor);
-  const hasRight = isNeedStripHex(rightTeamColor);
-
-  // Mirror StarPulseScoreboardBar defaults: Royal Blue (#1665DA) -> Pure Black (#000000) -> Golden Yellow (#E8B92C)
-  const leftMain = hasLeft ? (leftTeamColor as string) : '#1665DA';
-  const rightMain = hasRight ? (rightTeamColor as string) : '#E8B92C';
-
-  const leftLum = getNeedStripLuminance(leftMain);
-  const rightLum = getNeedStripLuminance(rightMain);
-  const isLeftLight = leftLum > 0.45;
-  const isRightLight = rightLum > 0.45;
-
-  const leftMidFade = hasLeft ? shadeHex(leftMain, -0.28) : '#1257B6';
-  const leftDarkEdge = hasLeft ? shadeHex(leftMain, -0.82) : '#01101E';
-  const rightMidFade1 = hasRight ? shadeHex(rightMain, -0.58) : '#5B450E';
-  const rightMidFade2 = hasRight ? shadeHex(rightMain, -0.3) : '#A27D1D';
-  const rightMidFade3 = hasRight ? shadeHex(rightMain, -0.14) : '#C8A631';
-
-  const leftTopRim = hasLeft ? shadeHex(leftMain, -0.45) : '#0C3C80';
-  const leftTopHighlight = hasLeft ? shadeHex(leftMain, 0.2) : '#4396FF';
-  const leftBotRim = hasLeft ? shadeHex(leftMain, -0.62) : '#001D52';
-
-  const rightTopRim = hasRight ? shadeHex(rightMain, -0.46) : '#85742B';
-  const rightTopHighlight = hasRight ? shadeHex(rightMain, 0.16) : '#F6D365';
-  const rightBotRim = hasRight ? shadeHex(rightMain, -0.86) : '#100B00';
-
+function resolveIpl25NeedStripColors(_leftTeamColor?: string, _rightTeamColor?: string) {
+  // Exact broadcast styling from reference video:
+  // Deep obsidian black bar -> crisp white divider -> vibrant glowing magenta/purple TO WIN NEED edge -> deep black behind RUNS & BALLS
   return {
-    leftMain,
-    rightMain,
-    isLeftLight,
-    isRightLight,
-    scoreColor: !hasLeft ? '#CFC967' : isLeftLight ? '#0D1B4C' : '#E5D36A',
-    leftPrimaryText: isLeftLight ? '#0A0A0A' : '#FFFFFF',
-    leftSecondaryText: isLeftLight ? '#1F2937' : 'rgba(255, 255, 255, 0.9)',
-    leftDivider: isLeftLight ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.55)',
-    rightPrimaryText: isRightLight ? '#0A0A0A' : '#FFFFFF',
-    rightDividerGlow: isRightLight ? 'rgba(255, 255, 255, 0.45)' : hexWithAlpha(rightLightOrBase(rightMain), 0.55),
-    // Matches StarPulseBottomNeedStrip section widths: Left 0-57%, Center Pure Black 57-67%, Right 67-100%
-    barGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 52.5%, ${leftMidFade} 54.4%, ${leftDarkEdge} 56%, #000000 57%, #000000 66.2%, ${rightMidFade1} 67.6%, ${rightMidFade2} 68.8%, ${rightMidFade3} 70%, ${rightMain} 71.2%, ${rightMain} 100%)`,
-    winnerBarGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 52%, ${leftMidFade} 54%, #000000 57.2%, #000000 88%, ${rightMidFade1} 91.5%, ${rightMain} 94.5%, ${rightMain} 100%)`,
-    topBevelGradient: `linear-gradient(90deg, ${leftTopRim} 0%, ${leftTopRim} 56%, #000000 59%, ${rightTopRim} 68%, ${rightTopRim} 100%)`,
-    topInnerHighlight: `linear-gradient(90deg, ${leftTopHighlight} 0%, ${leftTopHighlight} 56%, transparent 59%, ${rightTopHighlight} 68%, ${rightTopHighlight} 100%)`,
-    botBevelGradient: `linear-gradient(90deg, ${leftBotRim} 0%, ${leftBotRim} 56%, #000000 59%, ${rightBotRim} 68%, ${rightBotRim} 100%)`,
+    leftMain: '#060608',
+    rightMain: '#08050A',
+    isLeftLight: false,
+    isRightLight: false,
+    scoreColor: '#FDE047',
+    leftPrimaryText: '#FFFFFF',
+    leftSecondaryText: 'rgba(255, 255, 255, 0.92)',
+    leftDivider: 'rgba(255, 255, 255, 0.9)',
+    rightPrimaryText: '#FFFFFF',
+    rightDividerGlow: 'rgba(217, 70, 239, 0.9)',
+    barGradient:
+      'linear-gradient(90deg, #060608 0%, #050507 52%, #08040B 60%, #17041F 64.5%, #22042B 67.5%, #7E009E 69.8%, #C026D3 70.6%, #6B0084 72.2%, #1D0425 75.5%, #07050A 80%, #060508 100%)',
+    winnerBarGradient:
+      'linear-gradient(90deg, #060608 0%, #050507 52%, #09040C 60%, #1A0422 65%, #7E009E 69.6%, #C026D3 70.6%, #5B0070 73%, #14031B 79%, #060508 100%)',
+    topBevelGradient:
+      'linear-gradient(90deg, #3A3218 0%, #1F1F24 45%, #3B1248 68%, #A21CAF 70.5%, #2B0B36 78%, #16141A 100%)',
+    topInnerHighlight:
+      'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 55%, rgba(232,121,249,0.55) 70.5%, rgba(255,255,255,0.12) 84%, rgba(255,255,255,0.08) 100%)',
+    botBevelGradient:
+      'linear-gradient(90deg, #4A411B 0%, #26231B 50%, #3E0F4B 69%, #9333EA 70.6%, #24192C 78%, #161A10 100%)',
   };
-}
-
-function rightLightOrBase(hex: string): string {
-  try {
-    return shadeHex(hex, 0.22);
-  } catch {
-    return hex;
-  }
 }
 
 function Ipl25NeedDottedHalo({ isLightBg = false }: { isLightBg?: boolean }) {
@@ -1638,24 +1610,27 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
   const [logoFailed, setLogoFailed] = useState(false);
   const [subtitleIdx, setSubtitleIdx] = useState(0);
   const [statIdx, setStatIdx] = useState(0);
+  // Keep active batter rows locked in slot order so the cricket bat icon moves cleanly
+  // between top and bottom row when strike rotates (matching the reference video at 00:09 -> 00:10).
+  const batterOrderRef = useRef<[string, string]>(['', '']);
 
   useEffect(() => {
     setLogoFailed(false);
   }, [batTeam?.logoUrl]);
 
-  // Smooth auto-rotating bottom-left subtitle (every 4s) matching the video
+  // Smooth auto-rotating bottom-left subtitle (every 4.5s) matching the video
   useEffect(() => {
     const id = window.setInterval(() => {
       setSubtitleIdx((prev) => (prev + 1) % 4);
-    }, 4000);
+    }, 4500);
     return () => window.clearInterval(id);
   }, []);
 
-  // Smooth auto-rotating center pure-black stat box (every 3.5s) matching the video
+  // Smooth auto-rotating center stat box (every 4.5s) matching the video
   useEffect(() => {
     const id = window.setInterval(() => {
       setStatIdx((prev) => (prev + 1) % 3);
-    }, 3500);
+    }, 4500);
     return () => window.clearInterval(id);
   }, []);
 
@@ -1672,27 +1647,29 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
   const isWon = Boolean(isMatchCompleted || winnerHeadline?.trim());
   const winnerLines = splitIpl25WinnerLines(winnerTeamName, winnerHeadline);
 
-  // Rotating subtitle slides (starts with Tournament Name just like image_53ab116e.png)
+  // Rotating subtitle slides in exact video order:
+  // 1. TARGET : X  Required RR : Y  ->  2. Batting : TEAM  ->  3. Bowling : TEAM  ->  4. Tournament Name
   const subtitleSlides = [
-    <span key="tourney" style={{ whiteSpace: 'nowrap' }}>
-      {partnershipText && !cleanTournament ? partnershipText : cleanTournament}
-    </span>,
     <span
       key="target-rrr"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 28, whiteSpace: 'nowrap' }}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 26, whiteSpace: 'nowrap' }}
     >
       <span>{`TARGET : ${displayTarget}`}</span>
       <span>{isWon ? `Required RR :` : `Required RR : ${reqRr}`}</span>
     </span>,
     <span key="batting" style={{ whiteSpace: 'nowrap' }}>{`Batting : ${batTeamFullName}`}</span>,
     <span key="bowling" style={{ whiteSpace: 'nowrap' }}>{`Bowling : ${bowlTeamFullName}`}</span>,
+    <span key="tourney" style={{ whiteSpace: 'nowrap' }}>
+      {partnershipText && !cleanTournament ? partnershipText : cleanTournament}
+    </span>,
   ];
 
-  // Rotating center pure-black stat slides (starts with CRR just like image_53ab116e.png)
+  // Rotating center stat slides in exact video order:
+  // 1. Required RR  ->  2. TARGET  ->  3. CRR
   const statSlides = [
-    { label: 'CRR', value: crr, labelSize: 22, valSize: 38 },
-    { label: 'Required RR', value: isWon ? '' : reqRr, labelSize: 21, valSize: 38 },
+    { label: 'Required RR', value: isWon ? '' : reqRr, labelSize: 22, valSize: 38 },
     { label: 'TARGET', value: String(displayTarget), labelSize: 22, valSize: 40 },
+    { label: 'CRR', value: crr, labelSize: 22, valSize: 38 },
   ];
   const activeStat = statSlides[statIdx % statSlides.length];
 
@@ -1707,8 +1684,31 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
       : STAR_EVENT_LIVE_LOGO;
 
   const showBatterSection = Boolean(batter1Name || batter2Name);
-  const b1Name = (batter1Name || 'NEXT BATTER').toUpperCase();
-  const b2Name = (batter2Name || 'NEXT BATTER').toUpperCase();
+  const rawB1 = {
+    name: (batter1Name || 'NEXT BATTER').toUpperCase(),
+    runs: batter1Runs ?? 0,
+    balls: batter1Balls ?? 0,
+    dimmed: batter1Dimmed,
+    isStriker: strikerIndex === 1 && !batter1Dimmed,
+  };
+  const rawB2 = {
+    name: (batter2Name || 'NEXT BATTER').toUpperCase(),
+    runs: batter2Runs ?? 0,
+    balls: batter2Balls ?? 0,
+    dimmed: batter2Dimmed,
+    isStriker: strikerIndex === 2 && !batter2Dimmed,
+  };
+
+  // Preserve visual slot ordering when the same two batters simply swap strike
+  const [prevTop, prevBot] = batterOrderRef.current;
+  let topBatter = rawB1;
+  let botBatter = rawB2;
+  if (prevTop && prevBot && prevTop === rawB2.name && prevBot === rawB1.name) {
+    topBatter = rawB2;
+    botBatter = rawB1;
+  } else {
+    batterOrderRef.current = [rawB1.name, rawB2.name];
+  }
 
   const textResetStyle = {
     fontSynthesis: 'none' as const,
@@ -1878,7 +1878,8 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             </span>
 
             <span
-              className="tabular-nums"
+              key={`score-${scoreText}`}
+              className="tabular-nums ipl25-anim-need-num-pop"
               style={{
                 fontFamily: SP_FONT_DISPLAY,
                 fontWeight: 700,
@@ -1888,6 +1889,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 letterSpacing: '-0.01em',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
+                display: 'inline-block',
               }}
             >
               {scoreText}
@@ -1988,18 +1990,22 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
         >
           {showBatterSection ? (
             <>
-              {/* Batter 1 */}
+              {/* Batter 1 (stable row slot) */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   height: 38,
-                  opacity: batter1Dimmed ? 0.42 : 1,
+                  opacity: topBatter.dimmed ? 0.42 : 1,
                   transition: 'opacity 220ms ease',
                 }}
               >
                 <div style={{ width: 30, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-                  {strikerIndex === 1 && !batter1Dimmed ? <Ipl25CricketBatIcon /> : null}
+                  {topBatter.isStriker ? (
+                    <div key={`bat-top-${topBatter.name}`} className="ipl25-anim-need-bat">
+                      <Ipl25CricketBatIcon />
+                    </div>
+                  ) : null}
                 </div>
                 <span
                   style={{
@@ -2016,7 +2022,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     paddingRight: 12,
                   }}
                 >
-                  {b1Name}
+                  {topBatter.name}
                 </span>
                 <div
                   className="tabular-nums"
@@ -2030,15 +2036,18 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   }}
                 >
                   <span
+                    key={`b1r-${topBatter.name}-${topBatter.runs}`}
+                    className="ipl25-anim-need-num-pop"
                     style={{
                       fontFamily: SP_FONT_DISPLAY,
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
                       color: needColors.leftPrimaryText,
+                      display: 'inline-block',
                     }}
                   >
-                    {batter1Runs ?? 0}
+                    {topBatter.runs}
                   </span>
                   <span
                     style={{
@@ -2051,23 +2060,27 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       textAlign: 'right',
                     }}
                   >
-                    {batter1Balls ?? 0}
+                    {topBatter.balls}
                   </span>
                 </div>
               </div>
 
-              {/* Batter 2 */}
+              {/* Batter 2 (stable row slot) */}
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   height: 38,
-                  opacity: batter2Dimmed ? 0.42 : 1,
+                  opacity: botBatter.dimmed ? 0.42 : 1,
                   transition: 'opacity 220ms ease',
                 }}
               >
                 <div style={{ width: 30, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-                  {strikerIndex === 2 && !batter2Dimmed ? <Ipl25CricketBatIcon /> : null}
+                  {botBatter.isStriker ? (
+                    <div key={`bat-bot-${botBatter.name}`} className="ipl25-anim-need-bat">
+                      <Ipl25CricketBatIcon />
+                    </div>
+                  ) : null}
                 </div>
                 <span
                   style={{
@@ -2084,7 +2097,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                     paddingRight: 12,
                   }}
                 >
-                  {b2Name}
+                  {botBatter.name}
                 </span>
                 <div
                   className="tabular-nums"
@@ -2098,15 +2111,18 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                   }}
                 >
                   <span
+                    key={`b2r-${botBatter.name}-${botBatter.runs}`}
+                    className="ipl25-anim-need-num-pop"
                     style={{
                       fontFamily: SP_FONT_DISPLAY,
                       fontWeight: 700,
                       fontSize: 38,
                       lineHeight: 1,
                       color: needColors.leftPrimaryText,
+                      display: 'inline-block',
                     }}
                   >
-                    {batter2Runs ?? 0}
+                    {botBatter.runs}
                   </span>
                   <span
                     style={{
@@ -2119,7 +2135,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                       textAlign: 'right',
                     }}
                   >
-                    {batter2Balls ?? 0}
+                    {botBatter.balls}
                   </span>
                 </div>
               </div>
@@ -2200,7 +2216,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 fontWeight: 700,
                 fontSize: activeStat.valSize,
                 lineHeight: 1.02,
-                color: '#F5ECD2',
+                color: '#FFFFFF',
                 minHeight: 39,
                 whiteSpace: 'nowrap',
               }}
@@ -2210,15 +2226,17 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* Crisp Pure White Vertical Divider #3 */}
+        {/* Crisp Glowing Pure White + Magenta Vertical Divider #3 */}
         <div
+          className="ipl25-anim-need-magenta-pulse"
           style={{
-            width: 2.5,
-            height: 84,
+            width: 3,
+            height: 82,
             background: '#FFFFFF',
-            boxShadow: `0 0 10px ${needColors.rightDividerGlow}`,
+            boxShadow:
+              '0 0 12px rgba(217, 70, 239, 0.95), 0 0 28px rgba(168, 0, 200, 0.72), 0 0 42px rgba(147, 51, 234, 0.45)',
             flexShrink: 0,
-            zIndex: 3,
+            zIndex: 4,
           }}
         />
 
@@ -2231,12 +2249,40 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             display: 'flex',
             alignItems: 'center',
             justifyContent: isWon ? 'center' : 'space-between',
-            paddingLeft: 28,
-            paddingRight: 44,
+            paddingLeft: 30,
+            paddingRight: 48,
             zIndex: 2,
             overflow: 'hidden',
           }}
         >
+          {/* Ambient Magenta Glow Wash + Animated Diagonal Light Shimmer */}
+          <div
+            aria-hidden="true"
+            className="ipl25-anim-need-magenta-pulse"
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background:
+                'linear-gradient(90deg, rgba(192, 38, 211, 0.58) 0%, rgba(134, 25, 143, 0.42) 18%, rgba(46, 16, 62, 0.24) 44%, rgba(6, 5, 8, 0) 76%)',
+              pointerEvents: 'none',
+              zIndex: 0,
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="ipl25-anim-need-shimmer"
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: 190,
+              background:
+                'linear-gradient(90deg, rgba(232, 121, 249, 0) 0%, rgba(232, 121, 249, 0.28) 50%, rgba(232, 121, 249, 0) 100%)',
+              pointerEvents: 'none',
+              zIndex: 1,
+            }}
+          />
 
           {isWon ? (
             <div
