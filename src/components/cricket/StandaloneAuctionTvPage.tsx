@@ -99,6 +99,8 @@ export function StandaloneAuctionTvPage({ uid }: StandaloneAuctionTvPageProps) {
     );
   }
 
+  const isEmpty = state.players.length === 0 && state.teams.length === 0;
+
   return (
     <div
       className="overlay-instant-render fixed inset-0 w-screen h-screen overflow-hidden flex items-center justify-center select-none"
@@ -107,11 +109,13 @@ export function StandaloneAuctionTvPage({ uid }: StandaloneAuctionTvPageProps) {
           'radial-gradient(ellipse at 50% 35%, #1d2538 0%, #0b1020 55%, #05070e 100%)',
       }}
     >
-      <AuctionScoreboardStage
-        state={state}
-        stageBackground="arena"
-        className="w-full h-full max-w-full max-h-full"
-      />
+      {!isEmpty && (
+        <AuctionScoreboardStage
+          state={state}
+          stageBackground="arena"
+          className="w-full h-full max-w-full max-h-full"
+        />
+      )}
 
       {/* Auto-hiding TV Fullscreen control pill (vanishes automatically during broadcast) */}
       <div
