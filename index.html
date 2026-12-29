@@ -18,7 +18,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&family=Noto+Sans+Devanagari:wght@400;500;600;700;800&family=Noto+Sans+Gujarati:wght@400;500;600;700;800&family=Oswald:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Rajdhani:wght@400;500;600;700&family=Roboto+Condensed:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Teko:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,700;1,800&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Kalam:wght@400;700&family=Laila:wght@600;700&family=Montserrat:wght@600;700;800;900&family=Noto+Sans+Devanagari:wght@400;500;600;700;800;900&family=Noto+Sans+Gujarati:wght@400;500;600;700;800&family=Noto+Serif+Devanagari:wght@600;700;800;900&family=Oswald:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Rajdhani:wght@400;500;600;700&family=Roboto+Condensed:ital,wght@0,700;0,800;0,900;1,800;1,900&family=Rozha+One&family=Teko:wght@500;600;700&family=Tiro+Devanagari+Marathi:ital@0;1&family=Yatra+One&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -27,7 +27,7 @@
         var p = window.location.pathname || '';
         var isStandaloneOverlayPath =
           qs.indexOf('overlay=') !== -1 ||
-          /^\/(overlay|kabaddi-overlay|auction-overlay)\/?$/i.test(p) ||
+          /^\/(overlay|kabaddi-overlay|auction-overlay|wedding-overlay)\/?$/i.test(p) ||
           p.indexOf('/scoreboard/') === 0;
         if (isStandaloneOverlayPath) {
           var bg = new URLSearchParams(qs).get('bg');

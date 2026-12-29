@@ -480,6 +480,7 @@ export interface CricketSuiteState {
 export type SidebarRoute =
   | 'home'
   | 'kabaddi'
+  | 'wedding-frame'
   | 'tournament'
   | 'tournament-groups'
   | 'tournament-teams'

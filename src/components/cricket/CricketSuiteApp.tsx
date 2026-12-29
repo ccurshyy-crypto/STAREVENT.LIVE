@@ -52,12 +52,16 @@ import {
   AUCTION_UNLOCK_THEME_ID,
   getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
+  hasWeddingFrameAdminAccess,
   isAdminGrantedAuctionUser,
   useThemeQrUnlocks,
+  WEDDING_FRAME_PRICE_PER_DAY_INR,
+  WEDDING_FRAME_THEME_ID,
 } from '../../lib/themeQrUnlock';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
 import { MatchSummaryStudioView } from './MatchSummaryStudioView';
 import { KabaddiControlDashboard } from '../kabaddi/KabaddiControlDashboard';
+import { WeddingFrameStudioView } from '../wedding/WeddingFrameStudioView';
 import { FirebaseErrorBoundary } from '../FirebaseErrorBoundary';
 import { toSafeErrorMessage, toSafeText } from '../../lib/safeRender';
 
@@ -121,6 +125,7 @@ export function CricketSuiteApp({
     () => [
       'home',
       'kabaddi',
+      'wedding-frame',
       'tournament',
       'tournament-groups',
       'tournament-teams',
@@ -366,6 +371,8 @@ export function CricketSuiteApp({
         return 'Home';
       case 'kabaddi':
         return 'Kabaddi Scoreboard & Control';
+      case 'wedding-frame':
+        return 'Haldi & Wedding Bottom Frame';
       case 'tournament':
         return 'Tournament Management';
       case 'tournament-groups':
@@ -476,6 +483,29 @@ export function CricketSuiteApp({
             aria-hidden="true"
           />
           <span>KABADDI SCOREBOARD</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigateTo('wedding-frame')}
+          className={`${navItemClass(activeRoute === 'wedding-frame')} justify-between`}
+        >
+          <span className="flex items-center gap-3 min-w-0">
+            <Palette
+              className={`w-4 h-4 shrink-0 ${
+                activeRoute === 'wedding-frame' ? 'text-white' : 'text-amber-300'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="truncate">HALDI &amp; WEDDING</span>
+          </span>
+          {!hasWeddingFrameAdminAccess(auctionUnlockUserId || auctionUnlockScopeId) &&
+            !auctionUnlockLoading &&
+            !isUnlockItemActive(WEDDING_FRAME_THEME_ID) && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[10px] font-black shrink-0 tabular-nums">
+                ₹{WEDDING_FRAME_PRICE_PER_DAY_INR}/Day
+              </span>
+            )}
         </button>
 
         <button
@@ -987,6 +1017,15 @@ export function CricketSuiteApp({
                   <KabaddiControlDashboard
                     uid={uid}
                     embedded
+                    onToast={showToast}
+                  />
+                )}
+
+                {activeRoute === 'wedding-frame' && (
+                  <WeddingFrameStudioView
+                    uid={uid}
+                    currentUnlockEntry={getUnlockItemEntry(WEDDING_FRAME_THEME_ID)}
+                    refreshUnlocks={refreshAuctionUnlocks}
                     onToast={showToast}
                   />
                 )}

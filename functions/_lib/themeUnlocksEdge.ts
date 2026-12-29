@@ -6,7 +6,8 @@ export type ScoreboardThemeId =
   | 'carbon-red-pro'
   | 'royal-hex-pro'
   | 'star-pulse-pro'
-  | 'auction-scoreboard';
+  | 'auction-scoreboard'
+  | 'wedding-bottom-frame';
 
 export interface ThemeUnlockEntry {
   themeId: ScoreboardThemeId;
@@ -60,6 +61,7 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'royal-hex-pro': 'Royal Hex Pro',
   'star-pulse-pro': 'IPL 25',
   'auction-scoreboard': 'Auction Scoreboard Studio',
+  'wedding-bottom-frame': 'Haldi & Wedding Bottom Frame',
 };
 
 export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';
@@ -67,6 +69,9 @@ export const AUCTION_UNLOCK_PRICE_INR = 3500;
 export const AUCTION_UNLOCK_PRICE_PAISE = AUCTION_UNLOCK_PRICE_INR * 100;
 export const AUCTION_UNLOCK_LIFETIME_DAYS = 3650;
 export const CUSTOM_THEME_LIFETIME_DAYS = 3650;
+
+export const WEDDING_FRAME_THEME_ID: ScoreboardThemeId = 'wedding-bottom-frame';
+export const WEDDING_FRAME_PRICE_PER_DAY_INR = 50;
 
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
@@ -130,6 +135,14 @@ export function getExpectedUnlockPricing(
     };
   }
   const safeDays = Number.isFinite(days) && days > 0 ? days : 1;
+  if (themeId === WEDDING_FRAME_THEME_ID) {
+    const amountInr = safeDays * WEDDING_FRAME_PRICE_PER_DAY_INR;
+    return {
+      amountInr,
+      amountPaise: Math.round(amountInr * 100),
+      days: safeDays,
+    };
+  }
   if (themeId === CARBON_RED_PRO_THEME_ID) {
     const amountInr = safeDays * CARBON_RED_PRICE_PER_DAY_INR;
     return {

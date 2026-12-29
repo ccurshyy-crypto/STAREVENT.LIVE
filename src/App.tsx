@@ -31,6 +31,8 @@ import {
 } from './types/auctionSystem';
 import { KabaddiControlDashboard } from './components/kabaddi/KabaddiControlDashboard';
 import { StandaloneKabaddiOverlayPage } from './components/kabaddi/StandaloneKabaddiOverlayPage';
+import { StandaloneWeddingOverlayPage } from './components/wedding/StandaloneWeddingOverlayPage';
+import { WeddingFrameShowcaseSection } from './components/wedding/WeddingFrameShowcaseSection';
 import { useOverlayAccess } from './context/OverlayAccessContext';
 import { EventCategoryId, Language } from './data/content';
 import type { KabaddiOverlayThemeId } from './types/kabaddi';
@@ -45,6 +47,11 @@ function isStandaloneOverlayRoute(): boolean {
 function isStandaloneKabaddiOverlayRoute(): boolean {
   if (typeof window === 'undefined') return false;
   return /^\/kabaddi-overlay\/?$/i.test(window.location.pathname);
+}
+
+function isStandaloneWeddingOverlayRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /^\/wedding-overlay\/?$/i.test(window.location.pathname);
 }
 
 function isStandaloneAuctionOverlayRoute(): boolean {
@@ -148,6 +155,9 @@ export default function App() {
   const [standaloneKabaddiOverlay, setStandaloneKabaddiOverlay] = useState<boolean>(() =>
     isStandaloneKabaddiOverlayRoute()
   );
+  const [standaloneWeddingOverlay, setStandaloneWeddingOverlay] = useState<boolean>(() =>
+    isStandaloneWeddingOverlayRoute()
+  );
   const [standaloneAuctionOverlay, setStandaloneAuctionOverlay] = useState<boolean>(() =>
     isStandaloneAuctionOverlayRoute()
   );
@@ -243,6 +253,7 @@ export default function App() {
   }, [
     standaloneOverlay,
     standaloneKabaddiOverlay,
+    standaloneWeddingOverlay,
     standaloneAuctionOverlay,
     standaloneAuctionTv,
     currentPage,
@@ -253,6 +264,7 @@ export default function App() {
     const handlePopState = () => {
       setStandaloneOverlay(isStandaloneOverlayRoute());
       setStandaloneKabaddiOverlay(isStandaloneKabaddiOverlayRoute());
+      setStandaloneWeddingOverlay(isStandaloneWeddingOverlayRoute());
       setStandaloneAuctionOverlay(isStandaloneAuctionOverlayRoute());
       setStandaloneAuctionTv(isStandaloneAuctionTvRoute());
       setAuctionSystemRoute(parseAuctionSystemRoute());
@@ -334,6 +346,7 @@ export default function App() {
     setOwnerAdminRoute(false);
     setStandaloneOverlay(false);
     setStandaloneKabaddiOverlay(false);
+    setStandaloneWeddingOverlay(false);
     setStandaloneAuctionOverlay(false);
     setStandaloneAuctionTv(false);
     const wasOnHome =
@@ -341,6 +354,7 @@ export default function App() {
       !ownerAdminRoute &&
       !standaloneOverlay &&
       !standaloneKabaddiOverlay &&
+      !standaloneWeddingOverlay &&
       !standaloneAuctionOverlay &&
       !standaloneAuctionTv;
     const targetUrl = sectionId && sectionId !== 'top' ? `/#${sectionId}` : '/';
@@ -421,6 +435,10 @@ export default function App() {
 
   if (standaloneKabaddiOverlay) {
     return <StandaloneKabaddiOverlayPage uid={overlayUid || 'STAR-KABADDI'} />;
+  }
+
+  if (standaloneWeddingOverlay) {
+    return <StandaloneWeddingOverlayPage uid={overlayUid || 'STAR-WEDDING'} />;
   }
 
   if (auctionSystemRoute?.kind === 'broadcast') {
@@ -550,6 +568,11 @@ export default function App() {
               <KabaddiThemesShowcaseSection
                 lang={lang}
                 onOpenKabaddi={navigateToKabaddi}
+              />
+
+              <WeddingFrameShowcaseSection
+                lang={lang}
+                onOpenStudio={navigateToOverlays}
               />
 
               <SoftwareOffersSection lang={lang} />
