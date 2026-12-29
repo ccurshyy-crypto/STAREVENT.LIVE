@@ -919,23 +919,24 @@ function reconcileActiveTournamentList(
 
   const now = new Date();
   const nonExpired = tournaments.filter((t) => !isTournamentExpired(t, now));
+  const liveNow = nonExpired.filter((t) => !isTournamentUpcoming(t, now));
   let activeTour: CricketSuiteState['tournaments'][number] | undefined;
 
   if (requestedActiveId) {
     const exactRequested = tournaments.find((t) => t.id === requestedActiveId);
-    if (exactRequested && !isTournamentExpired(exactRequested, now)) {
+    if (exactRequested && !isTournamentExpired(exactRequested, now) && !isTournamentUpcoming(exactRequested, now)) {
       activeTour = exactRequested;
     }
   }
 
   if (!activeTour) {
-    const flagged = nonExpired.filter((t) => Boolean(t.isActive));
-    if (flagged.length > 0) {
-      activeTour = [...flagged].sort(
+    const flaggedLive = liveNow.filter((t) => Boolean(t.isActive));
+    if (flaggedLive.length > 0) {
+      activeTour = [...flaggedLive].sort(
         (a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a)
       )[0];
-    } else if (nonExpired.length > 0) {
-      activeTour = [...nonExpired].sort(
+    } else if (liveNow.length > 0) {
+      activeTour = [...liveNow].sort(
         (a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a)
       )[0];
     }
@@ -949,10 +950,9 @@ function reconcileActiveTournamentList(
     if (resolvedActiveId && t.id === resolvedActiveId) {
       return {
         ...t,
-        isActive: !isPending && t.status !== 'completed',
-        status: isPending
-          ? ('upcoming' as const)
-          : t.status === 'completed'
+        isActive: t.status !== 'completed',
+        status:
+          t.status === 'completed'
             ? ('completed' as const)
             : ('active' as const),
       };
@@ -970,10 +970,17 @@ function reconcileActiveTournamentList(
     };
   });
 
-  // Keep the active tournament first, followed by remaining tournaments newest-first
+  // Sort: Active first, then Upcoming (soonest start date first), then Expired (newest first)
   reconciled.sort((a, b) => {
     if (a.id === resolvedActiveId) return -1;
     if (b.id === resolvedActiveId) return 1;
+    const aExp = isTournamentExpired(a, now);
+    const bExp = isTournamentExpired(b, now);
+    const aUp = !aExp && isTournamentUpcoming(a, now);
+    const bUp = !bExp && isTournamentUpcoming(b, now);
+    const rank = (exp: boolean, up: boolean) => (up ? 1 : !exp ? 0 : 2);
+    const diff = rank(aExp, aUp) - rank(bExp, bUp);
+    if (diff !== 0) return diff;
     return getTournamentCreatedMs(b) - getTournamentCreatedMs(a);
   });
 

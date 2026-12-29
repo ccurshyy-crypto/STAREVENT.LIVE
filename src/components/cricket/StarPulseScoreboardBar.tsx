@@ -1450,27 +1450,45 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       const rawLabel = String(ball.label || '').trim();
                       const upper = rawLabel.toUpperCase();
                       const isDot = upper === '0' || upper === '•' || upper === '.';
-                      const isWicket = Boolean(ball.isWicket) || upper === 'W' || upper === 'OUT';
+                      const isWicket =
+                        Boolean(ball.isWicket) ||
+                        upper === 'W' ||
+                        upper === 'OUT' ||
+                        upper.startsWith('W+') ||
+                        upper.includes('OUT');
+                      const isWideOrNb = upper.includes('WD') || upper.includes('NB');
+                      const isLegBye = upper.includes('LB');
                       const isFour = Boolean(ball.isBoundary4) || upper === '4';
                       const isSix = Boolean(ball.isBoundary6) || upper === '6';
-                      const isExtra =
-                        Boolean(ball.isExtra) ||
-                        upper.includes('WD') ||
-                        upper.includes('NB');
+                      const isExtra = Boolean(ball.isExtra) || isWideOrNb || isLegBye;
 
                       let boxBg = '#FFFFFF';
                       let boxBorder = '1.5px solid rgba(8, 18, 90, 0.35)';
                       let boxText = '#0A0A0A';
-                      let displayText = isExtra ? rawLabel.toLowerCase() : upper;
+                      let displayText = isExtra ? rawLabel.toUpperCase() : upper;
 
                       if (isWicket) {
-                        boxBg = '#0A0A0A';
-                        boxBorder = '1.5px solid rgba(255, 255, 255, 0.45)';
+                        boxBg = '#DC2626';
+                        boxBorder = '1.5px solid #7F1D1D';
                         boxText = '#FFFFFF';
-                        displayText = 'W';
+                        displayText = upper.includes('OUT') ? 'W' : upper || 'W';
+                      } else if (isWideOrNb) {
+                        boxBg = '#16A34A';
+                        boxBorder = '1.5px solid #14532D';
+                        boxText = '#FFFFFF';
+                      } else if (isLegBye) {
+                        boxBg = '#2563EB';
+                        boxBorder = '1.5px solid #1E3A8A';
+                        boxText = '#FFFFFF';
                       } else if (isSix) {
+                        boxBg = '#FACC15';
+                        boxBorder = '1.5px solid #CA8A04';
+                        boxText = '#0A0A0A';
                         displayText = '6';
                       } else if (isFour) {
+                        boxBg = '#FACC15';
+                        boxBorder = '1.5px solid #CA8A04';
+                        boxText = '#0A0A0A';
                         displayText = '4';
                       }
 
@@ -2169,9 +2187,16 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       }
 
                       const upper = ball.label.toUpperCase();
-                      const isWicket = Boolean(ball.isWicket) || upper === 'W';
-                      const isExtra =
-                        Boolean(ball.isExtra) || upper.startsWith('WD') || upper.startsWith('NB');
+                      const isWicket =
+                        Boolean(ball.isWicket) ||
+                        upper === 'W' ||
+                        upper === 'OUT' ||
+                        upper.startsWith('W+') ||
+                        upper.includes('OUT');
+                      const isWideOrNb = upper.includes('WD') || upper.includes('NB');
+                      const isLegBye = upper.includes('LB');
+                      const isFour = Boolean(ball.isBoundary4) || upper === '4';
+                      const isSix = Boolean(ball.isBoundary6) || upper === '6';
 
                       let boxBg = colors.rightFilledBallBg;
                       let boxBorder = colors.rightFilledBallBorder;
@@ -2179,11 +2204,19 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
                       if (isWicket) {
                         boxBg = '#DC2626';
-                        boxBorder = '#450A0A';
+                        boxBorder = '#7F1D1D';
                         boxText = '#FFFFFF';
-                      } else if (isExtra) {
-                        boxBg = '#55A1BC';
-                        boxBorder = '#1C3E4D';
+                      } else if (isWideOrNb) {
+                        boxBg = '#16A34A';
+                        boxBorder = '#14532D';
+                        boxText = '#FFFFFF';
+                      } else if (isLegBye) {
+                        boxBg = '#2563EB';
+                        boxBorder = '#1E3A8A';
+                        boxText = '#FFFFFF';
+                      } else if (isSix || isFour) {
+                        boxBg = '#FACC15';
+                        boxBorder = '#CA8A04';
                         boxText = '#0A0A0A';
                       }
 
