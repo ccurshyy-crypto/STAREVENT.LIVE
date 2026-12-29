@@ -592,10 +592,14 @@ export async function pushRtdbMatchState(params: {
   notifyConnectionSubscribers();
 
   try {
-    await Promise.all([
-      set(ref(rtdb, matchPath), sanitizedPayload),
-      set(ref(rtdb, roomActivePath), sanitizedPayload),
-    ]);
+    await withRtdbLiveTimeout(
+      Promise.all([
+        set(ref(rtdb, matchPath), sanitizedPayload),
+        set(ref(rtdb, roomActivePath), sanitizedPayload),
+      ]),
+      `push:${matchPath}`,
+      4800
+    );
     const elapsed = Math.max(
       1,
       Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
@@ -607,6 +611,48 @@ export async function pushRtdbMatchState(params: {
       updatedAtMs: built.updatedAtMs,
     };
   } catch (err) {
+    // Fallback to HTTPS REST PUT when the WebSocket SDK stalls or times out
+    try {
+      const restPayload = {
+        ...sanitizedPayload,
+        updatedAt: { '.sv': 'timestamp' },
+      };
+      const serialized = JSON.stringify(restPayload);
+      const putOne = async (path: string) => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? globalThis.setTimeout(() => controller.abort(), 4500) : null;
+        try {
+          const res = await fetch(`${RTDB_DATABASE_URL}/${path}.json`, {
+            method: 'PUT',
+            cache: 'no-store',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: serialized,
+            signal: controller?.signal,
+          });
+          return res.ok;
+        } finally {
+          if (timer !== null) globalThis.clearTimeout(timer);
+        }
+      };
+      const [mOk, rOk] = await Promise.all([putOne(matchPath), putOne(roomActivePath)]);
+      if (mOk || rOk) {
+        const elapsed = Math.max(
+          1,
+          Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+        );
+        recordRtdbSuccess(built.updatedAtMs, elapsed);
+        return {
+          ok: true,
+          latencyMs: elapsed,
+          updatedAtMs: built.updatedAtMs,
+        };
+      }
+    } catch {
+      // Fall through to record original failure
+    }
     const classified = recordRtdbFailure(err);
     return {
       ok: false,
@@ -614,6 +660,11 @@ export async function pushRtdbMatchState(params: {
       errorKind: classified.kind,
       error: classified.message,
     };
+  } finally {
+    if (sharedIsWriting) {
+      sharedIsWriting = false;
+      notifyConnectionSubscribers();
+    }
   }
 }
 
@@ -770,13 +821,33 @@ export function applyRtdbPayloadToSuiteState(
       nextTeamsMap.set(incomingTeam.id, { ...incomingTeam, players: incomingPlayers });
       continue;
     }
-    const prevPlayerPhotoMap = new Map(
-      toSafeArray<Team['players'][number]>(prevTeam.players).map((p) => [p.id, p.photoUrl])
-    );
-    const mergedPlayers = incomingPlayers.map((p) => ({
-      ...p,
-      photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
-    }));
+    const prevPlayers = toSafeArray<Team['players'][number]>(prevTeam.players);
+    const prevPlayerPhotoMap = new Map(prevPlayers.map((p) => [p.id, p.photoUrl]));
+    const mergedPlayers =
+      incomingPlayers.length === 0 && prevPlayers.length > 0 && !unwrapped.forceReset
+        ? prevPlayers
+        : (() => {
+            if (unwrapped.forceReset) {
+              return incomingPlayers.map((p) => ({
+                ...p,
+                photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+              }));
+            }
+            const byId = new Map<string, Team['players'][number]>();
+            for (const p of prevPlayers) {
+              if (p?.id) byId.set(p.id, p);
+            }
+            for (const p of incomingPlayers) {
+              if (!p?.id) continue;
+              const prevP = byId.get(p.id);
+              byId.set(p.id, {
+                ...(prevP || {}),
+                ...p,
+                photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+              });
+            }
+            return Array.from(byId.values());
+          })();
     nextTeamsMap.set(incomingTeam.id, {
       ...prevTeam,
       ...incomingTeam,

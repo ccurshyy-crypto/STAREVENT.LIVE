@@ -60,6 +60,7 @@ import {
   subscribeServerWorkspaceStream,
 } from '../lib/realtimeWorkspaceSync';
 import {
+  beaconSaveWorkspaceToRtdb,
   loadWorkspaceFromRtdb,
   normalizeCloudUserKey,
   saveWorkspaceToRtdb,
@@ -81,6 +82,7 @@ const WORKSPACE_BACKUP_PREFIX = 'starevent_workspace_backup_v1:';
 const TOURNAMENT_BACKUP_PREFIX = 'starevent_tournaments_backup_v1:';
 const LIVE_SCORE_BACKUP_PREFIX = 'starevent_live_score_v1:';
 const LIVE_SEQ_PREFIX = 'starevent_live_seq_v1:';
+const PENDING_SYNC_PREFIX = 'starevent_pending_sync_v1:';
 const DELETED_TOURNAMENTS_PREFIX = 'starevent_deleted_tournaments_v1:';
 const DELETED_MATCHES_PREFIX = 'starevent_deleted_matches_v1:';
 const DELETED_TEAMS_PREFIX = 'starevent_deleted_teams_v1:';
@@ -142,6 +144,46 @@ function getBackupStorageKeys(cloudUserKey: string, uid: string): string[] {
   if (normCloud) keys.add(normCloud);
   if (normUid) keys.add(normUid);
   return Array.from(keys);
+}
+
+function markPendingSync(cloudUserKey: string, uid: string, revision: number, updatedAt: number): void {
+  if (typeof window === 'undefined') return;
+  const payload = JSON.stringify({
+    revision: Math.max(1, revision || 1),
+    updatedAt: Math.max(Date.now(), updatedAt || 0),
+  });
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      window.localStorage.setItem(`${PENDING_SYNC_PREFIX}${key}`, payload);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function clearPendingSync(cloudUserKey: string, uid: string): void {
+  if (typeof window === 'undefined') return;
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      window.localStorage.removeItem(`${PENDING_SYNC_PREFIX}${key}`);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+function hasPendingSyncMarker(cloudUserKey: string, uid: string): boolean {
+  if (typeof window === 'undefined') return false;
+  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    try {
+      if (window.localStorage.getItem(`${PENDING_SYNC_PREFIX}${key}`)) {
+        return true;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return false;
 }
 
 function loadDeletedTournamentIds(cloudUserKey: string, uid: string): Set<string> {
@@ -1953,11 +1995,19 @@ function buildActiveLineupSignature(state: CricketSuiteState): string {
     m.id,
     m.team1Id,
     m.team2Id,
+    m.status || '',
+    m.resultText || '',
+    String(m.oversPerInnings ?? ''),
+    m.tossWinnerId || '',
+    m.tossDecision || '',
+    (m.playingXI1 || []).join(','),
+    (m.playingXI2 || []).join(','),
     m.currentInningsIndex,
     ...m.innings.map((inn) =>
       [
         inn.battingTeamId,
         inn.bowlingTeamId,
+        String(inn.target ?? ''),
         inn.strikerId || '',
         inn.nonStrikerId || '',
         inn.bowlerId || '',
@@ -2403,13 +2453,41 @@ export function useCricketSuiteStore(
 
           // PRIMARY PERSISTENCE: Save full workspace (tournaments, teams, players, matches, matchSummaries)
           // directly to Firebase Realtime Database (`users/{cloudUserKey}`) + Worker/Server SSE bridge.
+          const rtdbSaveWithGuard = new Promise<Awaited<ReturnType<typeof saveWorkspaceToRtdb>>>(
+            (resolve) => {
+              const timer = globalThis.setTimeout(() => {
+                resolve({
+                  ok: false,
+                  revision: getRevision(candidateState),
+                  updatedAt: Date.now(),
+                  error: 'Firebase RTDB save timed out — retrying automatically.',
+                });
+              }, 12_000);
+              saveWorkspaceToRtdb({
+                userKey: cloudUserKey,
+                state: candidateState,
+                deviceId: CLIENT_DEVICE_ID,
+                allowDeletes: allowDestructiveOrDelete,
+              }).then(
+                (res) => {
+                  globalThis.clearTimeout(timer);
+                  resolve(res);
+                },
+                (err) => {
+                  globalThis.clearTimeout(timer);
+                  resolve({
+                    ok: false,
+                    revision: getRevision(candidateState),
+                    updatedAt: Date.now(),
+                    error: err instanceof Error ? err.message : 'Firebase RTDB save error.',
+                  });
+                }
+              );
+            }
+          );
+
           const [rtdbWsRes, serverRes, fsRes] = await Promise.all([
-            saveWorkspaceToRtdb({
-              userKey: cloudUserKey,
-              state: candidateState,
-              deviceId: CLIENT_DEVICE_ID,
-              allowDeletes: allowDestructiveOrDelete,
-            }),
+            rtdbSaveWithGuard,
             pushServerWorkspace({
               roomId: cloudUserKey,
               state: candidateState,
@@ -2456,6 +2534,7 @@ export function useCricketSuiteStore(
               setState(adopted);
               saveLocalWorkspaceBackup(cloudUserKey, uid, adopted, false);
               pendingRecordRef.current = null;
+              clearPendingSync(cloudUserKey, uid);
               setHasPendingSync(false);
               setSyncStatus('synced');
               setLastCloudError(null);
@@ -2526,8 +2605,9 @@ export function useCricketSuiteStore(
           setLastCloudSavedAt(savedTimestamp);
           setLastSyncedAt(savedTimestamp);
 
-          const firebaseWarning =
-            hasVerifiedFirebase && fsRes && !fsRes.ok && !fsRes.authRequired
+          const firebaseWarning = !rtdbWsRes.ok
+            ? rtdbWsRes.error || 'Firebase RTDB save failed.'
+            : hasVerifiedFirebase && fsRes && !fsRes.ok && !fsRes.authRequired
               ? fsRes.error || 'Firebase backup failed.'
               : null;
           setLastCloudError(firebaseWarning);
@@ -2548,8 +2628,24 @@ export function useCricketSuiteStore(
           if (hasNewerPending) {
             needsRepushRef.current = true;
             setHasPendingSync(true);
+            markPendingSync(
+              cloudUserKey,
+              uid,
+              getRevision(latestPending?.state),
+              latestPending?.queuedAt || Date.now()
+            );
           } else {
             pendingRecordRef.current = null;
+            if (rtdbWsRes.ok) {
+              clearPendingSync(cloudUserKey, uid);
+            } else if (!rtdbWsRes.permissionDenied) {
+              markPendingSync(
+                cloudUserKey,
+                uid,
+                getRevision(candidateState),
+                savedTimestamp
+              );
+            }
             setHasPendingSync(false);
             setIsOffline(false);
             wasOfflineRef.current = false;
@@ -2640,6 +2736,7 @@ export function useCricketSuiteStore(
       };
       pendingRecordRef.current = record;
       setHasPendingSync(true);
+      markPendingSync(cloudUserKey, uid, getRevision(nextState), now);
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOffline(true);
@@ -2656,13 +2753,12 @@ export function useCricketSuiteStore(
       if (immediate) {
         void flushPendingToCloud(record);
       } else {
-        // Coalesce full-workspace cloud uploads (1.8s latest-wins) during rapid ball-by-ball
-        // scoring so slow 2G/3G networks stay dedicated to the ~1 KB live score delta lane,
-        // while localStorage live backup + unload beacons guarantee zero refresh data loss.
+        // Fast coalesced Firebase RTDB + workspace upload (350ms latest-wins) so rapid ball taps
+        // persist almost immediately without starving slow mobile networks.
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
           void flushPendingToCloud();
-        }, 1800);
+        }, 350);
       }
     },
     [uid, cloudUserKey, flushPendingToCloud]
@@ -2890,13 +2986,19 @@ export function useCricketSuiteStore(
           : [];
     const bestCloudState = fullCloudCandidates[0] ?? cloudCandidates[0] ?? null;
 
+    const localHasPendingQueue = hasPendingSyncMarker(cloudUserKey, uid);
     const localHasStrictlyNewerUnflushedEdit = Boolean(
       localBackup &&
         hasMeaningfulUserData(localBackup) &&
         bestCloudState &&
-        localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID &&
-        (getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 350 ||
-          getRevision(localBackup) > getRevision(bestCloudState))
+        ((localHasPendingQueue &&
+          (getUpdatedAt(localBackup) >= getUpdatedAt(bestCloudState) ||
+            getRevision(localBackup) >= getRevision(bestCloudState))) ||
+          (localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID &&
+            (getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 200 ||
+              getRevision(localBackup) > getRevision(bestCloudState))) ||
+          getRevision(localBackup) > getRevision(bestCloudState) ||
+          getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 500)
     );
 
     const allCandidates: CricketSuiteState[] = localHasStrictlyNewerUnflushedEdit && localBackup
@@ -3208,6 +3310,7 @@ export function useCricketSuiteStore(
         setLoadStatus('ready');
         setLastCloudSavedAt(getUpdatedAt(resolvedState) || Date.now());
         pendingRecordRef.current = null;
+        clearPendingSync(cloudUserKey, uid);
         setHasPendingSync(false);
         setSyncStatus('synced');
       }
@@ -4741,12 +4844,26 @@ export function useCricketSuiteStore(
       }
 
       const pending = pendingRecordRef.current;
-      const recentEdit = Date.now() - lastLocalMutationAtRef.current < 10_000;
+      const recentEdit = Date.now() - lastLocalMutationAtRef.current < 15_000;
       const latestState = pending?.state ?? (recentEdit ? stateRef.current : null);
       if (!latestState) return;
 
       const unloadActionId = generateActionId('unload');
       const unloadSeq = Math.max(1, lastLiveSeqRef.current, getRevision(latestState));
+      if (cloudUserKey && hasMeaningfulUserData(latestState)) {
+        markPendingSync(
+          cloudUserKey,
+          uid,
+          Math.max(1, getRevision(latestState)),
+          getUpdatedAt(latestState) || Date.now()
+        );
+        beaconSaveWorkspaceToRtdb({
+          userKey: cloudUserKey,
+          state: latestState,
+          deviceId: CLIENT_DEVICE_ID,
+          allowDeletes: Boolean(pending?.explicitDeletion || pending?.allowDestructiveReset),
+        });
+      }
       if (uid && latestState.activeTournamentId) {
         const tinyDelta = buildMinimalLiveScoreDelta({
           state: latestState,
@@ -5042,7 +5159,7 @@ export function useCricketSuiteStore(
       lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
-      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq);
+      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, true);
 
       if (isImmediateFlush) {
         if (localBackupTimerRef.current) {
@@ -5057,7 +5174,7 @@ export function useCricketSuiteStore(
         localBackupTimerRef.current = window.setTimeout(() => {
           localBackupTimerRef.current = null;
           saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
-        }, 200);
+        }, 60);
       }
 
       // 1. Emit live overlay updates FIRST (0ms delay: ~1 KB delta on ball taps, full snapshot on structural/undo)
