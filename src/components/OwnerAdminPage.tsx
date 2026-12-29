@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -220,98 +220,146 @@ function OverlayAccountsManager({
     }
   };
 
+  const onLockAdminRef = useRef(onLockAdmin);
+  useEffect(() => {
+    onLockAdminRef.current = onLockAdmin;
+  }, [onLockAdmin]);
+
+  const mountedRef = useRef(true);
+  const loadSeqRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const loadAccounts = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setErrorMsg(null);
-    const merged = new Map<string, OverlayAccountDTO>();
-    let loadErrors: string[] = [];
 
-    // 1. Check server-side persistent store (uses Firestore Admin REST when configured)
-    let isServerPersistent = false;
+    const controller = new AbortController();
+    const fetchTimer = window.setTimeout(() => controller.abort(), 6000);
+
     try {
-      const res = await fetch('/api/admin/overlay-accounts', {
-        credentials: 'include',
-        headers: { Authorization: `Bearer ${adminToken}` },
-        cache: 'no-store',
-      });
-      if (res.status === 401) {
-        onLockAdmin();
-        return;
-      }
-      const data = (await res.json().catch(() => null)) as {
-        ok?: boolean;
-        accounts?: Array<Partial<OverlayAccountDTO> & { loginId?: string }>;
-        persistentStoreConfigured?: boolean;
-        error?: string;
-      } | null;
-      if (data && typeof data.persistentStoreConfigured === 'boolean') {
-        isServerPersistent = data.persistentStoreConfigured;
-        setServerPersistent(data.persistentStoreConfigured);
+      const serverPromise = (async () => {
+        const res = await fetch('/api/admin/overlay-accounts', {
+          credentials: 'include',
+          headers: { Authorization: `Bearer ${adminToken}` },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          accounts?: Array<Partial<OverlayAccountDTO> & { loginId?: string }>;
+          persistentStoreConfigured?: boolean;
+          error?: string;
+        } | null;
+        return { res, data };
+      })();
+
+      const shouldQueryFirestore = isOwnerGoogleUser(auth.currentUser);
+      const firestorePromise = shouldQueryFirestore
+        ? listFirebaseAccessAccounts()
+        : Promise.resolve<FirebaseAccessAccount[] | null>(null);
+
+      const [serverResult, firestoreResult] = await Promise.allSettled([
+        serverPromise,
+        firestorePromise,
+      ]);
+
+      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+
+      const merged = new Map<string, OverlayAccountDTO>();
+      let loadErrors: string[] = [];
+      let isServerPersistent = false;
+
+      // 1. Handle server-side persistent store response
+      if (serverResult.status === 'fulfilled') {
+        const { res, data } = serverResult.value;
+        if (res.status === 401) {
+          setLoading(false);
+          onLockAdminRef.current();
+          return;
+        }
+        if (data && typeof data.persistentStoreConfigured === 'boolean') {
+          isServerPersistent = data.persistentStoreConfigured;
+          setServerPersistent(data.persistentStoreConfigured);
+        } else {
+          setServerPersistent(false);
+        }
+        if (!res.ok || !data?.ok) {
+          if (data?.error) {
+            loadErrors.push(data.error);
+          }
+        } else if (Array.isArray(data.accounts)) {
+          for (const item of data.accounts) {
+            if (!item?.loginId) continue;
+            const cleanId = normalizeAccessAccountId(item.loginId);
+            if (cleanId.length < 3) continue;
+            merged.set(cleanId, {
+              loginId: cleanId,
+              assignedUser: item.assignedUser || 'Authorized Operator',
+              uid: item.uid || cleanId,
+              isActive: item.isActive !== false,
+              permissions:
+                Array.isArray(item.permissions) && item.permissions.length > 0
+                  ? (item.permissions as AccessAccountPermission[])
+                  : ['scoreboard', 'overlay_control'],
+              expiresAtMs: typeof item.expiresAtMs === 'number' ? item.expiresAtMs : null,
+              createdAt: item.createdAt || new Date().toISOString(),
+              updatedAt: item.updatedAt || item.createdAt || new Date().toISOString(),
+              source: isServerPersistent ? 'firestore' : 'server',
+            });
+          }
+        }
       } else {
         setServerPersistent(false);
-      }
-      if (!res.ok || !data?.ok) {
-        if (data?.error) {
-          loadErrors.push(data.error);
-        }
-      } else if (Array.isArray(data.accounts)) {
-        for (const item of data.accounts) {
-          if (!item?.loginId) continue;
-          const cleanId = normalizeAccessAccountId(item.loginId);
-          if (cleanId.length < 3) continue;
-          merged.set(cleanId, {
-            loginId: cleanId,
-            assignedUser: item.assignedUser || 'Authorized Operator',
-            uid: item.uid || cleanId,
-            isActive: item.isActive !== false,
-            permissions:
-              Array.isArray(item.permissions) && item.permissions.length > 0
-                ? (item.permissions as AccessAccountPermission[])
-                : ['scoreboard', 'overlay_control'],
-            expiresAtMs: typeof item.expiresAtMs === 'number' ? item.expiresAtMs : null,
-            createdAt: item.createdAt || new Date().toISOString(),
-            updatedAt: item.updatedAt || item.createdAt || new Date().toISOString(),
-            source: isServerPersistent ? 'firestore' : 'server',
-          });
+        if (!shouldQueryFirestore) {
+          loadErrors.push('Could not reach server to check account status.');
         }
       }
-    } catch {
-      setServerPersistent(false);
-      loadErrors.push('Could not reach server to check account status.');
-    }
 
-    // 2. Primary permanent database: Firebase Firestore accessAccounts (when Owner Google Auth is connected)
-    if (isOwnerGoogleUser(auth.currentUser)) {
-      try {
-        const fbAccounts = await listFirebaseAccessAccounts();
-        for (const fbAcct of fbAccounts) {
-          merged.set(fbAcct.accessId, mapFirebaseAccountToDTO(fbAcct));
+      // 2. Primary permanent database: Firebase Firestore accessAccounts
+      if (shouldQueryFirestore) {
+        if (firestoreResult.status === 'fulfilled' && Array.isArray(firestoreResult.value)) {
+          for (const fbAcct of firestoreResult.value) {
+            merged.set(fbAcct.accessId, mapFirebaseAccountToDTO(fbAcct));
+          }
+          loadErrors = [];
+        } else if (firestoreResult.status === 'rejected') {
+          const err = firestoreResult.reason;
+          const msg = err instanceof Error ? err.message : 'Failed to load users from database.';
+          loadErrors.push(msg);
         }
-        loadErrors = [];
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'Failed to load users from database.';
-        loadErrors.push(msg);
+      }
+
+      if (merged.size > 0) {
+        const sorted = Array.from(merged.values()).sort(
+          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+        );
+        setAccounts(sorted);
+      } else if (loadErrors.length === 0 && (shouldQueryFirestore || isServerPersistent)) {
+        setAccounts([]);
+      }
+
+      if (loadErrors.length > 0) {
+        setErrorMsg(loadErrors[0]);
+      }
+    } finally {
+      window.clearTimeout(fetchTimer);
+      if (mountedRef.current && seq === loadSeqRef.current) {
+        setLoading(false);
       }
     }
+  }, [adminToken]);
 
-    if (merged.size > 0) {
-      const sorted = Array.from(merged.values()).sort(
-        (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
-      );
-      setAccounts(sorted);
-    } else if (loadErrors.length === 0 && (isOwnerGoogleUser(auth.currentUser) || isServerPersistent)) {
-      setAccounts([]);
-    }
-
-    if (loadErrors.length > 0) {
-      setErrorMsg(loadErrors[0]);
-    }
-    setLoading(false);
-  }, [adminToken, onLockAdmin]);
-
+  const fbUserUid = fbUser?.uid ?? null;
   useEffect(() => {
+    if (!fbAuthReady) return;
     void loadAccounts();
-  }, [loadAccounts, fbUser]);
+  }, [fbAuthReady, fbUserUid, loadAccounts]);
 
   const handleAutoGenerate = () => {
     setLoginId(generateClientLoginId());
@@ -581,15 +629,6 @@ function OverlayAccountsManager({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void loadAccounts()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/12 text-xs font-semibold text-zinc-200 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
           <button
             type="button"
             onClick={onLockAdmin}
