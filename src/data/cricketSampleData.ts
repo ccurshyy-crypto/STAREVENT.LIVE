@@ -744,7 +744,6 @@ export interface ScoreboardBarStyle {
   isRoyalHexPro?: boolean;
   isIsplPro?: boolean;
   isStarPulsePro?: boolean;
-  isCwc23v2?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -1009,37 +1008,6 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isStarPulsePro: true,
     },
   },
-  // ================= CWC 23 2.0 (FLAT MATTE INDIGO, WHITE & MAGENTA) =================
-  {
-    id: 'cwc-23-2',
-    name: 'CWC 23 2.0',
-    subtitle: 'CWC 23 2.0 · Flat Matte Indigo, White & Magenta · Sawtooth Chevrons & Dynamic Team Colors',
-    primary: '#26075A',
-    secondary: '#E5B53A',
-    accent: '#F20F85',
-    surface: '#FFFFFF',
-    textOnPrimary: '#FFFFFF',
-    category: 'pro-scoreboard',
-    barStyle: {
-      number: 8,
-      outerBorder: '#26075A',
-      outerGlow: 'none',
-      leftBadgeBg: '#1565C0',
-      leftBadgeText: '#FFFFFF',
-      batterPanelBg: '#FFFFFF',
-      batterPanelText: '#120B38',
-      scorePillBg: '#F20F85',
-      scorePillText: '#FFFFFF',
-      scorePillBorder: '#26075A',
-      bowlerPanelBg: '#FFFFFF',
-      bowlerPanelText: '#120B38',
-      rightBadgeBg: '#E5B53A',
-      rightBadgeText: '#0A0A0A',
-      ballMode: 'colored',
-      isWidescreen: true,
-      isCwc23v2: true,
-    },
-  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
@@ -1047,7 +1015,6 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'ispl-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'star-pulse-pro')!,
-  ALL_BROADCAST_THEMES.find((t) => t.id === 'cwc-23-2')!,
 ];
 
 export function getThemePalette(

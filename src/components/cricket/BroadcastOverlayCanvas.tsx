@@ -56,16 +56,6 @@ import {
   mapBallEventsForStarPulse,
 } from './StarPulseBroadcastSuite';
 import { resolveTeamBrandHex } from './StarPulseThemePalette';
-import { Cwc23v2ScoreboardBar } from './Cwc23v2ScoreboardBar';
-import {
-  Cwc23v2BottomNeedStrip,
-  Cwc23v2LastBowlerCard,
-  Cwc23v2LastWicketCard,
-  Cwc23v2MatchSummaryOverlay,
-  Cwc23v2PlayingXIOverlay,
-  Cwc23v2SimpleStrip,
-  Cwc23v2TournamentBanner,
-} from './Cwc23v2BroadcastSuite';
 import {
   CarbonRedMatchSummaryOverlay,
   CarbonRedNeedCardOverlay,
@@ -456,9 +446,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useStarPulseProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'star-pulse-pro' || Boolean(theme.barStyle?.isStarPulsePro));
-  const useCwc23v2Patti =
-    !safeUser?.customThemeColors?.enabled &&
-    (theme.id === 'cwc-23-2' || Boolean(theme.barStyle?.isCwc23v2));
   const useRoyalHexProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'royal-hex-pro' || Boolean(theme.barStyle?.isRoyalHexPro));
@@ -493,14 +480,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   );
   const isCarbonRedVersusWithLogoActive = Boolean(
     !useStarPulseProPatti &&
-      !useCwc23v2Patti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
   const isCarbonRedNeedCardActive = Boolean(
     !useStarPulseProPatti &&
-      !useCwc23v2Patti &&
       match &&
       overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
@@ -537,20 +522,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
-  );
-  const isCwc23v2FullScreenCardActive = Boolean(
-    useCwc23v2Patti &&
-      match &&
-      overlay.mainCard.kind === 'MATCH_STATS' &&
-      (overlay.mainCard.mode === 'Match Summary' ||
-        overlay.mainCard.mode === 'Both Playing XI' ||
-        overlay.mainCard.mode === 'Batting Playing XI' ||
-        overlay.mainCard.mode === 'Bowling Playing XI')
-  );
-  const isCwc23v2PotmStripActive = Boolean(
-    useCwc23v2Patti &&
-      match &&
-      overlay.mainCard.kind === 'PLAYER_OF_MATCH'
   );
 
   const isCompletelyEmpty =
@@ -1022,39 +993,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         );
       }
-      if (useCwc23v2Patti && match) {
-        const mBat =
-          inn1BatCard.find((r) => r.playerId === targetPid) ||
-          battingCard.find((r) => r.playerId === targetPid);
-        const mBowl =
-          inn1BowlCard.find((r) => r.playerId === targetPid) ||
-          bowlingCard.find((r) => r.playerId === targetPid);
-        const mainStat =
-          mBat && mBat.runs > 0
-            ? `${mBat.runs} (${mBat.balls})`
-            : mBowl && mBowl.wickets > 0
-              ? `${mBowl.wickets}-${mBowl.runs} (${mBowl.overs})`
-              : tourStat
-                ? `${tourStat.runs} R · ${tourStat.wickets} W`
-                : 'MATCH HERO';
-        const subStats =
-          mBat && mBat.runs > 0
-            ? `4s: ${mBat.fours}  ·  6s: ${mBat.sixes}  ·  SR: ${mBat.sr}`
-            : tourStat
-              ? `4s: ${tourStat.fours}  ·  6s: ${tourStat.sixes}  ·  W: ${tourStat.wickets}`
-              : team?.name || tournament?.name || undefined;
-        return (
-          <Cwc23v2SimpleStrip
-            leftCode={(team1?.shortName || batTeam?.shortName || 'T1').toUpperCase()}
-            rightCode={(team2?.shortName || bowlTeam?.shortName || 'T2').toUpperCase()}
-            badge="POTM"
-            headline={`${player?.name || 'PLAYER OF THE MATCH'} — ${mainStat}`}
-            subline={subStats}
-            leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
-            rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
-          />
-        );
-      }
       return (
         <CardShell
           title="PLAYER OF THE MATCH"
@@ -1354,7 +1292,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode.includes('Playing XI')) {
-        if (!useStarPulseProPatti && !useCwc23v2Patti) {
+        if (!useStarPulseProPatti) {
           const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
             mMode === 'Batting Playing XI'
               ? 'Batting Playing XI'
@@ -1374,29 +1312,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               tournament={activeMatchTournament ?? tournament}
               tossWinnerTeam={teamMap.get(match.tossWinnerId)}
               channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
-            />
-          );
-        }
-        if (useCwc23v2Patti) {
-          const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
-            mMode === 'Batting Playing XI'
-              ? 'Batting Playing XI'
-              : mMode === 'Bowling Playing XI'
-                ? 'Bowling Playing XI'
-                : 'Both Playing XI';
-          const leftXiTeam =
-            xiMode === 'Both Playing XI' ? team1 ?? batTeam : batTeam ?? team1;
-          const rightXiTeam =
-            xiMode === 'Both Playing XI' ? team2 ?? bowlTeam : bowlTeam ?? team2;
-          return (
-            <Cwc23v2PlayingXIOverlay
-              mode={xiMode}
-              match={match}
-              leftTeam={leftXiTeam}
-              rightTeam={rightXiTeam}
-              tournament={activeMatchTournament ?? tournament}
-              leftColor={resolveTeamBrandHex(leftXiTeam)}
-              rightColor={resolveTeamBrandHex(rightXiTeam)}
             />
           );
         }
@@ -1468,25 +1383,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Summary') {
-        if (!useStarPulseProPatti && !useCwc23v2Patti) {
+        if (!useStarPulseProPatti) {
           return (
             <CarbonRedMatchSummaryOverlay
               match={match}
               tournament={activeMatchTournament ?? tournament}
               teamMap={teamMap}
               channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
-            />
-          );
-        }
-        if (useCwc23v2Patti) {
-          return (
-            <Cwc23v2MatchSummaryOverlay
-              match={match}
-              tournament={activeMatchTournament ?? tournament}
-              teamMap={teamMap}
-              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
-              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
-              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
             />
           );
         }
@@ -1627,9 +1530,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isCarbonRedFullScreenCardActive ||
       isCarbonRedFullScreenEventActive ||
       isStarPulseFullScreenCardActive ||
-      isStarPulsePotmStripActive ||
-      isCwc23v2FullScreenCardActive ||
-      isCwc23v2PotmStripActive
+      isStarPulsePotmStripActive
     ) {
       return null;
     }
@@ -1757,43 +1658,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               bowlerOvers="0.0"
               balls={[]}
               tickerTitle={(tournament?.name || safeUser?.channelTitle || 'ISPL LIVE').toUpperCase()}
-              patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
-            />
-          </div>
-        );
-      }
-
-      if (useCwc23v2Patti) {
-        return (
-          <div className="absolute bottom-4 inset-x-0 pointer-events-none">
-            <Cwc23v2ScoreboardBar
-              batTeamName="INDIA"
-              batTeamCode="IND"
-              bowlTeamName="AUSTRALIA"
-              bowlTeamCode="AUS"
-              leftTeamColor="#1565C0"
-              rightTeamColor="#E5B53A"
-              runs={0}
-              wickets={0}
-              oversText="0.0"
-              maxOvers={20}
-              inningsNumber={1}
-              crr="0.00"
-              batter1Name="PAPYA"
-              batter1Runs={0}
-              batter1Balls={0}
-              batter2Name="SURAJ"
-              batter2Runs={0}
-              batter2Balls={0}
-              strikerIndex={1}
-              bowlerName="CRUSHYY"
-              bowlerFigs="0 - 0"
-              bowlerOvers="0.0"
-              balls={[]}
-              currentOverNumber={1}
-              tickerText={(tournament?.name || 'IND WON THE TOSS AND OPTED TO BAT').toUpperCase()}
-              tournamentName={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
             />
@@ -2226,7 +2090,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
           : thisOverBalls;
 
-    if (!useStarPulseProPatti && !useCwc23v2Patti && overlay.mainCard.kind === 'NONE' && !showTransition) {
+    if (!useStarPulseProPatti && overlay.mainCard.kind === 'NONE' && !showTransition) {
       if (mode === 'Mini Curr. Partnership') {
         return (
           <CarbonRedMiniPartnershipBar
@@ -2826,238 +2690,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
-          />
-        </div>
-      );
-    }
-
-    if (useCwc23v2Patti) {
-      const leftHex = resolveTeamBrandHex(displayLeftTeam);
-      const rightHex = resolveTeamBrandHex(displayRightTeam);
-      const cwcTournamentName = (
-        activeMatchTournament?.name ||
-        tournament?.name ||
-        tournament?.shortName ||
-        safeUser?.channelTitle ||
-        'STAR EVENT LIVE'
-      ).toUpperCase();
-      const leftCode = (displayLeftTeam?.shortName || displayLeftTeam?.name || 'BAT').toUpperCase().slice(0, 6);
-      const rightCode = (displayRightTeam?.shortName || displayRightTeam?.name || 'BOWL').toUpperCase().slice(0, 6);
-
-      if (overlay.mainCard.kind === 'NONE' && !showTransition) {
-        if (mode === 'Bottom Need' || mode === 'Need') {
-          return (
-            <Cwc23v2BottomNeedStrip
-              batTeam={batTeam ?? team1}
-              bowlTeam={bowlTeam ?? team2}
-              needRuns={needRuns}
-              needBalls={remBalls}
-              target={target}
-              reqRr={rrr}
-              crr={crr}
-              runs={activeInn.runs}
-              wickets={activeInn.wickets}
-              oversText={formatOvers(activeInn.legalBalls)}
-              maxOvers={activeInn.maxOvers}
-              batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-              batter1Runs={displayBatter1 ? displayBatter1.runs : ''}
-              batter1Balls={displayBatter1 ? displayBatter1.balls : ''}
-              batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-              batter2Runs={displayBatter2 ? displayBatter2.runs : ''}
-              batter2Balls={displayBatter2 ? displayBatter2.balls : ''}
-              strikerIndex={1}
-              leftColor={leftHex}
-              rightColor={rightHex}
-              winnerHeadline={isMatchCompleted ? winnerHeadline : undefined}
-              isMatchCompleted={isMatchCompleted}
-            />
-          );
-        }
-        if (mode === 'Tournament Name') {
-          return (
-            <Cwc23v2TournamentBanner
-              tournamentName={cwcTournamentName}
-              seasonText={match.stageBadge}
-              matchLabel={match.matchLabel}
-              teamsText={`${(team1?.shortName || 'T1').toUpperCase()} VS ${(team2?.shortName || 'T2').toUpperCase()}`}
-              venueText={match.venue || activeMatchTournament?.location || tournament?.location}
-              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
-              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
-            />
-          );
-        }
-        if (mode === 'Toss') {
-          const tossHeadline = tossWinnerTeam
-            ? `${(tossWinnerTeam.name || tossWinnerTeam.shortName).toUpperCase()} WON THE TOSS AND OPTED TO ${(match.tossDecision || 'BAT').toUpperCase()}`
-            : `${leftCode} TO BAT`;
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={(team1?.shortName || leftCode).toUpperCase()}
-              rightCode={(team2?.shortName || rightCode).toUpperCase()}
-              badge="TOSS"
-              headline={tossHeadline}
-              subline={target && target > 0 ? `TARGET ${target}` : `1ST INN · ${activeInn.maxOvers} OVERS`}
-              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
-              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
-            />
-          );
-        }
-        if (mode === 'Versus' || mode === 'Versus With Logo') {
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={(team1?.shortName || leftCode).toUpperCase()}
-              rightCode={(team2?.shortName || rightCode).toUpperCase()}
-              badge="VERSUS"
-              headline={`${(team1?.name || leftCode).toUpperCase()} V ${(team2?.name || rightCode).toUpperCase()}`}
-              subline={[cwcTournamentName, match.matchLabel, match.venue || activeMatchTournament?.location || tournament?.location].filter(Boolean).join('  •  ')}
-              leftColor={resolveTeamBrandHex(team1 ?? batTeam)}
-              rightColor={resolveTeamBrandHex(team2 ?? bowlTeam)}
-            />
-          );
-        }
-        if (mode === 'Result') {
-          const potmPlayer = match.playerOfMatchId
-            ? findPlayerById(match.playerOfMatchId).player
-            : undefined;
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={(inn1BatTeam?.shortName || team1?.shortName || 'T1').toUpperCase()}
-              rightCode={(inn2BatTeam?.shortName || team2?.shortName || 'T2').toUpperCase()}
-              badge="RESULT"
-              headline={winnerHeadline}
-              subline={
-                potmPlayer
-                  ? `POTM: ${potmPlayer.name.toUpperCase()}  •  ${inn1?.runs ?? 0}-${inn1?.wickets ?? 0} vs ${inn2?.runs ?? 0}-${inn2?.wickets ?? 0}`
-                  : `${inn1?.runs ?? 0}-${inn1?.wickets ?? 0} (${formatOvers(inn1?.legalBalls ?? 0)})  VS  ${inn2?.runs ?? 0}-${inn2?.wickets ?? 0} (${formatOvers(inn2?.legalBalls ?? 0)})`
-              }
-              leftColor={resolveTeamBrandHex(inn1BatTeam ?? team1)}
-              rightColor={resolveTeamBrandHex(inn2BatTeam ?? team2)}
-            />
-          );
-        }
-        if (mode === 'Last 15 Balls') {
-          const l15Runs = last15Balls.reduce((s, b) => s + (Number(b.totalRuns) || 0), 0);
-          const l15Wkts = last15Balls.filter((b) => b.isWicket).length;
-          const l15Legal = last15Balls.filter((b) => b.extraType === 'none' || b.extraType === 'BYE' || b.extraType === 'LB').length;
-          const l15Rr = l15Legal > 0 ? ((l15Runs / l15Legal) * 6).toFixed(2) : '0.00';
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={leftCode}
-              rightCode={rightCode}
-              badge="LAST 15"
-              headline=""
-              subline={`LAST 15 BALLS: ${l15Runs}/${l15Wkts} (RR ${l15Rr})`}
-              balls={mapBallEventsForStarPulse(last15Balls, getBallPillLabel)}
-              leftColor={leftHex}
-              rightColor={rightHex}
-            />
-          );
-        }
-        if (mode === "6's" || mode === "4's") {
-          const isSix = mode === "6's";
-          const t1Inn = match.innings[0];
-          const t2Inn = match.innings[1];
-          const t1Count = (Array.isArray(t1Inn.balls) ? t1Inn.balls : []).filter((b) =>
-            isSix ? b.isBoundary6 : b.isBoundary4
-          ).length;
-          const t2Count = (Array.isArray(t2Inn.balls) ? t2Inn.balls : []).filter((b) =>
-            isSix ? b.isBoundary6 : b.isBoundary4
-          ).length;
-          const t1Code = (teamMap.get(t1Inn.battingTeamId)?.shortName || team1?.shortName || 'T1').toUpperCase();
-          const t2Code = (teamMap.get(t2Inn.battingTeamId)?.shortName || team2?.shortName || 'T2').toUpperCase();
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={t1Code}
-              rightCode={t2Code}
-              badge={isSix ? 'SIXES' : 'FOURS'}
-              headline={`TOTAL ${isSix ? 'SIXES' : 'FOURS'}: ${t1Count + t2Count}`}
-              subline={`${t1Code}: ${t1Count}   •   ${t2Code}: ${t2Count}`}
-              leftColor={resolveTeamBrandHex(teamMap.get(t1Inn.battingTeamId) ?? team1)}
-              rightColor={resolveTeamBrandHex(teamMap.get(t2Inn.battingTeamId) ?? team2)}
-            />
-          );
-        }
-        if (mode === 'Current Partnership' || mode === 'Mini Curr. Partnership') {
-          return (
-            <Cwc23v2SimpleStrip
-              leftCode={leftCode}
-              rightCode={rightCode}
-              badge="PARTNERSHIP"
-              headline={`${partnership.runs} RUNS (${partnership.balls} BALLS)`}
-              subline={`${(striker?.playerName || 'BATTER 1').toUpperCase()} ${striker?.runs ?? 0}(${striker?.balls ?? 0})  •  ${(nonStriker?.playerName || 'BATTER 2').toUpperCase()} ${nonStriker?.runs ?? 0}(${nonStriker?.balls ?? 0})`}
-              leftColor={leftHex}
-              rightColor={rightHex}
-            />
-          );
-        }
-      }
-
-      const isCwcOverCompletedWaitingBowler = Boolean(
-        mode !== 'Last 15 Balls' &&
-          thisOverBalls.length === 0 &&
-          activeInn.legalBalls > 0 &&
-          activeInn.legalBalls % 6 === 0 &&
-          (activeInn.pendingBowlerChange || activeInn.completed)
-      );
-      const cwcSourceBalls =
-        mode === 'Last 15 Balls'
-          ? last15Balls
-          : isCwcOverCompletedWaitingBowler
-            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
-            : thisOverBalls;
-      const cwcBallList = mapBallEventsForStarPulse(cwcSourceBalls, getBallPillLabel);
-      const cwcInningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
-      const cwcOverNumber = isCwcOverCompletedWaitingBowler
-        ? Math.max(1, currentOverIdx)
-        : currentOverIdx + 1;
-      const cwcTickerText = isMatchCompleted
-        ? winnerHeadline
-        : cwcInningsNumber === 2 && target && needRuns !== null
-          ? `NEED ${needRuns} RUNS FROM ${remBalls} BALLS`
-          : tossWinnerTeam
-            ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON THE TOSS AND OPTED TO ${(match.tossDecision || 'BAT').toUpperCase()}`
-            : cwcTournamentName;
-
-      return (
-        <div className="absolute bottom-4 inset-x-0 pointer-events-none">
-          <Cwc23v2ScoreboardBar
-            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
-            batTeamCode={leftCode}
-            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
-            bowlTeamCode={rightCode}
-            leftTeamColor={leftHex}
-            rightTeamColor={rightHex}
-            runs={activeInn.runs}
-            wickets={activeInn.wickets}
-            oversText={formatOvers(activeInn.legalBalls)}
-            maxOvers={activeInn.maxOvers}
-            crr={crr}
-            rrr={rrr}
-            target={cwcInningsNumber === 2 ? target : null}
-            needRuns={needRuns}
-            needBalls={remBalls}
-            inningsNumber={cwcInningsNumber}
-            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
-            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
-            batter1Dimmed={batter1Dimmed}
-            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
-            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
-            batter2Dimmed={batter2Dimmed}
-            strikerIndex={1}
-            bowlerName={bowler?.playerName || 'BOWLER'}
-            bowlerFigs={bowler ? `${bowler.wickets} - ${bowler.runs}` : '0 - 0'}
-            bowlerOvers={bowler ? bowler.overs : '0.0'}
-            balls={cwcBallList}
-            currentOverNumber={cwcOverNumber}
-            tickerText={cwcTickerText}
-            tournamentName={cwcTournamentName}
-            tossWinnerName={tossWinnerTeam?.shortName || tossWinnerTeam?.name}
-            tossDecision={match.tossDecision}
-            patiBanner={customMsgPatiBanner}
-            winnerHeadline={isMatchCompleted ? winnerHeadline : undefined}
             activeEvent={liveActiveEvent}
           />
         </div>
@@ -3793,9 +3425,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isStarPulseFullScreenCardActive ||
       isStarPulseVersusWithLogoActive ||
       isStarPulseNeedCardActive ||
-      isStarPulsePotmStripActive ||
-      isCwc23v2FullScreenCardActive ||
-      isCwc23v2PotmStripActive
+      isStarPulsePotmStripActive
     ) {
       return null;
     }
@@ -3932,77 +3562,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
     }
 
-    // Dedicated CWC 23 2.0 Flat Matte Lower-Third Cards for Last Wicket & Last Bowler
-    if (useCwc23v2Patti) {
-      if (isWicketMode) {
-        const dismissalLine = lastW
-          ? (
-              lastWicketBatterStats?.dismissalText &&
-              lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
-                ? lastWicketBatterStats.dismissalText
-                : `${lastW.wicketType}`
-            ).toUpperCase()
-          : 'NO WICKETS FALLEN YET';
-        const batterRunsVal = lastWicketBatterStats?.runs ?? 0;
-        const batterBallsVal = lastWicketBatterStats?.balls ?? 0;
-        const batterSrVal =
-          batterBallsVal > 0
-            ? ((batterRunsVal / batterBallsVal) * 100).toFixed(1)
-            : String(lastWicketBatterStats?.sr ?? '0.0');
-        return (
-          <Cwc23v2LastWicketCard
-            batterName={lastW?.playerName || 'NO WICKET YET'}
-            dismissalText={dismissalLine}
-            runs={batterRunsVal}
-            balls={batterBallsVal}
-            fours={lastWicketBatterStats?.fours ?? 0}
-            sixes={lastWicketBatterStats?.sixes ?? 0}
-            sr={batterSrVal}
-            fowText={
-              lastW
-                ? `${lastW.scoreAtFall}-${lastW.wicketNumber} (${lastW.oversAtFall} OV)`
-                : '0-0 (0.0)'
-            }
-            bowlerName={lastBowlerStats?.playerName}
-            bowlerFigs={
-              lastBowlerStats
-                ? `${lastBowlerStats.wickets}-${lastBowlerStats.runs} (${lastBowlerStats.overs})`
-                : undefined
-            }
-            batTeam={batTeam ?? team1}
-            leftColor={resolveTeamBrandHex(batTeam ?? team1)}
-            rightColor={resolveTeamBrandHex(bowlTeam ?? team2)}
-          />
-        );
-      }
-
-      const bBalls = (Array.isArray(activeInn.balls) ? activeInn.balls : []).filter(
-        (b) => b.bowlerId === lastBowlerStats?.playerId
-      );
-      const bDots = bBalls.filter(
-        (b) => (Number(b.totalRuns) || 0) === 0 && b.extraType === 'none'
-      ).length;
-      return (
-        <Cwc23v2LastBowlerCard
-          bowlerName={lastBowlerStats?.playerName || 'BOWLER'}
-          bowlingStyle={lastBowlerPlayer?.role}
-          wickets={lastBowlerStats?.wickets ?? 0}
-          runs={lastBowlerStats?.runs ?? 0}
-          overs={lastBowlerStats?.overs ?? '0.0'}
-          maidens={lastBowlerStats?.maidens ?? 0}
-          economy={String(lastBowlerStats?.economy ?? '0.00')}
-          dots={bDots}
-          recentBalls={mapBallEventsForStarPulse(bBalls.slice(-6), getBallPillLabel)}
-          bowlTeam={bowlTeam ?? team2}
-          oppTeam={batTeam ?? team1}
-          leftColor={resolveTeamBrandHex(bowlTeam ?? team2)}
-          rightColor={resolveTeamBrandHex(batTeam ?? team1)}
-        />
-      );
-    }
-
-    // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler (enabled across all themes except IPL 25 & CWC 23 2.0 dedicated cards & ISPL photo cards)
-    if (!useStarPulseProPatti && !useCwc23v2Patti && !(useIsplProPatti && activePhotoUrl)) {
+    // Dedicated Black & White (Carbon Red Pro) Broadcast Lower-Third Card for Last Wicket & Last Bowler (enabled across all themes except IPL 25 dedicated cards & ISPL photo cards)
+    if (!useStarPulseProPatti && !(useIsplProPatti && activePhotoUrl)) {
       const emblemLogo = isWicketMode ? batTeam?.logoUrl : bowlTeam?.logoUrl;
       const emblemCode = isWicketMode
         ? (batTeam?.shortName || batTeam?.name || 'BAT').slice(0, 3).toUpperCase()
@@ -4349,10 +3910,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
 
-      {/* Floating Tournament 4's / 6's Boundary Badge across all non-CarbonRed/non-IPL25/non-CWC23 themes */}
+      {/* Floating Tournament 4's / 6's Boundary Badge across all non-CarbonRed/non-IPL25 themes */}
       {!useCarbonRedProPatti &&
         !useStarPulseProPatti &&
-        !useCwc23v2Patti &&
         match &&
         activeInn &&
         overlay.mainCard.kind === 'NONE' &&

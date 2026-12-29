@@ -61,8 +61,7 @@ export type OverlayThemeId =
   | 'carbon-red-pro'
   | 'royal-hex-pro'
   | 'ispl-pro'
-  | 'star-pulse-pro'
-  | 'cwc-23-2';
+  | 'star-pulse-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;
