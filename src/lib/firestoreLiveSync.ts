@@ -14,7 +14,6 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
-  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import { toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
@@ -637,26 +636,21 @@ export function applyLiveDocToSuiteState(
       nextTeamsMap.set(t.id, { ...t, players: Array.isArray(t.players) ? t.players : [] });
       continue;
     }
-    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
-    const incomingPlayers = Array.isArray(t.players) ? t.players : [];
-    const playerMap = new Map<string, Team['players'][number]>();
-    for (const pp of prevPlayers) {
-      if (pp?.id) playerMap.set(pp.id, pp);
+    const prevPhotos = new Map<string, string>();
+    for (const pp of Array.isArray(prevTeam.players) ? prevTeam.players : []) {
+      if (pp?.id && pp.photoUrl) prevPhotos.set(pp.id, pp.photoUrl);
     }
-    for (const p of incomingPlayers) {
-      if (!p?.id) continue;
-      const prevP = playerMap.get(p.id);
-      playerMap.set(p.id, {
-        ...(prevP || {}),
-        ...p,
-        photoUrl: p.photoUrl || prevP?.photoUrl || '',
-      });
-    }
+    const mergedPlayers = Array.isArray(t.players)
+      ? t.players.map((p) => ({
+          ...p,
+          photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+        }))
+      : prevTeam.players;
     nextTeamsMap.set(t.id, {
       ...prevTeam,
       ...t,
       logoUrl: t.logoUrl || prevTeam.logoUrl,
-      players: Array.from(playerMap.values()),
+      players: mergedPlayers,
     });
   }
 
@@ -665,12 +659,7 @@ export function applyLiveDocToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
-    const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
-    const preservedLineup = prevMatch
-      ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
-      : safeLiveMatch;
-    nextMatchesMap.set(safeLiveMatch.id, preservedLineup);
+    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
   }
 
   const nextTournaments = [...base.tournaments];

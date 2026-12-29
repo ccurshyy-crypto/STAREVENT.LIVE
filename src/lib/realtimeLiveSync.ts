@@ -6,7 +6,6 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
-  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import type {
   BallEvent,
@@ -701,26 +700,17 @@ export function applyCompactLiveSnapshotToSuiteState(
     for (const p of prevTeam.players || []) {
       if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
     }
-    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
-    const incomingPlayers = Array.isArray(t.players) ? t.players : [];
-    const playerMap = new Map<string, Team['players'][number]>();
-    for (const pp of prevPlayers) {
-      if (pp?.id) playerMap.set(pp.id, pp);
-    }
-    for (const p of incomingPlayers) {
-      if (!p?.id) continue;
-      const prevP = playerMap.get(p.id);
-      playerMap.set(p.id, {
-        ...(prevP || {}),
-        ...p,
-        photoUrl: p.photoUrl || prevP?.photoUrl || prevPhotos.get(p.id) || '',
-      });
-    }
+    const mergedPlayers = Array.isArray(t.players)
+      ? t.players.map((p) => ({
+          ...p,
+          photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+        }))
+      : prevTeam.players;
     nextTeamsMap.set(t.id, {
       ...prevTeam,
       ...t,
       logoUrl: t.logoUrl || prevTeam.logoUrl,
-      players: Array.from(playerMap.values()),
+      players: mergedPlayers,
     });
   }
 
@@ -729,13 +719,7 @@ export function applyCompactLiveSnapshotToSuiteState(
     if (m?.id) nextMatchesMap.set(m.id, m);
   }
   if (liveMatch?.id) {
-    const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
-    const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
-    const preservedLineup =
-      !snap.forceReset && prevMatch
-        ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
-        : safeLiveMatch;
-    nextMatchesMap.set(safeLiveMatch.id, preservedLineup);
+    nextMatchesMap.set(liveMatch.id, ensureMatchInningsIntegrity(liveMatch));
   }
 
   const nextTournaments = [...base.tournaments];

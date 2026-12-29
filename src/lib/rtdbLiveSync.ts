@@ -12,7 +12,6 @@ import {
   ensureMatchInningsIntegrity,
   formatOvers,
   getActiveTournament,
-  mergeMatchLineupIfMissing,
 } from '../data/cricketSampleData';
 import { toSafeArray, toSafeTimestampMs, unwrapFirestoreValues } from './safeRender';
 import type {
@@ -771,28 +770,18 @@ export function applyRtdbPayloadToSuiteState(
       nextTeamsMap.set(incomingTeam.id, { ...incomingTeam, players: incomingPlayers });
       continue;
     }
-    const prevPlayers = toSafeArray<Team['players'][number]>(prevTeam.players);
     const prevPlayerPhotoMap = new Map(
-      prevPlayers.map((p) => [p.id, p.photoUrl])
+      toSafeArray<Team['players'][number]>(prevTeam.players).map((p) => [p.id, p.photoUrl])
     );
-    const playerMap = new Map<string, Team['players'][number]>();
-    for (const pp of prevPlayers) {
-      if (pp?.id) playerMap.set(pp.id, pp);
-    }
-    for (const p of incomingPlayers) {
-      if (!p?.id) continue;
-      const prevP = playerMap.get(p.id);
-      playerMap.set(p.id, {
-        ...(prevP || {}),
-        ...p,
-        photoUrl: p.photoUrl || prevP?.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
-      });
-    }
+    const mergedPlayers = incomingPlayers.map((p) => ({
+      ...p,
+      photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+    }));
     nextTeamsMap.set(incomingTeam.id, {
       ...prevTeam,
       ...incomingTeam,
       logoUrl: incomingTeam.logoUrl || prevTeam.logoUrl,
-      players: Array.from(playerMap.values()),
+      players: mergedPlayers,
     });
   }
 
@@ -803,15 +792,12 @@ export function applyRtdbPayloadToSuiteState(
   if (liveMatch?.id) {
     const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
     const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
-    const preservedLineup = prevMatch
-      ? mergeMatchLineupIfMissing(safeLiveMatch, prevMatch).match
-      : safeLiveMatch;
     nextMatchesMap.set(safeLiveMatch.id, {
-      ...preservedLineup,
+      ...safeLiveMatch,
       undoStack:
-        Array.isArray(prevMatch?.undoStack) && preservedLineup.undoStack.length === 0
+        Array.isArray(prevMatch?.undoStack) && safeLiveMatch.undoStack.length === 0
           ? prevMatch.undoStack
-          : preservedLineup.undoStack,
+          : safeLiveMatch.undoStack,
     });
   }
 
