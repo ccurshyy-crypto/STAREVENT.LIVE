@@ -372,7 +372,7 @@ export function CricketSuiteApp({
       case 'kabaddi':
         return 'Kabaddi Scoreboard & Control';
       case 'wedding-frame':
-        return 'Haldi & Wedding Bottom Frame';
+        return 'Wedding Bottom Frame';
       case 'tournament':
         return 'Tournament Management';
       case 'tournament-groups':
@@ -497,7 +497,7 @@ export function CricketSuiteApp({
               }`}
               aria-hidden="true"
             />
-            <span className="truncate">HALDI &amp; WEDDING</span>
+            <span className="truncate">WEDDING FRAME</span>
           </span>
           {!hasWeddingFrameAdminAccess(auctionUnlockUserId || auctionUnlockScopeId) &&
             !auctionUnlockLoading &&

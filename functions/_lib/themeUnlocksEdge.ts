@@ -61,7 +61,7 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'royal-hex-pro': 'Royal Hex Pro',
   'star-pulse-pro': 'IPL 25',
   'auction-scoreboard': 'Auction Scoreboard Studio',
-  'wedding-bottom-frame': 'Haldi & Wedding Bottom Frame',
+  'wedding-bottom-frame': 'Wedding Bottom Frame',
 };
 
 export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';

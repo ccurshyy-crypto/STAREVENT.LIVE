@@ -32,12 +32,10 @@ import {
 import {
   createDefaultWeddingFrameState,
   WEDDING_FRAME_FONTS,
-  WEDDING_FRAME_THEMES,
   WEDDING_LANGUAGE_PRESETS,
   type WeddingFrameFontId,
   type WeddingFrameLanguage,
   type WeddingFrameState,
-  type WeddingFrameThemeId,
 } from '../../types/weddingFrame';
 import { ThemeUpiQrModal } from '../cricket/ThemeUpiQrModal';
 import { WeddingBottomFrameBar } from './WeddingBottomFrameBar';
@@ -67,7 +65,7 @@ export function WeddingFrameStudioView({
   );
   const [previewBg, setPreviewBg] = useState<PreviewBackdrop>('stage');
   const [saving, setSaving] = useState(false);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [selectedDays, setSelectedDays] = useState<ThemeUnlockDays>(1);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const previewContainerRef = useRef<HTMLDivElement | null>(null);
@@ -110,28 +108,12 @@ export function WeddingFrameStudioView({
     };
   }, []);
 
-  const applyTheme = (themeId: WeddingFrameThemeId) => {
-    const preset = WEDDING_LANGUAGE_PRESETS[frameState.language];
-    const isHaldi = themeId === 'haldi-marigold';
-    setFrameState((prev) => {
-      const next: WeddingFrameState = {
-        ...prev,
-        themeId,
-        eventTitle: isHaldi ? preset.eventTitleHaldi : preset.eventTitleWedding,
-        eventSubtitle: isHaldi ? preset.eventSubtitleHaldi : preset.eventSubtitleWedding,
-        updatedAt: Date.now(),
-      };
-      if (isUnlocked) void pushWeddingFrameToRtdb(roomId, next);
-      return next;
-    });
-  };
-
   const applyLanguagePreset = (lang: WeddingFrameLanguage) => {
     const preset = WEDDING_LANGUAGE_PRESETS[lang];
-    const isHaldi = frameState.themeId === 'haldi-marigold';
     setFrameState((prev) => {
       const next: WeddingFrameState = {
         ...prev,
+        themeId: 'wedding-royal',
         language: lang,
         fontId: lang === 'en' ? 'plus-jakarta' : prev.fontId === 'plus-jakarta' ? 'noto-sans-dev' : prev.fontId,
         groomPrefix: preset.groomPrefix,
@@ -140,8 +122,8 @@ export function WeddingFrameStudioView({
         bridePrefix: preset.bridePrefix,
         brideName: preset.brideName,
         middleWord: preset.middleWord,
-        eventTitle: isHaldi ? preset.eventTitleHaldi : preset.eventTitleWedding,
-        eventSubtitle: isHaldi ? preset.eventSubtitleHaldi : preset.eventSubtitleWedding,
+        eventTitle: preset.eventTitleWedding,
+        eventSubtitle: preset.eventSubtitleWedding,
         welcomePrefix: preset.welcomePrefix,
         familyName: preset.familyName,
         welcomeSuffix: preset.welcomeSuffix,
@@ -155,21 +137,21 @@ export function WeddingFrameStudioView({
   const handleSaveLive = async () => {
     if (!isUnlocked) {
       setQrModalOpen(true);
-      onToast('Unlock Haldi & Wedding Frame (₹50/Day) to push live to OBS/vMix.');
+      onToast('Unlock Wedding Frame (₹50/Day) to push live to OBS/vMix.');
       return;
     }
     setSaving(true);
     const res = await pushWeddingFrameToRtdb(roomId, frameState);
     setSaving(false);
     if (res.ok) {
-      onToast('Bottom frame updated live on OBS / vMix!');
+      onToast('Wedding frame updated live on OBS / vMix!');
     } else {
       onToast(`Saved locally — sync issue: ${res.error || 'Please try again.'}`);
     }
   };
 
   const handleReset = () => {
-    const fresh = createDefaultWeddingFrameState(uid, frameState.themeId, frameState.language);
+    const fresh = createDefaultWeddingFrameState(uid, 'wedding-royal', frameState.language);
     setFrameState(fresh);
     if (isUnlocked) {
       void pushWeddingFrameToRtdb(roomId, fresh);
@@ -179,24 +161,19 @@ export function WeddingFrameStudioView({
 
   const baseOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://www.starevent.live';
-  const overlayUrls = {
-    transparent: `${baseOrigin}/wedding-overlay?id=${encodeURIComponent(roomId)}`,
-    green: `${baseOrigin}/wedding-overlay?id=${encodeURIComponent(roomId)}&bg=green`,
-    blue: `${baseOrigin}/wedding-overlay?id=${encodeURIComponent(roomId)}&bg=blue`,
-  };
+  const overlayUrl = `${baseOrigin}/wedding-overlay?id=${encodeURIComponent(roomId)}`;
 
-  const copyUrl = async (key: keyof typeof overlayUrls, label: string) => {
+  const copyOverlayUrl = async () => {
     if (!isUnlocked) {
       setQrModalOpen(true);
-      onToast('Unlock Haldi & Wedding Frame (₹50/Day) to copy live overlay links.');
+      onToast('Unlock Wedding Frame (₹50/Day) to copy live OBS/vMix link.');
       return;
     }
-    const url = overlayUrls[key];
     try {
-      await navigator.clipboard.writeText(url);
-      setCopiedKey(key);
-      onToast(`${label} URL copied!`);
-      window.setTimeout(() => setCopiedKey(null), 1800);
+      await navigator.clipboard.writeText(overlayUrl);
+      setCopiedUrl(true);
+      onToast('OBS / vMix overlay link copied!');
+      window.setTimeout(() => setCopiedUrl(false), 1800);
     } catch {
       onToast('Copy failed — select URL manually.');
     }
@@ -219,10 +196,10 @@ export function WeddingFrameStudioView({
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs px-5 py-4 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="font-display font-bold text-lg text-slate-900">
-            Haldi &amp; Wedding Bottom Frame
+            Wedding Bottom Frame
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Only ₹{WEDDING_FRAME_PRICE_PER_DAY_INR}/day · 2 broadcast themes · Full Marathi, Hindi &amp; English font support
+            Only ₹{WEDDING_FRAME_PRICE_PER_DAY_INR}/day · Full Marathi, Hindi &amp; English font support · Single OBS &amp; vMix link
           </p>
         </div>
 
@@ -345,7 +322,7 @@ export function WeddingFrameStudioView({
               Activate Live OBS / vMix Overlay — Only ₹50 per Day
             </h3>
             <p className="text-xs text-slate-600">
-              Test both themes and edit Groom/Bride text freely above. Unlock to copy the live overlay URL and push changes to your broadcast.
+              Edit Groom/Bride &amp; family text freely above. Unlock to copy the live OBS / vMix overlay link and push changes to your broadcast.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -376,56 +353,8 @@ export function WeddingFrameStudioView({
         </div>
       )}
 
-      {/* Theme Selector (2 Themes) + Language & Font Controls */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Two Themes */}
-        <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 space-y-3">
-          <h3 className="font-display font-bold text-sm text-slate-900">
-            Select Bottom Frame Theme (2 Designs)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {WEDDING_FRAME_THEMES.map((theme) => {
-              const active = frameState.themeId === theme.id;
-              return (
-                <button
-                  key={theme.id}
-                  type="button"
-                  onClick={() => applyTheme(theme.id)}
-                  className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                    active
-                      ? 'border-[#9D1337] bg-rose-50/40 ring-1 ring-[#9D1337]/30'
-                      : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display font-bold text-sm text-slate-900">
-                      {theme.name}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-black/10"
-                        style={{ background: theme.swatchPrimary }}
-                      />
-                      <span
-                        className="w-3.5 h-3.5 rounded-full border border-black/10"
-                        style={{ background: theme.swatchSecondary }}
-                      />
-                    </div>
-                  </div>
-                  <p className="text-xs font-semibold text-slate-700 mt-1">
-                    {theme.nativeName}
-                  </p>
-                  <p className="text-[11px] text-slate-500 mt-1 leading-snug">
-                    {theme.shortDesc}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Language Quick Presets + Font Picker */}
-        <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 space-y-3">
+      {/* Language & Font Controls */}
+      <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display font-bold text-sm text-slate-900 flex items-center gap-1.5">
               <Type className="w-4 h-4 text-[#9D1337]" aria-hidden="true" />
@@ -498,7 +427,6 @@ export function WeddingFrameStudioView({
                 </button>
               ))}
             </div>
-          </div>
         </div>
       </div>
 
@@ -550,7 +478,7 @@ export function WeddingFrameStudioView({
             onChange={(v) => updateField('middleWord', v)}
           />
           <Field
-            label="Event Title (शुभमंगल / हळदी)"
+            label="Event Title (शुभमंगल / शुभ विवाह / Wedding)"
             value={frameState.eventTitle}
             onChange={(v) => updateField('eventTitle', v)}
           />
@@ -603,53 +531,39 @@ export function WeddingFrameStudioView({
         </div>
       </div>
 
-      {/* OBS / vMix Overlay Links */}
+      {/* Single OBS / vMix Overlay Link */}
       <div className="rounded-xl bg-white border border-slate-200 shadow-xs p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Radio className="w-4 h-4 text-[#9D1337]" aria-hidden="true" />
             <h3 className="font-display font-bold text-sm text-slate-900">
-              OBS Studio &amp; vMix Browser Source Links
+              OBS Studio &amp; vMix Link
             </h3>
           </div>
           <span className="text-[11px] font-medium text-slate-500">
-            Recommended size: 1920 × 1080
+            Transparent Browser Source · 1920 × 1080
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {(
-            [
-              ['transparent', 'Transparent PNG Mode'],
-              ['green', 'Green Screen (Chroma)'],
-              ['blue', 'Blue Screen (Chroma)'],
-            ] as Array<[keyof typeof overlayUrls, string]>
-          ).map(([key, label]) => (
-            <div
-              key={key}
-              className="rounded-lg border border-slate-200 p-3 flex flex-col gap-2 bg-slate-50/70"
-            >
-              <span className="text-xs font-bold text-slate-800">{label}</span>
-              <input
-                type="text"
-                readOnly
-                value={isUnlocked ? overlayUrls[key] : 'Unlock ₹50/day to reveal live link'}
-                className="w-full px-2.5 py-1.5 rounded border border-slate-200 bg-white text-[11px] font-mono text-slate-600"
-              />
-              <button
-                type="button"
-                onClick={() => void copyUrl(key, label)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-              >
-                {copiedKey === key ? (
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                <span>{copiedKey === key ? 'Copied' : isUnlocked ? 'Copy URL' : 'Unlock to Copy'}</span>
-              </button>
-            </div>
-          ))}
+        <div className="rounded-lg border border-slate-200 p-3 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 bg-slate-50/70">
+          <input
+            type="text"
+            readOnly
+            value={isUnlocked ? overlayUrl : 'Unlock ₹50/day to reveal your live OBS / vMix link'}
+            className="flex-1 px-3 py-2 rounded-md border border-slate-200 bg-white text-xs font-mono text-slate-700"
+          />
+          <button
+            type="button"
+            onClick={() => void copyOverlayUrl()}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {copiedUrl ? (
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{copiedUrl ? 'Copied' : isUnlocked ? 'Copy Link' : 'Unlock to Copy'}</span>
+          </button>
         </div>
       </div>
 
@@ -659,14 +573,14 @@ export function WeddingFrameStudioView({
           open={qrModalOpen}
           userId={unlockUserId}
           themeId={WEDDING_FRAME_THEME_ID}
-          themeName="Haldi & Wedding Bottom Frame"
+          themeName="Wedding Bottom Frame"
           days={selectedDays}
           fixedAmountInr={selectedDays * WEDDING_FRAME_PRICE_PER_DAY_INR}
           currentUnlockEntry={currentUnlockEntry}
           refreshUnlocks={refreshUnlocks}
           onClose={() => setQrModalOpen(false)}
           onUnlocked={() => {
-            onToast('Haldi & Wedding Bottom Frame unlocked! Live overlay links active.');
+            onToast('Wedding Bottom Frame unlocked! Live OBS / vMix link active.');
             void pushWeddingFrameToRtdb(roomId, frameState);
           }}
         />

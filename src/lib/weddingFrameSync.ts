@@ -32,8 +32,7 @@ export function normalizeWeddingFrameState(
   const base = createDefaultWeddingFrameState(fallbackUid);
   if (!raw || typeof raw !== 'object') return base;
   const r = raw as Record<string, unknown>;
-  const themeId: WeddingFrameThemeId =
-    r.themeId === 'haldi-marigold' ? 'haldi-marigold' : 'wedding-royal';
+  const themeId: WeddingFrameThemeId = 'wedding-royal';
   const language: WeddingFrameLanguage =
     r.language === 'hi' || r.language === 'en' || r.language === 'mr' ? r.language : 'mr';
   const validFonts = new Set<string>([
@@ -65,12 +64,8 @@ export function normalizeWeddingFrameState(
     bridePrefix: str(r.bridePrefix, base.bridePrefix, 24),
     brideName: str(r.brideName, base.brideName, 40),
     middleWord: str(r.middleWord, base.middleWord, 18),
-    eventTitle: str(r.eventTitle, themeId === 'haldi-marigold' ? 'हळदी' : base.eventTitle, 36),
-    eventSubtitle: str(
-      r.eventSubtitle,
-      themeId === 'haldi-marigold' ? 'समारंभ' : base.eventSubtitle,
-      36
-    ),
+    eventTitle: str(r.eventTitle, base.eventTitle, 36),
+    eventSubtitle: str(r.eventSubtitle, base.eventSubtitle, 36),
     welcomePrefix: str(r.welcomePrefix, base.welcomePrefix, 52),
     familyName: str(r.familyName, base.familyName, 36),
     welcomeSuffix: str(r.welcomeSuffix, base.welcomeSuffix, 52),

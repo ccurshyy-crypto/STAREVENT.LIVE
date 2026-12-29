@@ -57,10 +57,10 @@ export function WeddingFrameShowcaseSection({
 
   const heading =
     lang === 'mr'
-      ? 'हळदी व लग्न बॉटम फ्रेम'
+      ? 'लग्न बॉटम फ्रेम'
       : lang === 'hi'
-        ? 'हल्दी व शादी बॉटम फ्रेम'
-        : 'Haldi & Wedding Bottom Frame';
+        ? 'शादी बॉटम फ्रेम'
+        : 'Wedding Bottom Frame';
 
   const subheading =
     lang === 'mr'
@@ -165,24 +165,16 @@ export function WeddingFrameShowcaseSection({
           </div>
         </div>
 
-        {/* Two Live Theme Previews */}
+        {/* Live Wedding Theme Preview */}
         <div ref={boxRef} className="space-y-5">
-          {(
-            [
-              {
-                id: 'wedding-royal' as const,
-                title: '01. Wedding Frame — शुभमंगल सोहळा',
-                subtitle: 'Pearl damask · Gold pills · Crimson shadowed names · Maroon welcome banner',
-                backdrop: 'bg-gradient-to-r from-[#2c0916] via-[#4a0f25] to-[#2c0916]',
-              },
-              {
-                id: 'haldi-marigold' as const,
-                title: '02. Haldi Frame — हळदी समारंभ',
-                subtitle: 'Ivory-gold damask · Marigold pills · Vermilion names · Saffron welcome banner',
-                backdrop: 'bg-gradient-to-r from-[#451a03] via-[#78350f] to-[#451a03]',
-              },
-            ]
-          ).map((theme) => (
+          {[
+            {
+              id: 'wedding-royal' as const,
+              title: 'Wedding Frame — शुभमंगल सोहळा',
+              subtitle: 'Pearl damask · Gold pills · Crimson shadowed names · Maroon welcome banner',
+              backdrop: 'bg-gradient-to-r from-[#2c0916] via-[#4a0f25] to-[#2c0916]',
+            },
+          ].map((theme) => (
             <div
               key={theme.id}
               className="rounded-xl overflow-hidden border border-white/15 bg-zinc-950"

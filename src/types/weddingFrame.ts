@@ -1,4 +1,4 @@
-export type WeddingFrameThemeId = 'wedding-royal' | 'haldi-marigold';
+export type WeddingFrameThemeId = 'wedding-royal';
 
 export type WeddingFrameLanguage = 'mr' | 'hi' | 'en';
 
@@ -59,7 +59,7 @@ export const WEDDING_FRAME_FONTS: readonly WeddingFrameFontOption[] = [
     label: 'Noto Serif Devanagari',
     scriptSupport: 'मराठी · हिंदी · English',
     cssFamily: "'Noto Serif Devanagari', Georgia, serif",
-    sample: 'शुभ विवाह · हळदी समारंभ',
+    sample: 'शुभ विवाह · शुभमंगल सोहळा',
     weight: 800,
   },
   {
@@ -67,7 +67,7 @@ export const WEDDING_FRAME_FONTS: readonly WeddingFrameFontOption[] = [
     label: 'Kalam (Handwritten)',
     scriptSupport: 'मराठी · हिंदी · English',
     cssFamily: "'Kalam', 'Noto Sans Devanagari', cursive",
-    sample: 'हळदी समारंभ · Haldi',
+    sample: 'शुभमंगल · Wedding',
     weight: 700,
   },
   {
@@ -127,8 +127,6 @@ export interface WeddingFramePresetCopy {
   middleWord: string;
   eventTitleWedding: string;
   eventSubtitleWedding: string;
-  eventTitleHaldi: string;
-  eventSubtitleHaldi: string;
   welcomePrefix: string;
   familyName: string;
   welcomeSuffix: string;
@@ -144,8 +142,6 @@ export const WEDDING_LANGUAGE_PRESETS: Record<WeddingFrameLanguage, WeddingFrame
     middleWord: 'यांचा',
     eventTitleWedding: 'शुभमंगल',
     eventSubtitleWedding: 'सोहळा',
-    eventTitleHaldi: 'हळदी',
-    eventSubtitleHaldi: 'समारंभ',
     welcomePrefix: 'आलेल्या सर्व पाहुण्यांचे',
     familyName: 'निरगुडा',
     welcomeSuffix: 'परिवारातर्फे सहर्ष स्वागत',
@@ -159,8 +155,6 @@ export const WEDDING_LANGUAGE_PRESETS: Record<WeddingFrameLanguage, WeddingFrame
     middleWord: 'का',
     eventTitleWedding: 'शुभ विवाह',
     eventSubtitleWedding: 'समारोह',
-    eventTitleHaldi: 'हल्दी',
-    eventSubtitleHaldi: 'समारोह',
     welcomePrefix: 'पधारे सभी अतिथियों का',
     familyName: 'निरगुडा',
     welcomeSuffix: 'परिवार की ओर से हार्दिक स्वागत',
@@ -174,8 +168,6 @@ export const WEDDING_LANGUAGE_PRESETS: Record<WeddingFrameLanguage, WeddingFrame
     middleWord: "'s",
     eventTitleWedding: 'Wedding',
     eventSubtitleWedding: 'Ceremony',
-    eventTitleHaldi: 'Haldi',
-    eventSubtitleHaldi: 'Ceremony',
     welcomePrefix: 'Warm Welcome By',
     familyName: 'Nirguda',
     welcomeSuffix: 'Family & Friends',
@@ -202,27 +194,17 @@ export const WEDDING_FRAME_THEMES: readonly WeddingThemeMeta[] = [
     swatchSecondary: '#FFD56B',
     pricePerDayInr: 50,
   },
-  {
-    id: 'haldi-marigold',
-    name: 'Haldi Frame',
-    nativeName: 'हळदी समारंभ',
-    shortDesc: 'Ivory-gold damask · Marigold pills · Vermilion names · Saffron welcome banner',
-    swatchPrimary: '#D97706',
-    swatchSecondary: '#FDE047',
-    pricePerDayInr: 50,
-  },
 ] as const;
 
 export function createDefaultWeddingFrameState(
   uid = 'STAR-WEDDING',
-  themeId: WeddingFrameThemeId = 'wedding-royal',
+  _themeId: WeddingFrameThemeId = 'wedding-royal',
   language: WeddingFrameLanguage = 'mr'
 ): WeddingFrameState {
   const preset = WEDDING_LANGUAGE_PRESETS[language];
-  const isHaldi = themeId === 'haldi-marigold';
   return {
     uid,
-    themeId,
+    themeId: 'wedding-royal',
     fontId: language === 'en' ? 'plus-jakarta' : 'noto-sans-dev',
     language,
     visible: true,
@@ -232,8 +214,8 @@ export function createDefaultWeddingFrameState(
     bridePrefix: preset.bridePrefix,
     brideName: preset.brideName,
     middleWord: preset.middleWord,
-    eventTitle: isHaldi ? preset.eventTitleHaldi : preset.eventTitleWedding,
-    eventSubtitle: isHaldi ? preset.eventSubtitleHaldi : preset.eventSubtitleWedding,
+    eventTitle: preset.eventTitleWedding,
+    eventSubtitle: preset.eventSubtitleWedding,
     welcomePrefix: preset.welcomePrefix,
     familyName: preset.familyName,
     welcomeSuffix: preset.welcomeSuffix,

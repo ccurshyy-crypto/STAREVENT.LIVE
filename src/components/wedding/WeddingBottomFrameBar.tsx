@@ -13,73 +13,41 @@ interface WeddingBottomFrameBarProps {
 /**
  * Canonical 1920 x 118 bottom broadcast lower-third frame matching the attached
  * Marathi Wedding reference layout (`wedding_png_by_crushyy_48fe49b7.png`).
- * Supports two exact themes:
- * - `wedding-royal`: Pearl damask + golden pills + crimson shadowed names + maroon welcome ribbon
- * - `haldi-marigold`: Ivory-gold damask + marigold pills + vermilion names + saffron welcome ribbon
  */
 export function WeddingBottomFrameBar({
   state,
   className = '',
 }: WeddingBottomFrameBarProps) {
-  const isHaldi = state.themeId === 'haldi-marigold';
   const font = useMemo(() => getWeddingFontOption(state.fontId), [state.fontId]);
-  const patternId = isHaldi ? 'haldi-damask-pat' : 'wedding-damask-pat';
+  const patternId = 'wedding-damask-pat';
 
-  const palette = isHaldi
-    ? {
-        baseGradFrom: '#FFFDF2',
-        baseGradMid: '#FFF6D6',
-        baseGradTo: '#FFEDC2',
-        topEdge: '#F59E0B',
-        damaskColor: '#E5B94C',
-        damaskOpacity: 0.24,
-        pillFrom: '#FEF08A',
-        pillVia: '#FACC15',
-        pillTo: '#F59E0B',
-        pillBorder: '#D97706',
-        prefixColor: '#7C2D12',
-        nameColor: '#B91C1C',
-        nameStroke: '#FFFDF5',
-        connectorColor: '#C2410C',
-        middleColor: '#B45309',
-        eventTitleFrom: '#9A3412',
-        eventTitleTo: '#DC2626',
-        eventFlourish: '#D97706',
-        ribbonFrom: '#EA580C',
-        ribbonMid: '#C2410C',
-        ribbonTo: '#9A3412',
-        surnamePillBg: '#B45309',
-        surnamePillBorder: '#FDE68A',
-        ribbonText: '#FFFFFF',
-        surnameText: '#FFFDF0',
-      }
-    : {
-        baseGradFrom: '#FBFBFB',
-        baseGradMid: '#F4F4F5',
-        baseGradTo: '#ECECEF',
-        topEdge: '#E4E4E7',
-        damaskColor: '#A1A1AA',
-        damaskOpacity: 0.2,
-        pillFrom: '#FFE8A3',
-        pillVia: '#FFD466',
-        pillTo: '#FFC242',
-        pillBorder: '#F5C451',
-        prefixColor: '#7D0D29',
-        nameColor: '#DF1657',
-        nameStroke: '#FFFFFF',
-        connectorColor: '#D61F4B',
-        middleColor: '#D61F4B',
-        eventTitleFrom: '#C21349',
-        eventTitleTo: '#8C0B32',
-        eventFlourish: '#BE1248',
-        ribbonFrom: '#9D1337',
-        ribbonMid: '#7D0C2B',
-        ribbonTo: '#620720',
-        surnamePillBg: '#7A0B29',
-        surnamePillBorder: '#9D1337',
-        ribbonText: '#FFFFFF',
-        surnameText: '#FFFFFF',
-      };
+  const palette = {
+    baseGradFrom: '#FBFBFB',
+    baseGradMid: '#F4F4F5',
+    baseGradTo: '#ECECEF',
+    topEdge: '#E4E4E7',
+    damaskColor: '#A1A1AA',
+    damaskOpacity: 0.2,
+    pillFrom: '#FFE8A3',
+    pillVia: '#FFD466',
+    pillTo: '#FFC242',
+    pillBorder: '#F5C451',
+    prefixColor: '#7D0D29',
+    nameColor: '#DF1657',
+    nameStroke: '#FFFFFF',
+    connectorColor: '#D61F4B',
+    middleColor: '#D61F4B',
+    eventTitleFrom: '#C21349',
+    eventTitleTo: '#8C0B32',
+    eventFlourish: '#BE1248',
+    ribbonFrom: '#9D1337',
+    ribbonMid: '#7D0C2B',
+    ribbonTo: '#620720',
+    surnamePillBg: '#7A0B29',
+    surnamePillBorder: '#9D1337',
+    ribbonText: '#FFFFFF',
+    surnameText: '#FFFFFF',
+  };
 
   const outlinedNameStyle = {
     fontFamily: font.cssFamily,
@@ -136,20 +104,6 @@ export function WeddingBottomFrameBar({
           </pattern>
         </defs>
         <rect width="1920" height="116" fill={`url(#${patternId})`} />
-        {isHaldi && (
-          <g opacity="0.85">
-            {/* Subtle marigold top garland dots for Haldi identity */}
-            {Array.from({ length: 48 }).map((_, i) => (
-              <circle
-                key={i}
-                cx={i * 40 + 20}
-                cy={4}
-                r={i % 2 === 0 ? 5 : 3.5}
-                fill={i % 2 === 0 ? '#F59E0B' : '#EA580C'}
-              />
-            ))}
-          </g>
-        )}
       </svg>
 
       {/* Main Content Row matching attached PNG proportions */}
@@ -325,7 +279,7 @@ export function WeddingBottomFrameBar({
               filter: 'drop-shadow(0 2px 3px rgba(0,0,0,0.12))',
             }}
           >
-            {state.eventTitle || (isHaldi ? 'हळदी' : 'शुभमंगल')}
+            {state.eventTitle || 'शुभमंगल'}
           </span>
           {/* Subtitle + Calligraphic Swirl Flourish matching PNG */}
           <div className="relative -mt-[4px] flex items-center justify-center w-full">
@@ -450,8 +404,8 @@ export function WeddingBottomFrameBar({
                   strokeWidth="1.6"
                 />
                 {/* Red/Gold wrist cuffs */}
-                <path d="M13 58 L28 54 L30 62 L15 65 Z" fill={isHaldi ? '#EA580C' : '#BE123C'} />
-                <path d="M51 58 L36 54 L34 62 L49 65 Z" fill={isHaldi ? '#EA580C' : '#BE123C'} />
+                <path d="M13 58 L28 54 L30 62 L15 65 Z" fill="#BE123C" />
+                <path d="M51 58 L36 54 L34 62 L49 65 Z" fill="#BE123C" />
               </svg>
             </div>
           )}
