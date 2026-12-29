@@ -290,12 +290,10 @@ function GoldSlantedTag({
       style={{
         minWidth,
         padding: '8px 34px',
-        background: maroon
-          ? `linear-gradient(135deg, #B91C1C 0%, ${SP_CONSTANTS.wicketMaroon} 60%, #4C0519 100%)`
-          : GOLD_HORIZONTAL_GRADIENT,
-        border: `2px solid ${maroon ? '#FDA4AF' : '#FFF3B0'}`,
+        background: maroon ? SP_CONSTANTS.wicketMaroon : '#E8B92C',
+        border: `2px solid ${maroon ? '#7F1D1D' : '#8A670C'}`,
         clipPath: 'polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)',
-        boxShadow: '0 6px 18px rgba(0,0,0,0.48)',
+        boxShadow: '0 4px 10px rgba(0,0,0,0.4)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -305,10 +303,10 @@ function GoldSlantedTag({
       <span
         style={{
           fontFamily: SP_FONT_DISPLAY,
-          fontWeight: 600,
+          fontWeight: 700,
           fontSize,
           letterSpacing: '0.07em',
-          color: maroon ? '#FFFFFF' : '#050A14',
+          color: maroon ? '#FFFFFF' : '#0A0A0A',
           textTransform: 'uppercase',
           lineHeight: 1,
           whiteSpace: 'nowrap',
@@ -320,24 +318,9 @@ function GoldSlantedTag({
   );
 }
 
-function SpSheenSweepOverlay({ every7s = true }: { every7s?: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={every7s ? 'sep-anim-sheen-7s' : 'sep-anim-sheen'}
-      style={{
-        position: 'absolute',
-        top: -20,
-        bottom: -20,
-        left: 0,
-        width: '18%',
-        background:
-          'linear-gradient(90deg, rgba(255,243,176,0) 0%, rgba(255,243,176,0.22) 50%, rgba(255,243,176,0) 100%)',
-        pointerEvents: 'none',
-        zIndex: 12,
-      }}
-    />
-  );
+function SpSheenSweepOverlay(_props: { every7s?: boolean }) {
+  // Flat matte broadcast finish: chrome sheen sweep disabled per IPL 25 scoreboard design
+  return null;
 }
 
 function resolvePaletteFromTeams(
@@ -429,38 +412,41 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
   ) => {
     const isLeft = side === 'left';
     const base = isLeft ? palette.leftBase : palette.rightBase;
-    const dark = isLeft ? palette.leftDark : palette.rightDark;
+    const isLight = isLeft ? palette.isLightLeft : palette.isLightRight;
     const textCol = isLeft ? palette.leftText : palette.rightText;
+    const subCol = isLight ? '#1E1807' : '#E5D36A';
+    const scoreCol = isLight ? '#0A0A0A' : '#E5D36A';
+    const ovCol = isLight ? '#1E1807' : '#FFFFFF';
     return (
       <div
         className={isLeft ? 'sep-anim-slide-left' : 'sep-anim-slide-right'}
         style={{
           flex: 1,
-          borderRadius: 18,
+          borderRadius: 12,
           overflow: 'hidden',
-          border: `3px solid ${GOLD_BORDER_COLOR}`,
-          background: `linear-gradient(180deg, ${base} 0%, ${dark} 44%, #050A14 100%)`,
-          boxShadow: `0 24px 60px rgba(0,0,0,0.75), 0 0 38px ${hexWithAlpha(base, 0.35)}`,
+          border: `2.5px solid ${base}`,
+          background: '#0A0A0A',
+          boxShadow: '0 16px 38px rgba(0,0,0,0.6)',
           display: 'flex',
           flexDirection: 'column',
         }}
       >
-        {/* Team Header */}
+        {/* Flat Matte Team Header */}
         <div
           style={{
             padding: '22px 30px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: `2px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.7)}`,
-            background: `linear-gradient(90deg, ${hexWithAlpha(dark, 0.9)} 0%, ${hexWithAlpha(base, 0.65)} 100%)`,
+            borderBottom: '3px solid #000000',
+            background: base,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
             <SpTeamLogoBadge
               logoUrl={team?.logoUrl}
               code={team?.shortName || (isLeft ? 'T1' : 'T2')}
-              bg={isLeft ? palette.leftBg : palette.rightBg}
+              bg={isLight ? '#0A0A0A' : 'rgba(0,0,0,0.22)'}
               size={84}
               showTeamLogo={showTeamLogo}
             />
@@ -468,7 +454,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               <div
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 600,
+                  fontWeight: 700,
                   fontSize: 38,
                   lineHeight: 0.95,
                   color: textCol,
@@ -483,10 +469,10 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               <div
                 style={{
                   fontSize: 20,
-                  fontWeight: 600,
-                  color: SP_CONSTANTS.goldLight,
+                  fontWeight: 700,
+                  color: subCol,
                   letterSpacing: '0.08em',
-                  marginTop: 4,
+                  marginTop: 5,
                 }}
               >
                 INNINGS {isLeft ? 1 : 2} · RR {calcRunRate(inn.runs, inn.legalBalls)}
@@ -499,18 +485,17 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
               className="tabular-nums"
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: 64,
                 lineHeight: 0.9,
-                color: SP_CONSTANTS.goldLight,
-                textShadow: '0 4px 12px rgba(0,0,0,0.65)',
+                color: scoreCol,
               }}
             >
               {inn.runs}-{inn.wickets}
             </div>
             <div
               className="tabular-nums"
-              style={{ fontSize: 22, fontWeight: 500, color: '#FFFFFF', marginTop: 4 }}
+              style={{ fontSize: 22, fontWeight: 600, color: ovCol, marginTop: 4 }}
             >
               ({formatOvers(inn.legalBalls)} / {inn.maxOvers} OV)
             </div>
@@ -518,15 +503,15 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
         </div>
 
         {/* Top 3 Batters & Top 3 Bowlers */}
-        <div style={{ padding: '22px 28px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <div style={{ padding: '22px 28px', display: 'flex', flexDirection: 'column', gap: 18, flex: 1 }}>
           <div>
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 600,
+                fontWeight: 700,
                 letterSpacing: '0.14em',
-                color: SP_CONSTANTS.goldMid,
-                borderBottom: `1.5px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.35)}`,
+                color: isLight ? '#E8B92C' : '#E5D36A',
+                borderBottom: `2px solid ${hexWithAlpha(base, 0.7)}`,
                 paddingBottom: 6,
                 marginBottom: 10,
               }}
@@ -546,15 +531,15 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '10px 16px',
-                      borderRadius: 10,
-                      background: 'rgba(255,255,255,0.08)',
-                      border: '1px solid rgba(255,255,255,0.12)',
+                      borderRadius: 6,
+                      background: '#141414',
+                      borderLeft: `4px solid ${base}`,
                     }}
                   >
                     <span
                       style={{
                         fontSize: 27,
-                        fontWeight: 500,
+                        fontWeight: 600,
                         color: '#FFFFFF',
                         textTransform: 'uppercase',
                       }}
@@ -563,7 +548,7 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     </span>
                     <span
                       className="tabular-nums"
-                      style={{ fontSize: 29, fontWeight: 600, color: SP_CONSTANTS.goldLight }}
+                      style={{ fontSize: 29, fontWeight: 700, color: '#E5D36A' }}
                     >
                       {b ? `${b.runs} (${b.balls})` : ''}
                     </span>
@@ -577,10 +562,10 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 600,
+                fontWeight: 700,
                 letterSpacing: '0.14em',
-                color: SP_CONSTANTS.goldMid,
-                borderBottom: `1.5px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.35)}`,
+                color: isLight ? '#E8B92C' : '#E5D36A',
+                borderBottom: `2px solid ${hexWithAlpha(base, 0.7)}`,
                 paddingBottom: 6,
                 marginBottom: 10,
               }}
@@ -600,15 +585,15 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       padding: '10px 16px',
-                      borderRadius: 10,
-                      background: 'rgba(5,10,20,0.62)',
-                      border: `1px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.25)}`,
+                      borderRadius: 6,
+                      background: '#111111',
+                      borderLeft: `4px solid ${isLeft ? palette.rightBase : palette.leftBase}`,
                     }}
                   >
                     <span
                       style={{
                         fontSize: 26,
-                        fontWeight: 500,
+                        fontWeight: 600,
                         color: '#FFFFFF',
                         textTransform: 'uppercase',
                       }}
@@ -617,14 +602,14 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
                     </span>
                     <span
                       className="tabular-nums"
-                      style={{ fontSize: 27, fontWeight: 600, color: '#FFFFFF' }}
+                      style={{ fontSize: 27, fontWeight: 700, color: '#FFFFFF' }}
                     >
                       {bw ? (
                         <>
-                          <span style={{ color: SP_CONSTANTS.goldLight }}>
+                          <span style={{ color: '#E5D36A' }}>
                             {bw.wickets}-{bw.runs}
                           </span>{' '}
-                          <span style={{ fontSize: 21, color: 'rgba(255,255,255,0.75)' }}>
+                          <span style={{ fontSize: 21, color: 'rgba(255,255,255,0.8)' }}>
                             ({bw.overs})
                           </span>
                         </>
@@ -648,31 +633,30 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
         style={{
           width: '100%',
           height: '100%',
-          padding: '54px 86px',
+          padding: '50px 84px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          gap: 24,
-          background:
-            'radial-gradient(circle at 50% 45%, rgba(5,10,20,0.92) 0%, rgba(5,10,20,0.82) 70%, rgba(5,10,20,0.68) 100%)',
+          gap: 22,
+          background: 'rgba(0, 0, 0, 0.88)',
         }}
       >
-        {/* Top Gold Header */}
+        {/* Flat Matte Top IPL 25 Header */}
         <div
           style={{
             width: '100%',
-            padding: '14px 36px',
-            borderRadius: 14,
-            background: GOLD_HORIZONTAL_GRADIENT,
-            border: '2px solid #FFF3B0',
+            padding: '14px 34px',
+            borderRadius: 10,
+            background: palette.stripBg,
+            borderTop: '3px solid #E8B92C',
+            borderBottom: '3px solid #000000',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            boxShadow: '0 10px 32px rgba(0,0,0,0.55)',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, minWidth: 0 }}>
             <img
               src={STAR_EVENT_LIVE_LOGO}
               alt="Star Event Live"
@@ -682,10 +666,13 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
             <span
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: 34,
-                letterSpacing: '0.07em',
-                color: '#050A14',
+                letterSpacing: '0.06em',
+                color: palette.leftText,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
               {tourTitle}
@@ -694,10 +681,11 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 600,
-              fontSize: 30,
-              letterSpacing: '0.09em',
-              color: '#050A14',
+              fontWeight: 700,
+              fontSize: 28,
+              letterSpacing: '0.08em',
+              color: palette.rightText,
+              whiteSpace: 'nowrap',
             }}
           >
             MATCH SUMMARY {match.matchLabel ? `· ${match.matchLabel.toUpperCase()}` : ''}
@@ -705,71 +693,67 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
         </div>
 
         {/* Dual Split Team Panels */}
-        <div style={{ width: '100%', display: 'flex', gap: 32, flex: 1, minHeight: 0 }}>
+        <div style={{ width: '100%', display: 'flex', gap: 28, flex: 1, minHeight: 0 }}>
           {renderPanel('left', team1, inn1, t1Bat, t1Bowl)}
           {renderPanel('right', team2, inn2, t2Bat, t2Bowl)}
         </div>
 
-        {/* Winning Result Strip */}
+        {/* Flat Matte Winning Result Strip */}
         <div
           className="sep-anim-strip-in"
           style={{
             position: 'relative',
             width: '100%',
             padding: '16px 36px',
-            borderRadius: 14,
-            background: palette.cardHeaderBg,
-            border: `2.5px solid ${GOLD_BORDER_COLOR}`,
+            borderRadius: 10,
+            background: '#000000',
+            border: '2px solid #E8B92C',
             overflow: 'hidden',
             textAlign: 'center',
-            boxShadow: '0 12px 34px rgba(0,0,0,0.65)',
           }}
         >
-          <SpSheenSweepOverlay every7s />
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 600,
+              fontWeight: 700,
               fontSize: 40,
               letterSpacing: '0.06em',
-              color: SP_CONSTANTS.goldLight,
-              textShadow: '0 3px 10px rgba(0,0,0,0.6)',
+              color: '#E5D36A',
             }}
           >
             {headline}
           </span>
         </div>
 
-        {/* POTM Footer Bar */}
+        {/* Flat Matte POTM Footer Bar */}
         <div
           style={{
             padding: '10px 44px',
-            borderRadius: 999,
-            background: 'rgba(5,10,20,0.92)',
-            border: `2px solid ${GOLD_BORDER_COLOR}`,
+            borderRadius: 8,
+            background: palette.leftBase,
+            border: '2px solid #E8B92C',
             display: 'flex',
             alignItems: 'center',
             gap: 18,
-            boxShadow: '0 10px 28px rgba(0,0,0,0.6)',
           }}
         >
           <span
             style={{
               fontSize: 21,
-              fontWeight: 600,
+              fontWeight: 700,
               letterSpacing: '0.12em',
-              color: SP_CONSTANTS.goldMid,
+              color: palette.isLightLeft ? '#0A0A0A' : '#E5D36A',
             }}
           >
             PLAYER OF THE MATCH
           </span>
-          <span style={{ color: 'rgba(255,255,255,0.35)' }}>|</span>
+          <span style={{ color: palette.isLightLeft ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.4)' }}>|</span>
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
               fontSize: 28,
-              fontWeight: 600,
-              color: '#FFFFFF',
+              fontWeight: 700,
+              color: palette.leftText,
               textTransform: 'uppercase',
             }}
           >
@@ -778,7 +762,11 @@ export const StarPulseMatchSummaryOverlay = memo(function StarPulseMatchSummaryO
           {(potmBat || potmBowl) && (
             <span
               className="tabular-nums"
-              style={{ fontSize: 24, fontWeight: 500, color: SP_CONSTANTS.goldLight }}
+              style={{
+                fontSize: 24,
+                fontWeight: 700,
+                color: palette.isLightLeft ? '#0A0A0A' : '#E5D36A',
+              }}
             >
               {potmBat && potmBat.runs > 0 ? `${potmBat.runs} (${potmBat.balls})` : ''}
               {potmBat && potmBat.runs > 0 && potmBowl && potmBowl.wickets > 0 ? ' · ' : ''}
@@ -848,17 +836,17 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
         <GoldSlantedTag label="LAST WICKET" maroon minWidth={168} fontSize={20} />
       </div>
 
-      {/* Main Card */}
+      {/* Main Flat Matte IPL 25 Card */}
       <div
         style={{
           position: 'relative',
           width: '100%',
           height: '100%',
-          borderRadius: 12,
+          borderRadius: 10,
           overflow: 'hidden',
-          border: `2.5px solid ${GOLD_BORDER_COLOR}`,
+          border: `2px solid ${GOLD_BORDER_COLOR}`,
           background: palette.stripBg,
-          boxShadow: `0 16px 38px rgba(0,0,0,0.74), 0 0 24px rgba(122,0,38,0.42)`,
+          boxShadow: '0 10px 26px rgba(0,0,0,0.58)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -866,8 +854,6 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
           gap: 18,
         }}
       >
-        <SpSheenSweepOverlay every7s />
-
         {/* Left Logo + Dismissed Batter Info */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 0 }}>
           <SpTeamLogoBadge
@@ -881,7 +867,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: 34,
                 lineHeight: 0.96,
                 color: palette.leftText,
@@ -896,8 +882,8 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontSize: 18,
-                fontWeight: 500,
-                color: palette.isLightLeft ? '#1E293B' : '#FDE68A',
+                fontWeight: 600,
+                color: palette.isLightLeft ? '#1E1807' : '#E5D36A',
                 marginTop: 4,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
@@ -914,54 +900,53 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
                 gap: 15,
                 marginTop: 6,
                 fontSize: 17,
-                fontWeight: 500,
-                color: '#FFFFFF',
+                fontWeight: 600,
+                color: palette.leftText,
               }}
             >
               <span>
-                4s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{fours}</strong>
+                4s: <strong style={{ color: palette.leftAccentText, fontWeight: 700 }}>{fours}</strong>
               </span>
               <span>
-                6s: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{sixes}</strong>
+                6s: <strong style={{ color: palette.leftAccentText, fontWeight: 700 }}>{sixes}</strong>
               </span>
               <span>
-                SR: <strong style={{ color: SP_CONSTANTS.goldLight, fontWeight: 600 }}>{sr}</strong>
+                SR: <strong style={{ color: palette.leftAccentText, fontWeight: 700 }}>{sr}</strong>
               </span>
             </div>
           </div>
         </div>
 
-        {/* Center Gold Runs (Balls) Block */}
+        {/* Center Matte Pure-Black Runs (Balls) Block */}
         <div
           style={{
-            background: 'rgba(5,10,20,0.88)',
+            background: '#000000',
             border: `2px solid ${GOLD_BORDER_COLOR}`,
-            borderRadius: 10,
-            padding: '8px 20px',
+            borderRadius: 8,
+            padding: '8px 22px',
             textAlign: 'center',
             flexShrink: 0,
-            boxShadow: '0 6px 16px rgba(0,0,0,0.5)',
           }}
         >
           <div
-            className="tabular-nums sep-anim-gold-pulse"
+            className="tabular-nums"
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 600,
+              fontWeight: 700,
               fontSize: 48,
               lineHeight: 0.9,
-              color: SP_CONSTANTS.goldLight,
+              color: '#E5D36A',
             }}
           >
             {runs}
-            <span style={{ fontSize: 24, color: '#FFFFFF', marginLeft: 5, fontWeight: 500 }}>({balls})</span>
+            <span style={{ fontSize: 24, color: '#FFFFFF', marginLeft: 5, fontWeight: 600 }}>({balls})</span>
           </div>
           <div
             style={{
               fontSize: 13,
-              fontWeight: 500,
+              fontWeight: 600,
               letterSpacing: '0.08em',
-              color: '#FDA4AF',
+              color: 'rgba(255,255,255,0.88)',
               marginTop: 4,
             }}
           >
@@ -974,16 +959,16 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
           <div
             style={{
               textAlign: 'right',
-              minWidth: 148,
+              minWidth: 160,
               flexShrink: 0,
             }}
           >
             <div
               style={{
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 700,
                 letterSpacing: '0.1em',
-                color: SP_CONSTANTS.goldLight,
+                color: palette.isLightRight ? '#1E1807' : '#E5D36A',
               }}
             >
               WICKET TAKER
@@ -991,8 +976,8 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             <div
               style={{
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
-                fontSize: 22,
+                fontWeight: 700,
+                fontSize: 24,
                 color: palette.rightText,
                 textTransform: 'uppercase',
                 marginTop: 2,
@@ -1003,7 +988,7 @@ export const StarPulseLastWicketCard = memo(function StarPulseLastWicketCard({
             {bowlerFigs && (
               <div
                 className="tabular-nums"
-                style={{ fontSize: 19, fontWeight: 600, color: '#FFFFFF' }}
+                style={{ fontSize: 20, fontWeight: 700, color: palette.rightText }}
               >
                 {bowlerFigs}
               </div>
@@ -1061,16 +1046,16 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
         <GoldSlantedTag label="LAST BOWLER" minWidth={168} fontSize={20} />
       </div>
 
-      {/* Main Card with Hexagonal Side Frames */}
+      {/* Main Flat Matte IPL 25 Card */}
       <div
         style={{
           position: 'relative',
           width: '100%',
           height: '100%',
-          borderRadius: 13,
-          border: `2.5px solid ${GOLD_BORDER_COLOR}`,
+          borderRadius: 10,
+          border: `2px solid ${GOLD_BORDER_COLOR}`,
           background: palette.stripBg,
-          boxShadow: '0 16px 40px rgba(0,0,0,0.74)',
+          boxShadow: '0 10px 26px rgba(0,0,0,0.58)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -1079,8 +1064,6 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
           overflow: 'hidden',
         }}
       >
-        <SpSheenSweepOverlay every7s />
-
         {/* Left Hex Team Frame */}
         <SpTeamLogoBadge
           logoUrl={bowlTeam?.logoUrl}
@@ -1098,10 +1081,10 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               <div
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
-                  fontWeight: 600,
+                  fontWeight: 700,
                   fontSize: 34,
                   lineHeight: 0.94,
-                  color: '#FFFFFF',
+                  color: palette.leftText,
                   textTransform: 'uppercase',
                   whiteSpace: 'nowrap',
                   overflow: 'hidden',
@@ -1113,8 +1096,8 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
               <div
                 style={{
                   fontSize: 15,
-                  fontWeight: 500,
-                  color: SP_CONSTANTS.goldLight,
+                  fontWeight: 600,
+                  color: palette.isLightLeft ? '#1E1807' : '#E5D36A',
                   letterSpacing: '0.07em',
                   marginTop: 3,
                   textTransform: 'uppercase',
@@ -1127,15 +1110,15 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
             <div
               className="tabular-nums"
               style={{
-                background: 'rgba(5,10,20,0.88)',
+                background: '#000000',
                 border: `2px solid ${GOLD_BORDER_COLOR}`,
-                borderRadius: 10,
+                borderRadius: 8,
                 padding: '4px 18px',
                 fontFamily: SP_FONT_DISPLAY,
-                fontWeight: 600,
+                fontWeight: 700,
                 fontSize: 40,
                 lineHeight: 0.94,
-                color: SP_CONSTANTS.goldLight,
+                color: '#E5D36A',
               }}
             >
               {wickets}-{runs}
@@ -1157,10 +1140,10 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                 display: 'grid',
                 gridTemplateColumns: 'repeat(4, auto)',
                 gap: '3px 16px',
-                background: 'rgba(5,10,20,0.68)',
+                background: '#000000',
                 padding: '7px 14px',
-                borderRadius: 8,
-                border: `1px solid ${hexWithAlpha(GOLD_BORDER_COLOR, 0.4)}`,
+                borderRadius: 6,
+                border: '1.5px solid #E8B92C',
               }}
             >
               {[
@@ -1170,17 +1153,17 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                 { l: 'DOTS', v: dots },
               ].map((s) => (
                 <div key={s.l} style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: 12, fontWeight: 500, color: SP_CONSTANTS.goldMid }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#E8B92C' }}>
                     {s.l}
                   </div>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: '#FFFFFF', lineHeight: 1 }}>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#FFFFFF', lineHeight: 1 }}>
                     {s.v}
                   </div>
                 </div>
               ))}
             </div>
 
-            {/* Sequential Over Ball Boxes */}
+            {/* Sequential Over Ball Boxes (Flat Matte) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {displayBalls.map((ball, idx) => {
                 const box = getBroadcastBallVisual(ball, palette.leftBase);
@@ -1192,17 +1175,16 @@ export const StarPulseLastBowlerCard = memo(function StarPulseLastBowlerCard({
                       animationDelay: `${idx * 65}ms`,
                       width: 36,
                       height: 36,
-                      borderRadius: 6,
+                      borderRadius: 5,
                       background: box.bg,
-                      border: `1.8px solid ${box.border}`,
+                      border: `1.5px solid ${box.border}`,
                       color: box.color,
                       fontFamily: SP_FONT_CONDENSED,
-                      fontWeight: 600,
+                      fontWeight: 700,
                       fontSize: ball.label.length > 2 ? 12 : 20,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: box.glow || '0 3px 8px rgba(0,0,0,0.4)',
                     }}
                   >
                     {box.isDot ? (
@@ -1419,30 +1401,38 @@ function getNeedStripLuminance(hex: string): number {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
-function resolveIpl25NeedStripColors(_leftTeamColor?: string, _rightTeamColor?: string) {
-  // Exact broadcast styling from reference video:
-  // Deep obsidian black bar -> crisp white divider -> vibrant glowing magenta/purple TO WIN NEED edge -> deep black behind RUNS & BALLS
+function resolveIpl25NeedStripColors(leftTeamColor?: string, rightTeamColor?: string) {
+  // Exact flat matte IPL 25 scoreboard palette: Royal Blue (#1665DA) -> Pure Black (#000000) -> Golden Yellow (#E8B92C)
+  // Automatically adapts when live Team A / Team B custom colors are set — zero chrome shine or magenta glow
+  const hasLeft = isNeedStripHex(leftTeamColor);
+  const hasRight = isNeedStripHex(rightTeamColor);
+  const leftMain = hasLeft ? leftTeamColor.trim() : '#1665DA';
+  const rightMain = hasRight ? rightTeamColor.trim() : '#E8B92C';
+  const isLeftLight = getNeedStripLuminance(leftMain) > 0.45;
+  const isRightLight = getNeedStripLuminance(rightMain) > 0.45;
+
+  const leftMidFade = hasLeft ? shadeHex(leftMain, -0.28) : '#1257B6';
+  const leftDarkEdge = hasLeft ? shadeHex(leftMain, -0.82) : '#01101E';
+  const rightMidFade1 = hasRight ? shadeHex(rightMain, -0.58) : '#5B450E';
+  const rightMidFade2 = hasRight ? shadeHex(rightMain, -0.3) : '#A27D1D';
+  const rightMidFade3 = hasRight ? shadeHex(rightMain, -0.14) : '#C8A631';
+
   return {
-    leftMain: '#060608',
-    rightMain: '#08050A',
-    isLeftLight: false,
-    isRightLight: false,
-    scoreColor: '#FDE047',
-    leftPrimaryText: '#FFFFFF',
-    leftSecondaryText: 'rgba(255, 255, 255, 0.92)',
-    leftDivider: 'rgba(255, 255, 255, 0.9)',
-    rightPrimaryText: '#FFFFFF',
-    rightDividerGlow: 'rgba(217, 70, 239, 0.9)',
-    barGradient:
-      'linear-gradient(90deg, #060608 0%, #050507 52%, #08040B 60%, #17041F 64.5%, #22042B 67.5%, #7E009E 69.8%, #C026D3 70.6%, #6B0084 72.2%, #1D0425 75.5%, #07050A 80%, #060508 100%)',
-    winnerBarGradient:
-      'linear-gradient(90deg, #060608 0%, #050507 52%, #09040C 60%, #1A0422 65%, #7E009E 69.6%, #C026D3 70.6%, #5B0070 73%, #14031B 79%, #060508 100%)',
-    topBevelGradient:
-      'linear-gradient(90deg, #3A3218 0%, #1F1F24 45%, #3B1248 68%, #A21CAF 70.5%, #2B0B36 78%, #16141A 100%)',
-    topInnerHighlight:
-      'linear-gradient(90deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.08) 55%, rgba(232,121,249,0.55) 70.5%, rgba(255,255,255,0.12) 84%, rgba(255,255,255,0.08) 100%)',
-    botBevelGradient:
-      'linear-gradient(90deg, #4A411B 0%, #26231B 50%, #3E0F4B 69%, #9333EA 70.6%, #24192C 78%, #161A10 100%)',
+    leftMain,
+    rightMain,
+    isLeftLight,
+    isRightLight,
+    scoreColor: !hasLeft ? '#CFC967' : isLeftLight ? '#0D1B4C' : '#E5D36A',
+    leftPrimaryText: isLeftLight ? '#0A0A0A' : '#FFFFFF',
+    leftSecondaryText: isLeftLight ? '#1F2937' : 'rgba(255, 255, 255, 0.9)',
+    leftDivider: isLeftLight ? 'rgba(15, 23, 42, 0.45)' : 'rgba(255, 255, 255, 0.55)',
+    rightPrimaryText: isRightLight ? '#0A0A0A' : '#FFFFFF',
+    rightDividerGlow: isRightLight ? 'rgba(42, 30, 4, 0.55)' : 'rgba(255, 255, 255, 0.55)',
+    barGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 51%, ${leftMidFade} 52.8%, ${leftDarkEdge} 54.6%, #000000 55.6%, #000000 66%, ${rightMidFade1} 68%, ${rightMidFade2} 69.5%, ${rightMidFade3} 71%, ${rightMain} 72.5%, ${rightMain} 100%)`,
+    winnerBarGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 50%, ${leftMidFade} 52%, #000000 56%, #000000 84%, ${rightMidFade1} 88%, ${rightMain} 91%, ${rightMain} 100%)`,
+    topBevelGradient: `linear-gradient(90deg, ${hasLeft ? shadeHex(leftMain, -0.45) : '#0C3C80'} 0%, ${hasLeft ? shadeHex(leftMain, -0.45) : '#0C3C80'} 55%, #000000 58%, ${hasRight ? shadeHex(rightMain, -0.46) : '#85742B'} 68%, ${hasRight ? shadeHex(rightMain, -0.46) : '#85742B'} 100%)`,
+    topInnerHighlight: 'transparent',
+    botBevelGradient: `linear-gradient(90deg, ${hasLeft ? shadeHex(leftMain, -0.62) : '#001D52'} 0%, ${hasLeft ? shadeHex(leftMain, -0.62) : '#001D52'} 55%, #000000 58%, ${hasRight ? shadeHex(rightMain, -0.86) : '#100B00'} 68%, ${hasRight ? shadeHex(rightMain, -0.86) : '#100B00'} 100%)`,
   };
 }
 
@@ -1496,22 +1486,32 @@ function Ipl25NeedDottedHalo({ isLightBg = false }: { isLightBg?: boolean }) {
 function Ipl25CricketBatIcon() {
   return (
     <svg
-      width={22}
-      height={26}
-      viewBox="0 0 24 28"
+      width={28}
+      height={32}
+      viewBox="0 0 28 32"
       style={{ display: 'block', flexShrink: 0 }}
       aria-hidden="true"
     >
-      {/* Bat blade angled right-down to left-up like broadcast image */}
-      <g transform="rotate(30 12 14)">
-        <rect x="9.5" y="1.5" width="4.4" height="8" rx="1.6" fill="#C97366" stroke="#2D1B18" strokeWidth="0.9" />
-        <path
-          d="M7.8 9.2h7.8c0.8 0 1.4 0.6 1.4 1.4v12.8c0 1.1-0.9 2-2 2H8.4c-1.1 0-2-0.9-2-2V10.6c0-0.8 0.6-1.4 1.4-1.4z"
-          fill="#EBB29B"
-          stroke="#2D1B18"
-          strokeWidth="1"
+      <g transform="rotate(26 14 16)">
+        <rect
+          x="11.2"
+          y="1.5"
+          width="5.2"
+          height="9.4"
+          rx="1.8"
+          fill="#DC2626"
+          stroke="#111827"
+          strokeWidth="1.15"
         />
-        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#B67B67" strokeWidth="0.9" />
+        <rect x="11.8" y="3.8" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
+        <rect x="11.8" y="6.6" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
+        <path
+          d="M8.8 10.6h10c1 0 1.7 0.7 1.7 1.7v14.8c0 1.4-1.1 2.5-2.5 2.5H9.6c-1.4 0-2.5-1.1-2.5-2.5V12.3c0-1 0.7-1.7 1.7-1.7z"
+          fill="#F5D39E"
+          stroke="#111827"
+          strokeWidth="1.25"
+        />
+        <line x1="13.8" y1="11.2" x2="13.8" y2="28.2" stroke="#B48349" strokeWidth="1.2" />
       </g>
     </svg>
   );
@@ -1731,7 +1731,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           ...textResetStyle,
         }}
       >
-        {/* Glossy Top & Bottom Bevel Edges matching scoreboard */}
+        {/* Flat Matte Top & Bottom Edges matching IPL 25 scoreboard (zero chrome sheen) */}
         <div
           aria-hidden="true"
           style={{
@@ -1749,36 +1749,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           aria-hidden="true"
           style={{
             position: 'absolute',
-            top: 2,
-            left: 0,
-            right: 0,
-            height: 2,
-            background: needColors.topInnerHighlight,
-            opacity: 0.45,
-            zIndex: 6,
-            pointerEvents: 'none',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
             bottom: 0,
             left: 0,
             right: 0,
             height: 3,
             background: needColors.botBevelGradient,
             zIndex: 6,
-            pointerEvents: 'none',
-          }}
-        />
-        {/* Subtle bottom edge vignette */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(180deg, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0.16) 100%)',
             pointerEvents: 'none',
           }}
         />
@@ -2226,21 +2202,18 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
           </div>
         </div>
 
-        {/* Crisp Glowing Pure White + Magenta Vertical Divider #3 */}
+        {/* Clean Matte Vertical Divider #3 */}
         <div
-          className="ipl25-anim-need-magenta-pulse"
           style={{
-            width: 3,
+            width: 2,
             height: 82,
-            background: '#FFFFFF',
-            boxShadow:
-              '0 0 12px rgba(217, 70, 239, 0.95), 0 0 28px rgba(168, 0, 200, 0.72), 0 0 42px rgba(147, 51, 234, 0.45)',
+            background: needColors.rightDividerGlow,
             flexShrink: 0,
             zIndex: 4,
           }}
         />
 
-        {/* ===== 5. RIGHT MAGENTA-EDGE DARK-PLUM PANEL: TO WIN NEED OR WINNER TAKEOVER ===== */}
+        {/* ===== 5. RIGHT MATTE IPL 25 PANEL: TO WIN NEED OR WINNER TAKEOVER ===== */}
         <div
           style={{
             position: 'relative',
@@ -2249,40 +2222,12 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             display: 'flex',
             alignItems: 'center',
             justifyContent: isWon ? 'center' : 'space-between',
-            paddingLeft: 30,
+            paddingLeft: 32,
             paddingRight: 48,
             zIndex: 2,
             overflow: 'hidden',
           }}
         >
-          {/* Ambient Magenta Glow Wash + Animated Diagonal Light Shimmer */}
-          <div
-            aria-hidden="true"
-            className="ipl25-anim-need-magenta-pulse"
-            style={{
-              position: 'absolute',
-              inset: 0,
-              background:
-                'linear-gradient(90deg, rgba(192, 38, 211, 0.58) 0%, rgba(134, 25, 143, 0.42) 18%, rgba(46, 16, 62, 0.24) 44%, rgba(6, 5, 8, 0) 76%)',
-              pointerEvents: 'none',
-              zIndex: 0,
-            }}
-          />
-          <div
-            aria-hidden="true"
-            className="ipl25-anim-need-shimmer"
-            style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: 0,
-              width: 190,
-              background:
-                'linear-gradient(90deg, rgba(232, 121, 249, 0) 0%, rgba(232, 121, 249, 0.28) 50%, rgba(232, 121, 249, 0) 100%)',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          />
 
           {isWon ? (
             <div
@@ -3040,7 +2985,8 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
           width: '100%',
           height: '100%',
           background: palette.stripBg,
-          borderTop: `3px solid ${GOLD_BORDER_COLOR}`,
+          borderTop: `2px solid ${GOLD_BORDER_COLOR}`,
+          borderBottom: '3px solid #000000',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -3049,8 +2995,6 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
           overflow: 'hidden',
         }}
       >
-        <SpSheenSweepOverlay every7s />
-
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
           <img
             src={STAR_EVENT_LIVE_LOGO}
@@ -3074,7 +3018,7 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
           <span
             style={{
               fontFamily: SP_FONT_DISPLAY,
-              fontWeight: 600,
+              fontWeight: 700,
               fontSize: 44,
               color: '#FFFFFF',
               textTransform: 'uppercase',
@@ -3089,8 +3033,8 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
             <span
               style={{
                 fontSize: 25,
-                fontWeight: 600,
-                color: SP_CONSTANTS.goldLight,
+                fontWeight: 700,
+                color: '#E5D36A',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -3104,12 +3048,13 @@ export const StarPulseTournamentBanner = memo(function StarPulseTournamentBanner
 
         <div
           style={{
-            background: GOLD_GRADIENT,
-            color: '#050A14',
+            background: '#000000',
+            border: '2px solid #E8B92C',
+            color: '#E5D36A',
             padding: '8px 26px',
             clipPath: 'polygon(12px 0%, 100% 0%, 100% 100%, 0% 100%)',
             fontFamily: SP_FONT_DISPLAY,
-            fontWeight: 600,
+            fontWeight: 700,
             fontSize: 24,
             letterSpacing: '0.08em',
             whiteSpace: 'nowrap',

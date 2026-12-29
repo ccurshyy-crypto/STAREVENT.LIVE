@@ -321,30 +321,32 @@ function Ipl25DottedHalo({ tone }: { tone: 'yellow' | 'blue' }) {
 function Ipl25FirstInnBatIcon() {
   return (
     <svg
-      width={22}
-      height={26}
-      viewBox="0 0 24 28"
+      width={30}
+      height={34}
+      viewBox="0 0 28 32"
       style={{ display: 'block', flexShrink: 0 }}
       aria-hidden="true"
     >
-      <g transform="rotate(24 12 14)">
+      <g transform="rotate(26 14 16)">
         <rect
-          x="9.5"
+          x="11.2"
           y="1.5"
-          width="4.4"
-          height="8"
-          rx="1.6"
-          fill="#D95050"
-          stroke="#4A2018"
-          strokeWidth="0.7"
+          width="5.2"
+          height="9.4"
+          rx="1.8"
+          fill="#DC2626"
+          stroke="#111827"
+          strokeWidth="1.15"
         />
+        <rect x="11.8" y="3.8" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
+        <rect x="11.8" y="6.6" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
         <path
-          d="M7.8 9.2h7.8c0.8 0 1.4 0.6 1.4 1.4v12.8c0 1.1-0.9 2-2 2H8.4c-1.1 0-2-0.9-2-2V10.6c0-0.8 0.6-1.4 1.4-1.4z"
-          fill="#E5C089"
-          stroke="#593B17"
-          strokeWidth="0.95"
+          d="M8.8 10.6h10c1 0 1.7 0.7 1.7 1.7v14.8c0 1.4-1.1 2.5-2.5 2.5H9.6c-1.4 0-2.5-1.1-2.5-2.5V12.3c0-1 0.7-1.7 1.7-1.7z"
+          fill="#F5D39E"
+          stroke="#111827"
+          strokeWidth="1.25"
         />
-        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#AA7D47" strokeWidth="1" />
+        <line x1="13.8" y1="11.2" x2="13.8" y2="28.2" stroke="#B48349" strokeWidth="1.2" />
       </g>
     </svg>
   );
@@ -1115,7 +1117,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       transition: 'opacity 220ms ease',
                     }}
                   >
-                    <div style={{ width: 30, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+                    <div style={{ width: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                       {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
                     </div>
                     <span
@@ -1868,22 +1870,18 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       flex: 1,
                     }}
                   >
-                    <span
+                    <div
                       aria-hidden="true"
                       style={{
-                        width: 14,
-                        display: 'inline-flex',
+                        width: 34,
+                        display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        fontSize: 20,
-                        lineHeight: 1,
-                        color: bat.active && !bat.dimmed ? colors.leftPrimaryText : 'transparent',
                         flexShrink: 0,
-                        transform: 'translateY(-1px)',
                       }}
                     >
-                      ▸
-                    </span>
+                      {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
+                    </div>
                     <span
                       style={{
                         fontFamily: SP_FONT_DISPLAY,
