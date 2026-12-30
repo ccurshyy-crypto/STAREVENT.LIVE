@@ -59,7 +59,6 @@ import {
   WEDDING_FRAME_THEME_ID,
 } from '../../lib/themeQrUnlock';
 import { TvOverlayControllerView } from './TvOverlayControllerView';
-import { MatchSummaryStudioView } from './MatchSummaryStudioView';
 import { KabaddiControlDashboard } from '../kabaddi/KabaddiControlDashboard';
 import { WeddingFrameStudioView } from '../wedding/WeddingFrameStudioView';
 import { FirebaseErrorBoundary } from '../FirebaseErrorBoundary';
@@ -132,7 +131,6 @@ export function CricketSuiteApp({
       'tournament-auction',
       'team',
       'match',
-      'match-summary',
       'scoring',
       'overlay',
       'point-table',
@@ -147,7 +145,6 @@ export function CricketSuiteApp({
   );
 
   const routeStorageKey = `starevent_active_route_v1:${uid}`;
-  const summaryMatchStorageKey = `starevent_summary_match_v1:${uid}`;
 
   const [activeRoute, setActiveRoute] = useState<SidebarRoute>(() => {
     if (typeof window === 'undefined') return 'home';
@@ -162,15 +159,6 @@ export function CricketSuiteApp({
     return 'home';
   });
 
-  const [activeSummaryMatchId, setActiveSummaryMatchId] = useState<string | undefined>(() => {
-    if (typeof window === 'undefined') return undefined;
-    try {
-      return window.localStorage.getItem(`starevent_summary_match_v1:${uid}`) || undefined;
-    } catch {
-      return undefined;
-    }
-  });
-
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
@@ -179,28 +167,6 @@ export function CricketSuiteApp({
       // ignore storage write error
     }
   }, [routeStorageKey, activeRoute]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      if (activeSummaryMatchId) {
-        window.localStorage.setItem(summaryMatchStorageKey, activeSummaryMatchId);
-      } else {
-        window.localStorage.removeItem(summaryMatchStorageKey);
-      }
-    } catch {
-      // ignore storage write error
-    }
-  }, [summaryMatchStorageKey, activeSummaryMatchId]);
-
-  useEffect(() => {
-    if (!activeSummaryMatchId) return;
-    if (loadStatus !== 'ready') return;
-    const stillExists = state.matches.some((m) => m.id === activeSummaryMatchId);
-    if (!stillExists) {
-      setActiveSummaryMatchId(undefined);
-    }
-  }, [activeSummaryMatchId, loadStatus, state.matches]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
@@ -332,12 +298,6 @@ export function CricketSuiteApp({
     setDrawerOpen(false);
   }, []);
 
-  const handleOpenMatchSummary = useCallback((matchId?: string) => {
-    setActiveSummaryMatchId(matchId);
-    setActiveRoute('match-summary');
-    setDrawerOpen(false);
-  }, []);
-
   const handleOpenScoring = useCallback(
     (matchId: string) => {
       const targetMatch = state.matches.find((m) => m.id === matchId);
@@ -346,9 +306,6 @@ export function CricketSuiteApp({
         return;
       }
       if (targetMatch && isMatchEffectivelyCompleted(targetMatch)) {
-        setActiveSummaryMatchId(matchId);
-        setActiveRoute('match-summary');
-        setDrawerOpen(false);
         showToast('Match completed — locked in view-only mode.');
         return;
       }
@@ -387,8 +344,6 @@ export function CricketSuiteApp({
         return activeTournament
           ? `Match / ${toSafeText(activeTournament.name, 'Tournament')}`
           : 'Match Management';
-      case 'match-summary':
-        return 'Match Summary';
       case 'scoring':
         return 'Scoring Dashboard';
       case 'overlay':
@@ -1078,19 +1033,8 @@ export function CricketSuiteApp({
                     state={state}
                     updateState={updateState}
                     onOpenScoring={handleOpenScoring}
-                    onOpenSummary={handleOpenMatchSummary}
                     onToast={showToast}
                     onFlushCloudSave={flushCloudSave}
-                  />
-                )}
-
-                {activeRoute === 'match-summary' && (
-                  <MatchSummaryStudioView
-                    state={state}
-                    initialMatchId={activeSummaryMatchId}
-                    updateState={updateState}
-                    onNavigateToMatches={() => navigateTo('match')}
-                    onToast={showToast}
                   />
                 )}
 
@@ -1103,7 +1047,6 @@ export function CricketSuiteApp({
                     onGoToGroups={() => navigateTo('tournament-groups')}
                     onOpenOverlayController={() => navigateTo('overlay')}
                     onNavigateToMatches={() => navigateTo('match')}
-                    onOpenMatchSummary={handleOpenMatchSummary}
                     onRequestLogout={handleRequestLogout}
                     onToast={showToast}
                     firestoreStatus={firestoreStatus}

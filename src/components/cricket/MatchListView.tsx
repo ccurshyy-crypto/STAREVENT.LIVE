@@ -1269,7 +1269,7 @@ export function MatchListView({
                       isBlocked
                         ? lockMsg
                         : isCompleted
-                          ? 'View completed match summary (read-only)'
+                          ? 'Match completed — locked (view-only)'
                           : 'Open Scoring Dashboard'
                     }
                     className={`w-full py-2.5 px-3 text-center font-display font-bold text-xs sm:text-[13px] text-white flex items-center justify-center gap-1.5 transition-colors ${
