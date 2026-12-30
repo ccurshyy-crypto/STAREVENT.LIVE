@@ -42,6 +42,11 @@ export interface Wc16x9ScoreboardBarProps {
     title: string;
     items: Array<{ label: string; value: string | number }>;
   };
+  activeEvent?: {
+    id: number;
+    type: string;
+    caption?: string;
+  } | null;
   compact?: boolean;
 }
 
@@ -139,6 +144,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   showSubStrip = false,
   bannerMessage,
   topHoodStats,
+  activeEvent,
   compact = false,
 }: Wc16x9ScoreboardBarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -170,6 +176,22 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
     (hasTopHood ? TOP_HOOD_HEIGHT : 0) +
     (hasSubStrip ? SUB_STRIP_HEIGHT + 4 : 0);
 
+  const rawEventType = (activeEvent?.type || '').trim().toUpperCase();
+  const hasActiveEvent = Boolean(activeEvent && rawEventType && rawEventType !== 'NONE');
+  const eventLabel = rawEventType.replace(/_/g, ' ');
+  const eventColor =
+    rawEventType.includes('WICKET') || rawEventType === 'OUT'
+      ? '#FF3B5C'
+      : rawEventType.includes('SIX') || rawEventType === '6'
+        ? '#22E3FF'
+        : '#FFE600';
+  const eventGlow =
+    rawEventType.includes('WICKET') || rawEventType === 'OUT'
+      ? '0 0 28px rgba(255, 59, 92, 0.72), 0 4px 14px rgba(0, 0, 0, 0.5)'
+      : rawEventType.includes('SIX') || rawEventType === '6'
+        ? '0 0 28px rgba(34, 227, 255, 0.72), 0 4px 14px rgba(0, 0, 0, 0.5)'
+        : '0 0 28px rgba(255, 230, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.5)';
+
   return (
     <div
       ref={hostRef}
@@ -180,6 +202,27 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
       }}
     >
+      <style>{`
+        @keyframes wcScoreBarRise {
+          0% { opacity: 0; transform: translateY(18px); }
+          100% { opacity: 1; transform: translateY(0px); }
+        }
+        @keyframes wcEventBgReveal {
+          0% { opacity: 0; clip-path: inset(0 0 0 100%); }
+          100% { opacity: 1; clip-path: inset(0 0 0 0%); }
+        }
+        @keyframes wcEventShimmerSweep {
+          0% { transform: translateX(120%) skewX(-24deg); opacity: 0; }
+          25% { opacity: 1; }
+          75% { opacity: 1; }
+          100% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+        }
+        @keyframes wcEventTextPop {
+          0% { opacity: 0; transform: scale(0.72); letter-spacing: 0.28em; }
+          55% { opacity: 1; transform: scale(1.06); letter-spacing: 0.08em; }
+          100% { opacity: 1; transform: scale(1); letter-spacing: 0.06em; }
+        }
+      `}</style>
       <div
         style={{
           width: BASE_WIDTH,
@@ -278,8 +321,87 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             alignItems: 'stretch',
             boxShadow: '0 10px 28px rgba(4, 6, 36, 0.55)',
             background: '#08084A',
+            position: 'relative',
+            animation: compact ? undefined : 'wcScoreBarRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both',
           }}
         >
+          {/* Inline Event Sweep Overlay (FOUR / SIX / WICKET / etc.) between pinned lavender end caps */}
+          {hasActiveEvent && activeEvent && (
+            <div
+              key={activeEvent.id}
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: 78,
+                right: 78,
+                zIndex: 20,
+                overflow: 'hidden',
+                background:
+                  'linear-gradient(90deg, #16056E 0%, #2C00A8 34%, #3D00B8 52%, #24008C 72%, #0B0554 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                animation: 'wcEventBgReveal 400ms cubic-bezier(0.22, 1, 0.36, 1) both',
+              }}
+            >
+              {/* Soft Neon Glow Wave Under Text */}
+              <svg
+                width="1692"
+                height="68"
+                viewBox="0 0 1692 68"
+                preserveAspectRatio="none"
+                style={{ position: 'absolute', inset: 0, opacity: 0.72, pointerEvents: 'none' }}
+                aria-hidden="true"
+              >
+                <path
+                  d="M0 54 Q420 12 860 44 T1692 24"
+                  fill="none"
+                  stroke="#38BDF8"
+                  strokeWidth="3.5"
+                />
+                <path
+                  d="M0 64 Q480 24 940 58 T1692 34"
+                  fill="none"
+                  stroke="#E879F9"
+                  strokeWidth="3"
+                />
+              </svg>
+
+              {/* Moving Cyan/Magenta Shimmer Sweep */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: -12,
+                  bottom: -12,
+                  left: 0,
+                  width: 360,
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(56,189,248,0.42) 32%, rgba(232,121,249,0.72) 52%, rgba(255,255,255,0.45) 62%, transparent 100%)',
+                  pointerEvents: 'none',
+                  animation: 'wcEventShimmerSweep 950ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                }}
+              />
+
+              {/* Centered Bold Event Text (e.g., FOUR, SIX, WICKET) */}
+              <span
+                style={{
+                  position: 'relative',
+                  zIndex: 2,
+                  fontSize: eventLabel.length > 10 ? 34 : 46,
+                  fontWeight: 900,
+                  color: eventColor,
+                  textShadow: eventGlow,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  whiteSpace: 'nowrap',
+                  animation: 'wcEventTextPop 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both',
+                }}
+              >
+                {eventLabel}
+              </span>
+            </div>
+          )}
           {/* 1. Far Left Lavender End Cap with Rectangular Logo / Badge */}
           <div
             style={{

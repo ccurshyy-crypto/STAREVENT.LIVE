@@ -538,6 +538,18 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
       style={{ fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif" }}
     >
+      <style>{`
+        @keyframes wc16x9SumWipeIn {
+          0% { clip-path: inset(100% 0% 0% 0% round 22px); opacity: 0.2; transform: scale(0.985); }
+          100% { clip-path: inset(0% 0% 0% 0% round 22px); opacity: 1; transform: scale(1); }
+        }
+        @keyframes wc16x9SumLaserSweep {
+          0% { transform: translateY(480px); opacity: 0; }
+          20% { opacity: 1; }
+          80% { opacity: 0.95; }
+          100% { transform: translateY(-490px); opacity: 0; }
+        }
+      `}</style>
       <div
         style={{
           width: STAGE_W,
@@ -549,8 +561,51 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
           alignItems: 'center',
           justifyContent: 'center',
           padding: 40,
+          position: 'relative',
         }}
       >
+        {/* Glowing Cyan -> Magenta -> Violet Laser Sweep Line */}
+        <svg
+          width="1920"
+          height="140"
+          viewBox="0 0 1920 140"
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: '50%',
+            marginTop: -70,
+            zIndex: 30,
+            pointerEvents: 'none',
+            filter: 'drop-shadow(0 0 16px rgba(232, 121, 249, 0.95)) drop-shadow(0 0 28px rgba(56, 189, 248, 0.85))',
+            animation: 'wc16x9SumLaserSweep 680ms cubic-bezier(0.22, 1, 0.36, 1) both',
+          }}
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="wcSumLaserGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(56,189,248,0)" />
+              <stop offset="22%" stopColor="#38BDF8" />
+              <stop offset="52%" stopColor="#FFFFFF" />
+              <stop offset="76%" stopColor="#E879F9" />
+              <stop offset="100%" stopColor="rgba(232,121,249,0)" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 0 118 Q 920 12 1920 82"
+            fill="none"
+            stroke="url(#wcSumLaserGrad)"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d="M 0 124 Q 960 22 1920 90"
+            fill="none"
+            stroke="#E879F9"
+            strokeWidth="2.5"
+            opacity="0.7"
+          />
+        </svg>
+
         <div
           style={{
             width: 1796,
@@ -560,6 +615,8 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
             display: 'flex',
             boxShadow: '0 28px 80px rgba(3, 5, 28, 0.72)',
             background: '#0F1038',
+            animation: 'wc16x9SumWipeIn 620ms cubic-bezier(0.22, 1, 0.36, 1) both',
+            willChange: 'clip-path, transform, opacity',
           }}
         >
           {/* Left Dark Carbon Sidebar */}

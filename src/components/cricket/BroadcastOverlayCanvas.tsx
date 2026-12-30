@@ -2830,6 +2830,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             overCompletedDimmed={isOverCompletedWaitingBowler}
             bannerMessage={wcBannerMessage}
             topHoodStats={wcTopHoodStats}
+            activeEvent={liveActiveEvent}
             bottomText={wcBottomText}
             showSubStrip={hasSpecialSubStrip}
           />
