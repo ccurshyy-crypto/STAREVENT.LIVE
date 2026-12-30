@@ -43,6 +43,16 @@ import {
   Wc16x9TossStrip,
 } from './Wc16x9BroadcastSuite';
 import {
+  Wc16x9BowlingCardOverlay,
+  Wc16x9MatchComparisonOverlay,
+  Wc16x9MiniBattingCard,
+  Wc16x9MiniBowlingCard,
+  Wc16x9PlayerPositionOverlay,
+  Wc16x9PlayingXIOverlay,
+  Wc16x9RunsMapOverlay,
+  Wc16x9WagonwheelOverlay,
+} from './Wc16x9StatsSuite';
+import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
   StarPulseLast15BallsStrip,
@@ -1241,6 +1251,35 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       if (mMode.includes('Wagonwheel') || mMode.includes('Runs Map')) {
         const useInn2 = mMode.startsWith('2nd');
         const targetInn = useInn2 ? match.innings[1] : match.innings[0];
+        if (useWc16x9ProPatti) {
+          if (mMode.includes('Runs Map')) {
+            return (
+              <Wc16x9RunsMapOverlay
+                title={mMode}
+                match={match}
+                innings={targetInn}
+                team={teamMap.get(targetInn.battingTeamId)}
+                tournament={activeMatchTournament ?? tournament}
+                teamMap={teamMap}
+                channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+                showTeamLogo={overlay.showTeamLogo}
+              />
+            );
+          }
+          return (
+            <Wc16x9WagonwheelOverlay
+              title={mMode}
+              match={match}
+              innings={targetInn}
+              team={teamMap.get(targetInn.battingTeamId)}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+              showZoneTotals={mMode.includes('Runs Wagonwheel')}
+            />
+          );
+        }
         const stadiumMode = mMode.includes('Runs Wagonwheel')
           ? 'runs-wagonwheel'
           : mMode.includes('Runs Map')
@@ -1257,6 +1296,21 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Player Position') {
+        if (useWc16x9ProPatti) {
+          return (
+            <Wc16x9PlayerPositionOverlay
+              match={match}
+              innings={activeInn ?? match.innings[0]}
+              bowlTeam={bowlTeam}
+              batTeam={batTeam}
+              fieldPositions={safeFieldPositions}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         return (
           <CarbonRedStadiumOverlay
             mode="player-position"
@@ -1268,6 +1322,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode.includes('Playing XI')) {
+        if (useWc16x9ProPatti) {
+          const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
+            mMode === 'Batting Playing XI'
+              ? 'Batting Playing XI'
+              : mMode === 'Bowling Playing XI'
+                ? 'Bowling Playing XI'
+                : 'Both Playing XI';
+          const leftXiTeam =
+            xiMode === 'Both Playing XI' ? team1 ?? batTeam : batTeam ?? team1;
+          const rightXiTeam =
+            xiMode === 'Both Playing XI' ? team2 ?? bowlTeam : bowlTeam ?? team2;
+          return (
+            <Wc16x9PlayingXIOverlay
+              mode={xiMode}
+              match={match}
+              leftTeam={leftXiTeam}
+              rightTeam={rightXiTeam}
+              tournament={activeMatchTournament ?? tournament}
+              tossWinnerTeam={teamMap.get(match.tossWinnerId)}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (!useStarPulseProPatti) {
           const xiMode: 'Both Playing XI' | 'Batting Playing XI' | 'Bowling Playing XI' =
             mMode === 'Batting Playing XI'
@@ -1412,6 +1490,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Comparison') {
+        if (useWc16x9ProPatti) {
+          return (
+            <Wc16x9MatchComparisonOverlay
+              match={match}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         return <CarbonRedMatchComparisonCard match={match} teamMap={teamMap} />;
       }
 
@@ -1421,6 +1510,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         const targetInn = useFirstInn
           ? match.innings[0]
           : activeInn ?? match.innings[0];
+        if (useWc16x9ProPatti) {
+          if (mMode === 'Mini Bowling card') {
+            return (
+              <Wc16x9MiniBowlingCard
+                match={match}
+                innings={activeInn ?? match.innings[0]}
+                tournament={activeMatchTournament ?? tournament}
+                teamMap={teamMap}
+                channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+                showTeamLogo={overlay.showTeamLogo}
+              />
+            );
+          }
+          return (
+            <Wc16x9BowlingCardOverlay
+              match={match}
+              innings={targetInn}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (mMode === 'Mini Bowling card') {
           return (
             <CarbonRedMiniBowlingCard
@@ -1448,6 +1561,18 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         mMode === 'Mini Batting card'
       ) {
         if (useWc16x9ProPatti) {
+          if (mMode === 'Mini Batting card') {
+            return (
+              <Wc16x9MiniBattingCard
+                match={match}
+                innings={activeInn ?? match.innings[0]}
+                tournament={activeMatchTournament ?? tournament}
+                teamMap={teamMap}
+                channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+                showTeamLogo={overlay.showTeamLogo}
+              />
+            );
+          }
           const useFirstInn =
             mMode === '1st inn Batting card' || match.currentInningsIndex === 0;
           const targetInn = useFirstInn
