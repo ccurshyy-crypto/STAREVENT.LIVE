@@ -785,27 +785,6 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
               >
                 {footerText}
               </span>
-
-              {/* Subtle 4-point broadcast star watermark on bottom right */}
-              <svg
-                width="64"
-                height="64"
-                viewBox="0 0 64 64"
-                style={{
-                  position: 'absolute',
-                  right: 34,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  opacity: 0.28,
-                  pointerEvents: 'none',
-                }}
-                aria-hidden="true"
-              >
-                <path
-                  d="M32 2 L39 25 L62 32 L39 39 L32 62 L25 39 L2 32 L25 25 Z"
-                  fill="#94A3B8"
-                />
-              </svg>
             </div>
           </div>
         </div>
