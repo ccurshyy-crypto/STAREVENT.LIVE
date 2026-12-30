@@ -64,6 +64,27 @@ export function getSessionCloudUserKey(
 }
 
 const STORAGE_KEY = 'starevent_overlay_access_v1';
+export const DASHBOARD_ROUTE_STORAGE_PREFIX = 'starevent_active_route_v1:';
+
+export function clearSavedDashboardRoutes() {
+  if (typeof window === 'undefined') return;
+  for (const store of [window.sessionStorage, window.localStorage]) {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key && key.startsWith(DASHBOARD_ROUTE_STORAGE_PREFIX)) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        store.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
 
 function loadStoredSession(): UnlockedOverlaySession | null {
   if (typeof window === 'undefined') return null;
@@ -196,6 +217,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
     setIsOwnerAccount(false);
     setOwnerGateToken('');
     persistSession(null);
+    clearSavedDashboardRoutes();
     void fetch('/api/customer-auth/logout', {
       method: 'POST',
       credentials: 'include',
@@ -594,6 +616,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 ? normalizeCloudUserKey(verifiedAccessId)
                 : normalizeCloudUserKey(verifiedEmail || verifiedAccessId),
             };
+            clearSavedDashboardRoutes();
             setSession(nextSession);
             persistSession(nextSession);
             return { ok: true, session: nextSession };
@@ -642,6 +665,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
                 authType: 'access_key',
                 normalizedUserKey: normalizeCloudUserKey(getAccessAccountWorkspaceUid(fbAcct)),
               };
+              clearSavedDashboardRoutes();
               setSession(nextSession);
               persistSession(nextSession);
               return { ok: true, session: nextSession };
@@ -732,6 +756,7 @@ export function OverlayAccessProvider({ children }: { children: ReactNode }) {
         normalizedUserKey: normalizedKey,
       };
 
+      clearSavedDashboardRoutes();
       setSession(nextSession);
       persistSession(nextSession);
       return { ok: true, session: nextSession };

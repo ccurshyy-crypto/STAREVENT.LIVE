@@ -28,6 +28,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  clearSavedDashboardRoutes,
+  DASHBOARD_ROUTE_STORAGE_PREFIX,
   getSessionCloudUserKey,
   UnlockedOverlaySession,
 } from '../../context/OverlayAccessContext';
@@ -143,12 +145,12 @@ export function CricketSuiteApp({
     []
   );
 
-  const routeStorageKey = `starevent_active_route_v1:${uid}`;
+  const routeStorageKey = `${DASHBOARD_ROUTE_STORAGE_PREFIX}${uid}`;
 
   const [activeRoute, setActiveRoute] = useState<SidebarRoute>(() => {
     if (typeof window === 'undefined') return 'home';
     try {
-      const stored = window.localStorage.getItem(`starevent_active_route_v1:${uid}`);
+      const stored = window.sessionStorage.getItem(`${DASHBOARD_ROUTE_STORAGE_PREFIX}${uid}`);
       if (stored && (VALID_ROUTES as readonly string[]).includes(stored)) {
         return stored as SidebarRoute;
       }
@@ -161,7 +163,8 @@ export function CricketSuiteApp({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(routeStorageKey, activeRoute);
+      window.localStorage.removeItem(routeStorageKey);
+      window.sessionStorage.setItem(routeStorageKey, activeRoute);
     } catch {
       // ignore storage write error
     }
@@ -1190,6 +1193,8 @@ export function CricketSuiteApp({
                   type="button"
                   onClick={() => {
                     setShowLogoutConfirm(false);
+                    clearSavedDashboardRoutes();
+                    setActiveRoute('home');
                     onLogout();
                   }}
                   className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white"
