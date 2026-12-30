@@ -319,7 +319,9 @@ function TataIplScoreboardBarInner({
                   role="status"
                   aria-live="polite"
                 >
-                  <span className="ipl-pati-banner-badge">{effectiveBanner.badge}</span>
+                  {effectiveBanner.badge && (
+                    <span className="ipl-pati-banner-badge">{effectiveBanner.badge}</span>
+                  )}
                   <span className="ipl-pati-banner-headline">{effectiveBanner.headline}</span>
                 </div>
               )
@@ -527,13 +529,17 @@ function TataIplScoreboardBarInner({
             {effectiveBanner ? (
               <>
                 <div className="ipl-sub-left">
-                  <span className="ipl-sub-vs">
-                    {effectiveBanner.kind === 'WINNER'
-                      ? 'RESULT'
-                      : effectiveBanner.kind === 'VERSUS'
-                        ? 'MATCHUP'
-                        : effectiveBanner.badge}
-                  </span>
+                  {(effectiveBanner.kind === 'WINNER' ||
+                    effectiveBanner.kind === 'VERSUS' ||
+                    effectiveBanner.badge) && (
+                    <span className="ipl-sub-vs">
+                      {effectiveBanner.kind === 'WINNER'
+                        ? 'RESULT'
+                        : effectiveBanner.kind === 'VERSUS'
+                          ? 'MATCHUP'
+                          : effectiveBanner.badge}
+                    </span>
+                  )}
                   <span className="ipl-sub-target">
                     {effectiveBanner.subline || targetText}
                   </span>

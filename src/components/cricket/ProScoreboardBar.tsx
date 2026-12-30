@@ -347,12 +347,14 @@ function ProScoreboardBarInner({
             ) : (
               <>
                 {patiBanner.kind === 'WINNER' && <span aria-hidden="true">🏆</span>}
-                <span
-                  className="px-3 py-0.5 rounded font-display font-black uppercase text-xs tracking-wider shrink-0"
-                  style={{ background: accentColor, color: '#090D16' }}
-                >
-                  {patiBanner.badge}
-                </span>
+                {patiBanner.badge && (
+                  <span
+                    className="px-3 py-0.5 rounded font-display font-black uppercase text-xs tracking-wider shrink-0"
+                    style={{ background: accentColor, color: '#090D16' }}
+                  >
+                    {patiBanner.badge}
+                  </span>
+                )}
                 <span className="font-display font-black uppercase text-xl tracking-wide truncate">
                   {patiBanner.headline}
                 </span>

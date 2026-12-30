@@ -395,7 +395,7 @@ function LightningProScoreboardBarInner({
             >
               {eventPreset.headline}
             </span>
-          ) : effectiveBanner ? (
+          ) : effectiveBanner && effectiveBanner.badge ? (
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
               style={{
@@ -657,22 +657,24 @@ function LightningProScoreboardBarInner({
                 ) : (
                   <>
                     {effectiveBanner.kind === 'WINNER' && <span aria-hidden="true">🏆</span>}
-                    <span
-                      className="px-3 py-0.5 rounded font-black uppercase tracking-wider shrink-0 shadow-sm"
-                      style={{
-                        background:
-                          effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
-                            ? 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)'
-                            : 'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 100%)',
-                        color:
-                          effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
-                            ? '#09154A'
-                            : '#FFFFFF',
-                        fontSize: '12px',
-                      }}
-                    >
-                      {effectiveBanner.badge}
-                    </span>
+                    {effectiveBanner.badge && (
+                      <span
+                        className="px-3 py-0.5 rounded font-black uppercase tracking-wider shrink-0 shadow-sm"
+                        style={{
+                          background:
+                            effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
+                              ? 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)'
+                              : 'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 100%)',
+                          color:
+                            effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
+                              ? '#09154A'
+                              : '#FFFFFF',
+                          fontSize: '12px',
+                        }}
+                      >
+                        {effectiveBanner.badge}
+                      </span>
+                    )}
                     <span
                       className="font-black uppercase italic tracking-wide truncate"
                       style={{

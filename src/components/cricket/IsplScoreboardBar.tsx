@@ -475,9 +475,11 @@ function IsplScoreboardBarInner({
             backgroundSize: '100% 100%',
           }}
         >
-          <span className="relative z-10 px-3 py-1 rounded bg-[#27272A] text-white font-black uppercase text-[13px] tracking-wider shrink-0">
-            {activeBanner.badge}
-          </span>
+          {activeBanner.badge && (
+            <span className="relative z-10 px-3 py-1 rounded bg-[#27272A] text-white font-black uppercase text-[13px] tracking-wider shrink-0">
+              {activeBanner.badge}
+            </span>
+          )}
           <div className="relative z-10 min-w-0 flex-1 text-center">
             <p className="font-black uppercase text-[#09090B] text-[24px] leading-none truncate tracking-tight">
               {activeBanner.headline}

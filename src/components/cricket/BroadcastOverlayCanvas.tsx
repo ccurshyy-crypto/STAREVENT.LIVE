@@ -1739,7 +1739,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       overlay.mainCard.kind === 'CUSTOM_MESSAGE'
         ? {
             kind: overlay.mainCard.tab === 'OTHER' ? 'HIGHLIGHT' : 'MESSAGE',
-            badge: overlay.mainCard.tab === 'OTHER' ? 'HIGHLIGHT' : 'CUSTOM MSG',
+            badge: overlay.mainCard.tab === 'OTHER' ? 'HIGHLIGHT' : '',
             headline: (
               overlay.mainCard.heading ||
               overlay.mainCard.description ||
@@ -1904,9 +1904,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             className="absolute inset-0 w-full h-full object-fill select-none pointer-events-none"
           />
           <div className="absolute inset-x-0 bottom-0 h-[48px] flex items-center justify-center gap-3.5 px-8">
-            <span className="shrink-0 font-display font-black text-[13px] leading-none uppercase tracking-[0.12em] text-yellow-200 px-2.5 py-1 rounded bg-black/25 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]">
-              {msgBadge}
-            </span>
+            {msgBadge && (
+              <span className="shrink-0 font-display font-black text-[13px] leading-none uppercase tracking-[0.12em] text-yellow-200 px-2.5 py-1 rounded bg-black/25 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]">
+                {msgBadge}
+              </span>
+            )}
             <span className="font-display font-black text-[22px] leading-none uppercase tracking-[0.06em] text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
               {msgHeadline}
             </span>
@@ -2092,12 +2094,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               </div>
             ) : customMsgPatiBanner ? (
               <div className="w-full flex items-center justify-between gap-4 min-w-0">
-                <span
-                  className="px-2.5 py-0.5 rounded font-display font-black text-[11px] uppercase tracking-widest text-slate-950 shrink-0"
-                  style={{ background: theme.accent }}
-                >
-                  {customMsgPatiBanner.badge}
-                </span>
+                {customMsgPatiBanner.badge && (
+                  <span
+                    className="px-2.5 py-0.5 rounded font-display font-black text-[11px] uppercase tracking-widest text-slate-950 shrink-0"
+                    style={{ background: theme.accent }}
+                  >
+                    {customMsgPatiBanner.badge}
+                  </span>
+                )}
                 <span className="font-display font-black text-base tracking-wide truncate flex-1 text-center">
                   {customMsgPatiBanner.headline}
                 </span>
@@ -3271,12 +3275,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             >
               <div className="flex items-center gap-2 shrink-0">
                 {(displayShowLogo || patiBanner.forceShowLogos) && renderTeamBadge(displayLeftTeam, 'w-9 h-9')}
-                <span
-                  className="px-2.5 py-0.5 rounded font-display font-black text-[11px] uppercase tracking-widest text-slate-950"
-                  style={{ background: theme.accent }}
-                >
-                  {patiBanner.badge}
-                </span>
+                {patiBanner.badge && (
+                  <span
+                    className="px-2.5 py-0.5 rounded font-display font-black text-[11px] uppercase tracking-widest text-slate-950"
+                    style={{ background: theme.accent }}
+                  >
+                    {patiBanner.badge}
+                  </span>
+                )}
               </div>
               <div className="min-w-0 flex-1 text-center">
                 {patiBanner.kind === 'VERSUS' && patiBanner.leftTeamName && patiBanner.rightTeamName ? (

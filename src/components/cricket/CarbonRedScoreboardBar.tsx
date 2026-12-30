@@ -1150,12 +1150,14 @@ function CarbonRedScoreboardBarInner({
           />
           <div className="flex flex-col items-center justify-center text-center min-w-0 px-4">
             <div className="flex items-center gap-2.5 max-w-full">
-              <span
-                className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
-                style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
-              >
-                {activeBanner.badge}
-              </span>
+              {activeBanner.badge && (
+                <span
+                  className="px-2.5 py-0.5 rounded font-black uppercase tracking-wider shrink-0"
+                  style={{ fontSize: 11, background: '#ef4444', color: '#ffffff' }}
+                >
+                  {activeBanner.badge}
+                </span>
+              )}
               <span
                 className="font-black uppercase tracking-wide text-white truncate"
                 style={{ fontSize: 22 }}

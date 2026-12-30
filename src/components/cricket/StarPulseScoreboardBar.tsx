@@ -1205,19 +1205,21 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               >
                 {patiBanner ? (
                   <>
-                    <span
-                      style={{
-                        fontFamily: SP_FONT_CONDENSED,
-                        fontWeight: 600,
-                        fontSize: 16,
-                        lineHeight: 1.05,
-                        color: '#FFE838',
-                        letterSpacing: '0.08em',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {patiBanner.badge}
-                    </span>
+                    {patiBanner.badge && (
+                      <span
+                        style={{
+                          fontFamily: SP_FONT_CONDENSED,
+                          fontWeight: 600,
+                          fontSize: 16,
+                          lineHeight: 1.05,
+                          color: '#FFE838',
+                          letterSpacing: '0.08em',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        {patiBanner.badge}
+                      </span>
+                    )}
                     <span
                       style={{
                         fontFamily: SP_FONT_DISPLAY,
@@ -2000,19 +2002,21 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 >
                   {patiBanner ? (
                     <>
-                      <span
-                        style={{
-                          fontFamily: SP_FONT_CONDENSED,
-                          fontWeight: 600,
-                          fontSize: 16,
-                          lineHeight: 1.05,
-                          color: '#CFC967',
-                          letterSpacing: '0.08em',
-                          textTransform: 'uppercase',
-                        }}
-                      >
-                        {patiBanner.badge}
-                      </span>
+                      {patiBanner.badge && (
+                        <span
+                          style={{
+                            fontFamily: SP_FONT_CONDENSED,
+                            fontWeight: 600,
+                            fontSize: 16,
+                            lineHeight: 1.05,
+                            color: '#CFC967',
+                            letterSpacing: '0.08em',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {patiBanner.badge}
+                        </span>
+                      )}
                       <span
                         style={{
                           fontFamily: SP_FONT_DISPLAY,
