@@ -47,7 +47,6 @@ import type { AccountSectionTab } from './UserAccountBillingView';
 import { TeamManagerView } from './TeamManagerView';
 import { TournamentManagerView } from './TournamentManagerView';
 import { AuctionScoreboardStudioView } from './AuctionScoreboardStudioView';
-import { AuctionLockGate } from './AuctionLockGate';
 import {
   AUCTION_UNLOCK_THEME_ID,
   getCustomThemeFixedPriceInr,
@@ -1002,22 +1001,13 @@ export function CricketSuiteApp({
                   />
                 )}
 
-                {activeRoute === 'tournament-auction' &&
-                  (isAuctionUnlocked ? (
-                    <AuctionScoreboardStudioView
-                      uid={uid}
-                      adminGrantedAccess={isAuctionAdminGranted}
-                      onToast={showToast}
-                    />
-                  ) : (
-                    <AuctionLockGate
-                      userId={auctionUnlockUserId || auctionUnlockScopeId}
-                      loading={auctionUnlockLoading}
-                      currentUnlockEntry={getUnlockItemEntry(AUCTION_UNLOCK_THEME_ID)}
-                      refreshUnlocks={refreshAuctionUnlocks}
-                      onToast={showToast}
-                    />
-                  ))}
+                {activeRoute === 'tournament-auction' && (
+                  <AuctionScoreboardStudioView
+                    uid={uid}
+                    adminGrantedAccess={isAuctionAdminGranted}
+                    onToast={showToast}
+                  />
+                )}
 
                 {activeRoute === 'team' && (
                   <TeamManagerView

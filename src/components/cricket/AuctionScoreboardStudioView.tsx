@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { sanitizeAuctionId } from '../../lib/auctionPointsEngine';
 
 interface AuctionScoreboardStudioViewProps {
@@ -6,6 +7,8 @@ interface AuctionScoreboardStudioViewProps {
   adminGrantedAccess?: boolean;
   onToast: (msg: string) => void;
 }
+
+const AUCTION_POSTER_SRC = '/assets/aistudio/image_4fc65467.png';
 
 const AUCTION_STORAGE_PREFIXES = [
   'starevent_auction_v3_index_',
@@ -39,6 +42,8 @@ function purgeLocalAuctionData(): void {
 export function AuctionScoreboardStudioView({
   uid,
 }: AuctionScoreboardStudioViewProps) {
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+
   useEffect(() => {
     purgeLocalAuctionData();
     const ownerId = sanitizeAuctionId(uid || '');
@@ -68,5 +73,54 @@ export function AuctionScoreboardStudioView({
     };
   }, [uid]);
 
-  return <div className="min-h-[60vh] w-full" />;
+  useEffect(() => {
+    if (!fullscreenOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFullscreenOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [fullscreenOpen]);
+
+  return (
+    <div className="min-h-[calc(100vh-140px)] w-full flex items-center justify-center p-2 sm:p-4">
+      <button
+        type="button"
+        onClick={() => setFullscreenOpen(true)}
+        className="group relative max-w-4xl w-full flex items-center justify-center rounded-2xl overflow-hidden border border-white/15 bg-[#040D24] shadow-[0_24px_70px_rgba(0,0,0,0.6)] cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-[#3B82F6]"
+        title="Click to view full screen"
+      >
+        <img
+          src={AUCTION_POSTER_SRC}
+          alt="Player Auction - Kerala Cricket League"
+          className="w-full h-auto max-h-[82vh] object-contain block"
+        />
+      </button>
+
+      {fullscreenOpen && (
+        <div
+          className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setFullscreenOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Player Auction Poster"
+        >
+          <button
+            type="button"
+            onClick={() => setFullscreenOpen(false)}
+            className="absolute top-4 right-4 z-10 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 text-white flex items-center justify-center transition-colors cursor-pointer"
+            aria-label="Close full screen image"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+          <img
+            src={AUCTION_POSTER_SRC}
+            alt="Player Auction - Kerala Cricket League"
+            className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
+    </div>
+  );
 }
