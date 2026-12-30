@@ -122,6 +122,16 @@ export function classifyRtdbDbError(err: unknown): {
       message: `Firebase RTDB permission denied on ${RTDB_DATABASE_URL}. Check Auth alignment and database.rules.json.`,
     };
   }
+  if (
+    combined.includes('has been deactivated') ||
+    combined.includes('deactivated') ||
+    combined.includes('423')
+  ) {
+    return {
+      kind: 'permission-error',
+      message: `Firebase RTDB (${RTDB_DATABASE_URL}) is deactivated by Firebase (HTTP 423). Reactivate it in Firebase Console or switch to a new Realtime Database URL.`,
+    };
+  }
   return {
     kind: 'network-error',
     message: raw.trim() || `Could not reach Firebase RTDB (${RTDB_DATABASE_URL}).`,

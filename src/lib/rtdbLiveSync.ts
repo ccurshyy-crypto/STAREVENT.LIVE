@@ -262,6 +262,17 @@ export function classifyRtdbError(error: unknown): {
     };
   }
 
+  if (
+    combined.includes('has been deactivated') ||
+    combined.includes('deactivated') ||
+    combined.includes('423')
+  ) {
+    return {
+      kind: 'permission',
+      message: `Firebase RTDB (${RTDB_DATABASE_URL}) is deactivated by Firebase (HTTP 423). Reactivate it in Firebase Console or switch to a new Realtime Database URL.`,
+    };
+  }
+
   return {
     kind: 'network',
     message:
@@ -300,8 +311,52 @@ function clearDisconnectDebounce(): void {
   sharedDisconnectDebounced = false;
 }
 
+let sharedDbDeactivated = false;
+let deactivationProbeInFlight = false;
+
+function probeRtdbDeactivatedStatus(): void {
+  if (sharedDbDeactivated || deactivationProbeInFlight || typeof fetch !== 'function') {
+    return;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  deactivationProbeInFlight = true;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? globalThis.setTimeout(() => controller.abort(), 5000) : null;
+  fetch(`${RTDB_DATABASE_URL}/.json?shallow=true`, {
+    method: 'GET',
+    cache: 'no-store',
+    signal: controller?.signal,
+  })
+    .then(async (res) => {
+      if (res.status === 423) {
+        sharedDbDeactivated = true;
+        clearDisconnectDebounce();
+        sharedErrorKind = 'permission';
+        sharedErrorMessage = `Firebase RTDB (${RTDB_DATABASE_URL}) is deactivated by Firebase (HTTP 423). Reactivate it in Firebase Console or switch to a new Realtime Database URL.`;
+        notifyConnectionSubscribers();
+        return;
+      }
+      if (!res.ok && res.status === 404) {
+        sharedDbDeactivated = true;
+        clearDisconnectDebounce();
+        sharedErrorKind = 'permission';
+        sharedErrorMessage = `Firebase RTDB (${RTDB_DATABASE_URL}) was not found (HTTP 404). Update VITE_FIREBASE_DATABASE_URL to an active Realtime Database.`;
+        notifyConnectionSubscribers();
+      }
+    })
+    .catch(() => {
+      // ignore transient network probe error
+    })
+    .finally(() => {
+      deactivationProbeInFlight = false;
+      if (timer !== null) globalThis.clearTimeout(timer);
+    });
+}
+
 function scheduleDisconnectDebounce(): void {
-  if (sharedInfoConnected || sharedDisconnectDebounced || disconnectDebounceTimer !== null) {
+  if (sharedDbDeactivated || sharedInfoConnected || sharedDisconnectDebounced || disconnectDebounceTimer !== null) {
     return;
   }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -309,8 +364,9 @@ function scheduleDisconnectDebounce(): void {
   }
   disconnectDebounceTimer = globalThis.setTimeout(() => {
     disconnectDebounceTimer = null;
-    if (sharedInfoConnected) return;
+    if (sharedDbDeactivated || sharedInfoConnected) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    probeRtdbDeactivatedStatus();
     sharedDisconnectDebounced = true;
     if (!sharedErrorKind && !sharedErrorMessage) {
       sharedErrorKind = 'network';
@@ -379,8 +435,9 @@ export function forceReconnectRtdb(): void {
     globalThis.clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  sharedDbDeactivated = false;
   clearDisconnectDebounce();
-  if (sharedErrorKind === 'network') {
+  if (sharedErrorKind === 'network' || sharedErrorMessage?.includes('HTTP 423') || sharedErrorMessage?.includes('HTTP 404')) {
     sharedErrorKind = null;
     sharedErrorMessage = null;
   }
