@@ -386,6 +386,248 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
   );
 });
 
+export interface Wc16x9LastBowlerCardProps {
+  bowlerName: string;
+  subtitleText: string;
+  figures: string;
+  overs: string;
+  team?: Team;
+  showTeamLogo?: boolean;
+}
+
+/**
+ * Exact `World Asia Cup 2025` (`wc-16x9-pro`) Last Bowler lower-third card.
+ * Matches `Wc16x9LastWicketCard` identically: lavender logo wing + royal-blue/violet center + angled indigo figures block.
+ */
+export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
+  bowlerName,
+  subtitleText,
+  figures,
+  overs,
+  team,
+  showTeamLogo = true,
+}: Wc16x9LastBowlerCardProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth || STAGE_W;
+      setScale(Math.max(0.2, w / STAGE_W));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const { first, last } = splitNameParts(bowlerName);
+  const logoSrc = showTeamLogo && team?.logoUrl ? team.logoUrl : STAR_EVENT_LIVE_LOGO;
+  const figText = (figures || '0-0').trim();
+  const ovText = (overs || '0.0').trim();
+
+  return (
+    <div
+      ref={hostRef}
+      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
+      style={{
+        height: 196 * scale,
+        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+      }}
+    >
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          left: '50%',
+          width: STAGE_W,
+          height: 196,
+          transform: `translateX(-50%) scale(${scale})`,
+          transformOrigin: 'bottom center',
+          display: 'flex',
+          alignItems: 'flex-end',
+          justifyContent: 'center',
+          paddingBottom: 44,
+        }}
+      >
+        <div
+          style={{
+            width: 1054,
+            height: 128,
+            borderRadius: 16,
+            border: '2.5px solid #4A66D8',
+            boxShadow: '0 18px 46px rgba(4, 6, 36, 0.62)',
+            overflow: 'hidden',
+            display: 'flex',
+            alignItems: 'stretch',
+            background: '#1E0E8E',
+            position: 'relative',
+          }}
+        >
+          {/* Left Lavender Patterned Wing + Transparent Enlarged Logo */}
+          <div
+            style={{
+              width: 196,
+              flexShrink: 0,
+              position: 'relative',
+              background: 'linear-gradient(135deg, #ADA4CE 0%, #8E84B5 52%, #7E75A8 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRight: '3px solid rgba(110, 145, 255, 0.65)',
+              overflow: 'hidden',
+            }}
+          >
+            <svg
+              width="196"
+              height="128"
+              viewBox="0 0 196 128"
+              style={{ position: 'absolute', inset: 0, opacity: 0.25, pointerEvents: 'none' }}
+              aria-hidden="true"
+            >
+              <path d="M-18 124 Q34 38 118 134" fill="none" stroke="#FFFFFF" strokeWidth="14" />
+              <path d="M40 -10 Q112 52 206 16" fill="none" stroke="#E9D5FF" strokeWidth="11" />
+              <path d="M126 138 Q152 62 212 88" fill="none" stroke="#4C1D95" strokeWidth="10" />
+            </svg>
+
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                width: 158,
+                height: 108,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={logoSrc}
+                alt={teamCode(team)}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 4px 12px rgba(10, 12, 36, 0.42))',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Center Royal-Blue / Violet Name & Stats Strip */}
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: 'relative',
+              background: 'linear-gradient(90deg, #1E3BB8 0%, #261BB0 45%, #34089A 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              padding: '0 44px 0 48px',
+              gap: 8,
+              overflow: 'hidden',
+            }}
+          >
+            <svg
+              width="650"
+              height="128"
+              viewBox="0 0 650 128"
+              style={{ position: 'absolute', inset: 0, opacity: 0.28, pointerEvents: 'none' }}
+              aria-hidden="true"
+            >
+              <path d="M-20 112 Q240 60 660 126" fill="none" stroke="#E879F9" strokeWidth="2.5" />
+              <path d="M120 128 Q390 78 670 102" fill="none" stroke="#38BDF8" strokeWidth="2" />
+            </svg>
+
+            {/* Bowler Name: First regular, LAST bold */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                fontSize: first.length + last.length > 18 ? 36 : 46,
+                lineHeight: 1.02,
+                color: '#FFFFFF',
+                letterSpacing: '0.02em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {first && <span style={{ fontWeight: 400, marginRight: 12 }}>{first}</span>}
+              <span style={{ fontWeight: 900 }}>{last}</span>
+            </div>
+
+            {/* Stats Line */}
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                fontSize: subtitleText.length > 26 ? 24 : 29,
+                fontWeight: 700,
+                color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                opacity: 0.96,
+              }}
+            >
+              {subtitleText}
+            </div>
+          </div>
+
+          {/* Right Angled Deep-Indigo Figures / Overs Block */}
+          <div
+            style={{
+              width: 244,
+              flexShrink: 0,
+              marginLeft: -56,
+              clipPath: 'polygon(26% 0%, 100% 0%, 100% 100%, 0% 100%)',
+              background: 'linear-gradient(180deg, #1E0594 0%, #2B038A 58%, #16026A 100%)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingLeft: 38,
+              color: '#FFFFFF',
+              fontVariantNumeric: 'tabular-nums',
+              position: 'relative',
+              zIndex: 2,
+            }}
+          >
+            <span
+              style={{
+                fontSize: figText.length >= 5 ? 46 : 56,
+                fontWeight: 900,
+                lineHeight: 0.98,
+                letterSpacing: '-0.02em',
+              }}
+            >
+              {figText}
+            </span>
+            <span
+              style={{
+                fontSize: 28,
+                fontWeight: 500,
+                lineHeight: 1.05,
+                marginTop: 5,
+                opacity: 0.94,
+              }}
+            >
+              {ovText}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export interface Wc16x9BattingCardOverlayProps {
   match: CricketMatch;
   innings: InningsState;

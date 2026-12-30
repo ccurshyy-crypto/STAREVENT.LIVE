@@ -36,7 +36,11 @@ import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
-import { Wc16x9BattingCardOverlay, Wc16x9LastWicketCard } from './Wc16x9BroadcastSuite';
+import {
+  Wc16x9BattingCardOverlay,
+  Wc16x9LastBowlerCard,
+  Wc16x9LastWicketCard,
+} from './Wc16x9BroadcastSuite';
 import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
@@ -3223,57 +3227,85 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         : lastBowlerPlayer?.photoUrl
       : undefined;
 
-    // Dedicated World Asia Cup 2025 Last Wicket Card
-    if (useWc16x9ProPatti && isWicketMode) {
-      const wicketBall = lastW
-        ? [...(Array.isArray(activeInn.balls) ? activeInn.balls : [])]
-            .reverse()
-            .find((b) => b.isWicket && (b.dismissedPlayerId || b.strikerId) === lastW.playerId)
-        : undefined;
-      const bowlTeamObj = bowlTeam ?? team2;
-      const bowlerObj = wicketBall?.bowlerId
-        ? bowlTeamObj?.players?.find((p) => p.id === wicketBall.bowlerId)
-        : undefined;
-      const bowlerLast = bowlerObj?.name
-        ? bowlerObj.name.trim().split(/\s+/).slice(-1)[0].toUpperCase()
-        : '';
-      const fielderLast = wicketBall?.fielderName
-        ? wicketBall.fielderName.trim().split(/\s+/).slice(-1)[0].toUpperCase()
-        : '';
-      const wt = (wicketBall?.wicketType || lastW?.wicketType || '').trim().toLowerCase();
-      let wcDismissal = 'NO WICKETS FALLEN YET';
-      if (lastW) {
-        if (wt.includes('caught') || wt === 'c') {
-          wcDismissal = wt.includes('bowled')
-            ? `c & b ${bowlerLast}`.trim()
-            : [fielderLast ? `c ${fielderLast}` : 'c', bowlerLast ? `b ${bowlerLast}` : '']
-                .filter(Boolean)
-                .join('  ');
-        } else if (wt.includes('lbw')) {
-          wcDismissal = ['lbw', bowlerLast ? `b ${bowlerLast}` : ''].filter(Boolean).join('  ');
-        } else if (wt.includes('stump')) {
-          wcDismissal = [fielderLast ? `st ${fielderLast}` : 'st', bowlerLast ? `b ${bowlerLast}` : '']
-            .filter(Boolean)
-            .join('  ');
-        } else if (wt.includes('run out') || wt === 'runout') {
-          wcDismissal = fielderLast ? `run out (${fielderLast})` : 'run out';
-        } else if (wt.includes('bowled')) {
-          wcDismissal = bowlerLast ? `b ${bowlerLast}` : 'bowled';
-        } else {
-          wcDismissal =
-            lastWicketBatterStats?.dismissalText &&
-            lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
-              ? lastWicketBatterStats.dismissalText.toUpperCase()
-              : lastW.wicketType.toUpperCase();
+    // Dedicated World Asia Cup 2025 Last Wicket & Last Bowler Cards
+    if (useWc16x9ProPatti) {
+      if (isWicketMode) {
+        const wicketBall = lastW
+          ? [...(Array.isArray(activeInn.balls) ? activeInn.balls : [])]
+              .reverse()
+              .find((b) => b.isWicket && (b.dismissedPlayerId || b.strikerId) === lastW.playerId)
+          : undefined;
+        const bowlTeamObj = bowlTeam ?? team2;
+        const bowlerObj = wicketBall?.bowlerId
+          ? bowlTeamObj?.players?.find((p) => p.id === wicketBall.bowlerId)
+          : undefined;
+        const bowlerLast = bowlerObj?.name
+          ? bowlerObj.name.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+          : '';
+        const fielderLast = wicketBall?.fielderName
+          ? wicketBall.fielderName.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+          : '';
+        const wt = (wicketBall?.wicketType || lastW?.wicketType || '').trim().toLowerCase();
+        let wcDismissal = 'NO WICKETS FALLEN YET';
+        if (lastW) {
+          if (wt.includes('caught') || wt === 'c') {
+            wcDismissal = wt.includes('bowled')
+              ? `c & b ${bowlerLast}`.trim()
+              : [fielderLast ? `c ${fielderLast}` : 'c', bowlerLast ? `b ${bowlerLast}` : '']
+                  .filter(Boolean)
+                  .join('  ');
+          } else if (wt.includes('lbw')) {
+            wcDismissal = ['lbw', bowlerLast ? `b ${bowlerLast}` : ''].filter(Boolean).join('  ');
+          } else if (wt.includes('stump')) {
+            wcDismissal = [fielderLast ? `st ${fielderLast}` : 'st', bowlerLast ? `b ${bowlerLast}` : '']
+              .filter(Boolean)
+              .join('  ');
+          } else if (wt.includes('run out') || wt === 'runout') {
+            wcDismissal = fielderLast ? `run out (${fielderLast})` : 'run out';
+          } else if (wt.includes('bowled')) {
+            wcDismissal = bowlerLast ? `b ${bowlerLast}` : 'bowled';
+          } else {
+            wcDismissal =
+              lastWicketBatterStats?.dismissalText &&
+              lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
+                ? lastWicketBatterStats.dismissalText.toUpperCase()
+                : lastW.wicketType.toUpperCase();
+          }
         }
+        return (
+          <Wc16x9LastWicketCard
+            batterName={lastW?.playerName || lastWicketPlayer?.name || 'NO WICKET YET'}
+            dismissalText={wcDismissal}
+            runs={lastWicketBatterStats?.runs ?? 0}
+            balls={lastWicketBatterStats?.balls ?? 0}
+            team={batTeam ?? team1}
+            showTeamLogo={overlay.showTeamLogo}
+          />
+        );
       }
+
+      const bBalls = (Array.isArray(activeInn.balls) ? activeInn.balls : []).filter(
+        (b) => b.bowlerId === lastBowlerStats?.playerId
+      );
+      const dotCount = bBalls.filter(
+        (b) => b.isLegal && !b.isWicket && b.totalRuns === 0
+      ).length;
+      const bEcon = lastBowlerStats?.economy ?? '0.00';
+      const bSubtitle = lastBowlerStats
+        ? `ECON ${bEcon}  ·  DOTS ${dotCount}`
+        : 'NO BOWLER DATA YET';
+
       return (
-        <Wc16x9LastWicketCard
-          batterName={lastW?.playerName || lastWicketPlayer?.name || 'NO WICKET YET'}
-          dismissalText={wcDismissal}
-          runs={lastWicketBatterStats?.runs ?? 0}
-          balls={lastWicketBatterStats?.balls ?? 0}
-          team={batTeam ?? team1}
+        <Wc16x9LastBowlerCard
+          bowlerName={lastBowlerStats?.playerName || lastBowlerPlayer?.name || 'BOWLER'}
+          subtitleText={bSubtitle}
+          figures={
+            lastBowlerStats
+              ? `${lastBowlerStats.wickets}-${lastBowlerStats.runs}`
+              : '0-0'
+          }
+          overs={lastBowlerStats?.overs || '0.0'}
+          team={bowlTeam ?? team2}
           showTeamLogo={overlay.showTeamLogo}
         />
       );
