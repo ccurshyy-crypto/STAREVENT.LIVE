@@ -1483,10 +1483,6 @@ export async function redeemTournamentCodeInRtdb(params: {
       errorMsg = 'This Tournament Unlock Code has been revoked by Admin.';
       return undefined;
     }
-    if (current.assigned_customer_id && current.assigned_customer_id.toUpperCase() !== cleanCustomer) {
-      errorMsg = `This code is locked to customer ${current.assigned_customer_id}.`;
-      return undefined;
-    }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     if (current.status === 'REDEEMED' || current.status === 'USED') {

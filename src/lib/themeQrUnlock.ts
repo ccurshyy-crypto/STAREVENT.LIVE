@@ -219,6 +219,7 @@ const VALID_THEME_IDS: ReadonlySet<string> = new Set([
   'carbon-red-pro',
   'ispl-pro',
   'star-pulse-pro',
+  'wc-16x9-pro',
   AUCTION_UNLOCK_THEME_ID,
   WEDDING_FRAME_THEME_ID,
 ]);

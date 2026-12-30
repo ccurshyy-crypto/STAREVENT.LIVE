@@ -33,6 +33,7 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
+import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
@@ -433,6 +434,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useStarPulseProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'star-pulse-pro' || Boolean(theme.barStyle?.isStarPulsePro));
+  const useWc16x9ProPatti =
+    !safeUser?.customThemeColors?.enabled &&
+    (theme.id === 'wc-16x9-pro' || Boolean(theme.barStyle?.isWc16x9Pro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -2587,6 +2591,81 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
             activeEvent={liveActiveEvent}
+          />
+        </div>
+      );
+    }
+
+    if (useWc16x9ProPatti) {
+      const wcLeftHex = getCustomTeamColorHex(displayLeftTeam) || undefined;
+      const wcRightHex = getCustomTeamColorHex(displayRightTeam) || undefined;
+      const isOverCompletedWaitingBowler = Boolean(
+        mode !== 'Last 15 Balls' &&
+          thisOverBalls.length === 0 &&
+          activeInn.legalBalls > 0 &&
+          activeInn.legalBalls % 6 === 0 &&
+          (activeInn.pendingBowlerChange || activeInn.completed)
+      );
+      const wcSourceBalls =
+        mode === 'Last 15 Balls'
+          ? last15Balls
+          : isOverCompletedWaitingBowler
+            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
+            : thisOverBalls;
+      const wcBallList = wcSourceBalls.map((b) => {
+        const lbl = getBallPillLabel(b);
+        return {
+          id: b.id,
+          label: lbl,
+          isWicket: Boolean(b.isWicket),
+          isBoundary4: !b.isWicket && b.runsOffBat === 4,
+          isBoundary6: !b.isWicket && b.runsOffBat === 6,
+          isExtra: Boolean(b.extraType === 'WD' || b.extraType === 'NB' || b.extraType === 'PENALTY'),
+        };
+      });
+      const tossBanner = tossWinnerTeam
+        ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON THE TOSS AND OPTED TO ${(match.tossDecision || 'BAT').toUpperCase()}`
+        : `${(displayLeftTeam?.shortName || 'BAT').toUpperCase()} TO BAT`;
+      const wcBottomText =
+        winnerInfo?.headline
+          ? winnerInfo.headline
+          : bottomNeedInfo
+            ? `NEED ${bottomNeedInfo.runsValue} ${bottomNeedInfo.middleTop} ${bottomNeedInfo.middleBottom} ${bottomNeedInfo.ballsValue} ${bottomNeedInfo.rightLabel}`
+            : mode === 'Score'
+              ? tossBanner
+              : infoStrip || tossBanner;
+
+      return (
+        <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+          <Wc16x9ScoreboardBar
+            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
+            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
+            batTeamLogo={displayLeftTeam?.logoUrl}
+            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
+            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
+            bowlTeamLogo={displayRightTeam?.logoUrl}
+            leftTeamColor={wcLeftHex}
+            rightTeamColor={wcRightHex}
+            showTeamLogo={displayShowLogo}
+            runs={activeInn.runs}
+            wickets={activeInn.wickets}
+            oversText={formatOvers(activeInn.legalBalls)}
+            maxOvers={activeInn.maxOvers}
+            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
+            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
+            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
+            batter1Dimmed={batter1Dimmed}
+            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
+            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
+            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
+            batter2Dimmed={batter2Dimmed}
+            strikerIndex={1}
+            bowlerName={bowler?.playerName || 'BOWLER'}
+            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
+            bowlerOvers={bowler?.overs ?? '0'}
+            balls={wcBallList}
+            overCompletedDimmed={isOverCompletedWaitingBowler}
+            bottomText={wcBottomText}
           />
         </div>
       );

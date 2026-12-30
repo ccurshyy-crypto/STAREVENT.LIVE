@@ -3,6 +3,7 @@ export type ScoreboardThemeId =
   | 'carbon-red-pro'
   | 'ispl-pro'
   | 'star-pulse-pro'
+  | 'wc-16x9-pro'
   | 'auction-scoreboard'
   | 'wedding-bottom-frame';
 
@@ -54,6 +55,7 @@ export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>
   'carbon-red-pro': 'Carbon Red Pro',
   'ispl-pro': 'ISPL',
   'star-pulse-pro': 'IPL 25',
+  'wc-16x9-pro': 'World Cup 16:9',
   'auction-scoreboard': 'Auction Scoreboard Studio',
   'wedding-bottom-frame': 'Wedding Bottom Frame',
 };

@@ -57,7 +57,8 @@ export type OverlayThemeId =
   | 'lightning-pro'
   | 'carbon-red-pro'
   | 'ispl-pro'
-  | 'star-pulse-pro';
+  | 'star-pulse-pro'
+  | 'wc-16x9-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;

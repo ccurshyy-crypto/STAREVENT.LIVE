@@ -740,6 +740,7 @@ export interface ScoreboardBarStyle {
   isCarbonRedPro?: boolean;
   isIsplPro?: boolean;
   isStarPulsePro?: boolean;
+  isWc16x9Pro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -880,6 +881,37 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isStarPulsePro: true,
     },
   },
+  // ================= WORLD CUP 16:9 (ROYAL NAVY, MAGENTA & GOLD · 1920x1080) =================
+  {
+    id: 'wc-16x9-pro',
+    name: 'World Cup 16:9',
+    subtitle: '16:9 HD Broadcast · Royal Navy, Magenta & Gold · Flat Crisp Vector Scoreboard',
+    primary: '#001B63',
+    secondary: '#FF008E',
+    accent: '#F6D03B',
+    surface: '#EEF1FA',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 8,
+      outerBorder: '#FF008E',
+      outerGlow: 'rgba(255, 0, 142, 0.25)',
+      leftBadgeBg: 'linear-gradient(135deg, #00287D 0%, #00144F 100%)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(90deg, #FFFFFF 0%, #EEF1FA 62%, #DCE1F2 100%)',
+      batterPanelText: '#1A086E',
+      scorePillBg: 'linear-gradient(90deg, #FF008E 0%, #EC0080 100%)',
+      scorePillText: '#FFFFFF',
+      scorePillBorder: '#26006B',
+      bowlerPanelBg: 'linear-gradient(90deg, #DCE1F2 0%, #EEF1FA 32%, #FFFFFF 100%)',
+      bowlerPanelText: '#1A086E',
+      rightBadgeBg: 'linear-gradient(135deg, #F6D03B 0%, #E7AD1E 100%)',
+      rightBadgeText: '#0A0A0A',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isWc16x9Pro: true,
+    },
+  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
@@ -887,6 +919,7 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   ALL_BROADCAST_THEMES.find((t) => t.id === 'lightning-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'ispl-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'star-pulse-pro')!,
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'wc-16x9-pro')!,
 ];
 
 export function getThemePalette(

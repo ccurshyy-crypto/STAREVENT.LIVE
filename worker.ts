@@ -2789,15 +2789,6 @@ async function handleApiRequest(
     if (existing.status === 'REVOKED') {
       return jsonResponse({ ok: false, error: 'This code has been revoked by Admin.' }, 403);
     }
-    if (
-      existing.assigned_customer_id &&
-      existing.assigned_customer_id.toUpperCase() !== customer.customerId
-    ) {
-      return jsonResponse(
-        { ok: false, error: `This code is locked to ${existing.assigned_customer_id}.` },
-        403
-      );
-    }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
     let saved: WorkerTournamentCodeRecord;

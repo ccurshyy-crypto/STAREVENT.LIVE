@@ -517,17 +517,6 @@ export async function redeemTournamentUnlockCode(params: {
       return { ok: true, status: 200, pass: existing };
     }
 
-    if (
-      existing.assigned_customer_id &&
-      existing.assigned_customer_id !== cleanCustomerId
-    ) {
-      return {
-        ok: false,
-        status: 403,
-        error: `This code is reserved for Customer ID ${existing.assigned_customer_id} and cannot be used on your account.`,
-      };
-    }
-
     const nowIso = new Date().toISOString();
     const updated = enrichTournamentCodeRecord({
       ...existing,

@@ -1007,6 +1007,7 @@ function hasMeaningfulUserData(state: CricketSuiteState | null | undefined): boo
     state.user?.userTheme === 'carbon-red-pro' ||
     state.user?.userTheme === 'ispl-pro' ||
     state.user?.userTheme === 'star-pulse-pro' ||
+    state.user?.userTheme === 'wc-16x9-pro' ||
     Boolean(state.user?.worldcupUnlockExpiresAt) ||
     Boolean(state.user?.customThemeColors?.enabled)
   );
@@ -1479,7 +1480,8 @@ function normalizeLoadedState(
     raw.user?.userTheme === 'lightning-pro' ||
     raw.user?.userTheme === 'carbon-red-pro' ||
     raw.user?.userTheme === 'ispl-pro' ||
-    raw.user?.userTheme === 'star-pulse-pro'
+    raw.user?.userTheme === 'star-pulse-pro' ||
+    raw.user?.userTheme === 'wc-16x9-pro'
       ? (raw.user.userTheme as OverlayThemeId)
       : 'lightning-pro';
   const normalizedThemeUpdatedAt = Math.max(
@@ -1975,7 +1977,8 @@ function loadLockedTheme(uid: string): { theme: OverlayThemeId; updatedAt: numbe
       (parsed.theme === 'lightning-pro' ||
         parsed.theme === 'carbon-red-pro' ||
         parsed.theme === 'ispl-pro' ||
-        parsed.theme === 'star-pulse-pro') &&
+        parsed.theme === 'star-pulse-pro' ||
+        parsed.theme === 'wc-16x9-pro') &&
       typeof parsed.updatedAt === 'number' &&
       parsed.updatedAt > 0
     ) {

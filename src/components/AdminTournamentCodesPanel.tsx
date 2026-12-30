@@ -355,13 +355,13 @@ export function AdminTournamentCodesPanel({
           </div>
           <div className="space-y-1">
             <label className="block text-[11px] font-semibold text-zinc-400">
-              Lock to Customer Access ID (optional)
+              Customer Access ID / Reference (optional)
             </label>
             <input
               type="text"
               value={assignedCustomerId}
               onChange={(e) => setAssignedCustomerId(e.target.value.toUpperCase())}
-              placeholder="e.g. STAR-101 (leave blank for any)"
+              placeholder="e.g. STAR-101 (note only — locks on first redeem)"
               className="w-full px-3 py-2 rounded-lg bg-[#15151C] border border-white/15 focus:border-[#FFE600] focus:outline-none text-xs font-mono text-white uppercase"
             />
           </div>
@@ -481,7 +481,7 @@ export function AdminTournamentCodesPanel({
                     <p className="text-[11px] text-zinc-400">
                       {rec.customer_label ? `${rec.customer_label} · ` : ''}
                       {rec.assigned_customer_id
-                        ? `Locked to: ${rec.assigned_customer_id}`
+                        ? `Ref: ${rec.assigned_customer_id}`
                         : 'Open for any customer'}
                       {rec.redeemed_by_customer_id
                         ? ` · Redeemed by ${rec.redeemed_by_customer_id}${
