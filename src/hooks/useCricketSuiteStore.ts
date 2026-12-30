@@ -26,8 +26,10 @@ import {
 import {
   applyRtdbPayloadToSuiteState,
   fetchRtdbLiveOnce,
+  forceReconnectRtdb,
   getRtdbConnectionSnapshot,
   pushRtdbMatchState,
+  resumeRtdbConnection,
   subscribeRtdbConnectionStatus,
   subscribeRtdbMatchAndRoom,
   type LiveSyncConnectionStatus,
@@ -2915,12 +2917,11 @@ export function useCricketSuiteStore(
       if (immediate) {
         void flushPendingToCloud(record);
       } else {
-        // Fast coalesced Firebase RTDB + workspace upload (350ms latest-wins) so rapid ball taps
-        // persist almost immediately without starving slow mobile networks.
+        // Fast coalesced Firebase RTDB + workspace upload (120ms latest-wins)
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
           void flushPendingToCloud();
-        }, 350);
+        }, 120);
       }
     },
     [uid, cloudUserKey, flushPendingToCloud]
@@ -3692,7 +3693,7 @@ export function useCricketSuiteStore(
 
       if (res.ok) {
         succeeded = true;
-        sseRetryDelayRef.current = 450;
+        sseRetryDelayRef.current = 250;
         lastCommittedActionIdRef.current = nextItem.actionId;
         sseConnectedRef.current = true;
         if (typeof res.revision === 'number') {
@@ -3895,7 +3896,7 @@ export function useCricketSuiteStore(
 
       if (res.ok) {
         succeeded = true;
-        rtdbRetryDelayRef.current = 700;
+        rtdbRetryDelayRef.current = 350;
         rtdbConnectedRef.current = true;
         lastCommittedActionIdRef.current = nextItem.actionId;
         const ts = res.updatedAtMs || Date.now();
@@ -3933,9 +3934,12 @@ export function useCricketSuiteStore(
         if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           rtdbQueuedCommitRef.current = nextItem;
         }
-        rtdbConnectedRef.current = false;
-        setRtdbStatus('network-error');
-        setRtdbError(res.error || 'Network error syncing with Firebase RTDB.');
+        // Keep Net Err strictly tied to `.info/connected` (with 4s debounce) instead of
+        // flashing a red error banner on a single slow mobile/VoWiFi write.
+        const snap = getRtdbConnectionSnapshot();
+        rtdbConnectedRef.current = snap.infoConnected;
+        setRtdbStatus(snap.status);
+        setRtdbError(snap.errorMessage);
       }
     } finally {
       rtdbInFlightRef.current = false;
@@ -4071,39 +4075,24 @@ export function useCricketSuiteStore(
       }
 
       // 3. FIREBASE REALTIME DATABASE: `liveMatches/{ROOM}/{MATCH_ID}` + `liveRooms/{ROOM}/active`
-      //    0ms immediate on wicket/lineup/match-status/structural switch; light 80ms debounce for rapid ball taps.
+      //    Dispatch IMMEDIATELY (0ms). In-flight latest-wins queue (`rtdbInFlightRef`) automatically
+      //    coalesces rapid multi-taps without introducing artificial idle latency.
       rtdbQueuedCommitRef.current = { state: nextState, actionId, seq, forceReset };
-      if (forceReset || options?.forceFullSnapshot) {
-        if (rtdbCoalesceTimerRef.current) {
-          window.clearTimeout(rtdbCoalesceTimerRef.current);
-          rtdbCoalesceTimerRef.current = null;
-        }
-        void flushRtdbQueue();
-      } else {
-        if (rtdbCoalesceTimerRef.current) {
-          window.clearTimeout(rtdbCoalesceTimerRef.current);
-        }
-        rtdbCoalesceTimerRef.current = window.setTimeout(() => {
-          rtdbCoalesceTimerRef.current = null;
-          void flushRtdbQueue();
-        }, 80);
+      if (rtdbCoalesceTimerRef.current) {
+        window.clearTimeout(rtdbCoalesceTimerRef.current);
+        rtdbCoalesceTimerRef.current = null;
       }
+      void flushRtdbQueue();
 
       // 4. CLOUD MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (when Google Auth signed in)
+      //    Dispatch immediately (0ms) so vMix / OBS Firestore listeners stay in lockstep.
       if (auth.currentUser?.emailVerified) {
         fsLiveQueuedCommitRef.current = { state: nextState, actionId, seq };
-        if (forceReset || options?.forceFullSnapshot) {
-          if (fsLiveCoalesceTimerRef.current) {
-            window.clearTimeout(fsLiveCoalesceTimerRef.current);
-            fsLiveCoalesceTimerRef.current = null;
-          }
-          void flushFirestoreLiveQueue();
-        } else if (!fsLiveCoalesceTimerRef.current) {
-          fsLiveCoalesceTimerRef.current = window.setTimeout(() => {
-            fsLiveCoalesceTimerRef.current = null;
-            void flushFirestoreLiveQueue();
-          }, 150);
+        if (fsLiveCoalesceTimerRef.current) {
+          window.clearTimeout(fsLiveCoalesceTimerRef.current);
+          fsLiveCoalesceTimerRef.current = null;
         }
+        void flushFirestoreLiveQueue();
       }
     },
     [
@@ -5477,21 +5466,11 @@ export function useCricketSuiteStore(
             }
           });
         };
-        if (isImmediateFlush || changedTeamIds.length > 0 || next.activeMatchId !== prev.activeMatchId) {
-          if (targetedRtdbTimerRef.current) {
-            window.clearTimeout(targetedRtdbTimerRef.current);
-            targetedRtdbTimerRef.current = null;
-          }
-          dispatchTargetedPatch();
-        } else {
-          if (targetedRtdbTimerRef.current) {
-            window.clearTimeout(targetedRtdbTimerRef.current);
-          }
-          targetedRtdbTimerRef.current = window.setTimeout(() => {
-            targetedRtdbTimerRef.current = null;
-            dispatchTargetedPatch();
-          }, 90);
+        if (targetedRtdbTimerRef.current) {
+          window.clearTimeout(targetedRtdbTimerRef.current);
+          targetedRtdbTimerRef.current = null;
         }
+        dispatchTargetedPatch();
       }
 
       // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 350ms for rapid balls)
@@ -5535,6 +5514,7 @@ export function useCricketSuiteStore(
   }, [uid, cloudUserKey, enqueueLiveCommit, scheduleCloudPush]);
 
   const syncNow = useCallback(() => {
+    forceReconnectRtdb();
     if (uid && isHydratedRef.current) {
       enqueueLiveCommit(stateRef.current, generateActionId('sync'), false, {
         forceFullSnapshot: true,
@@ -6243,6 +6223,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     };
 
     // 1. PRIMARY FIREBASE REALTIME DATABASE (`onValue` on Match ID path & active room pointer)
+    // Persistent real-time listener lets Firebase SDK handle WebSocket reconnection automatically.
     const unsubscribeRtdb = subscribeRtdbMatchAndRoom({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
@@ -6254,15 +6235,10 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       },
       onData: ({ payload }) => {
         if (!mounted) return;
+        setRtdbError(null);
         updateAggregatedStatus('rtdb', 'connected');
         applyRtdbPayload(payload);
       },
-    });
-
-    // Cold-start direct RTDB read so OBS / vMix receives initial score immediately
-    void fetchRtdbLiveOnce(canonicalRoomId, requestedMatchId).then((payload) => {
-      if (!mounted || !payload) return;
-      applyRtdbPayload(payload);
     });
 
     const unsubscribeSupabase = () => {};
@@ -6386,13 +6362,9 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       };
     }
 
-    const pullLatestFromAll = () => {
+    const pullFallbackNonRtdb = () => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      void fetchRtdbLiveOnce(canonicalRoomId, requestedMatchId).then((payload) => {
-        if (!mounted || !payload) return;
-        applyRtdbPayload(payload);
-      });
       void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
         if (!mounted || !snap) return;
         applyLiveSnapshot(snap, 'sse');
@@ -6407,6 +6379,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      // Do NOT poll Firebase RTDB `get()` — persistent `onValue()` handles reconnects automatically.
       const anyRealtimeConnected =
         rtdbActiveRef.current ||
         supabaseActiveRef.current ||
@@ -6414,22 +6387,23 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
         sseStreamConnected;
       if (anyRealtimeConnected && currentStateRef.current) return;
       const now = Date.now();
-      if (now - lastFallbackPullAt >= 2_500) {
+      if (now - lastFallbackPullAt >= 15_000) {
         lastFallbackPullAt = now;
-        pullLatestFromAll();
+        pullFallbackNonRtdb();
       }
-    }, 2_500);
+    }, 5_000);
 
     const onOnline = () => {
       setConnectionStatus('reconnecting');
-      pullLatestFromAll();
+      resumeRtdbConnection();
+      pullFallbackNonRtdb();
     };
     const onOffline = () => {
       setConnectionStatus('offline');
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        pullLatestFromAll();
+        resumeRtdbConnection();
       }
     };
     window.addEventListener('online', onOnline);
@@ -6454,6 +6428,12 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     };
   }, [requestedUid, canonicalRoomId, requestedMatchId]);
 
+  const retryRtdb = useCallback(() => {
+    setRtdbError(null);
+    setConnectionStatus('reconnecting');
+    forceReconnectRtdb();
+  }, []);
+
   return {
     uid: canonicalRoomId || requestedUid,
     state,
@@ -6463,5 +6443,6 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
     lastUpdatedAt,
     lastSyncSource,
     lastHeartbeatAt,
+    retryRtdb,
   };
 }

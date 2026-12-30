@@ -60,6 +60,7 @@ export function StandaloneOverlayPage({
     rtdbError,
     lastUpdatedAt,
     lastSyncSource,
+    retryRtdb,
   } = useCricketOverlayListener(uid, resolvedMatchId);
 
   const { loading: themeUnlockLoading, isThemeActive } = useThemeQrUnlocks(
@@ -184,6 +185,7 @@ export function StandaloneOverlayPage({
         revision={state?.revision}
         source={lastSyncSource}
         label="CRICKET OVERLAY"
+        onRetry={retryRtdb}
       />
     </div>
   );

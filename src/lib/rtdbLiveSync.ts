@@ -1,9 +1,12 @@
 import {
   get,
+  goOffline,
+  goOnline,
   onValue,
   ref,
   serverTimestamp,
   set,
+  update,
 } from 'firebase/database';
 import { auth, isRtdbProjectMismatch, rtdb, RTDB_DATABASE_URL } from '../firebase';
 import {
@@ -214,7 +217,14 @@ export function classifyRtdbError(error: unknown): {
 // Single shared `.info/connected` + error status manager (no duplicate listeners)
 // ============================================================================
 
+const RTDB_PUSH_TIMEOUT_MS = 18_000;
+const RTDB_READ_TIMEOUT_MS = 15_000;
+const RTDB_DISCONNECT_DEBOUNCE_MS = 4_000;
+
 let sharedInfoConnected = false;
+let sharedDisconnectDebounced = false;
+let disconnectDebounceTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
 let sharedIsWriting = false;
 let sharedErrorKind: 'permission' | 'network' | null = null;
 let sharedErrorMessage: string | null = null;
@@ -223,6 +233,39 @@ let sharedLastLatencyMs: number | null = null;
 let infoConnectedUnsub: (() => void) | null = null;
 let onlineHandlersAttached = false;
 const connectionSubscribers = new Set<(snap: RtdbConnectionSnapshot) => void>();
+const reconnectListeners = new Set<() => void>();
+
+function clearDisconnectDebounce(): void {
+  if (disconnectDebounceTimer !== null) {
+    globalThis.clearTimeout(disconnectDebounceTimer);
+    disconnectDebounceTimer = null;
+  }
+  sharedDisconnectDebounced = false;
+}
+
+function scheduleDisconnectDebounce(): void {
+  if (sharedInfoConnected || sharedDisconnectDebounced || disconnectDebounceTimer !== null) {
+    return;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  disconnectDebounceTimer = globalThis.setTimeout(() => {
+    disconnectDebounceTimer = null;
+    if (sharedInfoConnected) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    sharedDisconnectDebounced = true;
+    if (!sharedErrorKind && !sharedErrorMessage) {
+      sharedErrorKind = 'network';
+      sharedErrorMessage =
+        'Connection to Firebase RTDB interrupted. Tap Retry or wait for auto-reconnect.';
+    } else if (sharedErrorKind === 'network' && !sharedErrorMessage) {
+      sharedErrorMessage =
+        'Connection to Firebase RTDB interrupted. Tap Retry or wait for auto-reconnect.';
+    }
+    notifyConnectionSubscribers();
+  }, RTDB_DISCONNECT_DEBOUNCE_MS);
+}
 
 function computeSnapshot(): RtdbConnectionSnapshot {
   const isBrowserOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -232,12 +275,11 @@ function computeSnapshot(): RtdbConnectionSnapshot {
     status = 'offline';
   } else if (sharedErrorKind === 'permission') {
     status = 'permission-error';
-  } else if (sharedErrorKind === 'network' && !sharedInfoConnected) {
-    status = 'network-error';
-  } else if (sharedIsWriting && sharedInfoConnected) {
-    status = 'syncing';
   } else if (sharedInfoConnected) {
-    status = 'connected';
+    status = sharedIsWriting ? 'syncing' : 'connected';
+  } else if (sharedDisconnectDebounced) {
+    // Only surface Net Err after `.info/connected` has stayed false for >= 4 seconds
+    status = 'network-error';
   } else {
     status = 'reconnecting';
   }
@@ -246,8 +288,9 @@ function computeSnapshot(): RtdbConnectionSnapshot {
     status,
     infoConnected: sharedInfoConnected,
     isWriting: sharedIsWriting,
-    errorKind: sharedErrorKind,
-    errorMessage: sharedErrorMessage,
+    errorKind: status === 'permission-error' ? 'permission' : status === 'network-error' ? 'network' : null,
+    errorMessage:
+      status === 'permission-error' || status === 'network-error' ? sharedErrorMessage : null,
     lastUpdatedAt: sharedLastUpdatedAt,
     lastLatencyMs: sharedLastLatencyMs,
     databaseUrl: RTDB_DATABASE_URL,
@@ -265,16 +308,81 @@ function notifyConnectionSubscribers(): void {
   });
 }
 
-function handleBrowserOnline(): void {
+export function resumeRtdbConnection(): void {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  try {
+    goOnline(rtdb);
+  } catch {
+    // ignore SDK transition error
+  }
+}
+
+export function forceReconnectRtdb(): void {
+  if (reconnectTimer !== null) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  clearDisconnectDebounce();
   if (sharedErrorKind === 'network') {
     sharedErrorKind = null;
     sharedErrorMessage = null;
   }
+  sharedInfoConnected = false;
+  notifyConnectionSubscribers();
+
+  try {
+    goOffline(rtdb);
+  } catch {
+    // ignore
+  }
+
+  reconnectTimer = globalThis.setTimeout(() => {
+    reconnectTimer = null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      notifyConnectionSubscribers();
+      return;
+    }
+    try {
+      goOnline(rtdb);
+    } catch {
+      // ignore
+    }
+    reconnectListeners.forEach((cb) => {
+      try {
+        cb();
+      } catch {
+        // ignore listener re-attach error
+      }
+    });
+    scheduleDisconnectDebounce();
+    notifyConnectionSubscribers();
+  }, 80);
+}
+
+function handleBrowserOnline(): void {
+  clearDisconnectDebounce();
+  if (sharedErrorKind === 'network') {
+    sharedErrorKind = null;
+    sharedErrorMessage = null;
+  }
+  resumeRtdbConnection();
+  scheduleDisconnectDebounce();
   notifyConnectionSubscribers();
 }
 
 function handleBrowserOffline(): void {
+  clearDisconnectDebounce();
+  sharedInfoConnected = false;
   notifyConnectionSubscribers();
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  resumeRtdbConnection();
+  if (!sharedInfoConnected) {
+    scheduleDisconnectDebounce();
+  }
 }
 
 function ensureConnectionListeners(): void {
@@ -284,18 +392,31 @@ function ensureConnectionListeners(): void {
       infoConnectedUnsub = onValue(
         connectedRef,
         (snapshot) => {
-          sharedInfoConnected = Boolean(snapshot.val());
-          if (sharedInfoConnected && sharedErrorKind === 'network') {
-            sharedErrorKind = null;
-            sharedErrorMessage = null;
+          const connected = Boolean(snapshot.val());
+          sharedInfoConnected = connected;
+          if (connected) {
+            clearDisconnectDebounce();
+            if (sharedErrorKind === 'network') {
+              sharedErrorKind = null;
+              sharedErrorMessage = null;
+            }
+          } else {
+            scheduleDisconnectDebounce();
           }
           notifyConnectionSubscribers();
         },
         (err) => {
           const classified = classifyRtdbError(err);
           sharedInfoConnected = false;
-          sharedErrorKind = classified.kind;
-          sharedErrorMessage = classified.message;
+          if (classified.kind === 'permission') {
+            clearDisconnectDebounce();
+            sharedErrorKind = 'permission';
+            sharedErrorMessage = classified.message;
+          } else {
+            sharedErrorKind = 'network';
+            sharedErrorMessage = classified.message;
+            scheduleDisconnectDebounce();
+          }
           notifyConnectionSubscribers();
         }
       );
@@ -303,6 +424,9 @@ function ensureConnectionListeners(): void {
       const classified = classifyRtdbError(err);
       sharedErrorKind = classified.kind;
       sharedErrorMessage = classified.message;
+      if (classified.kind === 'network') {
+        scheduleDisconnectDebounce();
+      }
     }
   }
 
@@ -310,11 +434,19 @@ function ensureConnectionListeners(): void {
     onlineHandlersAttached = true;
     window.addEventListener('online', handleBrowserOnline);
     window.addEventListener('offline', handleBrowserOffline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
   }
 }
 
 function teardownConnectionListenersIfIdle(): void {
   if (connectionSubscribers.size > 0) return;
+  clearDisconnectDebounce();
+  if (reconnectTimer !== null) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   if (infoConnectedUnsub) {
     try {
       infoConnectedUnsub();
@@ -327,6 +459,9 @@ function teardownConnectionListenersIfIdle(): void {
     onlineHandlersAttached = false;
     window.removeEventListener('online', handleBrowserOnline);
     window.removeEventListener('offline', handleBrowserOffline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   }
 }
 
@@ -351,6 +486,7 @@ export function subscribeRtdbConnectionStatus(
 }
 
 function recordRtdbSuccess(updatedAtMs: number, latencyMs?: number): void {
+  clearDisconnectDebounce();
   sharedErrorKind = null;
   sharedErrorMessage = null;
   sharedIsWriting = false;
@@ -367,8 +503,18 @@ function recordRtdbSuccess(updatedAtMs: number, latencyMs?: number): void {
 function recordRtdbFailure(err: unknown): { kind: 'permission' | 'network'; message: string } {
   const classified = classifyRtdbError(err);
   sharedIsWriting = false;
-  sharedErrorKind = classified.kind;
-  sharedErrorMessage = classified.message;
+  if (classified.kind === 'permission') {
+    clearDisconnectDebounce();
+    sharedErrorKind = 'permission';
+    sharedErrorMessage = classified.message;
+  } else {
+    // Keep Net Err strictly tied to `.info/connected` with a 4-second debounce
+    sharedErrorKind = 'network';
+    sharedErrorMessage = classified.message;
+    if (!sharedInfoConnected) {
+      scheduleDisconnectDebounce();
+    }
+  }
   notifyConnectionSubscribers();
   return classified;
 }
@@ -441,9 +587,10 @@ export function buildRtdbLiveMatchPayload(params: {
     venue: clampString(tournament?.location || activeMatch.venue || '', 120),
   };
 
-  // Strip oversized inline data URIs so RTDB updates stay ~4-14KB and sync in milliseconds
-  const MAX_INLINE_LOGO_CHARS = 36_000;
-  const MAX_INLINE_PLAYER_PHOTO_CHARS = 36_000;
+  // Strip oversized inline base64 data URIs so RTDB updates stay lean and sync in milliseconds
+  // (all https:// URLs and cached HD media in applyRtdbPayloadToSuiteState are preserved intact)
+  const MAX_INLINE_LOGO_CHARS = 24_000;
+  const MAX_INLINE_PLAYER_PHOTO_CHARS = 8_000;
   const leanTeams: Team[] = playingTeams.map((team) => ({
     ...team,
     logoUrl:
@@ -589,13 +736,15 @@ export async function pushRtdbMatchState(params: {
   notifyConnectionSubscribers();
 
   try {
+    // Single atomic multi-path update writes both liveMatches & liveRooms/active in 1 round-trip
+    // Use generous >= 15s grace period so unstable mobile/VoWiFi handoffs don't trigger premature timeouts
     await withRtdbLiveTimeout(
-      Promise.all([
-        set(ref(rtdb, matchPath), sanitizedPayload),
-        set(ref(rtdb, roomActivePath), sanitizedPayload),
-      ]),
+      update(ref(rtdb), {
+        [matchPath]: sanitizedPayload,
+        [roomActivePath]: sanitizedPayload,
+      }),
       `push:${matchPath}`,
-      4800
+      RTDB_PUSH_TIMEOUT_MS
     );
     const elapsed = Math.max(
       1,
@@ -617,7 +766,7 @@ export async function pushRtdbMatchState(params: {
       const serialized = JSON.stringify(restPayload);
       const putOne = async (path: string) => {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? globalThis.setTimeout(() => controller.abort(), 4500) : null;
+        const timer = controller ? globalThis.setTimeout(() => controller.abort(), RTDB_READ_TIMEOUT_MS) : null;
         try {
           const res = await fetch(`${RTDB_DATABASE_URL}/${path}.json`, {
             method: 'PUT',
@@ -694,7 +843,11 @@ function normalizeRtdbPayload(raw: unknown): RtdbLiveMatchPayload | null {
   };
 }
 
-function withRtdbLiveTimeout<T>(promise: Promise<T>, label: string, ms = 4000): Promise<T> {
+function withRtdbLiveTimeout<T>(
+  promise: Promise<T>,
+  label: string,
+  ms = RTDB_READ_TIMEOUT_MS
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = globalThis.setTimeout(() => {
       reject(new Error(`Firebase RTDB live read timed out (${label}) after ${ms}ms.`));
@@ -724,7 +877,11 @@ export async function fetchRtdbLiveOnce(
     : getRtdbRoomActivePath(cleanRoomId);
 
   try {
-    const snap = await withRtdbLiveTimeout(get(ref(rtdb, targetPath)), targetPath, 4000);
+    const snap = await withRtdbLiveTimeout(
+      get(ref(rtdb, targetPath)),
+      targetPath,
+      RTDB_READ_TIMEOUT_MS
+    );
     if (!snap.exists()) return null;
     const normalized = normalizeRtdbPayload(snap.val());
     if (normalized) {
@@ -734,12 +891,14 @@ export async function fetchRtdbLiveOnce(
   } catch (err) {
     // Fallback to HTTPS REST when WebSocket SDK stalls or is blocked
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? globalThis.setTimeout(() => controller.abort(), 3500) : null;
+    const timer = controller
+      ? globalThis.setTimeout(() => controller.abort(), RTDB_READ_TIMEOUT_MS)
+      : null;
     try {
       let idToken = '';
       if (!isRtdbProjectMismatch && auth.currentUser) {
         try {
-          idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 1500);
+          idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 4000);
         } catch {
           idToken = '';
         }
@@ -1061,12 +1220,20 @@ export function subscribeRtdbMatchAndRoom(params: {
     );
   };
 
-  if (fixedMatchId) {
-    attachMatchListener(fixedMatchId);
-  } else {
-    if (currentMatchKey) {
-      attachMatchListener(currentMatchKey);
+  const detachRoomListener = () => {
+    if (unsubRoom) {
+      try {
+        unsubRoom();
+      } catch {
+        // ignore
+      }
+      unsubRoom = null;
     }
+  };
+
+  const attachRoomListener = () => {
+    if (disposed || fixedMatchId) return;
+    detachRoomListener();
 
     const roomPath = getRtdbRoomActivePath(cleanRoomId);
     unsubRoom = onValue(
@@ -1096,19 +1263,29 @@ export function subscribeRtdbMatchAndRoom(params: {
         }
       }
     );
-  }
+  };
+
+  const attachInitialListeners = () => {
+    if (disposed) return;
+    if (fixedMatchId) {
+      attachMatchListener(fixedMatchId);
+    } else {
+      if (currentMatchKey) {
+        attachMatchListener(currentMatchKey);
+      }
+      attachRoomListener();
+    }
+  };
+
+  // Register re-attach handler so `forceReconnectRtdb()` cleanly rebinds `onValue` without page reload
+  reconnectListeners.add(attachInitialListeners);
+  attachInitialListeners();
 
   return () => {
     disposed = true;
+    reconnectListeners.delete(attachInitialListeners);
     detachMatchListener();
-    if (unsubRoom) {
-      try {
-        unsubRoom();
-      } catch {
-        // ignore
-      }
-      unsubRoom = null;
-    }
+    detachRoomListener();
     unsubConn();
   };
 }
