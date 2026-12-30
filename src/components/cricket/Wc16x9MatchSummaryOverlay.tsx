@@ -535,13 +535,14 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
   return (
     <div
       ref={hostRef}
-      className="fixed inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
       style={{ fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif" }}
     >
       <div
         style={{
           width: STAGE_W,
           height: STAGE_H,
+          flexShrink: 0,
           transform: `scale(${scale})`,
           transformOrigin: 'center center',
           display: 'flex',

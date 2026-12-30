@@ -203,7 +203,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
   return (
     <div
       ref={hostRef}
-      className="fixed bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden flex justify-center"
+      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
       style={{
         height: 196 * scale,
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
@@ -211,14 +211,17 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
     >
       <div
         style={{
+          position: 'absolute',
+          bottom: 0,
+          left: '50%',
           width: STAGE_W,
           height: 196,
-          transform: `scale(${scale})`,
+          transform: `translateX(-50%) scale(${scale})`,
           transformOrigin: 'bottom center',
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'center',
-          paddingBottom: 42,
+          paddingBottom: 44,
         }}
       >
         <div
@@ -491,13 +494,14 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
   return (
     <div
       ref={hostRef}
-      className="fixed inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
       style={{ fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif" }}
     >
       <div
         style={{
           width: STAGE_W,
           height: STAGE_H,
+          flexShrink: 0,
           transform: `scale(${scale})`,
           transformOrigin: 'center center',
           display: 'flex',

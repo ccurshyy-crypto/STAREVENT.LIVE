@@ -69,22 +69,25 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
   return (
     <div
       ref={hostRef}
-      className="fixed bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden flex justify-center"
+      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
       style={{
-        height: (STRIP_H + 34) * scale,
+        height: (STRIP_H + 54) * scale,
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
       }}
     >
       <div
         style={{
+          position: 'absolute',
+          bottom: 0,
+          left: '50%',
           width: BASE_W,
-          height: STRIP_H + 34,
-          transform: `scale(${scale})`,
+          height: STRIP_H + 54,
+          transform: `translateX(-50%) scale(${scale})`,
           transformOrigin: 'bottom center',
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'center',
-          paddingBottom: 26,
+          paddingBottom: 44,
         }}
       >
         <div
