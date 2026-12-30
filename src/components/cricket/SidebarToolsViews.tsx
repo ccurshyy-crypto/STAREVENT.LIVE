@@ -1221,7 +1221,7 @@ export function SidebarToolsViews({
                   className="p-3.5 sm:p-4"
                   style={{
                     background: isWc16x9Pro
-                      ? 'linear-gradient(135deg, #F8FAFC 0%, #EEF2FF 100%)'
+                      ? 'linear-gradient(135deg, #0D102C 0%, #1C0A4A 55%, #090C24 100%)'
                       : isStarPulsePro
                         ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
                       : isIsplPro
@@ -1241,6 +1241,8 @@ export function SidebarToolsViews({
                       wickets={2}
                       oversText="15.2"
                       maxOvers={20}
+                      crr="10.17"
+                      isPowerplay
                       batter1Name="V. KOHLI"
                       batter1Runs={57}
                       batter1Balls={36}
@@ -1250,14 +1252,7 @@ export function SidebarToolsViews({
                       strikerIndex={1}
                       bowlerName="P. CUMMINS"
                       bowlerFigs="2-23"
-                      bowlerOvers="3"
-                      balls={[
-                        { id: 'wc-1', label: '1' },
-                        { id: 'wc-2', label: '4', isBoundary4: true },
-                        { id: 'wc-3', label: '0' },
-                        { id: 'wc-4', label: '6', isBoundary6: true },
-                      ]}
-                      bottomText="IND WON THE TOSS AND OPTED TO BAT"
+                      bowlerOvers="3.0"
                       compact
                     />
                   ) : isStarPulsePro ? (

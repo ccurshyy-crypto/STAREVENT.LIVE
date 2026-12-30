@@ -2645,6 +2645,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               ? tossBanner
               : infoStrip || tossBanner;
 
+      const isPowerplay =
+        activeInn.maxOvers >= 6 &&
+        activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
+      const hasSpecialSubStrip = Boolean(
+        winnerInfo?.headline || bottomNeedInfo || (mode !== 'Score' && infoStrip)
+      );
+
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
           <Wc16x9ScoreboardBar
@@ -2661,6 +2668,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             wickets={activeInn.wickets}
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
+            crr={crr}
+            isPowerplay={isPowerplay}
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
             batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
@@ -2672,10 +2681,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             strikerIndex={1}
             bowlerName={bowler?.playerName || 'BOWLER'}
             bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
-            bowlerOvers={bowler?.overs ?? '0'}
+            bowlerOvers={bowler?.overs ?? '0.0'}
             balls={wcBallList}
             overCompletedDimmed={isOverCompletedWaitingBowler}
             bottomText={wcBottomText}
+            showSubStrip={hasSpecialSubStrip}
           />
         </div>
       );
