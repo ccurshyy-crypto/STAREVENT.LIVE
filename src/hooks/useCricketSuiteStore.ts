@@ -5186,14 +5186,9 @@ export function useCricketSuiteStore(
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
-      const prevMatchesById = new Map(prev.matches.map((m) => [m.id, m]));
-      const statusLockedMatches = safeNextRaw.matches.map((nm) =>
-        enforceOneWayMatchStatus(nm, prevMatchesById.get(nm.id))
-      );
       const next: CricketSuiteState = ensureSuiteStateIntegrity(
         compactStateForPersistence({
           ...safeNextRaw,
-          matches: statusLockedMatches,
           version: 2,
           uid,
           revision: nextRevision,

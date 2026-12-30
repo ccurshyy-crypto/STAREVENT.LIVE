@@ -796,19 +796,11 @@ export function ScoringDashboardView({
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
       return;
     }
-    if (
-      match.matchCompletedConfirmed ||
-      (!allowWhilePendingComplete && isSecondInningEnded)
-    ) {
-      onToast('Completed match is locked (view-only).');
-      return;
-    }
     updateState(
       (prev) => ({
         ...prev,
         matches: prev.matches.map((item) => {
           if (item.id !== match.id) return item;
-          if (item.matchCompletedConfirmed) return item;
           return updater(ensureMatchInningsIntegrity(item), prev.teams);
         }),
         overlay:
@@ -932,7 +924,7 @@ export function ScoringDashboardView({
     onToast('Striker and Non-Striker swapped.');
   };
 
-  const canUndoBall = canUndoMatchDelivery(match) && !match.matchCompletedConfirmed;
+  const canUndoBall = canUndoMatchDelivery(match);
 
   const handleUndo = () => {
     if (!canUndoBall) {
@@ -1069,7 +1061,7 @@ export function ScoringDashboardView({
     );
     setMatchCompleteUndoStep(false);
     setMatchCompleteModalOpen(false);
-    onToast('Match Completed — locked in view-only mode.');
+    onToast('Match marked as Completed.');
   };
 
   const handleForceCompleteMatch = () => {
@@ -2305,17 +2297,27 @@ export function ScoringDashboardView({
           className="rounded-xl bg-emerald-700 text-white px-4 py-3.5 shadow-md flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-start gap-2.5 min-w-0">
-            <Lock className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" aria-hidden="true" />
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" aria-hidden="true" />
             <div className="min-w-0">
               <p className="font-display font-bold text-sm">
-                Match Completed — Locked (View Only)
+                Match Completed
               </p>
               <p className="text-xs text-emerald-100 mt-0.5">
-                {match.resultText || 'This match has finished.'} Scoring and editing are disabled so it cannot be reused.
+                {match.resultText || 'This match has finished.'} You can still edit match details or undo the last ball.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {canUndoBall && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FF8C00] hover:bg-[#EA580C] text-white text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+              >
+                <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Undo Last Ball</span>
+              </button>
+            )}
             {onOpenMatchSummary && (
               <button
                 type="button"

@@ -534,10 +534,6 @@ export function MatchListView({
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
       return;
     }
-    if (isMatchEffectivelyCompleted(m)) {
-      onToast('Completed match is locked (view-only).');
-      return;
-    }
     const t1Obj = state.teams.find((tm) => tm.id === m.team1Id);
     const t2Obj = state.teams.find((tm) => tm.id === m.team2Id);
     setEditingId(m.id);
@@ -1052,7 +1048,7 @@ export function MatchListView({
             const lockMsg = TOURNAMENT_EXPIRED_MESSAGE;
 
             const isCompleted = isMatchEffectivelyCompleted(m);
-            const isEditLocked = isBlocked || isCompleted;
+            const isEditLocked = isBlocked;
             const isLatestHighlight = idx === 0 && !isBlocked && !isCompleted;
             const resolvedEndsAt = m.endsAt || (isCompleted ? deriveMatchEndTime(m) : '');
             const finalResultText = isCompleted
@@ -1061,7 +1057,7 @@ export function MatchListView({
             const bottomBannerText = isTourExpired
               ? 'Tournament Expired — Renew (₹99/Day)'
               : isCompleted
-                ? `${finalResultText || 'Match Completed'} · View`
+                ? `${finalResultText || 'Match Completed'} · Open`
                 : 'Match is going on';
             const isKnockoutPurple =
               isCompleted &&
@@ -1075,14 +1071,6 @@ export function MatchListView({
               }
               if (isBlocked) {
                 onToast(lockMsg);
-                return;
-              }
-              if (isCompleted) {
-                if (onOpenSummary) {
-                  onOpenSummary(m.id);
-                } else {
-                  onToast('Match completed — locked in view-only mode.');
-                }
                 return;
               }
               onOpenScoring(m.id);
@@ -1140,17 +1128,9 @@ export function MatchListView({
                     type="button"
                     onClick={() => openEditMatch(m)}
                     aria-disabled={isEditLocked ? 'true' : undefined}
-                    title={
-                      isBlocked
-                        ? lockMsg
-                        : isCompleted
-                          ? 'Completed match is locked (view-only)'
-                          : `Edit ${m.matchLabel}`
-                    }
+                    title={isBlocked ? lockMsg : `Edit ${m.matchLabel}`}
                     aria-label={
-                      isCompleted
-                        ? `${m.matchLabel} is completed and locked`
-                        : `Edit ${m.matchLabel}`
+                      isBlocked ? `${m.matchLabel} is locked` : `Edit ${m.matchLabel}`
                     }
                     className={`flex items-center justify-center transition-colors ${
                       isEditLocked
@@ -1158,7 +1138,7 @@ export function MatchListView({
                         : 'bg-[#F59E0B] hover:bg-[#D97706] text-white cursor-pointer'
                     }`}
                   >
-                    {isCompleted ? (
+                    {isEditLocked ? (
                       <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                     ) : (
                       <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1218,7 +1198,7 @@ export function MatchListView({
                     {isCompleted && (
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-extrabold uppercase tracking-wider">
                         <CheckCircle2 className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
-                        <span>Completed · View Only</span>
+                        <span>Completed</span>
                       </span>
                     )}
                   </div>
@@ -1265,13 +1245,7 @@ export function MatchListView({
                   <button
                     type="button"
                     onClick={handleOpenCard}
-                    title={
-                      isBlocked
-                        ? lockMsg
-                        : isCompleted
-                          ? 'Match completed — locked (view-only)'
-                          : 'Open Scoring Dashboard'
-                    }
+                    title={isBlocked ? lockMsg : 'Open Scoring Dashboard'}
                     className={`w-full py-2.5 px-3 text-center font-display font-bold text-xs sm:text-[13px] text-white flex items-center justify-center gap-1.5 transition-colors ${
                       isCompleted
                         ? isKnockoutPurple
@@ -1284,9 +1258,6 @@ export function MatchListView({
                   >
                     {isBlocked && (
                       <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    )}
-                    {!isBlocked && isCompleted && (
-                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{bottomBannerText}</span>
                   </button>
