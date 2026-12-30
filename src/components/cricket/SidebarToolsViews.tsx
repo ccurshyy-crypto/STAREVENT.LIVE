@@ -50,7 +50,6 @@ import {
   hasAdminFreeAccess,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
-  hasStarPulseThemeAccess,
   type ThemeUnlockRecord,
   type UnlockItemId,
   type UserUnlockedThemesMap,
@@ -956,10 +955,7 @@ export function SidebarToolsViews({
       hasIsplThemeAccess(themeUnlockUserId) ||
       hasIsplThemeAccess(roomUserId) ||
       hasIsplThemeAccess(state.uid);
-    const hasStarPulseAccess =
-      hasStarPulseThemeAccess(themeUnlockUserId) ||
-      hasStarPulseThemeAccess(roomUserId) ||
-      hasStarPulseThemeAccess(state.uid);
+    const hasStarPulseAccess = true;
     const effectiveActiveThemeId: OverlayThemeId =
       (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
       (state.user.userTheme === 'ispl-pro' && !hasIsplAccess) ||
@@ -990,10 +986,6 @@ export function SidebarToolsViews({
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       if (themeId === 'ispl-pro' && !hasIsplAccess) {
         onToast('ISPL Theme is Coming Soon (Early Access only).');
-        return;
-      }
-      if (themeId === 'star-pulse-pro' && !hasStarPulseAccess) {
-        onToast('IPL 25 is currently Work In Progress.');
         return;
       }
       updateState((prev) => ({
@@ -1190,8 +1182,7 @@ export function SidebarToolsViews({
                         <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
                         Admin Access
                       </span>
-                    ) : (isStarPulsePro && hasStarPulseAccess) ||
-                      (isIsplPro && hasIsplAccess) ||
+                    ) : (isIsplPro && hasIsplAccess) ||
                       (isCarbonRedPro && hasCarbonEarlyAccess) ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-[#fde047]">
                         <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
@@ -1350,16 +1341,7 @@ export function SidebarToolsViews({
                 >
                   <div className="flex flex-wrap items-center justify-end gap-3">
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isStarPulsePro && !hasStarPulseAccess ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 bg-orange-950/60 text-orange-200 border border-orange-500/45 cursor-not-allowed opacity-90"
-                        >
-                          <Lock className="w-4 h-4" aria-hidden="true" />
-                          <span>Work In Progress</span>
-                        </button>
-                      ) : isIsplPro && !hasIsplAccess ? (
+                      {isIsplPro && !hasIsplAccess ? (
                         <button
                           type="button"
                           disabled

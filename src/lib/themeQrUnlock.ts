@@ -61,8 +61,8 @@ export const STAR_PULSE_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
 ]);
 
-export function hasStarPulseThemeAccess(userId: string | null | undefined): boolean {
-  return STAR_PULSE_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+export function hasStarPulseThemeAccess(_userId?: string | null | undefined): boolean {
+  return true;
 }
 
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
