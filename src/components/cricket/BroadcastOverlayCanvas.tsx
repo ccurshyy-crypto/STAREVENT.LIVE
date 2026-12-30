@@ -40,6 +40,7 @@ import {
   Wc16x9BattingCardOverlay,
   Wc16x9LastBowlerCard,
   Wc16x9LastWicketCard,
+  Wc16x9TossStrip,
 } from './Wc16x9BroadcastSuite';
 import {
   StarPulseBothPlayingXIOverlay,
@@ -2656,6 +2657,28 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             venueText={match.venue || activeMatchTournament?.location || tournament?.location}
             showTeamLogo={mode === 'Versus With Logo' ? true : overlay.showTeamLogo}
           />
+        );
+      }
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Toss'
+      ) {
+        const wcTossWinner = tossWinnerTeam ?? team1 ?? batTeam;
+        const wcTossOpponent =
+          wcTossWinner?.id === (team1 ?? batTeam)?.id
+            ? team2 ?? bowlTeam
+            : team1 ?? batTeam;
+        return (
+          <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+            <Wc16x9TossStrip
+              tossWinnerTeam={wcTossWinner}
+              opponentTeam={wcTossOpponent}
+              decision={match.tossDecision || 'BAT'}
+              showTeamLogo={displayShowLogo}
+            />
+          </div>
         );
       }
 

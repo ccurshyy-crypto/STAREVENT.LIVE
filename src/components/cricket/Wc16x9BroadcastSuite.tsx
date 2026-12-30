@@ -1354,3 +1354,345 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
     </div>
   );
 });
+
+export interface Wc16x9TossStripProps {
+  tossWinnerTeam?: Team;
+  opponentTeam?: Team;
+  decision?: string;
+  showTeamLogo?: boolean;
+}
+
+/**
+ * Exact `World Asia Cup 2025` (`wc-16x9-pro`) full-width TOSS bar.
+ * Lavender end caps with transparent enlarged logos + slanted white TOSS box + winner text + neon slash + yellow ELECTED TO BAT/BOWL.
+ */
+export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
+  tossWinnerTeam,
+  opponentTeam,
+  decision = 'BAT',
+  showTeamLogo = true,
+}: Wc16x9TossStripProps) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth || STAGE_W;
+      setScale(Math.max(0.15, w / STAGE_W));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const winnerName = (
+    tossWinnerTeam?.name ||
+    tossWinnerTeam?.shortName ||
+    'TEAM'
+  )
+    .trim()
+    .toUpperCase();
+  const cleanDecision = (decision || 'BAT').trim().toUpperCase();
+  const leftLogoSrc =
+    showTeamLogo && tossWinnerTeam?.logoUrl ? tossWinnerTeam.logoUrl : STAR_EVENT_LIVE_LOGO;
+  const rightLogoSrc =
+    showTeamLogo && opponentTeam?.logoUrl ? opponentTeam.logoUrl : STAR_EVENT_LIVE_LOGO;
+  const BAR_H = 68;
+
+  return (
+    <div
+      ref={hostRef}
+      className="w-full overflow-hidden select-none"
+      style={{
+        height: BAR_H * scale,
+        lineHeight: 1.05,
+        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+      }}
+    >
+      <style>{`
+        @keyframes wcTossBarRise {
+          0% { opacity: 0; transform: translateY(20px); }
+          100% { opacity: 1; transform: translateY(0px); }
+        }
+        @keyframes wcTossSlashGlow {
+          0% { opacity: 0; transform: translateX(-18px); }
+          100% { opacity: 1; transform: translateX(0px); }
+        }
+      `}</style>
+      <div
+        style={{
+          width: STAGE_W,
+          height: BAR_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'top left',
+          padding: '0 36px',
+          display: 'flex',
+          alignItems: 'center',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            height: BAR_H,
+            borderRadius: 12,
+            overflow: 'hidden',
+            display: 'flex',
+            alignItems: 'stretch',
+            boxShadow: '0 10px 28px rgba(4, 6, 36, 0.58)',
+            background: '#08084A',
+            animation: 'wcTossBarRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both',
+          }}
+        >
+          {/* Far Left Lavender End Cap (transparent enlarged logo) */}
+          <div
+            style={{
+              width: 78,
+              flexShrink: 0,
+              background: 'linear-gradient(135deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRight: '1px solid rgba(255,255,255,0.28)',
+              padding: '0 6px',
+            }}
+          >
+            <div
+              style={{
+                width: 64,
+                height: 54,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={leftLogoSrc}
+                alt={winnerName}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Slanted White TOSS Panel + Deep Royal-Blue/Violet Winner & Decision Bar */}
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              position: 'relative',
+              background:
+                'linear-gradient(90deg, #0D066E 0%, #260094 34%, #3D009E 54%, #1A0076 76%, #070644 100%)',
+              display: 'flex',
+              alignItems: 'stretch',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Slanted White TOSS Label */}
+            <div
+              style={{
+                width: 224,
+                flexShrink: 0,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 68%, #DCE2EC 100%)',
+                clipPath: 'polygon(0% 0%, 100% 0%, 86% 100%, 0% 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingRight: 18,
+                position: 'relative',
+                zIndex: 3,
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 31,
+                  fontWeight: 900,
+                  color: '#0A1038',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                TOSS
+              </span>
+            </div>
+
+            {/* Left Winner Wing */}
+            <div
+              style={{
+                flex: 1.05,
+                minWidth: 0,
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '0 28px 0 38px',
+                overflow: 'hidden',
+                animation: 'wcTossSlashGlow 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both',
+              }}
+            >
+              {/* Soft Violet Fan Accent */}
+              <svg
+                width="130"
+                height="68"
+                viewBox="0 0 130 68"
+                style={{ position: 'absolute', left: -24, top: 0, pointerEvents: 'none', opacity: 0.42 }}
+                aria-hidden="true"
+              >
+                <path d="M-10 68 Q34 12 108 68 Z" fill="#C026D3" />
+                <path d="M0 52 Q30 16 74 68" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
+              </svg>
+
+              <span
+                style={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontSize: winnerName.length > 14 ? 26 : 33,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.025em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {winnerName} WON THE TOSS
+              </span>
+            </div>
+
+            {/* Glowing Slanted Center Slash Divider */}
+            <svg
+              width="66"
+              height="68"
+              viewBox="0 0 66 68"
+              style={{
+                flexShrink: 0,
+                marginLeft: -16,
+                marginRight: -16,
+                position: 'relative',
+                zIndex: 3,
+                pointerEvents: 'none',
+              }}
+              aria-hidden="true"
+            >
+              <defs>
+                <linearGradient id="wcTossSlashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#38BDF8" />
+                  <stop offset="48%" stopColor="#FFFFFF" />
+                  <stop offset="100%" stopColor="#E879F9" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M44 -4 L22 72"
+                fill="none"
+                stroke="url(#wcTossSlashGrad)"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+              />
+              <path
+                d="M52 -4 L30 72"
+                fill="none"
+                stroke="rgba(232,121,249,0.55)"
+                strokeWidth="2.5"
+              />
+            </svg>
+
+            {/* Right Decision Wing */}
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                position: 'relative',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '0 44px 0 36px',
+                overflow: 'hidden',
+                animation: 'wcTossSlashGlow 480ms cubic-bezier(0.22, 1, 0.36, 1) 180ms both',
+              }}
+            >
+              {/* Left Fan Glow */}
+              <svg
+                width="130"
+                height="68"
+                viewBox="0 0 130 68"
+                style={{ position: 'absolute', left: -8, top: 0, pointerEvents: 'none', opacity: 0.36 }}
+                aria-hidden="true"
+              >
+                <path d="M-6 68 Q36 16 102 68 Z" fill="#A855F7" />
+              </svg>
+              {/* Right Corner Soft Magenta Glow */}
+              <svg
+                width="130"
+                height="68"
+                viewBox="0 0 130 68"
+                style={{ position: 'absolute', right: 0, top: 0, pointerEvents: 'none', opacity: 0.35 }}
+                aria-hidden="true"
+              >
+                <path d="M22 0 Q78 24 130 4 L130 68 L62 68 Z" fill="#EC4899" />
+              </svg>
+
+              <span
+                style={{
+                  position: 'relative',
+                  zIndex: 1,
+                  fontSize: 33,
+                  fontWeight: 900,
+                  letterSpacing: '0.025em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                <span style={{ color: '#FFE600', marginRight: 10 }}>ELECTED</span>
+                <span style={{ color: '#FFFFFF' }}>TO {cleanDecision}</span>
+              </span>
+            </div>
+          </div>
+
+          {/* Far Right Lavender End Cap (transparent enlarged logo) */}
+          <div
+            style={{
+              width: 78,
+              flexShrink: 0,
+              background: 'linear-gradient(225deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderLeft: '1px solid rgba(255,255,255,0.28)',
+              padding: '0 6px',
+            }}
+          >
+            <div
+              style={{
+                width: 64,
+                height: 54,
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={rightLogoSrc}
+                alt={teamCode(opponentTeam)}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
