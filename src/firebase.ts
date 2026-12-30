@@ -30,7 +30,7 @@ const useAppletProjectConfig = !envProjectId || envProjectId === appletProjectId
 
 const resolvedDatabaseUrl = (
   env.VITE_FIREBASE_DATABASE_URL ||
-  'https://newuserdb-default-rtdb.firebaseio.com'
+  'https://stareventlive-e85fd-default-rtdb.firebaseio.com'
 )
   .trim()
   .replace(/\/+$/, '');

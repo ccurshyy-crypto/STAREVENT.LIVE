@@ -2332,7 +2332,7 @@ export function useCricketSuiteStore(
   const fsLiveRetryTimerRef = useRef<number | null>(null);
   const fsLiveConnectedRef = useRef(false);
 
-  // Firebase Realtime Database (`https://newuserdb-default-rtdb.firebaseio.com`):
+  // Firebase Realtime Database (`https://stareventlive-e85fd-default-rtdb.firebaseio.com`):
   // Direct Match ID writes (`liveMatches/{ROOM}/{MATCH_ID}` + `liveRooms/{ROOM}/active`)
   const rtdbInFlightRef = useRef(false);
   const rtdbInFlightStartedAtRef = useRef(0);
