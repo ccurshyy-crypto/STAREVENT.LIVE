@@ -1233,26 +1233,28 @@ export function SidebarToolsViews({
                 >
                   {isWc16x9Pro ? (
                     <Wc16x9ScoreboardBar
-                      batTeamName="INDIA"
-                      batTeamCode="IND"
-                      bowlTeamName="AUSTRALIA"
-                      bowlTeamCode="AUS"
-                      runs={156}
-                      wickets={2}
-                      oversText="15.2"
+                      batTeamName="PAKISTAN"
+                      batTeamCode="PAK"
+                      bowlTeamName="INDIA"
+                      bowlTeamCode="IND"
+                      runs={6}
+                      wickets={1}
+                      oversText="1.1"
                       maxOvers={20}
-                      crr="10.17"
+                      crr="5.14"
+                      centerTopLabel="TOSS"
+                      centerBottomLabel="PAKISTAN"
                       isPowerplay
-                      batter1Name="V. KOHLI"
-                      batter1Runs={57}
-                      batter1Balls={36}
-                      batter2Name="K. RAHUL"
-                      batter2Runs={16}
-                      batter2Balls={12}
+                      batter1Name="HARIS"
+                      batter1Runs={3}
+                      batter1Balls={4}
+                      batter2Name="FARHAN"
+                      batter2Runs={2}
+                      batter2Balls={2}
                       strikerIndex={1}
-                      bowlerName="P. CUMMINS"
-                      bowlerFigs="2-23"
-                      bowlerOvers="3.0"
+                      bowlerName="BUMRAH"
+                      bowlerFigs="0-1"
+                      bowlerOvers="0.1"
                       compact
                     />
                   ) : isStarPulsePro ? (

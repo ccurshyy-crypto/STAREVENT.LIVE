@@ -881,11 +881,11 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isStarPulsePro: true,
     },
   },
-  // ================= WORLD CUP 16:9 (INDIGO VIOLET, CYAN & GOLD · 1920x1080) =================
+  // ================= WORLD ASIA CUP 2025 (INDIGO VIOLET, CYAN & GOLD · 1920x1080) =================
   {
     id: 'wc-16x9-pro',
-    name: 'World Cup 16:9',
-    subtitle: '16:9 HD Broadcast · Indigo Violet, Cyan, White CRR & Gold Pill Scoreboard',
+    name: 'World Asia Cup 2025',
+    subtitle: 'World Asia Cup 2025 · 16:9 HD Broadcast · Indigo Violet, Cyan, White Toss/CRR & Lavender Caps',
     primary: '#1F008A',
     secondary: '#EC4899',
     accent: '#FFE600',

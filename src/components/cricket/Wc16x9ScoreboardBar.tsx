@@ -18,6 +18,8 @@ export interface Wc16x9ScoreboardBarProps {
   oversText: string;
   maxOvers?: number;
   crr?: string;
+  centerTopLabel?: string;
+  centerBottomLabel?: string;
   isPowerplay?: boolean;
   batter1Name: string;
   batter1Runs?: number | string;
@@ -111,6 +113,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   wickets,
   oversText,
   crr,
+  centerTopLabel,
+  centerBottomLabel,
   isPowerplay = false,
   batter1Name,
   batter1Runs = 0,
@@ -190,35 +194,38 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             background: '#08084A',
           }}
         >
-          {/* 1. Far Left Circular Logo End Cap */}
+          {/* 1. Far Left Lavender End Cap with Rectangular Logo / Badge */}
           <div
             style={{
               width: 78,
               flexShrink: 0,
-              background: 'linear-gradient(135deg, #43495E 0%, #1F2233 55%, #12152A 100%)',
+              background: 'linear-gradient(135deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRight: '1px solid rgba(255,255,255,0.12)',
+              borderRight: '1px solid rgba(255,255,255,0.28)',
+              padding: '0 8px',
             }}
           >
             <div
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                background: '#05060A',
-                border: '1.5px solid rgba(255,255,255,0.22)',
+                width: 56,
+                height: 40,
+                borderRadius: 4,
+                background: showTeamLogo && batTeamLogo ? '#FFFFFF' : '#090915',
+                border: '1px solid rgba(255,255,255,0.75)',
+                boxShadow: '0 2px 6px rgba(15,23,42,0.28)',
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                padding: 2,
               }}
             >
               <img
                 src={leftLogoSrc}
                 alt={leftCode}
-                style={{ width: '92%', height: '92%', objectFit: 'contain' }}
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             </div>
           </div>
@@ -333,19 +340,20 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             </span>
           </div>
 
-          {/* 3. White CRR Center Panel */}
+          {/* 3. White Center Info Panel (TOSS / Team OR CRR / Rate) */}
           <div
             style={{
-              width: 170,
+              width: 174,
               flexShrink: 0,
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 68%, #DCE2EC 100%)',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '0 10px',
+              padding: '0 8px',
               color: '#0A1038',
-              gap: 1,
+              gap: 2,
+              overflow: 'hidden',
             }}
           >
             <span
@@ -355,21 +363,27 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 letterSpacing: '0.06em',
                 textTransform: 'uppercase',
                 color: '#0F172A',
+                whiteSpace: 'nowrap',
               }}
             >
-              CRR
+              {centerTopLabel || 'CRR'}
             </span>
             <span
               style={{
-                fontSize: 29,
+                fontSize: (centerBottomLabel || displayCrr).length > 8 ? 17 : (centerBottomLabel || displayCrr).length > 5 ? 20 : 28,
                 fontWeight: 900,
-                letterSpacing: '-0.01em',
+                letterSpacing: (centerBottomLabel || '').length > 5 ? '0.01em' : '-0.01em',
                 fontVariantNumeric: 'tabular-nums',
                 color: '#0A1038',
-                lineHeight: 1,
+                lineHeight: 1.05,
+                textTransform: 'uppercase',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '100%',
               }}
             >
-              {displayCrr}
+              {centerBottomLabel || displayCrr}
             </span>
           </div>
 
@@ -585,45 +599,48 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                   color: '#FFFFFF',
                 }}
               >
-                <span style={{ fontSize: 33, fontWeight: 900 }}>
+                <span style={{ fontSize: 33, fontWeight: 900, color: '#FFFFFF' }}>
                   {formatFiguresCompact(bowlerFigs)}
                 </span>
-                <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
+                <span style={{ fontSize: 21, fontWeight: 600, color: '#FFFFFF', opacity: 0.94 }}>
                   {formatBowlerOversClean(bowlerOvers)}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* 5. Far Right Circular Logo End Cap */}
+          {/* 5. Far Right Lavender End Cap with Rectangular Logo / Badge */}
           <div
             style={{
               width: 78,
               flexShrink: 0,
-              background: 'linear-gradient(135deg, #12152A 0%, #1F2233 45%, #43495E 100%)',
+              background: 'linear-gradient(225deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderLeft: '1px solid rgba(255,255,255,0.12)',
+              borderLeft: '1px solid rgba(255,255,255,0.28)',
+              padding: '0 8px',
             }}
           >
             <div
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: '50%',
-                background: '#05060A',
-                border: '1.5px solid rgba(255,255,255,0.22)',
+                width: 56,
+                height: 40,
+                borderRadius: 4,
+                background: showTeamLogo && bowlTeamLogo ? '#FFFFFF' : '#090915',
+                border: '1px solid rgba(255,255,255,0.75)',
+                boxShadow: '0 2px 6px rgba(15,23,42,0.28)',
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                padding: 2,
               }}
             >
               <img
                 src={rightLogoSrc}
                 alt={rightCode}
-                style={{ width: '92%', height: '92%', objectFit: 'contain' }}
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
               />
             </div>
           </div>

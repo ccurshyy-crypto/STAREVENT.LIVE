@@ -35,6 +35,7 @@ import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
+import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
 import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
@@ -2607,6 +2608,31 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     if (useWc16x9ProPatti) {
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        (mode === 'Versus' || mode === 'Versus With Logo')
+      ) {
+        const wcTournamentName = (
+          activeMatchTournament?.name ||
+          tournament?.name ||
+          tournament?.shortName ||
+          safeUser?.channelTitle ||
+          'STAR EVENT LIVE'
+        ).toUpperCase();
+        return (
+          <Wc16x9VersusStrip
+            team1={team1 ?? batTeam}
+            team2={team2 ?? bowlTeam}
+            tournamentName={wcTournamentName}
+            stageBadge={match.stageBadge}
+            matchLabel={match.matchLabel}
+            venueText={match.venue || activeMatchTournament?.location || tournament?.location}
+            showTeamLogo={mode === 'Versus With Logo' ? true : overlay.showTeamLogo}
+          />
+        );
+      }
+
       const wcLeftHex = getCustomTeamColorHex(displayLeftTeam) || undefined;
       const wcRightHex = getCustomTeamColorHex(displayRightTeam) || undefined;
       const isOverCompletedWaitingBowler = Boolean(
@@ -2652,6 +2678,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         winnerInfo?.headline || bottomNeedInfo || (mode !== 'Score' && infoStrip)
       );
 
+      const isEarlyInn1 = match.currentInningsIndex === 0 && activeInn.legalBalls < 18 && Boolean(tossWinnerTeam);
+      const wcCenterTopLabel = isEarlyInn1 ? 'TOSS' : 'CRR';
+      const wcCenterBottomLabel = isEarlyInn1
+        ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
+        : crr;
+
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
           <Wc16x9ScoreboardBar
@@ -2669,6 +2701,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
             crr={crr}
+            centerTopLabel={wcCenterTopLabel}
+            centerBottomLabel={wcCenterBottomLabel}
             isPowerplay={isPowerplay}
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
