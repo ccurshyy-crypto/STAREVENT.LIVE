@@ -37,6 +37,7 @@ export interface Wc16x9ScoreboardBarProps {
   overCompletedDimmed?: boolean;
   bottomText?: string;
   showSubStrip?: boolean;
+  bannerMessage?: string;
   compact?: boolean;
 }
 
@@ -131,6 +132,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   overCompletedDimmed = false,
   bottomText,
   showSubStrip = false,
+  bannerMessage,
   compact = false,
 }: Wc16x9ScoreboardBarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -356,23 +358,37 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
               overflow: 'hidden',
             }}
           >
+            {centerTopLabel !== '' && (
+              <span
+                style={{
+                  fontSize: 15,
+                  fontWeight: 800,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: '#0F172A',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {centerTopLabel || 'CRR'}
+              </span>
+            )}
             <span
               style={{
-                fontSize: 15,
-                fontWeight: 800,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-                color: '#0F172A',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {centerTopLabel || 'CRR'}
-            </span>
-            <span
-              style={{
-                fontSize: (centerBottomLabel || displayCrr).length > 8 ? 17 : (centerBottomLabel || displayCrr).length > 5 ? 20 : 28,
+                fontSize:
+                  centerTopLabel === ''
+                    ? (centerBottomLabel || '').length > 10
+                      ? 18
+                      : 22
+                    : (centerBottomLabel || displayCrr).length > 8
+                      ? 17
+                      : (centerBottomLabel || displayCrr).length > 5
+                        ? 20
+                        : 28,
                 fontWeight: 900,
-                letterSpacing: (centerBottomLabel || '').length > 5 ? '0.01em' : '-0.01em',
+                letterSpacing:
+                  centerTopLabel === '' || (centerBottomLabel || '').length > 5
+                    ? '0.02em'
+                    : '-0.01em',
                 fontVariantNumeric: 'tabular-nums',
                 color: '#0A1038',
                 lineHeight: 1.05,
@@ -424,189 +440,221 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
               <path d="M22 0 Q78 24 130 4 L130 68 L62 68 Z" fill="#EC4899" />
             </svg>
 
-            {/* Batter 1 */}
-            <div
-              style={{
-                flex: 1.05,
-                minWidth: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                paddingRight: 28,
-                opacity: batter1Dimmed ? 0.55 : 1,
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                {strikerIndex === 1 && <YellowBatIcon />}
+            {bannerMessage && bannerMessage.trim() ? (
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  position: 'relative',
+                  zIndex: 2,
+                  padding: '0 24px',
+                }}
+              >
                 <span
                   style={{
-                    fontSize: 28,
-                    fontWeight: 800,
+                    fontSize: bannerMessage.length > 42 ? 24 : 30,
+                    fontWeight: 900,
                     color: '#FFFFFF',
-                    letterSpacing: '0.015em',
+                    letterSpacing: '0.03em',
+                    textTransform: 'uppercase',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
-                    textTransform: 'uppercase',
                   }}
                 >
-                  {batter1Name || 'BATTER 1'}
+                  {bannerMessage}
                 </span>
               </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  gap: 9,
-                  flexShrink: 0,
-                  fontVariantNumeric: 'tabular-nums',
-                  color: '#FFFFFF',
-                }}
-              >
-                <span style={{ fontSize: 33, fontWeight: 900 }}>{batter1Runs}</span>
-                <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
-                  {batter1Balls}
-                </span>
-              </div>
-            </div>
-
-            {/* Batter 2 */}
-            <div
-              style={{
-                flex: 1.05,
-                minWidth: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                paddingLeft: 18,
-                paddingRight: 34,
-                opacity: batter2Dimmed ? 0.55 : 1,
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                {strikerIndex === 2 && <YellowBatIcon />}
-                <span
+            ) : (
+              <>
+                {/* Batter 1 */}
+                <div
                   style={{
-                    fontSize: 28,
-                    fontWeight: 800,
-                    color: '#FFFFFF',
-                    letterSpacing: '0.015em',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    textTransform: 'uppercase',
+                    flex: 1.05,
+                    minWidth: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingRight: 28,
+                    opacity: batter1Dimmed ? 0.55 : 1,
+                    position: 'relative',
+                    zIndex: 1,
                   }}
                 >
-                  {batter2Name || 'BATTER 2'}
-                </span>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  gap: 9,
-                  flexShrink: 0,
-                  fontVariantNumeric: 'tabular-nums',
-                  color: '#FFFFFF',
-                }}
-              >
-                <span style={{ fontSize: 33, fontWeight: 900 }}>{batter2Runs}</span>
-                <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
-                  {batter2Balls}
-                </span>
-              </div>
-            </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    {strikerIndex === 1 && <YellowBatIcon />}
+                    <span
+                      style={{
+                        fontSize: 28,
+                        fontWeight: 800,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.015em',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {batter1Name || 'BATTER 1'}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 9,
+                      flexShrink: 0,
+                      fontVariantNumeric: 'tabular-nums',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <span style={{ fontSize: 33, fontWeight: 900 }}>{batter1Runs}</span>
+                    <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
+                      {batter1Balls}
+                    </span>
+                  </div>
+                </div>
 
-            {/* Diagonal Pink/Blue Arc Divider between Batters and Bowler */}
-            <svg
-              width="72"
-              height="68"
-              viewBox="0 0 72 68"
-              style={{
-                position: 'relative',
-                flexShrink: 0,
-                marginLeft: -22,
-                marginRight: -6,
-                zIndex: 2,
-                pointerEvents: 'none',
-              }}
-              aria-hidden="true"
-            >
-              <defs>
-                <linearGradient id="wcSlashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#EC4899" />
-                  <stop offset="55%" stopColor="#A855F7" />
-                  <stop offset="100%" stopColor="#38BDF8" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M12 -4 Q40 24 64 72"
-                fill="none"
-                stroke="url(#wcSlashGrad)"
-                strokeWidth="4.2"
-                strokeLinecap="round"
-              />
-              <path
-                d="M4 -4 Q32 28 54 72"
-                fill="none"
-                stroke="rgba(236, 72, 153, 0.38)"
-                strokeWidth="2.5"
-              />
-            </svg>
+                {/* Batter 2 */}
+                <div
+                  style={{
+                    flex: 1.05,
+                    minWidth: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    paddingLeft: 18,
+                    paddingRight: 34,
+                    opacity: batter2Dimmed ? 0.55 : 1,
+                    position: 'relative',
+                    zIndex: 1,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    {strikerIndex === 2 && <YellowBatIcon />}
+                    <span
+                      style={{
+                        fontSize: 28,
+                        fontWeight: 800,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.015em',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {batter2Name || 'BATTER 2'}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 9,
+                      flexShrink: 0,
+                      fontVariantNumeric: 'tabular-nums',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <span style={{ fontSize: 33, fontWeight: 900 }}>{batter2Runs}</span>
+                    <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
+                      {batter2Balls}
+                    </span>
+                  </div>
+                </div>
 
-            {/* Bowler Slot */}
-            <div
-              style={{
-                width: 382,
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-                paddingLeft: 10,
-                opacity: overCompletedDimmed ? 0.58 : 1,
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: 28,
-                  fontWeight: 800,
-                  color: '#FFFFFF',
-                  letterSpacing: '0.015em',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  textTransform: 'uppercase',
-                }}
-              >
-                {bowlerName || 'BOWLER'}
-              </span>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'baseline',
-                  gap: 9,
-                  flexShrink: 0,
-                  fontVariantNumeric: 'tabular-nums',
-                  color: '#FFFFFF',
-                }}
-              >
-                <span style={{ fontSize: 33, fontWeight: 900, color: '#FFFFFF' }}>
-                  {formatFiguresCompact(bowlerFigs)}
-                </span>
-                <span style={{ fontSize: 21, fontWeight: 600, color: '#FFFFFF', opacity: 0.94 }}>
-                  {formatBowlerOversClean(bowlerOvers)}
-                </span>
-              </div>
-            </div>
+                {/* Diagonal Pink/Blue Arc Divider between Batters and Bowler */}
+                <svg
+                  width="72"
+                  height="68"
+                  viewBox="0 0 72 68"
+                  style={{
+                    position: 'relative',
+                    flexShrink: 0,
+                    marginLeft: -22,
+                    marginRight: -6,
+                    zIndex: 2,
+                    pointerEvents: 'none',
+                  }}
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="wcSlashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                      <stop offset="0%" stopColor="#EC4899" />
+                      <stop offset="55%" stopColor="#A855F7" />
+                      <stop offset="100%" stopColor="#38BDF8" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M12 -4 Q40 24 64 72"
+                    fill="none"
+                    stroke="url(#wcSlashGrad)"
+                    strokeWidth="4.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M4 -4 Q32 28 54 72"
+                    fill="none"
+                    stroke="rgba(236, 72, 153, 0.38)"
+                    strokeWidth="2.5"
+                  />
+                </svg>
+
+                {/* Bowler Slot */}
+                <div
+                  style={{
+                    width: 382,
+                    flexShrink: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 14,
+                    paddingLeft: 10,
+                    opacity: overCompletedDimmed ? 0.58 : 1,
+                    position: 'relative',
+                    zIndex: 1,
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 28,
+                      fontWeight: 800,
+                      color: '#FFFFFF',
+                      letterSpacing: '0.015em',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {bowlerName || 'BOWLER'}
+                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 9,
+                      flexShrink: 0,
+                      fontVariantNumeric: 'tabular-nums',
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    <span style={{ fontSize: 33, fontWeight: 900, color: '#FFFFFF' }}>
+                      {formatFiguresCompact(bowlerFigs)}
+                    </span>
+                    <span style={{ fontSize: 21, fontWeight: 600, color: '#FFFFFF', opacity: 0.94 }}>
+                      {formatBowlerOversClean(bowlerOvers)}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
 
           {/* 5. Far Right Lavender End Cap with Rectangular Logo / Badge */}

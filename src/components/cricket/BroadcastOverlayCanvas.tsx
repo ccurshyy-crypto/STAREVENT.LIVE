@@ -36,6 +36,7 @@ import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
+import { Wc16x9BattingCardOverlay, Wc16x9LastWicketCard } from './Wc16x9BroadcastSuite';
 import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
@@ -470,12 +471,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   );
   const isCarbonRedVersusWithLogoActive = Boolean(
     !useStarPulseProPatti &&
+      !useWc16x9ProPatti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
   );
   const isCarbonRedNeedCardActive = Boolean(
     !useStarPulseProPatti &&
+      !useWc16x9ProPatti &&
       match &&
       overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
@@ -1437,6 +1440,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         mMode === 'Batting card' ||
         mMode === 'Mini Batting card'
       ) {
+        if (useWc16x9ProPatti) {
+          const useFirstInn =
+            mMode === '1st inn Batting card' || match.currentInningsIndex === 0;
+          const targetInn = useFirstInn
+            ? match.innings[0]
+            : activeInn ?? match.innings[0];
+          return (
+            <Wc16x9BattingCardOverlay
+              match={match}
+              innings={targetInn}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (mMode === 'Mini Batting card') {
           return (
             <CarbonRedMiniBattingCard
@@ -2674,15 +2694,70 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const isPowerplay =
         activeInn.maxOvers >= 6 &&
         activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
-      const hasSpecialSubStrip = Boolean(
-        winnerInfo?.headline || bottomNeedInfo || (mode !== 'Score' && infoStrip)
-      );
 
-      const isEarlyInn1 = match.currentInningsIndex === 0 && activeInn.legalBalls < 18 && Boolean(tossWinnerTeam);
-      const wcCenterTopLabel = isEarlyInn1 ? 'TOSS' : 'CRR';
-      const wcCenterBottomLabel = isEarlyInn1
-        ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
-        : crr;
+      const isSecondInningsChase =
+        match.currentInningsIndex === 1 && target !== null && target > 0;
+      const isNeedMode = mode === 'Need';
+      const isBottomNeedMode = mode === 'Bottom Need';
+      const isResultMode = mode === 'Result' || Boolean(winnerInfo?.headline);
+
+      const batFullUpper = (
+        displayLeftTeam?.name ||
+        displayLeftTeam?.shortName ||
+        'BATTING'
+      ).toUpperCase();
+      const shortVenue = (
+        match.venue ||
+        activeMatchTournament?.location ||
+        tournament?.location ||
+        'LIVE'
+      )
+        .split(',')[0]
+        .trim()
+        .toUpperCase();
+
+      const chaseNeedBanner =
+        isSecondInningsChase && needRuns !== null && needRuns > 0
+          ? `${batFullUpper} NEED ${needRuns} RUNS OFF ${remBalls} BALLS`
+          : '';
+
+      const wcBannerMessage = isResultMode
+        ? winnerInfo?.headline || infoStrip || tossBanner
+        : isNeedMode
+          ? chaseNeedBanner ||
+            (bottomNeedInfo
+              ? `${batFullUpper} NEED ${bottomNeedInfo.runsValue} RUNS OFF ${bottomNeedInfo.ballsValue} BALLS`
+              : infoStrip || tossBanner)
+          : isBottomNeedMode
+            ? chaseNeedBanner ||
+              (bottomNeedInfo
+                ? `${batFullUpper} NEED ${bottomNeedInfo.runsValue} RUNS OFF ${bottomNeedInfo.ballsValue} BALLS`
+                : infoStrip || tossBanner)
+            : undefined;
+
+      const isEarlyInn1 =
+        match.currentInningsIndex === 0 &&
+        activeInn.legalBalls < 18 &&
+        Boolean(tossWinnerTeam);
+
+      const wcCenterTopLabel = isNeedMode
+        ? ''
+        : isSecondInningsChase
+          ? 'TARGET'
+          : isEarlyInn1
+            ? 'TOSS'
+            : 'CRR';
+      const wcCenterBottomLabel = isNeedMode
+        ? shortVenue
+        : isSecondInningsChase
+          ? String(target)
+          : isEarlyInn1
+            ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
+            : crr;
+
+      const hasSpecialSubStrip = Boolean(
+        !wcBannerMessage && mode !== 'Score' && infoStrip
+      );
 
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
@@ -2718,6 +2793,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bowlerOvers={bowler?.overs ?? '0.0'}
             balls={wcBallList}
             overCompletedDimmed={isOverCompletedWaitingBowler}
+            bannerMessage={wcBannerMessage}
             bottomText={wcBottomText}
             showSubStrip={hasSpecialSubStrip}
           />
@@ -3119,6 +3195,62 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? lastWicketPlayer?.photoUrl
         : lastBowlerPlayer?.photoUrl
       : undefined;
+
+    // Dedicated World Asia Cup 2025 Last Wicket Card
+    if (useWc16x9ProPatti && isWicketMode) {
+      const wicketBall = lastW
+        ? [...(Array.isArray(activeInn.balls) ? activeInn.balls : [])]
+            .reverse()
+            .find((b) => b.isWicket && (b.dismissedPlayerId || b.strikerId) === lastW.playerId)
+        : undefined;
+      const bowlTeamObj = bowlTeam ?? team2;
+      const bowlerObj = wicketBall?.bowlerId
+        ? bowlTeamObj?.players?.find((p) => p.id === wicketBall.bowlerId)
+        : undefined;
+      const bowlerLast = bowlerObj?.name
+        ? bowlerObj.name.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+        : '';
+      const fielderLast = wicketBall?.fielderName
+        ? wicketBall.fielderName.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+        : '';
+      const wt = (wicketBall?.wicketType || lastW?.wicketType || '').trim().toLowerCase();
+      let wcDismissal = 'NO WICKETS FALLEN YET';
+      if (lastW) {
+        if (wt.includes('caught') || wt === 'c') {
+          wcDismissal = wt.includes('bowled')
+            ? `c & b ${bowlerLast}`.trim()
+            : [fielderLast ? `c ${fielderLast}` : 'c', bowlerLast ? `b ${bowlerLast}` : '']
+                .filter(Boolean)
+                .join('  ');
+        } else if (wt.includes('lbw')) {
+          wcDismissal = ['lbw', bowlerLast ? `b ${bowlerLast}` : ''].filter(Boolean).join('  ');
+        } else if (wt.includes('stump')) {
+          wcDismissal = [fielderLast ? `st ${fielderLast}` : 'st', bowlerLast ? `b ${bowlerLast}` : '']
+            .filter(Boolean)
+            .join('  ');
+        } else if (wt.includes('run out') || wt === 'runout') {
+          wcDismissal = fielderLast ? `run out (${fielderLast})` : 'run out';
+        } else if (wt.includes('bowled')) {
+          wcDismissal = bowlerLast ? `b ${bowlerLast}` : 'bowled';
+        } else {
+          wcDismissal =
+            lastWicketBatterStats?.dismissalText &&
+            lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
+              ? lastWicketBatterStats.dismissalText.toUpperCase()
+              : lastW.wicketType.toUpperCase();
+        }
+      }
+      return (
+        <Wc16x9LastWicketCard
+          batterName={lastW?.playerName || lastWicketPlayer?.name || 'NO WICKET YET'}
+          dismissalText={wcDismissal}
+          runs={lastWicketBatterStats?.runs ?? 0}
+          balls={lastWicketBatterStats?.balls ?? 0}
+          team={batTeam ?? team1}
+          showTeamLogo={overlay.showTeamLogo}
+        />
+      );
+    }
 
     // Dedicated Star Event Pulse Pro Lower-Third Cards for Last Wicket (#3) & Last Bowler (#4)
     if (useStarPulseProPatti) {
