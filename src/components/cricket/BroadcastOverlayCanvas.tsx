@@ -2831,6 +2831,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             bannerMessage={wcBannerMessage}
             topHoodStats={wcTopHoodStats}
             activeEvent={liveActiveEvent}
+            inningsFours={(Array.isArray(activeInn.balls) ? activeInn.balls : []).filter((b) => b.isBoundary4).length}
+            inningsSixes={(Array.isArray(activeInn.balls) ? activeInn.balls : []).filter((b) => b.isBoundary6).length}
             bottomText={wcBottomText}
             showSubStrip={hasSpecialSubStrip}
           />

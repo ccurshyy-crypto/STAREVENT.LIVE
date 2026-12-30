@@ -47,6 +47,8 @@ export interface Wc16x9ScoreboardBarProps {
     type: string;
     caption?: string;
   } | null;
+  inningsFours?: number;
+  inningsSixes?: number;
   compact?: boolean;
 }
 
@@ -145,6 +147,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   bannerMessage,
   topHoodStats,
   activeEvent,
+  inningsFours = 0,
+  inningsSixes = 0,
   compact = false,
 }: Wc16x9ScoreboardBarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -178,26 +182,39 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
 
   const rawEventType = (activeEvent?.type || '').trim().toUpperCase();
   const hasActiveEvent = Boolean(activeEvent && rawEventType && rawEventType !== 'NONE');
+  const isFourEvent = rawEventType.includes('FOUR') || rawEventType === '4';
+  const isSixEvent = rawEventType.includes('SIX') || rawEventType === '6';
+  const isWicketEvent = rawEventType.includes('WICKET') || rawEventType === 'OUT';
+
   const eventLabel = rawEventType.replace(/_/g, ' ');
-  const eventColor =
-    rawEventType.includes('WICKET') || rawEventType === 'OUT'
-      ? '#FF3B5C'
-      : rawEventType.includes('SIX') || rawEventType === '6'
-        ? '#22E3FF'
-        : '#FFE600';
-  const eventGlow =
-    rawEventType.includes('WICKET') || rawEventType === 'OUT'
-      ? '0 0 28px rgba(255, 59, 92, 0.72), 0 4px 14px rgba(0, 0, 0, 0.5)'
-      : rawEventType.includes('SIX') || rawEventType === '6'
-        ? '0 0 28px rgba(34, 227, 255, 0.72), 0 4px 14px rgba(0, 0, 0, 0.5)'
-        : '0 0 28px rgba(255, 230, 0, 0.65), 0 4px 14px rgba(0, 0, 0, 0.5)';
+  const eventColor = isWicketEvent
+    ? '#FF3B5C'
+    : isSixEvent
+      ? '#22E3FF'
+      : '#FFE600';
+  const eventGlow = isWicketEvent
+    ? '0 0 28px rgba(255, 59, 92, 0.78), 0 4px 14px rgba(0, 0, 0, 0.55)'
+    : isSixEvent
+      ? '0 0 28px rgba(34, 227, 255, 0.78), 0 4px 14px rgba(0, 0, 0, 0.55)'
+      : '0 0 28px rgba(255, 230, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.55)';
+  const eventGlyph = isFourEvent ? '4' : isSixEvent ? '6' : isWicketEvent ? 'W' : '';
+  const eventCounterPill = isFourEvent
+    ? { label: 'FOURS - THIS INNINGS', value: inningsFours, accent: '#FFE600' }
+    : isSixEvent
+      ? { label: 'SIXES - THIS INNINGS', value: inningsSixes, accent: '#22E3FF' }
+      : isWicketEvent
+        ? { label: 'WICKETS - THIS INNINGS', value: wickets, accent: '#FF3B5C' }
+        : null;
+
+  const extraPillHeight = hasActiveEvent && eventCounterPill ? 76 : 0;
+  const renderHeight = Math.max(totalHeight, BAR_HEIGHT + extraPillHeight);
 
   return (
     <div
       ref={hostRef}
       className="w-full overflow-hidden select-none"
       style={{
-        height: totalHeight * scale,
+        height: renderHeight * scale,
         lineHeight: 1.05,
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
       }}
@@ -222,20 +239,86 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           55% { opacity: 1; transform: scale(1.06); letter-spacing: 0.08em; }
           100% { opacity: 1; transform: scale(1); letter-spacing: 0.06em; }
         }
+        @keyframes wcGlyphDrift {
+          0% { transform: translateX(48px); opacity: 0; }
+          25% { opacity: 0.16; }
+          100% { transform: translateX(-48px); opacity: 0.12; }
+        }
+        @keyframes wcStatPillRise {
+          0% { opacity: 0; transform: translateY(28px) scale(0.92); }
+          100% { opacity: 1; transform: translateY(0px) scale(1); }
+        }
       `}</style>
       <div
         style={{
           width: BASE_WIDTH,
-          height: totalHeight,
+          height: renderHeight,
           transform: `scale(${scale})`,
           transformOrigin: 'top left',
           padding: '0 36px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
+          justifyContent: 'flex-end',
           gap: 0,
+          position: 'relative',
         }}
       >
+        {/* Floating Left Event Counter Pill (e.g. FOURS - THIS INNINGS / 7) matching broadcast video */}
+        {hasActiveEvent && activeEvent && eventCounterPill && (
+          <div
+            key={`wc-pill-${activeEvent.id}`}
+            style={{
+              position: 'absolute',
+              left: 114,
+              bottom: BAR_HEIGHT + (hasSubStrip ? SUB_STRIP_HEIGHT + 4 : 0),
+              width: 266,
+              height: 70,
+              borderTopLeftRadius: 12,
+              borderTopRightRadius: 12,
+              background:
+                'linear-gradient(135deg, #2D0B86 0%, #4E0A99 52%, #1D0B64 100%)',
+              borderTop: `2.5px solid ${eventCounterPill.accent}`,
+              borderLeft: '1.5px solid rgba(255,255,255,0.4)',
+              borderRight: '1.5px solid rgba(255,255,255,0.4)',
+              boxShadow: '0 -8px 26px rgba(24, 6, 86, 0.55)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '4px 12px',
+              gap: 2,
+              zIndex: 25,
+              animation: 'wcStatPillRise 440ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both',
+            }}
+          >
+            <span
+              style={{
+                fontSize: 15,
+                fontWeight: 800,
+                color: '#FFFFFF',
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+                whiteSpace: 'nowrap',
+                opacity: 0.94,
+              }}
+            >
+              {eventCounterPill.label}
+            </span>
+            <span
+              style={{
+                fontSize: 38,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                lineHeight: 0.95,
+                fontVariantNumeric: 'tabular-nums',
+                textShadow: `0 0 14px ${eventCounterPill.accent}66`,
+              }}
+            >
+              {eventCounterPill.value}
+            </span>
+          </div>
+        )}
         {/* Optional White/Silver Top Stats Hood (e.g. LAST 15 BALLS) */}
         {hasTopHood && topHoodStats && (
           <div
@@ -345,26 +428,67 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 animation: 'wcEventBgReveal 400ms cubic-bezier(0.22, 1, 0.36, 1) both',
               }}
             >
-              {/* Soft Neon Glow Wave Under Text */}
+              {/* Subtle Tiled Outlined Watermark Glyphs (4 / 6 / W) */}
+              {eventGlyph && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-around',
+                    pointerEvents: 'none',
+                    fontSize: 96,
+                    fontWeight: 900,
+                    color: 'transparent',
+                    WebkitTextStroke: `2.5px ${eventColor}`,
+                    letterSpacing: '0.18em',
+                    animation: 'wcGlyphDrift 1400ms ease-out both',
+                  }}
+                  aria-hidden="true"
+                >
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                  <span>{eventGlyph}</span>
+                </div>
+              )}
+
+              {/* Soft Multi-Layer Neon Glow Waves Under Text */}
               <svg
                 width="1692"
                 height="68"
                 viewBox="0 0 1692 68"
                 preserveAspectRatio="none"
-                style={{ position: 'absolute', inset: 0, opacity: 0.72, pointerEvents: 'none' }}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  opacity: 0.85,
+                  pointerEvents: 'none',
+                  filter: 'drop-shadow(0 0 8px rgba(56,189,248,0.65))',
+                }}
                 aria-hidden="true"
               >
                 <path
-                  d="M0 54 Q420 12 860 44 T1692 24"
+                  d="M0 54 Q420 6 860 44 T1692 20"
                   fill="none"
                   stroke="#38BDF8"
-                  strokeWidth="3.5"
+                  strokeWidth="3.8"
                 />
                 <path
-                  d="M0 64 Q480 24 940 58 T1692 34"
+                  d="M0 64 Q480 18 940 58 T1692 32"
                   fill="none"
                   stroke="#E879F9"
-                  strokeWidth="3"
+                  strokeWidth="3.4"
+                />
+                <path
+                  d="M120 42 Q640 62 1180 18 T1692 46"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.65)"
+                  strokeWidth="1.8"
                 />
               </svg>
 
