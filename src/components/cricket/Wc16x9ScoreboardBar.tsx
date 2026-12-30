@@ -38,11 +38,16 @@ export interface Wc16x9ScoreboardBarProps {
   bottomText?: string;
   showSubStrip?: boolean;
   bannerMessage?: string;
+  topHoodStats?: {
+    title: string;
+    items: Array<{ label: string; value: string | number }>;
+  };
   compact?: boolean;
 }
 
 const BASE_WIDTH = 1920;
 const BAR_HEIGHT = 68;
+const TOP_HOOD_HEIGHT = 44;
 const SUB_STRIP_HEIGHT = 32;
 
 function formatTeamCode(code: string, name: string): string {
@@ -133,6 +138,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   bottomText,
   showSubStrip = false,
   bannerMessage,
+  topHoodStats,
   compact = false,
 }: Wc16x9ScoreboardBarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -157,8 +163,12 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   const displayCrr = crr && crr.trim() ? crr.trim() : computeFallbackCrr(runs, oversText);
   const leftLogoSrc = showTeamLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO;
   const rightLogoSrc = showTeamLogo && bowlTeamLogo ? bowlTeamLogo : STAR_EVENT_LIVE_LOGO;
+  const hasTopHood = Boolean(topHoodStats && topHoodStats.title);
   const hasSubStrip = Boolean(showSubStrip && bottomText && bottomText.trim());
-  const totalHeight = hasSubStrip ? BAR_HEIGHT + SUB_STRIP_HEIGHT + 4 : BAR_HEIGHT;
+  const totalHeight =
+    BAR_HEIGHT +
+    (hasTopHood ? TOP_HOOD_HEIGHT : 0) +
+    (hasSubStrip ? SUB_STRIP_HEIGHT + 4 : 0);
 
   return (
     <div
@@ -180,9 +190,83 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          gap: 4,
+          gap: 0,
         }}
       >
+        {/* Optional White/Silver Top Stats Hood (e.g. LAST 15 BALLS) */}
+        {hasTopHood && topHoodStats && (
+          <div
+            style={{
+              width: 'calc(100% - 156px)',
+              height: TOP_HOOD_HEIGHT,
+              borderTopLeftRadius: 10,
+              borderTopRightRadius: 10,
+              background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 65%, #DCE2EC 100%)',
+              borderBottom: '1px solid rgba(10, 16, 56, 0.14)',
+              boxShadow: '0 -4px 16px rgba(4, 6, 36, 0.25)',
+              display: 'flex',
+              alignItems: 'center',
+              padding: '0 26px',
+              color: '#0A1038',
+              position: 'relative',
+              zIndex: 2,
+            }}
+          >
+            <div
+              style={{
+                flex: 1.25,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 25,
+                fontWeight: 900,
+                letterSpacing: '0.025em',
+                textTransform: 'uppercase',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {topHoodStats.title}
+            </div>
+            {topHoodStats.items.map((item, idx) => (
+              <div
+                key={item.label || idx}
+                style={{
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                  borderLeft: '2px solid rgba(10, 16, 56, 0.72)',
+                  height: 28,
+                  whiteSpace: 'nowrap',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 700,
+                    letterSpacing: '0.02em',
+                    textTransform: 'uppercase',
+                    opacity: 0.92,
+                  }}
+                >
+                  {item.label}
+                </span>
+                <span
+                  style={{
+                    fontSize: 27,
+                    fontWeight: 900,
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  {item.value}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Main Sleek Rounded Broadcast Bar */}
         <div
           style={{
@@ -699,6 +783,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           <div
             style={{
               height: SUB_STRIP_HEIGHT,
+              marginTop: 4,
               padding: '0 32px',
               borderRadius: 8,
               background: 'linear-gradient(90deg, #070B46 0%, #240066 50%, #070B46 100%)',

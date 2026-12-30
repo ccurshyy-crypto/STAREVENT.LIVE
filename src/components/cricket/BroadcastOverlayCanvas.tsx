@@ -2737,6 +2737,26 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
                 : infoStrip || tossBanner)
             : undefined;
 
+      const isLast15Mode = mode === 'Last 15 Balls';
+      const l15Runs = last15Balls.reduce((s, b) => s + (Number(b.totalRuns) || 0), 0);
+      const l15Wkts = last15Balls.filter((b) => b.isWicket).length;
+      const l15Fours = last15Balls.filter((b) => b.isBoundary4).length;
+      const l15Sixes = last15Balls.filter((b) => b.isBoundary6).length;
+      const l15Legal = last15Balls.filter((b) => b.isLegal).length;
+      const l15RunRate = l15Legal > 0 ? ((l15Runs / l15Legal) * 6).toFixed(2) : '0.00';
+      const wcTopHoodStats = isLast15Mode
+        ? {
+            title: `LAST ${last15Balls.length > 0 ? last15Balls.length : 15} BALLS`,
+            items: [
+              { label: 'RUNS', value: l15Runs },
+              { label: 'WICKETS', value: l15Wkts },
+              { label: 'FOURS', value: l15Fours },
+              { label: 'SIXES', value: l15Sixes },
+              { label: 'RUN-RATE', value: l15RunRate },
+            ],
+          }
+        : undefined;
+
       const isEarlyInn1 =
         match.currentInningsIndex === 0 &&
         activeInn.legalBalls < 18 &&
@@ -2746,19 +2766,23 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? ''
         : isSecondInningsChase
           ? 'TARGET'
-          : isEarlyInn1
-            ? 'TOSS'
-            : 'CRR';
+          : isLast15Mode
+            ? 'CURRENT RATE'
+            : isEarlyInn1
+              ? 'TOSS'
+              : 'CRR';
       const wcCenterBottomLabel = isNeedMode
         ? shortVenue
         : isSecondInningsChase
           ? String(target)
-          : isEarlyInn1
-            ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
-            : crr;
+          : isLast15Mode
+            ? crr
+            : isEarlyInn1
+              ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
+              : crr;
 
       const hasSpecialSubStrip = Boolean(
-        !wcBannerMessage && mode !== 'Score' && infoStrip
+        !wcBannerMessage && !isLast15Mode && mode !== 'Score' && infoStrip
       );
 
       return (
@@ -2796,6 +2820,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             balls={wcBallList}
             overCompletedDimmed={isOverCompletedWaitingBowler}
             bannerMessage={wcBannerMessage}
+            topHoodStats={wcTopHoodStats}
             bottomText={wcBottomText}
             showSubStrip={hasSpecialSubStrip}
           />
