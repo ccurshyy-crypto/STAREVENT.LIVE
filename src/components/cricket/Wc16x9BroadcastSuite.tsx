@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { computeBattingCard, formatOvers } from '../../data/cricketSampleData';
 import type { BallEvent, CricketMatch, InningsState, Team, Tournament } from '../../types/cricketSuite';
 import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
@@ -182,6 +182,8 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
 }: Wc16x9LastWicketCardProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
+  // 0: initial hidden slightly low | 1: compact wing + score rises in | 2: full horizontal expand
+  const [phase, setPhase] = useState<0 | 1 | 2>(0);
 
   useLayoutEffect(() => {
     const el = hostRef.current;
@@ -197,15 +199,35 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    setPhase(0);
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setPhase(1);
+        timer = window.setTimeout(() => setPhase(2), 340);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [batterName, dismissalText, runs, balls]);
+
   const { first, last } = splitNameParts(batterName);
   const logoSrc = showTeamLogo && team?.logoUrl ? team.logoUrl : STAR_EVENT_LIVE_LOGO;
+  const isCollapsed = phase < 2;
+  const isVisible = phase >= 1;
 
   return (
     <div
       ref={hostRef}
-      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
+      className="absolute bottom-4 inset-x-0 z-10 pointer-events-none select-none overflow-hidden"
       style={{
-        height: 196 * scale,
+        height: 224 * scale,
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
       }}
     >
@@ -215,18 +237,18 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
           bottom: 0,
           left: '50%',
           width: STAGE_W,
-          height: 196,
+          height: 224,
           transform: `translateX(-50%) scale(${scale})`,
           transformOrigin: 'bottom center',
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'center',
-          paddingBottom: 44,
+          paddingBottom: 80,
         }}
       >
         <div
           style={{
-            width: 1054,
+            width: isCollapsed ? 404 : 1054,
             height: 128,
             borderRadius: 16,
             border: '2.5px solid #4A66D8',
@@ -236,6 +258,11 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
             alignItems: 'stretch',
             background: '#1E0E8E',
             position: 'relative',
+            opacity: isVisible ? 1 : 0,
+            transform: isVisible ? 'translateY(0px)' : 'translateY(30px)',
+            transition:
+              'width 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'width, transform, opacity',
           }}
         >
           {/* Left Lavender Patterned Wing + Logo Frame */}
@@ -250,6 +277,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
               justifyContent: 'center',
               borderRight: '3px solid rgba(110, 145, 255, 0.65)',
               overflow: 'hidden',
+              zIndex: 2,
             }}
           >
             {/* Subtle Lavender Swirl Pattern */}
@@ -290,7 +318,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
             </div>
           </div>
 
-          {/* Center Royal-Blue / Violet Name & Dismissal Strip */}
+          {/* Center Royal-Blue / Violet Name & Dismissal Strip (shutter-revealed as card expands) */}
           <div
             style={{
               flex: 1,
@@ -298,10 +326,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
               position: 'relative',
               background: 'linear-gradient(90deg, #1E3BB8 0%, #261BB0 45%, #34089A 100%)',
               display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              padding: '0 44px 0 48px',
-              gap: 8,
+              alignItems: 'center',
               overflow: 'hidden',
             }}
           >
@@ -317,40 +342,52 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
               <path d="M120 128 Q390 78 670 102" fill="none" stroke="#38BDF8" strokeWidth="2" />
             </svg>
 
-            {/* Player Name: First regular, LAST bold */}
             <div
               style={{
+                width: 660,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                padding: '0 44px 0 44px',
+                gap: 8,
                 position: 'relative',
                 zIndex: 1,
-                fontSize: (first.length + last.length) > 18 ? 36 : 46,
-                lineHeight: 1.02,
-                color: '#FFFFFF',
-                letterSpacing: '0.02em',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
+                opacity: isCollapsed ? 0 : 1,
+                transition: 'opacity 320ms ease-out 180ms',
               }}
             >
-              {first && <span style={{ fontWeight: 400, marginRight: 12 }}>{first}</span>}
-              <span style={{ fontWeight: 900 }}>{last}</span>
-            </div>
+              {/* Player Name: First regular, LAST bold */}
+              <div
+                style={{
+                  fontSize: first.length + last.length > 18 ? 36 : 46,
+                  lineHeight: 1.02,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.02em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {first && <span style={{ fontWeight: 400, marginRight: 12 }}>{first}</span>}
+                <span style={{ fontWeight: 900 }}>{last}</span>
+              </div>
 
-            {/* Dismissal Line */}
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 1,
-                fontSize: dismissalText.length > 26 ? 24 : 30,
-                fontWeight: 700,
-                color: '#FFFFFF',
-                letterSpacing: '0.03em',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                opacity: 0.96,
-              }}
-            >
-              {dismissalText}
+              {/* Dismissal Line */}
+              <div
+                style={{
+                  fontSize: dismissalText.length > 26 ? 24 : 30,
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.03em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  opacity: 0.96,
+                }}
+              >
+                {dismissalText}
+              </div>
             </div>
           </div>
 
@@ -409,6 +446,8 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
 }: Wc16x9LastBowlerCardProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
+  // 0: initial hidden slightly low | 1: compact wing + figures rises in | 2: full horizontal expand
+  const [phase, setPhase] = useState<0 | 1 | 2>(0);
 
   useLayoutEffect(() => {
     const el = hostRef.current;
@@ -424,17 +463,37 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
     return () => ro.disconnect();
   }, []);
 
+  useEffect(() => {
+    setPhase(0);
+    let raf1 = 0;
+    let raf2 = 0;
+    let timer = 0;
+    raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setPhase(1);
+        timer = window.setTimeout(() => setPhase(2), 340);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      if (timer) window.clearTimeout(timer);
+    };
+  }, [bowlerName, subtitleText, figures, overs]);
+
   const { first, last } = splitNameParts(bowlerName);
   const logoSrc = showTeamLogo && team?.logoUrl ? team.logoUrl : STAR_EVENT_LIVE_LOGO;
   const figText = (figures || '0-0').trim();
   const ovText = (overs || '0.0').trim();
+  const isCollapsed = phase < 2;
+  const isVisible = phase >= 1;
 
   return (
     <div
       ref={hostRef}
-      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
+      className="absolute bottom-4 inset-x-0 z-10 pointer-events-none select-none overflow-hidden"
       style={{
-        height: 196 * scale,
+        height: 224 * scale,
         fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
       }}
     >
@@ -444,18 +503,18 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
           bottom: 0,
           left: '50%',
           width: STAGE_W,
-          height: 196,
+          height: 224,
           transform: `translateX(-50%) scale(${scale})`,
           transformOrigin: 'bottom center',
           display: 'flex',
           alignItems: 'flex-end',
           justifyContent: 'center',
-          paddingBottom: 44,
+          paddingBottom: 80,
         }}
       >
         <div
           style={{
-            width: 1054,
+            width: isCollapsed ? 404 : 1054,
             height: 128,
             borderRadius: 16,
             border: '2.5px solid #4A66D8',
@@ -465,6 +524,11 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
             alignItems: 'stretch',
             background: '#1E0E8E',
             position: 'relative',
+            opacity: isVisible ? 1 : 0,
+            transform: isVisible ? 'translateY(0px)' : 'translateY(30px)',
+            transition:
+              'width 620ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out, transform 320ms cubic-bezier(0.22, 1, 0.36, 1)',
+            willChange: 'width, transform, opacity',
           }}
         >
           {/* Left Lavender Patterned Wing + Transparent Enlarged Logo */}
@@ -479,6 +543,7 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
               justifyContent: 'center',
               borderRight: '3px solid rgba(110, 145, 255, 0.65)',
               overflow: 'hidden',
+              zIndex: 2,
             }}
           >
             <svg
@@ -518,7 +583,7 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
             </div>
           </div>
 
-          {/* Center Royal-Blue / Violet Name & Stats Strip */}
+          {/* Center Royal-Blue / Violet Name & Stats Strip (shutter-revealed as card expands) */}
           <div
             style={{
               flex: 1,
@@ -526,10 +591,7 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
               position: 'relative',
               background: 'linear-gradient(90deg, #1E3BB8 0%, #261BB0 45%, #34089A 100%)',
               display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-              padding: '0 44px 0 48px',
-              gap: 8,
+              alignItems: 'center',
               overflow: 'hidden',
             }}
           >
@@ -544,40 +606,52 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
               <path d="M120 128 Q390 78 670 102" fill="none" stroke="#38BDF8" strokeWidth="2" />
             </svg>
 
-            {/* Bowler Name: First regular, LAST bold */}
             <div
               style={{
+                width: 660,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                padding: '0 44px 0 44px',
+                gap: 8,
                 position: 'relative',
                 zIndex: 1,
-                fontSize: first.length + last.length > 18 ? 36 : 46,
-                lineHeight: 1.02,
-                color: '#FFFFFF',
-                letterSpacing: '0.02em',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
+                opacity: isCollapsed ? 0 : 1,
+                transition: 'opacity 320ms ease-out 180ms',
               }}
             >
-              {first && <span style={{ fontWeight: 400, marginRight: 12 }}>{first}</span>}
-              <span style={{ fontWeight: 900 }}>{last}</span>
-            </div>
+              {/* Bowler Name: First regular, LAST bold */}
+              <div
+                style={{
+                  fontSize: first.length + last.length > 18 ? 36 : 46,
+                  lineHeight: 1.02,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.02em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {first && <span style={{ fontWeight: 400, marginRight: 12 }}>{first}</span>}
+                <span style={{ fontWeight: 900 }}>{last}</span>
+              </div>
 
-            {/* Stats Line */}
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 1,
-                fontSize: subtitleText.length > 26 ? 24 : 29,
-                fontWeight: 700,
-                color: '#FFFFFF',
-                letterSpacing: '0.03em',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                opacity: 0.96,
-              }}
-            >
-              {subtitleText}
+              {/* Stats Line */}
+              <div
+                style={{
+                  fontSize: subtitleText.length > 26 ? 24 : 29,
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.03em',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  opacity: 0.96,
+                }}
+              >
+                {subtitleText}
+              </div>
             </div>
           </div>
 

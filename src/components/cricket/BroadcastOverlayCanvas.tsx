@@ -1601,8 +1601,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     }
 
     const mode = overlay.bottomScoreMode;
-    // Hide the entire main scoreboard whenever Last Wicket or Last Bowler card is shown
-    if (mode === 'Last Wicket' || mode === 'Last Bowler') return null;
+    // Hide the entire main scoreboard whenever Last Wicket or Last Bowler card is shown (World Asia Cup 2025 keeps bar visible underneath)
+    if (!useWc16x9ProPatti && (mode === 'Last Wicket' || mode === 'Last Bowler')) return null;
 
     const liveActiveEvent =
       !overlay.fullScreenEventOverlay && showTransition && activeTransition
@@ -2786,7 +2786,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               : crr;
 
       const hasSpecialSubStrip = Boolean(
-        !wcBannerMessage && !isLast15Mode && mode !== 'Score' && infoStrip
+        !wcBannerMessage &&
+          !isLast15Mode &&
+          mode !== 'Score' &&
+          mode !== 'Last Wicket' &&
+          mode !== 'Last Bowler' &&
+          infoStrip
       );
 
       return (
@@ -3274,6 +3279,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         }
         return (
           <Wc16x9LastWicketCard
+            key={`wc-lw-${lastW?.playerId || 'none'}-${lastW?.wicketNumber ?? 0}`}
             batterName={lastW?.playerName || lastWicketPlayer?.name || 'NO WICKET YET'}
             dismissalText={wcDismissal}
             runs={lastWicketBatterStats?.runs ?? 0}
@@ -3297,6 +3303,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       return (
         <Wc16x9LastBowlerCard
+          key={`wc-lb-${lastBowlerStats?.playerId || 'none'}-${lastBowlerStats?.overs || '0.0'}`}
           bowlerName={lastBowlerStats?.playerName || lastBowlerPlayer?.name || 'BOWLER'}
           subtitleText={bSubtitle}
           figures={
