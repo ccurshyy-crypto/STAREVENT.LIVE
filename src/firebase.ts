@@ -75,6 +75,25 @@ if (isRtdbProjectMismatch && typeof console !== 'undefined') {
 }
 
 const app = initializeApp(firebaseConfig);
+const rtdbHostProjectId = (() => {
+  try {
+    const host = new URL(RTDB_DATABASE_URL).hostname.toLowerCase();
+    const match = host.match(/^([a-z0-9-]+?)(?:-default-rtdb)?\.(?:[a-z0-9-]+\.)?firebaseio\.com$/);
+    return match ? match[1] : '';
+  } catch {
+    return '';
+  }
+})();
+
+const rtdbApp = isRtdbProjectMismatch
+  ? initializeApp(
+      {
+        databaseURL: RTDB_DATABASE_URL,
+        ...(rtdbHostProjectId ? { projectId: rtdbHostProjectId } : {}),
+      },
+      'rtdb-live-standalone'
+    )
+  : app;
 
 function initFirestoreSafe(): Firestore {
   const dbId = resolvedFirestoreDatabaseId || undefined;
@@ -92,7 +111,7 @@ function initFirestoreSafe(): Firestore {
 }
 
 export const db: Firestore = initFirestoreSafe();
-export const rtdb: Database = getDatabase(app, RTDB_DATABASE_URL);
+export const rtdb: Database = getDatabase(rtdbApp, RTDB_DATABASE_URL);
 export const auth = getAuth(app);
 
 // Explicitly enforce permanent browser persistence across reloads, tabs, and restarts

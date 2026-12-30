@@ -258,7 +258,9 @@ export function classifyRtdbError(error: unknown): {
   ) {
     return {
       kind: 'permission',
-      message: `Firebase RTDB Permission Denied on ${RTDB_DATABASE_URL}. Check Realtime Database security rules for liveMatches and liveRooms.`,
+      message: isRtdbProjectMismatch
+        ? `Firebase RTDB Permission Denied on ${RTDB_DATABASE_URL}. Publish rules on that RTDB (note: Auth project differs from RTDB host, so auth.uid rules will reject tokens until both use the same Firebase project).`
+        : `Firebase RTDB Permission Denied on ${RTDB_DATABASE_URL}. Check Realtime Database security rules for liveMatches and liveRooms.`,
     };
   }
 
