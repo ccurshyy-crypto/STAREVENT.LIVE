@@ -211,23 +211,23 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           >
             <div
               style={{
-                width: 56,
-                height: 40,
-                borderRadius: 4,
-                background: showTeamLogo && batTeamLogo ? '#FFFFFF' : '#090915',
-                border: '1px solid rgba(255,255,255,0.75)',
-                boxShadow: '0 2px 6px rgba(15,23,42,0.28)',
+                width: 64,
+                height: 54,
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: 2,
               }}
             >
               <img
                 src={leftLogoSrc}
                 alt={leftCode}
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
+                }}
               />
             </div>
           </div>
@@ -672,23 +672,23 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           >
             <div
               style={{
-                width: 56,
-                height: 40,
-                borderRadius: 4,
-                background: showTeamLogo && bowlTeamLogo ? '#FFFFFF' : '#090915',
-                border: '1px solid rgba(255,255,255,0.75)',
-                boxShadow: '0 2px 6px rgba(15,23,42,0.28)',
+                width: 64,
+                height: 54,
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: 2,
               }}
             >
               <img
                 src={rightLogoSrc}
                 alt={rightCode}
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
+                }}
               />
             </div>
           </div>

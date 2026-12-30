@@ -96,7 +96,6 @@ function SummaryInningsBand({
 }: SummaryInningsBandProps) {
   const code = teamCode(team, 'TEAM');
   const logoSrc = showTeamLogo && team?.logoUrl ? team.logoUrl : STAR_EVENT_LIVE_LOGO;
-  const isCustomLogo = Boolean(showTeamLogo && team?.logoUrl);
 
   const batRows = hasStarted
     ? [...computeBattingCard(inn, team)]
@@ -163,27 +162,27 @@ function SummaryInningsBand({
             minWidth: 0,
           }}
         >
-          {/* Rectangular White-Bordered Team Logo / Flag */}
+          {/* Team Logo (transparent, no white box or border) */}
           <div
             style={{
-              width: 112,
-              height: 68,
-              borderRadius: 5,
-              background: isCustomLogo ? '#FFFFFF' : '#090915',
-              border: '1.5px solid rgba(255,255,255,0.82)',
+              width: 120,
+              height: 82,
               overflow: 'hidden',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: isCustomLogo ? 3 : 5,
               flexShrink: 0,
-              boxShadow: '0 4px 16px rgba(0,0,0,0.42)',
             }}
           >
             <img
               src={logoSrc}
               alt={code}
-              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'contain',
+                filter: 'drop-shadow(0 4px 12px rgba(0, 0, 0, 0.45))',
+              }}
             />
           </div>
 

@@ -199,7 +199,6 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
 
   const { first, last } = splitNameParts(batterName);
   const logoSrc = showTeamLogo && team?.logoUrl ? team.logoUrl : STAR_EVENT_LIVE_LOGO;
-  const isCustomLogo = Boolean(showTeamLogo && team?.logoUrl);
 
   return (
     <div
@@ -267,23 +266,23 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
               style={{
                 position: 'relative',
                 zIndex: 1,
-                width: 136,
-                height: 84,
-                borderRadius: 4,
-                background: isCustomLogo ? '#FFFFFF' : '#090915',
-                border: '1.5px solid rgba(255,255,255,0.88)',
-                boxShadow: '0 4px 14px rgba(15, 23, 42, 0.35)',
+                width: 158,
+                height: 108,
                 overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: isCustomLogo ? 4 : 6,
               }}
             >
               <img
                 src={logoSrc}
                 alt={teamCode(team)}
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 4px 12px rgba(10, 12, 36, 0.42))',
+                }}
               />
             </div>
           </div>
@@ -481,7 +480,6 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
   const headerTitle = (headerTitleParts.join(': ') || 'STAR EVENT LIVE').toUpperCase();
 
   const logoSrc = showTeamLogo && batTeam?.logoUrl ? batTeam.logoUrl : STAR_EVENT_LIVE_LOGO;
-  const isCustomLogo = Boolean(showTeamLogo && batTeam?.logoUrl);
 
   const tabs: Array<{ label: string; active?: boolean }> = [
     { label: 'BATTING', active: true },
@@ -684,24 +682,24 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
                 </span>
                 <div
                   style={{
-                    width: 96,
-                    height: 54,
-                    borderRadius: 4,
-                    background: isCustomLogo ? '#FFFFFF' : '#090915',
-                    border: '1.5px solid rgba(255,255,255,0.85)',
+                    width: 108,
+                    height: 64,
                     overflow: 'hidden',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    padding: isCustomLogo ? 3 : 4,
                     flexShrink: 0,
-                    boxShadow: '0 4px 12px rgba(0,0,0,0.38)',
                   }}
                 >
                   <img
                     src={logoSrc}
                     alt={batCode}
-                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      objectFit: 'contain',
+                      filter: 'drop-shadow(0 3px 10px rgba(0, 0, 0, 0.42))',
+                    }}
                   />
                 </div>
               </div>

@@ -124,52 +124,28 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               <path d="M-20 40 Q48 0 138 64" fill="none" stroke="#FFFFFF" strokeWidth="14" />
               <path d="M-10 116 Q56 154 140 94" fill="none" stroke="#D8B4FE" strokeWidth="10" />
             </svg>
-            {showTeamLogo && team1?.logoUrl ? (
-              <div
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                width: 112,
+                height: 112,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={showTeamLogo && team1?.logoUrl ? team1.logoUrl : STAR_EVENT_LIVE_LOGO}
+                alt={t1Code}
                 style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  width: 96,
-                  height: 70,
-                  borderRadius: 6,
-                  background: '#FFFFFF',
-                  padding: 4,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42))',
                 }}
-              >
-                <img
-                  src={team1.logoUrl}
-                  alt={t1Code}
-                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                />
-              </div>
-            ) : (
-              <div
-                style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  width: 82,
-                  height: 82,
-                  borderRadius: '50%',
-                  background: '#05060A',
-                  border: '2px solid rgba(255,255,255,0.28)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
-                }}
-              >
-                <img
-                  src={STAR_EVENT_LIVE_LOGO}
-                  alt={t1Code}
-                  style={{ width: '88%', height: '88%', objectFit: 'contain' }}
-                />
-              </div>
-            )}
+              />
+            </div>
           </div>
 
           {/* Center Royal-Indigo Versus Panel */}
@@ -339,52 +315,28 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               <path d="M152 40 Q84 0 -6 64" fill="none" stroke="#FFFFFF" strokeWidth="14" />
               <path d="M142 116 Q76 154 -8 94" fill="none" stroke="#D8B4FE" strokeWidth="10" />
             </svg>
-            {showTeamLogo && team2?.logoUrl ? (
-              <div
+            <div
+              style={{
+                position: 'relative',
+                zIndex: 1,
+                width: 112,
+                height: 112,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <img
+                src={showTeamLogo && team2?.logoUrl ? team2.logoUrl : STAR_EVENT_LIVE_LOGO}
+                alt={t2Code}
                 style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  width: 96,
-                  height: 70,
-                  borderRadius: 6,
-                  background: '#FFFFFF',
-                  padding: 4,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  filter: 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42))',
                 }}
-              >
-                <img
-                  src={team2.logoUrl}
-                  alt={t2Code}
-                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                />
-              </div>
-            ) : (
-              <div
-                style={{
-                  position: 'relative',
-                  zIndex: 1,
-                  width: 82,
-                  height: 82,
-                  borderRadius: '50%',
-                  background: '#05060A',
-                  border: '2px solid rgba(255,255,255,0.28)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  overflow: 'hidden',
-                  boxShadow: '0 6px 16px rgba(0,0,0,0.4)',
-                }}
-              >
-                <img
-                  src={STAR_EVENT_LIVE_LOGO}
-                  alt={t2Code}
-                  style={{ width: '88%', height: '88%', objectFit: 'contain' }}
-                />
-              </div>
-            )}
+              />
+            </div>
           </div>
         </div>
       </div>
