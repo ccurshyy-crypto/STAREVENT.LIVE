@@ -1359,6 +1359,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             <Wc16x9MatchSummaryOverlay
               match={match}
               teamMap={teamMap}
+              tournament={activeMatchTournament ?? tournament}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
               showTeamLogo={overlay.showTeamLogo}
             />
           );
