@@ -736,12 +736,8 @@ export interface ScoreboardBarStyle {
   ballMode?: 'outline' | 'colored' | 'solid-white' | 'cric-astra';
   sunburstRight?: boolean;
   isWidescreen?: boolean;
-  isTataIpl2022?: boolean;
-  isWorldCup?: boolean;
   isLightningPro?: boolean;
-  isStarNavyOrange?: boolean;
   isCarbonRedPro?: boolean;
-  isRoyalHexPro?: boolean;
   isIsplPro?: boolean;
   isStarPulsePro?: boolean;
 }
@@ -760,68 +756,6 @@ export interface BroadcastThemeConfig {
 }
 
 const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
-  // ================= LEGACY: 2021-2022 TATA IPL ANIMATED PATTI =================
-  {
-    id: 'tata-ipl-2022',
-    name: 'TATA IPL 2022',
-    subtitle: 'Crimson · Royal Navy · Gold Live Broadcast Scoreboard',
-    primary: '#6B0208',
-    secondary: '#D4080F',
-    accent: '#FFE600',
-    surface: '#1A030D',
-    textOnPrimary: '#FFFFFF',
-    category: 'pro-scoreboard',
-    barStyle: {
-      number: 0,
-      outerBorder: '#FFE600',
-      outerGlow: 'rgba(239, 26, 26, 0.55)',
-      leftBadgeBg: 'linear-gradient(180deg, #8F0812, #070B28)',
-      leftBadgeText: '#FFFFFF',
-      batterPanelBg: 'linear-gradient(180deg, #1B0518, #070B28)',
-      batterPanelText: '#FFFFFF',
-      scorePillBg: 'linear-gradient(180deg, #FFF04D 0%, #FFE600 52%, #F5B800 100%)',
-      scorePillText: '#070B28',
-      scorePillBorder: '#FFE600',
-      bowlerPanelBg: 'linear-gradient(90deg, #EF1A1A 0%, #C4070D 54%, #6B0208 100%)',
-      bowlerPanelText: '#FFFFFF',
-      rightBadgeBg: 'linear-gradient(180deg, #8F0812, #070B28)',
-      rightBadgeText: '#FFE600',
-      ballMode: 'colored',
-      isWidescreen: true,
-      isTataIpl2022: true,
-    },
-  },
-  // ================= WORLD CUP METALLIC SILVER & ROYAL BLUE PATTI =================
-  {
-    id: 'worldcup',
-    name: 'WorldCup',
-    subtitle: 'Classic Broadcast Metallic Silver · Royal Blue · World Cup Live Scoreboard',
-    primary: '#0035A0',
-    secondary: '#B91C1C',
-    accent: '#FACC15',
-    surface: '#0B1221',
-    textOnPrimary: '#FFFFFF',
-    category: 'pro-scoreboard',
-    barStyle: {
-      number: 1,
-      outerBorder: '#E5E7EB',
-      outerGlow: 'rgba(0, 53, 160, 0.45)',
-      leftBadgeBg: 'linear-gradient(180deg, #FFFFFF, #CBD5E1)',
-      leftBadgeText: '#09090B',
-      batterPanelBg: 'linear-gradient(180deg, #0046C7, #001A5C)',
-      batterPanelText: '#FFFFFF',
-      scorePillBg: 'linear-gradient(180deg, #F8FAFC, #CBD5E1)',
-      scorePillText: '#09090B',
-      scorePillBorder: '#FFFFFF',
-      bowlerPanelBg: 'linear-gradient(180deg, #F8FAFC, #CBD5E1)',
-      bowlerPanelText: '#09090B',
-      rightBadgeBg: 'linear-gradient(180deg, #FFFFFF, #CBD5E1)',
-      rightBadgeText: '#09090B',
-      ballMode: 'outline',
-      isWidescreen: true,
-      isWorldCup: true,
-    },
-  },
   // ================= LIGHTNING PREMIER ELECTRIC BLUE & MAGENTA PATTI =================
   {
     id: 'lightning-pro',
@@ -853,37 +787,6 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isLightningPro: true,
     },
   },
-  // ================= STAR EVENT LIVE NAVY & ORANGE BROADCAST PATTI =================
-  {
-    id: 'star-navy-orange',
-    name: 'Star Event Live Pro',
-    subtitle: 'Deep Royal Navy · Crisp Orange Score Pill · 3D Team Flip & Chase Broadcast Scoreboard',
-    primary: '#0B3575',
-    secondary: '#F58220',
-    accent: '#FFFFFF',
-    surface: '#062049',
-    textOnPrimary: '#FFFFFF',
-    category: 'pro-scoreboard',
-    barStyle: {
-      number: 3,
-      outerBorder: '#F58220',
-      outerGlow: 'rgba(245, 130, 32, 0.45)',
-      leftBadgeBg: 'linear-gradient(180deg, #0B3575, #062049)',
-      leftBadgeText: '#FFFFFF',
-      batterPanelBg: 'linear-gradient(180deg, #0B3575, #062049)',
-      batterPanelText: '#FFFFFF',
-      scorePillBg: '#F2F4F8',
-      scorePillText: '#082654',
-      scorePillBorder: '#FFFFFF',
-      bowlerPanelBg: 'linear-gradient(180deg, #0B3575, #062049)',
-      bowlerPanelText: '#FFFFFF',
-      rightBadgeBg: 'linear-gradient(180deg, #0B3575, #062049)',
-      rightBadgeText: '#FFFFFF',
-      ballMode: 'colored',
-      isWidescreen: true,
-      isStarNavyOrange: true,
-    },
-  },
   // ================= CARBON BLACK & CRIMSON RED PRO BROADCAST PATTI =================
   {
     id: 'carbon-red-pro',
@@ -913,37 +816,6 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       ballMode: 'solid-white',
       isWidescreen: true,
       isCarbonRedPro: true,
-    },
-  },
-  // ================= ROYAL HEX PRO GLOSSY CHEVRON BLUE & YELLOW PATTI =================
-  {
-    id: 'royal-hex-pro',
-    name: 'Royal Hex Pro',
-    subtitle: 'Glossy Hexagonal Wings · Blue & Yellow Default · Dynamic Team Colors & Live Over Fade',
-    primary: '#1652D1',
-    secondary: '#F7C200',
-    accent: '#FFFFFF',
-    surface: '#0A1633',
-    textOnPrimary: '#FFFFFF',
-    category: 'pro-scoreboard',
-    barStyle: {
-      number: 5,
-      outerBorder: '#EAB308',
-      outerGlow: 'rgba(234, 179, 8, 0.45)',
-      leftBadgeBg: 'linear-gradient(180deg, #2563EB, #103A9E)',
-      leftBadgeText: '#FFFFFF',
-      batterPanelBg: 'linear-gradient(180deg, #1E4FBF, #0E2F82)',
-      batterPanelText: '#FFFFFF',
-      scorePillBg: 'linear-gradient(180deg, #F8FAFC, #CBD5E1)',
-      scorePillText: '#0A0F1C',
-      scorePillBorder: '#FDE047',
-      bowlerPanelBg: 'linear-gradient(180deg, #FACC15, #CA8A04)',
-      bowlerPanelText: '#0A0F1C',
-      rightBadgeBg: 'linear-gradient(180deg, #FDE047, #CA8A04)',
-      rightBadgeText: '#0A0F1C',
-      ballMode: 'colored',
-      isWidescreen: true,
-      isRoyalHexPro: true,
     },
   },
   // ================= ISPL DARK CHARCOAL & METALLIC SILVER BROADCAST PATTI =================

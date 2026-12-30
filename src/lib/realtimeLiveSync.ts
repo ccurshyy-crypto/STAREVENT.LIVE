@@ -274,7 +274,7 @@ export function buildCompactLiveSnapshot(params: {
     oversText: inn ? formatOvers(inn.legalBalls) : '0.0',
     crr: inn ? calcRunRate(inn.runs, inn.legalBalls) : '0.00',
     target: targetVal,
-    themeId: state.user?.userTheme || 'tata-ipl-2022',
+    themeId: state.user?.userTheme || 'lightning-pro',
     themeUpdatedAt: Math.max(
       0,
       Number(state.user?.userThemeUpdatedAt) ||

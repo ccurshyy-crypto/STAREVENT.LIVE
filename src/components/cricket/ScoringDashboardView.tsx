@@ -7028,7 +7028,7 @@ export function ScoringDashboardView({
             ...prev,
             user: {
               ...prev.user,
-              userTheme: unlockedId,
+              userTheme: 'lightning-pro',
               worldcupLastPaymentRef: cfPaymentId || orderId,
               customThemeColors: {
                 ...prev.user.customThemeColors,

@@ -215,12 +215,8 @@ export interface VerifyThemeOrderResponse {
 }
 
 const VALID_THEME_IDS: ReadonlySet<string> = new Set([
-  'tata-ipl-2022',
-  'worldcup',
   'lightning-pro',
-  'star-navy-orange',
   'carbon-red-pro',
-  'royal-hex-pro',
   'ispl-pro',
   'star-pulse-pro',
   AUCTION_UNLOCK_THEME_ID,

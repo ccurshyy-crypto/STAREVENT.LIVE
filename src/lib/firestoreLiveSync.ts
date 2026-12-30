@@ -142,18 +142,14 @@ export function generateActionId(prefix = 'act'): string {
 
 function resolveThemeId(raw: unknown): OverlayThemeId {
   if (
-    raw === 'worldcup' ||
     raw === 'lightning-pro' ||
-    raw === 'star-navy-orange' ||
     raw === 'carbon-red-pro' ||
-    raw === 'royal-hex-pro' ||
     raw === 'ispl-pro' ||
-    raw === 'star-pulse-pro' ||
-    raw === 'tata-ipl-2022'
+    raw === 'star-pulse-pro'
   ) {
     return raw;
   }
-  return 'tata-ipl-2022';
+  return 'lightning-pro';
 }
 
 function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | 'archived' {

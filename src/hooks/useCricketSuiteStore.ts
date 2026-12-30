@@ -1003,11 +1003,8 @@ function hasMeaningfulUserData(state: CricketSuiteState | null | undefined): boo
     state.groups.length > 0 ||
     state.pointTableOverrides.length > 0 ||
     Boolean(state.user?.channelLogoUrl?.trim()) ||
-    state.user?.userTheme === 'worldcup' ||
     state.user?.userTheme === 'lightning-pro' ||
-    state.user?.userTheme === 'star-navy-orange' ||
     state.user?.userTheme === 'carbon-red-pro' ||
-    state.user?.userTheme === 'royal-hex-pro' ||
     state.user?.userTheme === 'ispl-pro' ||
     state.user?.userTheme === 'star-pulse-pro' ||
     Boolean(state.user?.worldcupUnlockExpiresAt) ||
@@ -1479,16 +1476,12 @@ function normalizeLoadedState(
     : [];
 
   const normalizedTheme: OverlayThemeId =
-    raw.user?.userTheme === 'worldcup' ||
     raw.user?.userTheme === 'lightning-pro' ||
-    raw.user?.userTheme === 'star-navy-orange' ||
     raw.user?.userTheme === 'carbon-red-pro' ||
-    raw.user?.userTheme === 'royal-hex-pro' ||
     raw.user?.userTheme === 'ispl-pro' ||
-    raw.user?.userTheme === 'star-pulse-pro' ||
-    raw.user?.userTheme === 'tata-ipl-2022'
+    raw.user?.userTheme === 'star-pulse-pro'
       ? (raw.user.userTheme as OverlayThemeId)
-      : 'tata-ipl-2022';
+      : 'lightning-pro';
   const normalizedThemeUpdatedAt = Math.max(
     0,
     toSafeTimestampMs(raw.user?.userThemeUpdatedAt, 0) ||
@@ -1979,12 +1972,8 @@ function loadLockedTheme(uid: string): { theme: OverlayThemeId; updatedAt: numbe
     const parsed = JSON.parse(raw) as { theme?: string; updatedAt?: number } | null;
     if (
       parsed &&
-      (parsed.theme === 'tata-ipl-2022' ||
-        parsed.theme === 'worldcup' ||
-        parsed.theme === 'lightning-pro' ||
-        parsed.theme === 'star-navy-orange' ||
+      (parsed.theme === 'lightning-pro' ||
         parsed.theme === 'carbon-red-pro' ||
-        parsed.theme === 'royal-hex-pro' ||
         parsed.theme === 'ispl-pro' ||
         parsed.theme === 'star-pulse-pro') &&
       typeof parsed.updatedAt === 'number' &&

@@ -1,10 +1,7 @@
 export type ScoreboardThemeId =
-  | 'tata-ipl-2022'
-  | 'worldcup'
   | 'lightning-pro'
-  | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro'
+  | 'ispl-pro'
   | 'star-pulse-pro'
   | 'auction-scoreboard'
   | 'wedding-bottom-frame';
@@ -53,12 +50,9 @@ export interface CloudflarePagesContext<E = CloudflareThemeEnv> {
 }
 
 export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>> = {
-  'tata-ipl-2022': 'TATA IPL 2022',
-  worldcup: 'WorldCup Broadcast',
   'lightning-pro': 'Lightning Premier',
-  'star-navy-orange': 'Star Navy Orange',
   'carbon-red-pro': 'Carbon Red Pro',
-  'royal-hex-pro': 'Royal Hex Pro',
+  'ispl-pro': 'ISPL',
   'star-pulse-pro': 'IPL 25',
   'auction-scoreboard': 'Auction Scoreboard Studio',
   'wedding-bottom-frame': 'Wedding Bottom Frame',

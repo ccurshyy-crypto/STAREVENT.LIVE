@@ -54,12 +54,8 @@ export const WICKET_TYPES = [
 export type WicketType = (typeof WICKET_TYPES)[number];
 
 export type OverlayThemeId =
-  | 'tata-ipl-2022'
-  | 'worldcup'
   | 'lightning-pro'
-  | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro'
   | 'ispl-pro'
   | 'star-pulse-pro';
 

@@ -26,16 +26,12 @@ import {
 import { ProScoreboardBar } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
 import {
-  TataIplScoreboardBar,
   type ScoreboardBottomNeedInfo,
   type ScoreboardPatiBanner,
 } from './TataIplScoreboardBar';
-import { WorldCupScoreboardBar } from './WorldCupScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
-import { StarNavyOrangeScoreboardBar } from './StarNavyOrangeScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
-import { RoyalHexScoreboardBar } from './RoyalHexScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import {
   StarPulseBothPlayingXIOverlay,
@@ -425,18 +421,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     );
   }
   const theme = getThemePalette(effectiveThemeId, safeUser?.customThemeColors);
-  const useTataIplPatti =
-    !safeUser?.customThemeColors?.enabled &&
-    (theme.id === 'tata-ipl-2022' || Boolean(theme.barStyle?.isTataIpl2022));
-  const useWorldCupPatti =
-    !safeUser?.customThemeColors?.enabled &&
-    (theme.id === 'worldcup' || Boolean(theme.barStyle?.isWorldCup));
   const useLightningProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'lightning-pro' || Boolean(theme.barStyle?.isLightningPro));
-  const useStarNavyOrangePatti =
-    !safeUser?.customThemeColors?.enabled &&
-    (theme.id === 'star-navy-orange' || Boolean(theme.barStyle?.isStarNavyOrange));
   const useCarbonRedProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'carbon-red-pro' || Boolean(theme.barStyle?.isCarbonRedPro));
@@ -446,9 +433,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useStarPulseProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'star-pulse-pro' || Boolean(theme.barStyle?.isStarPulsePro));
-  const useRoyalHexProPatti =
-    !safeUser?.customThemeColors?.enabled &&
-    (theme.id === 'royal-hex-pro' || Boolean(theme.barStyle?.isRoyalHexPro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -704,11 +688,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         <div
           key={useCarbonRedProPatti ? `cr-card-${title}` : undefined}
           className={`relative ${wide ? 'w-full max-w-4xl' : 'w-full max-w-2xl'} rounded-2xl overflow-hidden shadow-2xl border-2 ${
-            useTataIplPatti ? 'overlay-canvas-card' : ''
-          } ${useCarbonRedProPatti ? 'cr-anim-lw-card' : ''}`}
+            useCarbonRedProPatti ? 'cr-anim-lw-card' : ''
+          }`}
           style={{
-            background: useTataIplPatti ? undefined : `${theme.surface}F2`,
-            borderColor: useTataIplPatti ? '#FFE600' : theme.accent,
+            background: `${theme.surface}F2`,
+            borderColor: theme.accent,
           }}
         >
           {useCarbonRedProPatti && (
@@ -722,31 +706,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             />
           )}
           <div
-            className={`relative overflow-hidden px-6 py-3.5 flex items-center justify-between gap-4 ${
-              useTataIplPatti ? 'studio-strip-animated-bg border-b border-[#FFE600]/45' : ''
-            }`}
-            style={
-              useTataIplPatti
-                ? undefined
-                : {
-                    background: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary})`,
-                  }
-            }
+            className="relative overflow-hidden px-6 py-3.5 flex items-center justify-between gap-4"
+            style={{
+              background: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary})`,
+            }}
           >
-            {useTataIplPatti && (
-              <>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#FFE600]/80 to-transparent"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden"
-                >
-                  <div className="h-full w-full bg-gradient-to-r from-transparent via-[#EF1A1A] to-[#FFE600] opacity-90" />
-                </div>
-              </>
-            )}
             <div className="relative z-10">
               <h2 className="font-display font-black text-lg sm:text-xl text-white uppercase tracking-wide drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)]">
                 {title}
@@ -758,9 +722,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             <span
               className="relative z-10 px-3 py-1 rounded-md text-[11px] font-black uppercase tracking-wider text-[#070B28] shadow-sm"
               style={{
-                background: useTataIplPatti
-                  ? 'linear-gradient(180deg, #FFF04D 0%, #FFE600 55%, #F5B800 100%)'
-                  : theme.accent,
+                background: theme.accent,
               }}
             >
               {tournament?.shortName || safeUser?.channelTitle || 'LIVE'}
@@ -1705,77 +1667,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         );
       }
 
-      if (useRoyalHexProPatti) {
-        return (
-          <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
-            <RoyalHexScoreboardBar
-              batTeamName="PETARWADI"
-              batTeamCode="PET"
-              bowlTeamName="MAMDAPURWADI B"
-              bowlTeamCode="MDB"
-              showTeamLogo={overlay.showTeamLogo}
-              runs={0}
-              wickets={0}
-              oversText="0.0"
-              maxOvers={2}
-              inningsNumber={2}
-              projectedScore={0}
-              crr="0.00"
-              rrr="0.00"
-              target={0}
-              batter1Name="PAPYA"
-              batter1Runs={0}
-              batter1Balls={0}
-              batter2Name="SURAJ"
-              batter2Runs={0}
-              batter2Balls={0}
-              strikerIndex={1}
-              bowlerName="CRUSHYY"
-              bowlerFigs="0-0"
-              bowlerOvers="0.0"
-              balls={[]}
-              tickerTitle={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
-              patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
-            />
-          </div>
-        );
-      }
-
-      if (useStarNavyOrangePatti) {
-        return (
-          <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
-            <StarNavyOrangeScoreboardBar
-              batTeamName="TEAM A"
-              batTeamCode="TMA"
-              bowlTeamName="TEAM B"
-              bowlTeamCode="TMB"
-              showTeamLogo={overlay.showTeamLogo}
-              runs={0}
-              wickets={0}
-              oversText="0.0"
-              inningsNumber={1}
-              projectedScore={0}
-              crr="0.00"
-              batter1Name="BATTER 1"
-              batter1Runs={0}
-              batter1Balls={0}
-              batter2Name="BATTER 2"
-              batter2Runs={0}
-              batter2Balls={0}
-              strikerIndex={1}
-              bowlerName="BOWLER"
-              bowlerFigs="0-0"
-              bowlerOvers="0.0"
-              balls={[]}
-              tickerTitle={(tournament?.name || safeUser?.channelTitle || 'STAR EVENT LIVE').toUpperCase()}
-              patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
-            />
-          </div>
-        );
-      }
-
       if (useLightningProPatti) {
         return (
           <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
@@ -1808,68 +1699,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               projectedScore={null}
               topHoodText="CRR 0.00"
               bottomTickerText={(tournament?.name || 'STAR EVENT LIVE').toUpperCase()}
-              patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
-            />
-          </div>
-        );
-      }
-
-      if (useWorldCupPatti) {
-        return (
-          <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
-            <WorldCupScoreboardBar
-              batTeamCode="IND"
-              bowlTeamCode="AUS"
-              showTeamLogo={overlay.showTeamLogo}
-              runs={0}
-              wickets={0}
-              oversText="0.0"
-              batter1Name="PAPYA"
-              batter1Runs={0}
-              batter1Balls={0}
-              batter2Name="SURAJ"
-              batter2Runs={0}
-              batter2Balls={0}
-              strikerIndex={1}
-              bowlerName="CRUSHYY"
-              bowlerFigs="0/0"
-              bowlerOvers="0.0"
-              balls={[]}
-              showBalls={false}
-              rateLabel="RUN RATE"
-              rateValue="0.00"
-              tickerText={(tournament?.name || 'LIVE SCORE WORLD CUP').toUpperCase()}
-              patiBanner={customMsgPatiBanner}
-              activeEvent={liveActiveEvent}
-            />
-          </div>
-        );
-      }
-
-      if (useTataIplPatti) {
-        return (
-          <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
-            <TataIplScoreboardBar
-              batTeamCode="GT"
-              bowlTeamCode="RR"
-              showTeamLogo={overlay.showTeamLogo}
-              scoreText="0-0"
-              oversText="0.0"
-              batter1Name="PAPYA"
-              batter1Runs={0}
-              batter1Balls={0}
-              batter2Name="SURAJ"
-              batter2Runs={0}
-              batter2Balls={0}
-              strikerIndex={1}
-              bowlerName="CRUSHYY"
-              bowlerFigs="0-0"
-              bowlerOvers="0.0"
-              balls={[]}
-              showBalls={false}
-              targetText="CRR 0.00"
-              matchTitle={(tournament?.name || safeUser?.channelTitle || 'LIVE CRICKET').toUpperCase()}
               patiBanner={customMsgPatiBanner}
               activeEvent={liveActiveEvent}
             />
@@ -2132,127 +1961,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
     }
 
-    if (useTataIplPatti) {
-      const ballList = sharedSourceBalls.map((b) => ({
-        id: b.id,
-        label: getBallPillLabel(b),
-        isBoundary4: b.isBoundary4,
-        isBoundary6: b.isBoundary6,
-        isWicket: b.isWicket,
-        isExtra: b.extraType !== 'none',
-      }));
-
-      const pattiTargetText =
-        mode === 'Score'
-          ? `CRR ${crr} • ${activeInn.maxOvers} OVERS`
-          : infoStrip;
-
-      const pattiMatchTitle = `${(
-        tournament?.name ||
-        safeUser?.channelTitle ||
-        'LIVE CRICKET'
-      ).toUpperCase()}${match.stageBadge ? ` - ${match.stageBadge}` : ''}`;
-
-      return (
-        <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
-          <TataIplScoreboardBar
-            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
-            batTeamLogo={displayLeftTeam?.logoUrl}
-            batTeamColor={displayLeftTeam?.customColor ? getTeamColorHex(displayLeftTeam) : undefined}
-            batTeamTextColor={displayLeftTeam?.customColor ? getTeamTextColorHex(displayLeftTeam) : undefined}
-            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
-            bowlTeamLogo={displayRightTeam?.logoUrl}
-            bowlTeamColor={displayRightTeam?.customColor ? getTeamColorHex(displayRightTeam) : undefined}
-            bowlTeamTextColor={displayRightTeam?.customColor ? getTeamTextColorHex(displayRightTeam) : undefined}
-            showTeamLogo={displayShowLogo}
-            scoreText={`${activeInn.runs}-${activeInn.wickets}`}
-            oversText={formatOvers(activeInn.legalBalls)}
-            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-            batter1Runs={displayBatter1 ? displayBatter1.runs : ''}
-            batter1Balls={displayBatter1 ? displayBatter1.balls : ''}
-            batter1Dimmed={batter1Dimmed}
-            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-            batter2Runs={displayBatter2 ? displayBatter2.runs : ''}
-            batter2Balls={displayBatter2 ? displayBatter2.balls : ''}
-            batter2Dimmed={batter2Dimmed}
-            strikerIndex={1}
-            bowlerName={bowler?.playerName || 'BOWLER'}
-            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
-            bowlerOvers={bowler?.overs ?? '0.0'}
-            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
-            balls={ballList}
-            showBalls={ballList.length > 0}
-            targetText={pattiTargetText}
-            matchTitle={pattiMatchTitle}
-            winnerInfo={winnerInfo}
-            patiBanner={patiBanner}
-            bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
-          />
-        </div>
-      );
-    }
-
-    if (useWorldCupPatti) {
-      const ballList = sharedSourceBalls.map((b) => ({
-        id: b.id,
-        label: getBallPillLabel(b),
-        isBoundary4: b.isBoundary4,
-        isBoundary6: b.isBoundary6,
-        isWicket: b.isWicket,
-        isExtra: b.extraType !== 'none',
-      }));
-
-      const showChaseRate = (mode === 'Bottom Need' || mode === 'Need') && target !== null && needRuns !== null;
-      const wcRateLabel = showChaseRate ? 'REQ RUN RATE' : 'RUN RATE';
-      const wcRateValue = showChaseRate ? rrr : crr;
-      const wcTickerText =
-        mode === 'Score'
-          ? (tournament?.name || 'LIVE SCORE WORLD CUP').toUpperCase()
-          : infoStrip;
-
-      return (
-        <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
-          <WorldCupScoreboardBar
-            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
-            batTeamLogo={displayLeftTeam?.logoUrl}
-            batTeamColor={displayLeftTeam?.customColor ? getTeamColorHex(displayLeftTeam) : undefined}
-            batTeamTextColor={displayLeftTeam?.customColor ? getTeamTextColorHex(displayLeftTeam) : undefined}
-            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
-            bowlTeamLogo={displayRightTeam?.logoUrl}
-            bowlTeamColor={displayRightTeam?.customColor ? getTeamColorHex(displayRightTeam) : undefined}
-            bowlTeamTextColor={displayRightTeam?.customColor ? getTeamTextColorHex(displayRightTeam) : undefined}
-            showTeamLogo={displayShowLogo}
-            runs={activeInn.runs}
-            wickets={activeInn.wickets}
-            oversText={formatOvers(activeInn.legalBalls)}
-            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
-            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
-            batter1Dimmed={batter1Dimmed}
-            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
-            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
-            batter2Dimmed={batter2Dimmed}
-            strikerIndex={1}
-            bowlerName={bowler?.playerName || 'BOWLER'}
-            bowlerFigs={`${bowler?.wickets ?? 0}/${bowler?.runs ?? 0}`}
-            bowlerOvers={bowler?.overs ?? '0.0'}
-            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
-            balls={ballList}
-            showBalls={ballList.length > 0}
-            rateLabel={wcRateLabel}
-            rateValue={wcRateValue}
-            tickerText={wcTickerText}
-            winnerInfo={winnerInfo}
-            patiBanner={patiBanner}
-            bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
-          />
-        </div>
-      );
-    }
-
     if (useLightningProPatti) {
       const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
@@ -2316,99 +2024,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             projectedScore={projectedScore}
             topHoodText={topHoodText}
             bottomTickerText={bottomTickerText}
-            winnerInfo={winnerInfo}
-            patiBanner={patiBanner}
-            bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
-          />
-        </div>
-      );
-    }
-
-    if (useStarNavyOrangePatti) {
-      const ballList = sharedSourceBalls.map((b) => ({
-        id: b.id,
-        label: getBallPillLabel(b),
-        isBoundary4: b.isBoundary4,
-        isBoundary6: b.isBoundary6,
-        isWicket: b.isWicket,
-        isExtra: b.extraType !== 'none',
-      }));
-
-      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
-      const numericCrr = Number(crr);
-      const projectedScore =
-        Number.isFinite(numericCrr) && numericCrr > 0
-          ? Math.max(activeInn.runs, Math.round(numericCrr * activeInn.maxOvers))
-          : activeInn.runs;
-
-      const navyTickerTitle =
-        mode === 'Score'
-          ? (
-              tournament?.name ||
-              safeUser?.channelTitle ||
-              'STAR EVENT LIVE'
-            ).toUpperCase()
-          : infoStrip;
-
-      const leftTeamHasColor = Boolean(
-        displayLeftTeam &&
-          ((displayLeftTeam.customColor && displayLeftTeam.customColor.trim()) ||
-            (displayLeftTeam.colorTag && displayLeftTeam.colorTag !== 'Defoult'))
-      );
-      const rightTeamHasColor = Boolean(
-        displayRightTeam &&
-          ((displayRightTeam.customColor && displayRightTeam.customColor.trim()) ||
-            (displayRightTeam.colorTag && displayRightTeam.colorTag !== 'Defoult'))
-      );
-
-      return (
-        <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
-          <StarNavyOrangeScoreboardBar
-            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
-            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
-            batTeamLogo={displayLeftTeam?.logoUrl}
-            batTeamColor={leftTeamHasColor ? getTeamColorHex(displayLeftTeam) : undefined}
-            batTeamTextColor={
-              leftTeamHasColor && displayLeftTeam?.textColor
-                ? getTeamTextColorHex(displayLeftTeam)
-                : undefined
-            }
-            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
-            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
-            bowlTeamLogo={displayRightTeam?.logoUrl}
-            bowlTeamColor={rightTeamHasColor ? getTeamColorHex(displayRightTeam) : undefined}
-            bowlTeamTextColor={
-              rightTeamHasColor && displayRightTeam?.textColor
-                ? getTeamTextColorHex(displayRightTeam)
-                : undefined
-            }
-            showTeamLogo={displayShowLogo}
-            runs={activeInn.runs}
-            wickets={activeInn.wickets}
-            oversText={formatOvers(activeInn.legalBalls)}
-            inningsNumber={inningsNumber}
-            projectedScore={projectedScore}
-            crr={crr}
-            rrr={rrr}
-            target={target}
-            needRuns={needRuns}
-            needBalls={remBalls}
-            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
-            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
-            batter1Dimmed={batter1Dimmed}
-            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
-            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
-            batter2Dimmed={batter2Dimmed}
-            strikerIndex={1}
-            bowlerName={bowler?.playerName || 'BOWLER'}
-            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
-            bowlerOvers={bowler?.overs ?? '0.0'}
-            overCompletedDimmed={sharedIsOverCompletedWaitingBowler}
-            balls={ballList}
-            tickerTitle={navyTickerTitle}
             winnerInfo={winnerInfo}
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
@@ -2977,114 +2592,6 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
     }
 
-    if (useRoyalHexProPatti) {
-      const isOverCompletedWaitingBowler = Boolean(
-        mode !== 'Last 15 Balls' &&
-          thisOverBalls.length === 0 &&
-          activeInn.legalBalls > 0 &&
-          activeInn.legalBalls % 6 === 0 &&
-          (activeInn.pendingBowlerChange || activeInn.completed)
-      );
-      const royalHexSourceBalls =
-        mode === 'Last 15 Balls'
-          ? last15Balls
-          : isOverCompletedWaitingBowler
-            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
-            : thisOverBalls;
-
-      const royalHexBallList = royalHexSourceBalls.map((b) => ({
-        id: b.id,
-        label: getBallPillLabel(b),
-        isBoundary4: b.isBoundary4,
-        isBoundary6: b.isBoundary6,
-        isWicket: b.isWicket,
-        isExtra: b.extraType !== 'none',
-      }));
-
-      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
-      const numericCrr = Number(crr);
-      const projectedScore =
-        Number.isFinite(numericCrr) && numericCrr > 0
-          ? Math.max(activeInn.runs, Math.round(numericCrr * activeInn.maxOvers))
-          : activeInn.runs;
-
-      const royalHexTickerTitle =
-        mode === 'Score'
-          ? (
-              tournament?.name ||
-              safeUser?.channelTitle ||
-              'STAR EVENT LIVE'
-            ).toUpperCase()
-          : infoStrip;
-
-      const leftTeamHasColor = Boolean(
-        displayLeftTeam &&
-          ((displayLeftTeam.customColor && displayLeftTeam.customColor.trim()) ||
-            (displayLeftTeam.colorTag && displayLeftTeam.colorTag !== 'Defoult'))
-      );
-      const rightTeamHasColor = Boolean(
-        displayRightTeam &&
-          ((displayRightTeam.customColor && displayRightTeam.customColor.trim()) ||
-            (displayRightTeam.colorTag && displayRightTeam.colorTag !== 'Defoult'))
-      );
-
-      return (
-        <div className="absolute bottom-3 inset-x-2 sm:inset-x-4 pointer-events-none">
-          <RoyalHexScoreboardBar
-            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'PETARWADI'}
-            batTeamCode={displayLeftTeam?.shortName || 'PET'}
-            batTeamLogo={displayLeftTeam?.logoUrl}
-            batTeamColor={leftTeamHasColor ? getTeamColorHex(displayLeftTeam) : undefined}
-            batTeamTextColor={
-              leftTeamHasColor && displayLeftTeam?.textColor
-                ? getTeamTextColorHex(displayLeftTeam)
-                : undefined
-            }
-            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'MAMDAPURWADI B'}
-            bowlTeamCode={displayRightTeam?.shortName || 'MDB'}
-            bowlTeamLogo={displayRightTeam?.logoUrl}
-            bowlTeamColor={rightTeamHasColor ? getTeamColorHex(displayRightTeam) : undefined}
-            bowlTeamTextColor={
-              rightTeamHasColor && displayRightTeam?.textColor
-                ? getTeamTextColorHex(displayRightTeam)
-                : undefined
-            }
-            showTeamLogo={displayShowLogo}
-            runs={activeInn.runs}
-            wickets={activeInn.wickets}
-            oversText={formatOvers(activeInn.legalBalls)}
-            maxOvers={activeInn.maxOvers}
-            inningsNumber={inningsNumber}
-            projectedScore={projectedScore}
-            crr={crr}
-            rrr={rrr}
-            target={target}
-            needRuns={needRuns}
-            needBalls={remBalls}
-            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
-            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
-            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
-            batter1Dimmed={batter1Dimmed}
-            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
-            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
-            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
-            batter2Dimmed={batter2Dimmed}
-            strikerIndex={1}
-            bowlerName={bowler?.playerName || 'BOWLER'}
-            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
-            bowlerOvers={bowler?.overs ?? '0.0'}
-            balls={royalHexBallList}
-            overCompletedDimmed={isOverCompletedWaitingBowler}
-            tickerTitle={royalHexTickerTitle}
-            winnerInfo={winnerInfo}
-            patiBanner={patiBanner}
-            bottomNeed={bottomNeedInfo}
-            activeEvent={liveActiveEvent}
-          />
-        </div>
-      );
-    }
-
     if (theme.barStyle) {
       const ballList = sharedSourceBalls.map((b) => ({
         id: b.id,
@@ -3460,29 +2967,19 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       ? isWicketMode
         ? '#DC2626'
         : '#EA580C'
-      : useTataIplPatti
-        ? isWicketMode
-          ? '#DC2626'
-          : '#FFE600'
-        : isWicketMode
-          ? '#DC2626'
-          : theme.accent;
+      : isWicketMode
+        ? '#DC2626'
+        : theme.accent;
     const badgeColor =
-      useTataIplPatti && !isWicketMode
-        ? '#070B28'
-        : isWicketMode || useCarbonRedProPatti
-          ? '#FFFFFF'
-          : '#09090B';
+      isWicketMode || useCarbonRedProPatti
+        ? '#FFFFFF'
+        : '#09090B';
     const shellBg = useCarbonRedProPatti
       ? 'linear-gradient(95deg, #060609 0%, #16161c 58%, #09090d 100%)'
-      : useTataIplPatti
-        ? 'linear-gradient(95deg, #07123a 0%, #12286e 60%, #07123a 100%)'
-        : `linear-gradient(95deg, ${theme.surface}F5 0%, ${theme.primary}EE 65%, ${theme.surface}F5 100%)`;
+      : `linear-gradient(95deg, ${theme.surface}F5 0%, ${theme.primary}EE 65%, ${theme.surface}F5 100%)`;
     const borderAccent = useCarbonRedProPatti
       ? '#EF4444'
-      : useTataIplPatti
-        ? '#FFE600'
-        : theme.accent;
+      : theme.accent;
 
     const activePhotoUrl = useIsplProPatti && overlay.showPlayerPhoto
       ? isWicketMode

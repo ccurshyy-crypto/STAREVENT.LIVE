@@ -3630,16 +3630,18 @@ async function handleApiRequest(
     adminState.auditLogs = [auditLog, ...adminState.auditLogs];
     await Promise.all([
       saveWorkerAdminPaymentsState(env, adminState),
-      writeWorkerThemeUnlockOverride(env, target.customer_id, product.themeId, {
-        themeId: product.themeId,
-        unlockedAt: Date.now(),
-        expiresAt: Date.now() + 3650 * DAY_MS,
-        days: 3650,
-        amountInr: target.expected_amount || product.amountInr,
-        qrCodeId: orderId,
-        paymentId: target.cf_payment_id || undefined,
-        source: 'admin_grant',
-      }),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, target.customer_id, product.themeId, {
+            themeId: product.themeId,
+            unlockedAt: Date.now(),
+            expiresAt: Date.now() + 3650 * DAY_MS,
+            days: 3650,
+            amountInr: target.expected_amount || product.amountInr,
+            qrCodeId: orderId,
+            paymentId: target.cf_payment_id || undefined,
+            source: 'admin_grant',
+          })
+        : Promise.resolve(),
     ]);
     return jsonResponse({ ok: true, payment: updatedPayment, unlock: unlockRec, auditLog });
   }
@@ -3751,14 +3753,16 @@ async function handleApiRequest(
     adminState.auditLogs = [auditLog, ...adminState.auditLogs];
     await Promise.all([
       saveWorkerAdminPaymentsState(env, adminState),
-      writeWorkerThemeUnlockOverride(env, customerId, product.themeId, {
-        themeId: product.themeId,
-        unlockedAt: nowMs,
-        expiresAt: expiresAtMs,
-        days: durationDays || 3650,
-        amountInr: 0,
-        source: 'admin_grant',
-      }),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, customerId, product.themeId, {
+            themeId: product.themeId,
+            unlockedAt: nowMs,
+            expiresAt: expiresAtMs,
+            days: durationDays || 3650,
+            amountInr: 0,
+            source: 'admin_grant',
+          })
+        : Promise.resolve(),
     ]);
     return jsonResponse({ ok: true, unlock: unlockRec, auditLog }, 201);
   }
@@ -3824,7 +3828,9 @@ async function handleApiRequest(
     adminState.auditLogs = [auditLog, ...adminState.auditLogs];
     await Promise.all([
       saveWorkerAdminPaymentsState(env, adminState),
-      writeWorkerThemeUnlockOverride(env, customerId, product.themeId, null),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, customerId, product.themeId, null)
+        : Promise.resolve(),
     ]);
     return jsonResponse({ ok: true, unlock: revokedRec, auditLog });
   }
