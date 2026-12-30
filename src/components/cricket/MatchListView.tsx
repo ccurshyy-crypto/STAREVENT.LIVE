@@ -1,9 +1,11 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   ChevronDown,
   Clock,
   Coins,
+  Eye,
   Lock,
   Pencil,
   Plus,
@@ -399,7 +401,6 @@ export function MatchListView({
   onToast,
   onFlushCloudSave,
 }: MatchListViewProps) {
-  void onOpenSummary;
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [createStep, setCreateStep] = useState<1 | 2>(1);
@@ -531,6 +532,10 @@ export function MatchListView({
   const openEditMatch = (m: CricketMatch) => {
     if (isMatchTournamentExpired(m, state.tournaments)) {
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
+      return;
+    }
+    if (isMatchEffectivelyCompleted(m)) {
+      onToast('Completed match is locked (view-only).');
       return;
     }
     const t1Obj = state.teams.find((tm) => tm.id === m.team1Id);
@@ -679,6 +684,7 @@ export function MatchListView({
         teams: applyTeamColorUpdates(prev.teams),
         matches: prev.matches.map((m) => {
           if (m.id !== targetUpdateId) return m;
+          if (isMatchEffectivelyCompleted(m)) return m;
           const canUpdateInningsOrder =
             (!Array.isArray(m.innings?.[0]?.balls) || m.innings[0].balls.length === 0) &&
             (!Array.isArray(m.innings?.[1]?.balls) || m.innings[1].balls.length === 0);
@@ -905,11 +911,23 @@ export function MatchListView({
   };
 
   const handleDeleteMatch = (id: string) => {
+    try {
+      if (typeof window !== 'undefined' && state.uid) {
+        const key = `starevent_summary_match_v1:${state.uid}`;
+        if (window.localStorage.getItem(key) === id) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
     updateState((prev) => {
       const nextMatches = prev.matches.filter((m) => m.id !== id);
+      const nextActiveMatchId =
+        prev.activeMatchId === id ? nextMatches[0]?.id || '' : prev.activeMatchId;
       return {
         ...prev,
-        activeMatchId: prev.activeMatchId === id ? nextMatches[0]?.id || '' : prev.activeMatchId,
+        activeMatchId: nextActiveMatchId,
         matches: nextMatches,
       };
     });
@@ -918,12 +936,12 @@ export function MatchListView({
       void onFlushCloudSave().then((res) => {
         onToast(
           res.ok
-            ? 'Match deleted and synced to cloud.'
+            ? 'Match & its statistics permanently deleted.'
             : `Match deleted locally — Sync error: ${res.error || 'Cloud update failed.'}`
         );
       });
     } else {
-      onToast('Match deleted.');
+      onToast('Match & its statistics deleted.');
     }
   };
 
@@ -1034,7 +1052,8 @@ export function MatchListView({
             const lockMsg = TOURNAMENT_EXPIRED_MESSAGE;
 
             const isCompleted = isMatchEffectivelyCompleted(m);
-            const isLatestHighlight = idx === 0 && !isBlocked;
+            const isEditLocked = isBlocked || isCompleted;
+            const isLatestHighlight = idx === 0 && !isBlocked && !isCompleted;
             const resolvedEndsAt = m.endsAt || (isCompleted ? deriveMatchEndTime(m) : '');
             const finalResultText = isCompleted
               ? computeFinalMatchResultText(m, state.teams)
@@ -1042,7 +1061,7 @@ export function MatchListView({
             const bottomBannerText = isTourExpired
               ? 'Tournament Expired — Renew (₹99/Day)'
               : isCompleted
-                ? finalResultText || 'Match Completed'
+                ? `${finalResultText || 'Match Completed'} · View`
                 : 'Match is going on';
             const isKnockoutPurple =
               isCompleted &&
@@ -1058,6 +1077,14 @@ export function MatchListView({
                 onToast(lockMsg);
                 return;
               }
+              if (isCompleted) {
+                if (onOpenSummary) {
+                  onOpenSummary(m.id);
+                } else {
+                  onToast('Match completed — locked in view-only mode.');
+                }
+                return;
+              }
               onOpenScoring(m.id);
             };
 
@@ -1067,28 +1094,42 @@ export function MatchListView({
                 className={`rounded-[5px] bg-white border shadow-sm overflow-hidden transition-shadow hover:shadow-md flex flex-col justify-between ${
                   isBlocked
                     ? 'border-slate-200 opacity-95'
-                    : 'border-orange-200/90'
+                    : isCompleted
+                      ? 'border-emerald-300/90'
+                      : 'border-orange-200/90'
                 }`}
               >
                 {/* Row 1: Segmented Compact Header Strip + Edit + Delete */}
                 <div className="grid items-stretch min-h-[38px] grid-cols-[1fr_1fr_1fr_36px_36px]">
                   <div
                     className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white border-r border-white/25 ${
-                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                      isCompleted
+                        ? 'bg-[#0F766E]'
+                        : isLatestHighlight
+                          ? 'bg-[#FF8C00]'
+                          : 'bg-[#F97316]'
                     }`}
                   >
                     <span className="truncate">{m.stageBadge}</span>
                   </div>
                   <div
                     className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white border-r border-white/25 ${
-                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                      isCompleted
+                        ? 'bg-[#0F766E]'
+                        : isLatestHighlight
+                          ? 'bg-[#FF8C00]'
+                          : 'bg-[#F97316]'
                     }`}
                   >
-                    <span className="truncate">{m.dayLabel}</span>
+                    <span className="truncate">{isCompleted ? 'COMPLETED' : m.dayLabel}</span>
                   </div>
                   <div
                     className={`flex items-center justify-center px-1.5 text-center font-display font-bold text-[10px] sm:text-[11px] uppercase tracking-wide text-white ${
-                      isLatestHighlight ? 'bg-[#FF8C00]' : 'bg-[#F97316]'
+                      isCompleted
+                        ? 'bg-[#0F766E]'
+                        : isLatestHighlight
+                          ? 'bg-[#FF8C00]'
+                          : 'bg-[#F97316]'
                     }`}
                   >
                     <span className="truncate">{m.matchLabel}</span>
@@ -1098,15 +1139,30 @@ export function MatchListView({
                   <button
                     type="button"
                     onClick={() => openEditMatch(m)}
-                    title={isBlocked ? lockMsg : `Edit ${m.matchLabel}`}
-                    aria-label={`Edit ${m.matchLabel}`}
-                    className={`flex items-center justify-center transition-colors ${
+                    aria-disabled={isEditLocked ? 'true' : undefined}
+                    title={
                       isBlocked
-                        ? 'bg-[#F59E0B]/65 text-white/80 cursor-not-allowed'
+                        ? lockMsg
+                        : isCompleted
+                          ? 'Completed match is locked (view-only)'
+                          : `Edit ${m.matchLabel}`
+                    }
+                    aria-label={
+                      isCompleted
+                        ? `${m.matchLabel} is completed and locked`
+                        : `Edit ${m.matchLabel}`
+                    }
+                    className={`flex items-center justify-center transition-colors ${
+                      isEditLocked
+                        ? 'bg-slate-400/75 text-white/85 cursor-not-allowed'
                         : 'bg-[#F59E0B] hover:bg-[#D97706] text-white cursor-pointer'
                     }`}
                   >
-                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    {isCompleted ? (
+                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
                   </button>
 
                   {/* Delete Button */}
@@ -1154,10 +1210,18 @@ export function MatchListView({
                     </p>
                   </div>
 
-                  {/* Line 2: Date */}
-                  <p className="text-[11px] sm:text-xs font-semibold text-[#EA580C] text-center">
-                    Date - {formatMatchCardDate(m.dateLabel)}
-                  </p>
+                  {/* Line 2: Date + Completed Badge */}
+                  <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                    <p className="text-[11px] sm:text-xs font-semibold text-[#EA580C] text-center">
+                      Date - {formatMatchCardDate(m.dateLabel)}
+                    </p>
+                    {isCompleted && (
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-extrabold uppercase tracking-wider">
+                        <CheckCircle2 className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                        <span>Completed · View Only</span>
+                      </span>
+                    )}
+                  </div>
 
                   {/* Line 3: Starts | Ends */}
                   <div className="grid grid-cols-[1fr_auto_1fr] items-center">
@@ -1177,8 +1241,8 @@ export function MatchListView({
                 {/* Row 3: Full-Width Bottom Result / Status Bar */}
                 {deleteConfirmId === m.id ? (
                   <div className="px-3 py-2 bg-red-50 border-t border-red-200 flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-red-700 truncate">
-                      Delete {m.matchLabel}?
+                    <span className="text-[11px] font-bold text-red-700 truncate">
+                      Delete {m.matchLabel}? (Stats removed)
                     </span>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -1201,7 +1265,13 @@ export function MatchListView({
                   <button
                     type="button"
                     onClick={handleOpenCard}
-                    title={isBlocked ? lockMsg : 'Open Scoring Dashboard'}
+                    title={
+                      isBlocked
+                        ? lockMsg
+                        : isCompleted
+                          ? 'Match completed — locked (view-only)'
+                          : 'Open Scoring Dashboard'
+                    }
                     className={`w-full py-2.5 px-3 text-center font-display font-bold text-xs sm:text-[13px] text-white flex items-center justify-center gap-1.5 transition-colors ${
                       isCompleted
                         ? isKnockoutPurple
@@ -1214,6 +1284,9 @@ export function MatchListView({
                   >
                     {isBlocked && (
                       <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    {!isBlocked && isCompleted && (
+                      <Eye className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{bottomBannerText}</span>
                   </button>

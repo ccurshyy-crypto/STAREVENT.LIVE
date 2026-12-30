@@ -142,18 +142,15 @@ export function generateActionId(prefix = 'act'): string {
 
 function resolveThemeId(raw: unknown): OverlayThemeId {
   if (
-    raw === 'worldcup' ||
     raw === 'lightning-pro' ||
-    raw === 'star-navy-orange' ||
     raw === 'carbon-red-pro' ||
-    raw === 'royal-hex-pro' ||
     raw === 'ispl-pro' ||
     raw === 'star-pulse-pro' ||
-    raw === 'tata-ipl-2022'
+    raw === 'wc-16x9-pro'
   ) {
     return raw;
   }
-  return 'tata-ipl-2022';
+  return 'lightning-pro';
 }
 
 function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | 'archived' {
@@ -636,20 +633,21 @@ export function applyLiveDocToSuiteState(
       nextTeamsMap.set(t.id, { ...t, players: Array.isArray(t.players) ? t.players : [] });
       continue;
     }
-    const prevPlayers = Array.isArray(prevTeam.players) ? prevTeam.players : [];
     const prevPhotos = new Map<string, string>();
-    for (const p of prevPlayers) {
-      if (p?.id && p.photoUrl) prevPhotos.set(p.id, p.photoUrl);
+    for (const pp of Array.isArray(prevTeam.players) ? prevTeam.players : []) {
+      if (pp?.id && pp.photoUrl) prevPhotos.set(pp.id, pp.photoUrl);
     }
+    const mergedPlayers = Array.isArray(t.players)
+      ? t.players.map((p) => ({
+          ...p,
+          photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+        }))
+      : prevTeam.players;
     nextTeamsMap.set(t.id, {
+      ...prevTeam,
       ...t,
       logoUrl: t.logoUrl || prevTeam.logoUrl,
-      players: Array.isArray(t.players)
-        ? t.players.map((p) => ({
-            ...p,
-            photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
-          }))
-        : prevPlayers,
+      players: mergedPlayers,
     });
   }
 

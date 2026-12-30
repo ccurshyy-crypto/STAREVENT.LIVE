@@ -54,14 +54,11 @@ export const WICKET_TYPES = [
 export type WicketType = (typeof WICKET_TYPES)[number];
 
 export type OverlayThemeId =
-  | 'tata-ipl-2022'
-  | 'worldcup'
   | 'lightning-pro'
-  | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro'
   | 'ispl-pro'
-  | 'star-pulse-pro';
+  | 'star-pulse-pro'
+  | 'wc-16x9-pro';
 
 export interface CustomThemeColors {
   enabled: boolean;
@@ -480,6 +477,7 @@ export interface CricketSuiteState {
 export type SidebarRoute =
   | 'home'
   | 'kabaddi'
+  | 'wedding-frame'
   | 'tournament'
   | 'tournament-groups'
   | 'tournament-teams'

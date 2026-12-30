@@ -1,8 +1,11 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  indexedDBLocalPersistence,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -92,6 +95,22 @@ export const db: Firestore = initFirestoreSafe();
 export const rtdb: Database = getDatabase(app, RTDB_DATABASE_URL);
 export const auth = getAuth(app);
 
+// Explicitly enforce permanent browser persistence across reloads, tabs, and restarts
+const authPersistencePromise: Promise<void> =
+  typeof window !== 'undefined'
+    ? setPersistence(auth, indexedDBLocalPersistence)
+        .catch(() => setPersistence(auth, browserLocalPersistence))
+        .catch(() => {})
+    : Promise.resolve();
+
+export async function waitForFirebaseAuthReady(): Promise<User | null> {
+  await authPersistencePromise;
+  if (typeof auth.authStateReady === 'function') {
+    await auth.authStateReady().catch(() => {});
+  }
+  return auth.currentUser;
+}
+
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -159,6 +178,7 @@ export function handleFirestoreError(
 }
 
 export async function signInWithGooglePopup(): Promise<User> {
+  await authPersistencePromise;
   const cred = await signInWithPopup(auth, googleProvider);
   return cred.user;
 }

@@ -802,25 +802,27 @@ export function AuctionBroadcastStage({
                 className="w-40 h-40 mx-auto rounded-3xl object-contain bg-black/75 border-2 border-[#facc15] p-3 mb-8"
               />
               <div className="text-[22px] font-black tracking-[0.34em] text-[#facc15] uppercase">
-                STAR EVENT LIVE • {state.tournament.season}
+                {state.tournament.season}
               </div>
               <h1 className="mt-4 text-[82px] font-black text-white uppercase tracking-tight leading-none">
                 {screen === 'starting-soon'
-                  ? 'AUCTION STARTING SOON'
+                  ? state.tournament.name
                   : screen === 'break'
-                  ? state.tv.breakHeadline || 'AUCTION BREAK'
+                  ? state.tv.breakHeadline
                   : screen === 'sponsor'
-                  ? state.tournament.sponsorName || 'OFFICIAL SPONSOR'
-                  : 'AUCTION COMPLETED'}
+                  ? state.tournament.sponsorName
+                  : ''}
               </h1>
               <p className="mt-5 text-[32px] font-bold text-amber-200 uppercase tracking-widest">
                 {screen === 'starting-soon'
-                  ? `${state.tournament.name} • ${state.tournament.auctionDate}`
+                  ? [state.tournament.name, state.tournament.auctionDate].filter(Boolean).join(' • ')
                   : screen === 'break'
-                  ? state.tv.breakSubtitle || 'BIDDING RESUMES SHORTLY'
+                  ? state.tv.breakSubtitle
                   : screen === 'sponsor'
-                  ? `PROUD PARTNER OF ${state.tournament.name}`
-                  : `${stats.soldCount} PLAYERS SOLD • ${formatPoints(stats.totalUsedPoints)} POINTS SPENT`}
+                  ? state.tournament.name
+                  : stats.soldCount > 0
+                  ? `${stats.soldCount} PLAYERS SOLD • ${formatPoints(stats.totalUsedPoints)} POINTS SPENT`
+                  : ''}
               </p>
             </div>
           </div>

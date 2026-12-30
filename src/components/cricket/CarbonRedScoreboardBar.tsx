@@ -621,6 +621,59 @@ function CarbonRedScoreboardBarInner({
     .trim()
     .toUpperCase();
 
+  // Team color tokens shared by Live Bar, Toss Banner, Winner Banner, and Pati Banner
+  const hasBatColor = Boolean(batTeamColor && batTeamColor.trim());
+  const hasBowlColor = Boolean(bowlTeamColor && bowlTeamColor.trim());
+  const batIsLight = hasBatColor && crIsLightHex(batTeamColor);
+  const bowlIsLight = hasBowlColor && crIsLightHex(bowlTeamColor);
+
+  const batPrimaryText = hasBatColor
+    ? batTeamTextColor || (batIsLight ? '#0A0A0A' : '#FFFFFF')
+    : '#FFFFFF';
+  const batSecondaryText = hasBatColor
+    ? batTeamTextColor || (batIsLight ? '#27272A' : '#E4E4E7')
+    : '#D4D4D8';
+  const batBaseHex = batTeamColor || '#000000';
+  const batDeepHex = hasBatColor ? crShadeHex(batBaseHex, -0.36) : '#000000';
+  const batSoftHex = hasBatColor ? crShadeHex(batBaseHex, -0.16) : '#060608';
+  const batTextShadow = batIsLight ? 'none' : '0 1px 4px rgba(0, 0, 0, 0.65)';
+
+  const bowlPrimaryText = hasBowlColor
+    ? bowlTeamTextColor || (bowlIsLight ? '#0A0A0A' : '#FFFFFF')
+    : '#FFFFFF';
+  const bowlSecondaryText = hasBowlColor
+    ? bowlTeamTextColor || (bowlIsLight ? '#27272A' : '#E4E4E7')
+    : '#D4D4D8';
+  const bowlDividerColor = hasBowlColor
+    ? bowlIsLight
+      ? 'rgba(0,0,0,0.22)'
+      : 'rgba(255,255,255,0.28)'
+    : 'rgba(255,255,255,0.25)';
+  const bowlBaseHex = bowlTeamColor || '#000000';
+  const bowlDeepHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.36) : '#000000';
+  const bowlSoftHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.16) : '#060608';
+  const bowlTextShadow = bowlIsLight ? 'none' : '0 1px 4px rgba(0, 0, 0, 0.65)';
+
+  // Match winning team color for the Winner Banner (falls back to whichever team color is configured)
+  const normWinCode = (winnerTeamCode || '').trim().toUpperCase();
+  const normBowlCode = (bowlTeamCode || '').trim().toUpperCase();
+  const winnerMatchedBowl =
+    Boolean(normWinCode && normBowlCode && normWinCode === normBowlCode);
+  const hasWinnerColor = winnerMatchedBowl
+    ? hasBowlColor || hasBatColor
+    : hasBatColor || hasBowlColor;
+  const winBaseHex = winnerMatchedBowl
+    ? (hasBowlColor ? bowlBaseHex : batBaseHex)
+    : (hasBatColor ? batBaseHex : bowlBaseHex);
+  const winIsLight = hasWinnerColor && crIsLightHex(winBaseHex);
+  const winDeepHex = hasWinnerColor ? crShadeHex(winBaseHex, -0.34) : '#292929';
+  const winSoftHex = hasWinnerColor ? crShadeHex(winBaseHex, -0.12) : '#2b2b2b';
+  const winPrimaryText = hasWinnerColor
+    ? (winnerMatchedBowl
+        ? (hasBowlColor ? bowlPrimaryText : batPrimaryText)
+        : (hasBatColor ? batPrimaryText : bowlPrimaryText))
+    : '#FFFFFF';
+
   const barContent = (
     <div
       className={`w-full relative overflow-hidden select-none ${compact ? '' : 'cr-anim-bar-enter'}`}
@@ -686,13 +739,84 @@ function CarbonRedScoreboardBarInner({
             }}
           />
 
-          {/* Left Grey Wing Mask + Dynamic Left Team Name */}
+          {/* Team-Color Blended Halftone Left Half (preserves 100% of halftone dot waves) */}
+          {hasBatColor && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                clipPath: 'inset(0 50% 0 15.2%)',
+                isolation: 'isolate',
+              }}
+            >
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${batBaseHex} 0%, ${batSoftHex} 32%, ${batDeepHex} 50%)`,
+                }}
+              />
+              <img
+                src={CARBON_RED_TOSS_BAR_IMAGE}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="select-none absolute left-0 w-full max-w-none"
+                style={{
+                  top: TOSS_IMG_TOP_OFFSET,
+                  height: TOSS_IMG_FULL_HEIGHT,
+                  objectFit: 'fill',
+                  mixBlendMode: batIsLight ? 'multiply' : 'screen',
+                  opacity: batIsLight ? 0.36 : 0.88,
+                  filter: batIsLight
+                    ? 'invert(1) grayscale(1) contrast(1.25)'
+                    : 'contrast(1.08)',
+                }}
+              />
+            </div>
+          )}
+
+          {/* Team-Color Blended Halftone Right Half (preserves 100% of halftone dot waves) */}
+          {hasBowlColor && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                clipPath: 'inset(0 14.8% 0 50%)',
+                isolation: 'isolate',
+              }}
+            >
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${bowlDeepHex} 50%, ${bowlSoftHex} 68%, ${bowlBaseHex} 100%)`,
+                }}
+              />
+              <img
+                src={CARBON_RED_TOSS_BAR_IMAGE}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="select-none absolute left-0 w-full max-w-none"
+                style={{
+                  top: TOSS_IMG_TOP_OFFSET,
+                  height: TOSS_IMG_FULL_HEIGHT,
+                  objectFit: 'fill',
+                  mixBlendMode: bowlIsLight ? 'multiply' : 'screen',
+                  opacity: bowlIsLight ? 0.36 : 0.88,
+                  filter: bowlIsLight
+                    ? 'invert(1) grayscale(1) contrast(1.25)'
+                    : 'contrast(1.08)',
+                }}
+              />
+            </div>
+          )}
+
+          {/* Left Wing Mask + Dynamic Left Team Name */}
           <div
             className="absolute inset-y-0 left-0"
             style={{
               width: '15.6%',
-              background:
-                'linear-gradient(90deg, #626262 0%, #626262 91%, rgba(98,98,98,0) 100%)',
+              background: hasBatColor
+                ? `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 88%, rgba(0,0,0,0) 100%)`
+                : 'linear-gradient(90deg, #626262 0%, #626262 91%, rgba(98,98,98,0) 100%)',
             }}
           >
             <div
@@ -700,8 +824,9 @@ function CarbonRedScoreboardBarInner({
               style={{ bottom: '9%' }}
             >
               <span
-                className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+                className="font-black uppercase text-center truncate w-full leading-none tracking-tight"
                 style={{
+                  color: batPrimaryText,
                   fontSize:
                     tossLeftTeamName.length > 16
                       ? 13.5
@@ -710,7 +835,7 @@ function CarbonRedScoreboardBarInner({
                         : tossLeftTeamName.length > 9
                           ? 19
                           : 22,
-                  textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                  textShadow: batIsLight ? 'none' : '0 1px 4px rgba(0,0,0,0.55)',
                 }}
               >
                 {tossLeftTeamName}
@@ -727,8 +852,8 @@ function CarbonRedScoreboardBarInner({
               width: 44,
               height: 44,
               transform: 'translate(-50%, -50%)',
-              background: '#050505',
-              border: '2px solid #FFFFFF',
+              background: hasBatColor ? batDeepHex : '#050505',
+              border: `2px solid ${hasBatColor ? batPrimaryText : '#FFFFFF'}`,
               boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
             }}
           >
@@ -741,15 +866,18 @@ function CarbonRedScoreboardBarInner({
               />
             ) : (
               <span
-                className="font-black uppercase text-white leading-none tracking-tight"
-                style={{ fontSize: (batTeamCode || 'T1').length > 3 ? 10 : 12.5 }}
+                className="font-black uppercase leading-none tracking-tight"
+                style={{
+                  color: batPrimaryText,
+                  fontSize: (batTeamCode || 'T1').length > 3 ? 10 : 12.5,
+                }}
               >
                 {(batTeamCode || tossLeftTeamName).slice(0, 4).toUpperCase()}
               </span>
             )}
           </div>
 
-          {/* Center Pure Black Text Zone (preserves 100% of left/right halftone dot curves) */}
+          {/* Center Text Zone (preserves 100% of left/right halftone dot curves) */}
           <div
             className="absolute flex items-center justify-center px-3"
             style={{
@@ -757,7 +885,10 @@ function CarbonRedScoreboardBarInner({
               right: '25.20%',
               top: '0%',
               bottom: '9%',
-              background: '#000000',
+              background:
+                hasBatColor || hasBowlColor
+                  ? `linear-gradient(90deg, ${hasBatColor ? batDeepHex : '#08080A'} 0%, #09090D 50%, ${hasBowlColor ? bowlDeepHex : '#08080A'} 100%)`
+                  : '#000000',
             }}
           >
             <span
@@ -772,6 +903,7 @@ function CarbonRedScoreboardBarInner({
                         ? 17.5
                         : 19.5,
                 letterSpacing: '0.03em',
+                textShadow: '0 1px 4px rgba(0,0,0,0.6)',
               }}
             >
               {tossCenterText}
@@ -787,8 +919,8 @@ function CarbonRedScoreboardBarInner({
               width: 44,
               height: 44,
               transform: 'translate(-50%, -50%)',
-              background: '#050505',
-              border: '2px solid #FFFFFF',
+              background: hasBowlColor ? bowlDeepHex : '#050505',
+              border: `2px solid ${hasBowlColor ? bowlPrimaryText : '#FFFFFF'}`,
               boxShadow: '0 0 0 1px rgba(0,0,0,0.45)',
             }}
           >
@@ -801,21 +933,25 @@ function CarbonRedScoreboardBarInner({
               />
             ) : (
               <span
-                className="font-black uppercase text-white leading-none tracking-tight"
-                style={{ fontSize: (bowlTeamCode || 'T2').length > 3 ? 10 : 12.5 }}
+                className="font-black uppercase leading-none tracking-tight"
+                style={{
+                  color: bowlPrimaryText,
+                  fontSize: (bowlTeamCode || 'T2').length > 3 ? 10 : 12.5,
+                }}
               >
                 {(bowlTeamCode || tossRightTeamName).slice(0, 4).toUpperCase()}
               </span>
             )}
           </div>
 
-          {/* Right Grey Wing Mask + Dynamic Right Team Name */}
+          {/* Right Wing Mask + Dynamic Right Team Name */}
           <div
             className="absolute inset-y-0 right-0"
             style={{
               width: '15.2%',
-              background:
-                'linear-gradient(270deg, #626262 0%, #626262 90%, rgba(98,98,98,0) 100%)',
+              background: hasBowlColor
+                ? `linear-gradient(270deg, ${bowlDeepHex} 0%, ${bowlBaseHex} 88%, rgba(0,0,0,0) 100%)`
+                : 'linear-gradient(270deg, #626262 0%, #626262 90%, rgba(98,98,98,0) 100%)',
             }}
           >
             <div
@@ -823,8 +959,9 @@ function CarbonRedScoreboardBarInner({
               style={{ bottom: '9%' }}
             >
               <span
-                className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+                className="font-black uppercase text-center truncate w-full leading-none tracking-tight"
                 style={{
+                  color: bowlPrimaryText,
                   fontSize:
                     tossRightTeamName.length > 16
                       ? 13.5
@@ -833,7 +970,7 @@ function CarbonRedScoreboardBarInner({
                         : tossRightTeamName.length > 9
                           ? 19
                           : 22,
-                  textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                  textShadow: bowlIsLight ? 'none' : '0 1px 4px rgba(0,0,0,0.55)',
                 }}
               >
                 {tossRightTeamName}
@@ -876,6 +1013,41 @@ function CarbonRedScoreboardBarInner({
             }}
           />
 
+          {/* Team-Color Blended Wavy Winner Graphic (leaves trophy on right untouched) */}
+          {hasWinnerColor && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+              style={{
+                clipPath: 'inset(0 15.5% 0 0)',
+                isolation: 'isolate',
+              }}
+            >
+              <div
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${winDeepHex} 0%, ${winBaseHex} 38%, ${winSoftHex} 72%, ${winDeepHex} 100%)`,
+                }}
+              />
+              <img
+                src={CARBON_RED_WINNER_BAR_IMAGE}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="select-none absolute left-0 w-full max-w-none"
+                style={{
+                  top: WINNER_IMG_TOP_OFFSET,
+                  height: WINNER_IMG_FULL_HEIGHT,
+                  objectFit: 'fill',
+                  mixBlendMode: winIsLight ? 'multiply' : 'screen',
+                  opacity: winIsLight ? 0.36 : 0.8,
+                  filter: winIsLight
+                    ? 'invert(1) grayscale(1) contrast(1.25)'
+                    : 'contrast(1.1)',
+                }}
+              />
+            </div>
+          )}
+
           {/* Winning Team Circular Logo Slot (aligned strictly to PNG Star Event ring cx=20.93%, cy=54.05%, dia=53px) */}
           {hasWinnerTeamBadge && (
             <div
@@ -886,8 +1058,8 @@ function CarbonRedScoreboardBarInner({
                 width: 53,
                 height: 53,
                 transform: 'translate(-50%, -50%)',
-                background: '#050505',
-                border: '2.5px solid #FFFFFF',
+                background: hasWinnerColor ? winDeepHex : '#050505',
+                border: `2.5px solid ${hasWinnerColor ? winPrimaryText : '#FFFFFF'}`,
                 boxShadow: '0 0 0 1px rgba(0,0,0,0.55)',
               }}
             >
@@ -900,8 +1072,11 @@ function CarbonRedScoreboardBarInner({
                 />
               ) : (
                 <span
-                  className="font-black uppercase text-white leading-none tracking-tight text-center"
-                  style={{ fontSize: winnerDisplayCode.length > 4 ? 11 : winnerDisplayCode.length > 3 ? 12.5 : 15 }}
+                  className="font-black uppercase leading-none tracking-tight text-center"
+                  style={{
+                    color: winPrimaryText,
+                    fontSize: winnerDisplayCode.length > 4 ? 11 : winnerDisplayCode.length > 3 ? 12.5 : 15,
+                  }}
                 >
                   {winnerDisplayCode.slice(0, 5)}
                 </span>
@@ -909,7 +1084,7 @@ function CarbonRedScoreboardBarInner({
             </div>
           )}
 
-          {/* Feathered Charcoal Mask strictly over sample text x=28.91%..80.87% & y=33.01%..76.05% */}
+          {/* Feathered Mask strictly over sample text x=28.91%..80.87% & y=33.01%..76.05% */}
           <div
             className="absolute flex items-center justify-center px-6"
             style={{
@@ -917,13 +1092,15 @@ function CarbonRedScoreboardBarInner({
               right: '17.4%',
               top: '22%',
               bottom: '15%',
-              background:
-                'linear-gradient(90deg, rgba(43,43,43,0) 0%, #2b2b2b 3%, #292929 50%, #2b2b2b 97%, rgba(43,43,43,0) 100%)',
+              background: hasWinnerColor
+                ? `linear-gradient(90deg, transparent 0%, ${winDeepHex} 5%, ${winBaseHex} 50%, ${winDeepHex} 95%, transparent 100%)`
+                : 'linear-gradient(90deg, rgba(43,43,43,0) 0%, #2b2b2b 3%, #292929 50%, #2b2b2b 97%, rgba(43,43,43,0) 100%)',
             }}
           >
             <span
-              className="font-black uppercase text-white text-center truncate w-full leading-none tracking-tight"
+              className="font-black uppercase text-center truncate w-full leading-none tracking-tight"
               style={{
+                color: winPrimaryText,
                 fontFamily: "'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif",
                 fontSize:
                   winnerCenterText.length > 38
@@ -933,7 +1110,7 @@ function CarbonRedScoreboardBarInner({
                       : winnerCenterText.length > 22
                         ? 27
                         : 31,
-                textShadow: '0 2px 6px rgba(0, 0, 0, 0.55)',
+                textShadow: winIsLight ? 'none' : '0 2px 6px rgba(0, 0, 0, 0.55)',
               }}
             >
               {winnerCenterText}
@@ -947,7 +1124,9 @@ function CarbonRedScoreboardBarInner({
           className={`absolute inset-0 z-20 flex items-center justify-between px-8 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
           style={{
             background:
-              'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
+              hasBatColor || hasBowlColor
+                ? `linear-gradient(90deg, ${hasBatColor ? batDeepHex : '#040406'} 0%, ${hasBatColor ? batSoftHex : '#141418'} 24%, #09090D 50%, ${hasBowlColor ? bowlSoftHex : '#141418'} 76%, ${hasBowlColor ? bowlDeepHex : '#040406'} 100%)`
+                : 'linear-gradient(90deg, #040406 0%, #141418 24%, #060609 50%, #141418 76%, #040406 100%)',
             borderTop: '1px solid rgba(255,255,255,0.2)',
             borderBottom: '3px solid #ef4444',
           }}
@@ -1002,93 +1181,123 @@ function CarbonRedScoreboardBarInner({
         </div>
       ) : (
         /* ================= PIXEL-ALIGNED OVERLAY CONTENT SLOTS ON THE PNG BAR ================= */
-        (() => {
-          const hasBatColor = Boolean(batTeamColor && batTeamColor.trim());
-          const hasBowlColor = Boolean(bowlTeamColor && bowlTeamColor.trim());
-          const batIsLight = hasBatColor && crIsLightHex(batTeamColor);
-          const bowlIsLight = hasBowlColor && crIsLightHex(bowlTeamColor);
-
-          const batPrimaryText = hasBatColor
-            ? batTeamTextColor || (batIsLight ? '#0A0A0A' : '#FFFFFF')
-            : '#FFFFFF';
-          const batSecondaryText = hasBatColor
-            ? batTeamTextColor || (batIsLight ? '#27272A' : '#E4E4E7')
-            : '#D4D4D8';
-          const batDividerColor = hasBatColor
-            ? batIsLight
-              ? 'rgba(0,0,0,0.22)'
-              : 'rgba(255,255,255,0.28)'
-            : 'rgba(255,255,255,0.22)';
-          const batBaseHex = batTeamColor || '#000000';
-          const batDeepHex = hasBatColor ? crShadeHex(batBaseHex, -0.36) : '#000000';
-          const batSoftHex = hasBatColor ? crShadeHex(batBaseHex, -0.18) : '#060608';
-
-          const bowlPrimaryText = hasBowlColor
-            ? bowlTeamTextColor || (bowlIsLight ? '#0A0A0A' : '#FFFFFF')
-            : '#FFFFFF';
-          const bowlSecondaryText = hasBowlColor
-            ? bowlTeamTextColor || (bowlIsLight ? '#27272A' : '#E4E4E7')
-            : '#D4D4D8';
-          const bowlDividerColor = hasBowlColor
-            ? bowlIsLight
-              ? 'rgba(0,0,0,0.22)'
-              : 'rgba(255,255,255,0.28)'
-            : 'rgba(255,255,255,0.25)';
-          const bowlBaseHex = bowlTeamColor || '#000000';
-          const bowlDeepHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.36) : '#000000';
-          const bowlSoftHex = hasBowlColor ? crShadeHex(bowlBaseHex, -0.18) : '#060608';
-
-          return (
         <div
           key="cr-live-score-slots"
           className="absolute inset-0 z-10"
         >
-          {/* FULL BATTING SIDE TEAM COLOR FILL (left edge through batters box — leaves center white box untouched) */}
+          {/* FULL BATTING SIDE TEAM COLOR + BLENDED HALFTONE/METALLIC PNG DESIGN (leaves center white box untouched) */}
           {hasBatColor && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 left-0"
+              className="pointer-events-none absolute inset-0"
               style={{
-                width: '55.3%',
-                background: `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 18%, ${batBaseHex} 58%, ${batSoftHex} 82%, ${batDeepHex} 100%)`,
-                borderBottom: `3px solid ${crShadeHex(batBaseHex, 0.12)}`,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)',
+                clipPath: 'inset(0 44.7% 0 0)',
+                isolation: 'isolate',
               }}
             >
-              {/* Subtle vertical divider between score pill & batters box */}
+              {/* Pure team color gradient base */}
               <div
-                className="absolute top-[12%] bottom-[12%] w-px"
-                style={{ left: '55.3%', background: batDividerColor }}
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 18%, ${batBaseHex} 58%, ${batSoftHex} 82%, ${batDeepHex} 100%)`,
+                  borderBottom: `3px solid ${crShadeHex(batBaseHex, 0.14)}`,
+                }}
               />
-              {/* Subtle horizontal divider between Batter 1 & Batter 2 */}
+              {/* Original PNG design blended on top so halftone dots, logo ring, glossy bevel, dividers & red accent bar stay crisp */}
+              <img
+                src={CARBON_RED_BAR_IMAGE}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="select-none absolute left-0 w-full max-w-none"
+                style={{
+                  top: IMG_TOP_OFFSET,
+                  height: IMG_FULL_HEIGHT,
+                  objectFit: 'fill',
+                  mixBlendMode: batIsLight ? 'multiply' : 'screen',
+                  opacity: batIsLight ? 0.36 : 0.86,
+                  filter: batIsLight
+                    ? 'invert(1) grayscale(1) contrast(1.25)'
+                    : 'contrast(1.06)',
+                }}
+              />
+              {/* Crisp bottom red accent bar under left logo ring (keeps signature red detail pure on blue/green/light team colors) */}
               <div
-                className="absolute h-px"
-                style={{ left: '56.2%', right: '1.2%', top: '47%', background: batDividerColor }}
+                className="absolute rounded-full"
+                style={{
+                  left: '4.35%',
+                  width: '4.35%',
+                  bottom: '0.5%',
+                  height: '5.5%',
+                  background: '#ef4444',
+                  boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)',
+                }}
               />
             </div>
           )}
 
-          {/* FULL BOWLING SIDE TEAM COLOR FILL (right of center white box through far-right edge — leaves center white box untouched) */}
+          {/* FULL BOWLING SIDE TEAM COLOR + BLENDED HALFTONE/METALLIC PNG DESIGN (leaves center white box untouched) */}
           {hasBowlColor && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0"
+              className="pointer-events-none absolute inset-0"
               style={{
-                left: '63.28%',
-                background: `linear-gradient(90deg, ${bowlBaseHex} 0%, ${bowlBaseHex} 28%, ${bowlSoftHex} 60%, ${bowlDeepHex} 100%)`,
-                borderBottom: `3px solid ${crShadeHex(bowlBaseHex, 0.12)}`,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.2)',
+                clipPath: 'inset(0 0 0 63.28%)',
+                isolation: 'isolate',
               }}
             >
-              {/* Subtle vertical divider between bowling team pill & bowling logo */}
+              {/* Pure team color gradient base */}
               <div
-                className="absolute top-[12%] bottom-[12%] w-px"
-                style={{ left: '26.1%', background: bowlDividerColor }}
+                className="absolute inset-0"
+                style={{
+                  background: `linear-gradient(90deg, ${bowlBaseHex} 0%, ${bowlBaseHex} 28%, ${bowlSoftHex} 60%, ${bowlDeepHex} 100%)`,
+                  borderBottom: `3px solid ${crShadeHex(bowlBaseHex, 0.14)}`,
+                }}
               />
-              {/* Subtle vertical divider between bowling logo & bowler panel */}
+              {/* Original PNG design blended on top; masks ONLY the 6 static white boxes baked on the PNG so live ball boxes sit cleanly on team color */}
               <div
-                className="absolute top-[12%] bottom-[12%] w-px"
-                style={{ left: '41.4%', background: bowlDividerColor }}
+                className="absolute inset-0"
+                style={{
+                  mixBlendMode: bowlIsLight ? 'multiply' : 'screen',
+                  opacity: bowlIsLight ? 0.36 : 0.86,
+                }}
+              >
+                <img
+                  src={CARBON_RED_BAR_IMAGE}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="select-none absolute left-0 w-full max-w-none"
+                  style={{
+                    top: IMG_TOP_OFFSET,
+                    height: IMG_FULL_HEIGHT,
+                    objectFit: 'fill',
+                    filter: bowlIsLight
+                      ? 'invert(1) grayscale(1) contrast(1.25)'
+                      : 'contrast(1.06)',
+                  }}
+                />
+                {/* Neutral mask strictly over the 6 static white boxes baked in the PNG (invisible in screen/multiply blend) */}
+                <div
+                  className="absolute"
+                  style={{
+                    left: '78.95%',
+                    width: '13.25%',
+                    top: '49.5%',
+                    height: '40%',
+                    background: bowlIsLight ? '#FFFFFF' : '#000000',
+                  }}
+                />
+              </div>
+              {/* Crisp bottom red accent bar under right logo ring (keeps signature red detail pure on blue/green/light team colors) */}
+              <div
+                className="absolute rounded-full"
+                style={{
+                  left: '73.5%',
+                  width: '4.35%',
+                  bottom: '0.5%',
+                  height: '5.5%',
+                  background: '#ef4444',
+                  boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)',
+                }}
               />
             </div>
           )}
@@ -1124,7 +1333,7 @@ function CarbonRedScoreboardBarInner({
             <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
                 className="font-black uppercase tracking-tight truncate leading-none"
-                style={{ fontSize: 13, color: batPrimaryText }}
+                style={{ fontSize: 13, color: batPrimaryText, textShadow: batTextShadow }}
               >
                 {displayTeamLabel}
               </span>
@@ -1133,7 +1342,8 @@ function CarbonRedScoreboardBarInner({
                 style={{
                   fontSize: 13,
                   color: batSecondaryText,
-                  opacity: 0.78,
+                  opacity: 0.85,
+                  textShadow: batTextShadow,
                 }}
               >
                 {cleanBrandTitle}
@@ -1150,7 +1360,7 @@ function CarbonRedScoreboardBarInner({
                   fontSize: 25,
                   color: batPrimaryText,
                   letterSpacing: '-0.4px',
-                  textShadow: batIsLight ? 'none' : '0 2px 8px rgba(0,0,0,0.45)',
+                  textShadow: batIsLight ? 'none' : '0 2px 8px rgba(0,0,0,0.6)',
                 }}
               />
               <RollingScoreText
@@ -1160,6 +1370,7 @@ function CarbonRedScoreboardBarInner({
                 style={{
                   fontSize: 13.5,
                   color: batSecondaryText,
+                  textShadow: batTextShadow,
                 }}
               />
             </div>
@@ -1195,6 +1406,7 @@ function CarbonRedScoreboardBarInner({
                 style={{
                   fontSize: 13.5,
                   color: strikerIndex === 1 ? batPrimaryText : batSecondaryText,
+                  textShadow: batTextShadow,
                 }}
               >
                 {batter1Name}
@@ -1205,13 +1417,13 @@ function CarbonRedScoreboardBarInner({
                 animated
                 value={batter1Runs === '' ? 0 : batter1Runs}
                 className="font-black"
-                style={{ fontSize: 15, color: batPrimaryText }}
+                style={{ fontSize: 15, color: batPrimaryText, textShadow: batTextShadow }}
               />
               <RollingScoreText
                 animated
                 value={`(${batter1Balls === '' ? 0 : batter1Balls})`}
                 className="font-bold"
-                style={{ fontSize: 11.5, color: batSecondaryText }}
+                style={{ fontSize: 11.5, color: batSecondaryText, textShadow: batTextShadow }}
               />
             </div>
           </div>
@@ -1245,6 +1457,7 @@ function CarbonRedScoreboardBarInner({
                 style={{
                   fontSize: 13.5,
                   color: strikerIndex === 2 ? batPrimaryText : batSecondaryText,
+                  textShadow: batTextShadow,
                 }}
               >
                 {batter2Name}
@@ -1255,13 +1468,13 @@ function CarbonRedScoreboardBarInner({
                 animated
                 value={batter2Runs === '' ? 0 : batter2Runs}
                 className="font-black"
-                style={{ fontSize: 15, color: batPrimaryText }}
+                style={{ fontSize: 15, color: batPrimaryText, textShadow: batTextShadow }}
               />
               <RollingScoreText
                 animated
                 value={`(${batter2Balls === '' ? 0 : batter2Balls})`}
                 className="font-bold"
-                style={{ fontSize: 11.5, color: batSecondaryText }}
+                style={{ fontSize: 11.5, color: batSecondaryText, textShadow: batTextShadow }}
               />
             </div>
           </div>
@@ -1340,13 +1553,19 @@ function CarbonRedScoreboardBarInner({
                 fontSize: displayBowlTeamLabel.length > 14 ? 12.5 : 14.5,
                 color: bowlPrimaryText,
                 letterSpacing: '-0.01em',
+                textShadow: bowlTextShadow,
               }}
             >
               {displayBowlTeamLabel}
             </span>
             <span
               className="font-extrabold uppercase tracking-[0.14em] leading-none mt-1"
-              style={{ fontSize: 9, color: bowlSecondaryText, opacity: 0.85 }}
+              style={{
+                fontSize: 9,
+                color: bowlSecondaryText,
+                opacity: 0.9,
+                textShadow: bowlTextShadow,
+              }}
             >
               BOWLING
             </span>
@@ -1441,20 +1660,20 @@ function CarbonRedScoreboardBarInner({
               >
                 <span
                   className="font-black uppercase truncate leading-none"
-                  style={{ fontSize: 13, color: bowlPrimaryText }}
+                  style={{ fontSize: 13, color: bowlPrimaryText, textShadow: bowlTextShadow }}
                 >
                   {bowlerName}
                 </span>
                 <span
                   className="font-black tabular-nums shrink-0 leading-none inline-flex items-baseline gap-1"
-                  style={{ fontSize: 12.5, color: bowlPrimaryText }}
+                  style={{ fontSize: 12.5, color: bowlPrimaryText, textShadow: bowlTextShadow }}
                 >
                   <RollingScoreText animated value={bowlerFigs} />
                   <RollingScoreText
                     animated
                     value={formattedBowlerOversParens}
                     className="font-bold"
-                    style={{ fontSize: 11.5, color: bowlSecondaryText }}
+                    style={{ fontSize: 11.5, color: bowlSecondaryText, textShadow: bowlTextShadow }}
                   />
                 </span>
               </div>
@@ -1546,8 +1765,6 @@ function CarbonRedScoreboardBarInner({
             </div>
           )}
         </div>
-          );
-        })()
       )}
 
       {/* Continuous Looping Broadcast Wipe Sheen across the Live Black & White Scoreboard Bar only (disabled on website previews) */}

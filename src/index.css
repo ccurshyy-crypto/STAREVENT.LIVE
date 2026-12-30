@@ -292,22 +292,14 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .cr-anim-roll-out,
 .overlay-instant-render .cr-anim-roll-out {
-  animation-name: crScoreRollOutUp !important;
-  animation-duration: 360ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
-  animation-fill-mode: forwards !important;
-  will-change: transform, opacity;
+  animation: none !important;
+  transition: none !important;
 }
 
 .cr-anim-roll-in,
 .overlay-instant-render .cr-anim-roll-in {
-  animation-name: crScoreRollInUp !important;
-  animation-duration: 380ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
-  animation-fill-mode: both !important;
-  will-change: transform, opacity;
+  animation: none !important;
+  transition: none !important;
 }
 
 .cr-anim-ball-enter,
@@ -671,18 +663,57 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 @keyframes ipl25NeedTextCycle {
   0% {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
-  100% {
+  12% {
     opacity: 1;
     transform: translateY(0);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  96% {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-9px);
   }
 }
 
 @keyframes ipl25NeedStatCycle {
   0% {
     opacity: 0;
-    transform: translateY(-7px) scale(0.95);
+    transform: translateY(10px) scale(0.94);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  96% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+}
+
+@keyframes ipl25NeedNumPop {
+  0% {
+    opacity: 0.35;
+    transform: translateY(6px) scale(1.18);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(-1px) scale(0.97);
   }
   100% {
     opacity: 1;
@@ -690,18 +721,46 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   }
 }
 
-@keyframes ipl25NeedNumPop {
+@keyframes ipl25NeedMagentaPulse {
   0% {
-    opacity: 0.4;
-    transform: scale(1.24);
+    opacity: 0.78;
+    filter: brightness(0.95);
   }
-  55% {
+  50% {
     opacity: 1;
-    transform: scale(0.95);
+    filter: brightness(1.18);
+  }
+  100% {
+    opacity: 0.78;
+    filter: brightness(0.95);
+  }
+}
+
+@keyframes ipl25NeedEdgeShimmer {
+  0% {
+    transform: translateX(-22%) skewX(-14deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  65% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(135%) skewX(-14deg);
+    opacity: 0;
+  }
+}
+
+@keyframes ipl25NeedBatIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px) rotate(-14deg) scale(0.82);
   }
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translateX(0) rotate(0deg) scale(1);
   }
 }
 
@@ -717,7 +776,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ipl25-anim-need-text,
 .overlay-instant-render .ipl25-anim-need-text {
   animation-name: ipl25NeedTextCycle !important;
-  animation-duration: 420ms !important;
+  animation-duration: 4500ms !important;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
   animation-fill-mode: both !important;
 }
@@ -725,7 +784,7 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .ipl25-anim-need-stat,
 .overlay-instant-render .ipl25-anim-need-stat {
   animation-name: ipl25NeedStatCycle !important;
-  animation-duration: 420ms !important;
+  animation-duration: 4500ms !important;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
   animation-fill-mode: both !important;
 }
@@ -734,6 +793,31 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 .overlay-instant-render .ipl25-anim-need-num-pop {
   animation-name: ipl25NeedNumPop !important;
   animation-duration: 380ms !important;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+  animation-fill-mode: both !important;
+}
+
+.ipl25-anim-need-magenta-pulse,
+.overlay-instant-render .ipl25-anim-need-magenta-pulse {
+  animation-name: ipl25NeedMagentaPulse !important;
+  animation-duration: 3400ms !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+}
+
+.ipl25-anim-need-shimmer,
+.overlay-instant-render .ipl25-anim-need-shimmer {
+  animation-name: ipl25NeedEdgeShimmer !important;
+  animation-duration: 4200ms !important;
+  animation-timing-function: cubic-bezier(0.25, 0.85, 0.3, 1) !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
+.ipl25-anim-need-bat,
+.overlay-instant-render .ipl25-anim-need-bat {
+  animation-name: ipl25NeedBatIn !important;
+  animation-duration: 320ms !important;
   animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
   animation-fill-mode: both !important;
 }

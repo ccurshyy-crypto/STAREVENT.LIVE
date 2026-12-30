@@ -11,6 +11,7 @@ interface SyncDebugHudProps {
   revision?: number;
   source?: 'supabase' | 'sse' | 'firestore' | 'rtdb' | 'both' | 'local' | 'none';
   label?: string;
+  onRetry?: () => void;
 }
 
 function formatClock(ts: number | null): string {
@@ -104,6 +105,7 @@ export function SyncDebugHud({
   revision,
   source = 'none',
   label = 'LIVE SYNC',
+  onRetry,
 }: SyncDebugHudProps) {
   const [hiddenByParam] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -253,6 +255,15 @@ export function SyncDebugHud({
           </>
         )}
       </div>
+      {onRetry && (badge.isError || effectiveStatus === 'reconnecting' || rtdbError) && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-2 w-full py-1 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold uppercase tracking-wider cursor-pointer transition-colors"
+        >
+          Retry Connection
+        </button>
+      )}
     </div>
   );
 }

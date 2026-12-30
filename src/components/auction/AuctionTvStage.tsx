@@ -254,23 +254,25 @@ export function AuctionTvStage({ state, screen }: AuctionTvStageProps) {
                 {resolvedScreen === 'welcome'
                   ? state.tv.welcomeHeadline || state.tournament.name
                   : resolvedScreen === 'starting-soon'
-                  ? 'AUCTION STARTING SOON'
+                  ? state.tournament.name
                   : resolvedScreen === 'break'
-                  ? state.tv.breakHeadline || 'AUCTION BREAK'
+                  ? state.tv.breakHeadline
                   : resolvedScreen === 'sponsor'
-                  ? state.tournament.sponsorName || 'OFFICIAL PARTNER'
-                  : 'AUCTION COMPLETED'}
+                  ? state.tournament.sponsorName
+                  : ''}
               </h1>
               <p className="mt-7 text-[38px] font-extrabold text-[#fde047] uppercase tracking-[0.2em]">
                 {resolvedScreen === 'welcome'
-                  ? state.tv.welcomeSubtitle || `${state.tournament.venue} • ${state.tournament.auctionDate}`
+                  ? state.tv.welcomeSubtitle || [state.tournament.venue, state.tournament.auctionDate].filter(Boolean).join(' • ')
                   : resolvedScreen === 'starting-soon'
-                  ? `${state.tournament.auctionDate} • ${state.tournament.startTime} ONWARDS`
+                  ? [state.tournament.auctionDate, state.tournament.startTime].filter(Boolean).join(' • ')
                   : resolvedScreen === 'break'
-                  ? state.tv.breakSubtitle || 'BIDDING RESUMES SHORTLY'
+                  ? state.tv.breakSubtitle
                   : resolvedScreen === 'sponsor'
                   ? state.tournament.name
-                  : `${stats.soldCount} PLAYERS SOLD • ${formatPoints(stats.totalUsedPoints)} POINTS SPENT`}
+                  : stats.soldCount > 0
+                  ? `${stats.soldCount} PLAYERS SOLD • ${formatPoints(stats.totalUsedPoints)} POINTS SPENT`
+                  : ''}
               </p>
             </div>
           )}

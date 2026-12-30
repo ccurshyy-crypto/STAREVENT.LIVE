@@ -492,16 +492,13 @@ export async function loadWorkspaceFromFirestore(
       : {}) as Partial<CricketSuiteState['overlay']>;
 
     const validTheme: OverlayThemeId =
-      rawUser.userTheme === 'worldcup' ||
       rawUser.userTheme === 'lightning-pro' ||
-      rawUser.userTheme === 'star-navy-orange' ||
       rawUser.userTheme === 'carbon-red-pro' ||
-      rawUser.userTheme === 'royal-hex-pro' ||
       rawUser.userTheme === 'ispl-pro' ||
       rawUser.userTheme === 'star-pulse-pro' ||
-      rawUser.userTheme === 'tata-ipl-2022'
+      rawUser.userTheme === 'wc-16x9-pro'
         ? rawUser.userTheme
-        : 'tata-ipl-2022';
+        : 'lightning-pro';
 
     const loadedState: CricketSuiteState = {
       ...base,

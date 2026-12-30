@@ -41,6 +41,7 @@ import { toSafeText, toSafeTimestampMs } from '../../lib/safeRender';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
+import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -50,7 +51,6 @@ import {
   hasAdminFreeAccess,
   hasCarbonRedEarlyAccess,
   hasIsplThemeAccess,
-  hasStarPulseThemeAccess,
   type ThemeUnlockRecord,
   type UnlockItemId,
   type UserUnlockedThemesMap,
@@ -956,10 +956,7 @@ export function SidebarToolsViews({
       hasIsplThemeAccess(themeUnlockUserId) ||
       hasIsplThemeAccess(roomUserId) ||
       hasIsplThemeAccess(state.uid);
-    const hasStarPulseAccess =
-      hasStarPulseThemeAccess(themeUnlockUserId) ||
-      hasStarPulseThemeAccess(roomUserId) ||
-      hasStarPulseThemeAccess(state.uid);
+    const hasStarPulseAccess = true;
     const effectiveActiveThemeId: OverlayThemeId =
       (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
       (state.user.userTheme === 'ispl-pro' && !hasIsplAccess) ||
@@ -976,12 +973,15 @@ export function SidebarToolsViews({
           ? isLightningUnlocked
           : effectiveActiveThemeId === 'star-pulse-pro'
             ? hasStarPulseAccess
-            : hasIsplAccess;
+            : effectiveActiveThemeId === 'wc-16x9-pro'
+              ? true
+              : hasIsplAccess;
     const unlockedCount = BROADCAST_THEMES.filter((t) => {
       if (t.id === 'carbon-red-pro') return isCarbonRedUnlocked;
       if (t.id === 'lightning-pro') return isLightningUnlocked;
       if (t.id === 'ispl-pro') return hasIsplAccess;
       if (t.id === 'star-pulse-pro') return hasStarPulseAccess;
+      if (t.id === 'wc-16x9-pro') return true;
       return true;
     }).length;
     const safeRefreshUnlocks =
@@ -990,10 +990,6 @@ export function SidebarToolsViews({
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       if (themeId === 'ispl-pro' && !hasIsplAccess) {
         onToast('ISPL Theme is Coming Soon (Early Access only).');
-        return;
-      }
-      if (themeId === 'star-pulse-pro' && !hasStarPulseAccess) {
-        onToast('IPL 25 is currently Work In Progress.');
         return;
       }
       updateState((prev) => ({
@@ -1090,6 +1086,7 @@ export function SidebarToolsViews({
             const isCarbonRedPro = theme.id === 'carbon-red-pro';
             const isIsplPro = theme.id === 'ispl-pro';
             const isStarPulsePro = theme.id === 'star-pulse-pro';
+            const isWc16x9Pro = theme.id === 'wc-16x9-pro';
             const isLocked =
               (isCarbonRedPro && !isCarbonRedUnlocked) ||
               (isLightningPro && !isLightningUnlocked) ||
@@ -1101,7 +1098,11 @@ export function SidebarToolsViews({
               <div
                 key={theme.id}
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isStarPulsePro
+                  isWc16x9Pro
+                    ? isAppliedLive
+                      ? 'bg-[#0C0724] border-[#FF008E] shadow-[0_0_28px_rgba(255,0,142,0.34)]'
+                      : 'bg-[#0C0724] border-[#470673]/80 hover:border-[#FF008E]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                    : isStarPulsePro
                     ? isAppliedLive
                       ? 'bg-[#081226] border-[#E8B92C] shadow-[0_0_30px_rgba(22,101,218,0.4)]'
                       : 'bg-[#081226] border-[#1665DA]/60 hover:border-[#E8B92C]/85 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
@@ -1142,6 +1143,15 @@ export function SidebarToolsViews({
                     style={{
                       background:
                         'linear-gradient(90deg, #1665DA 0%, #000000 50%, #E8B92C 100%)',
+                    }}
+                  />
+                )}
+                {isWc16x9Pro && (
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #001B63 0%, #FF008E 50%, #F6D03B 100%)',
                     }}
                   />
                 )}
@@ -1190,8 +1200,7 @@ export function SidebarToolsViews({
                         <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
                         Admin Access
                       </span>
-                    ) : (isStarPulsePro && hasStarPulseAccess) ||
-                      (isIsplPro && hasIsplAccess) ||
+                    ) : (isIsplPro && hasIsplAccess) ||
                       (isCarbonRedPro && hasCarbonEarlyAccess) ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-[#fde047]">
                         <ShieldCheck className="w-3.5 h-3.5 text-[#facc15]" aria-hidden="true" />
@@ -1211,8 +1220,10 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isStarPulsePro
-                      ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
+                    background: isWc16x9Pro
+                      ? 'linear-gradient(135deg, #0D102C 0%, #1C0A4A 55%, #090C24 100%)'
+                      : isStarPulsePro
+                        ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
                       : isIsplPro
                         ? 'linear-gradient(135deg, #16171A 0%, #27282D 55%, #0F1013 100%)'
                         : isLightningPro
@@ -1220,7 +1231,33 @@ export function SidebarToolsViews({
                           : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isStarPulsePro ? (
+                  {isWc16x9Pro ? (
+                    <Wc16x9ScoreboardBar
+                      batTeamName="PAKISTAN"
+                      batTeamCode="PAK"
+                      bowlTeamName="INDIA"
+                      bowlTeamCode="IND"
+                      runs={6}
+                      wickets={1}
+                      oversText="1.1"
+                      maxOvers={20}
+                      crr="5.14"
+                      centerTopLabel="TOSS"
+                      centerBottomLabel="PAKISTAN"
+                      isPowerplay
+                      batter1Name="HARIS"
+                      batter1Runs={3}
+                      batter1Balls={4}
+                      batter2Name="FARHAN"
+                      batter2Runs={2}
+                      batter2Balls={2}
+                      strikerIndex={1}
+                      bowlerName="BUMRAH"
+                      bowlerFigs="0-1"
+                      bowlerOvers="0.1"
+                      compact
+                    />
+                  ) : isStarPulsePro ? (
                     <StarPulseScoreboardBar
                       batTeamName="SARA XI"
                       batTeamCode="SXI"
@@ -1350,16 +1387,7 @@ export function SidebarToolsViews({
                 >
                   <div className="flex flex-wrap items-center justify-end gap-3">
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isStarPulsePro && !hasStarPulseAccess ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="px-4 py-2.5 rounded-lg text-xs font-extrabold uppercase tracking-wider inline-flex items-center justify-center gap-2 bg-orange-950/60 text-orange-200 border border-orange-500/45 cursor-not-allowed opacity-90"
-                        >
-                          <Lock className="w-4 h-4" aria-hidden="true" />
-                          <span>Work In Progress</span>
-                        </button>
-                      ) : isIsplPro && !hasIsplAccess ? (
+                      {isIsplPro && !hasIsplAccess ? (
                         <button
                           type="button"
                           disabled

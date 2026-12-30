@@ -298,7 +298,7 @@ export function TeamManagerView({
                 colorTag: 'Defoult',
                 customColor: resolvedTeamColor,
                 textColor: resolvedTextColor,
-                tournamentId: teamTourId,
+                tournamentId: tm.tournamentId,
                 logoUrl: cleanLogoUrl,
               }
             : tm
@@ -441,8 +441,15 @@ export function TeamManagerView({
         : prev.overlay,
     }));
 
-    onToast(editingPlayerId ? 'Player updated.' : `Player "${cleanName}" added.`);
+    onToast(editingPlayerId ? 'Player updated & saving...' : `Player "${cleanName}" added & saving...`);
     resetPlayerForm();
+    if (onFlushCloudSave) {
+      void onFlushCloudSave().then((res) => {
+        if (!res.ok) {
+          onToast(`Player saved locally — Sync error: ${res.error || 'Cloud retry queued.'}`);
+        }
+      });
+    }
   };
 
   const handleDeletePlayer = (teamId: string, playerId: string) => {
@@ -461,6 +468,9 @@ export function TeamManagerView({
     }));
     if (editingPlayerId === playerId) resetPlayerForm();
     onToast('Player removed from squad.');
+    if (onFlushCloudSave) {
+      void onFlushCloudSave();
+    }
   };
 
   const filteredTeams = state.teams.filter((tm) => {
@@ -924,33 +934,30 @@ export function TeamManagerView({
 
             {/* Clean Material Underline Form Body */}
             <div className="px-7 sm:px-10 pt-9 pb-8 space-y-8 bg-white">
-              {/* Row 0: Tournament Selector (ONLY active tournament — old expired tournaments hidden) */}
+              {/* Row 0: Tournament (Fixed / Read-only — cannot be changed here) */}
               {activeOnlyTournaments.length > 0 && (
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                  <label
+                    htmlFor="team-modal-tournament"
+                    className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-1"
+                  >
                     Tournament *
                   </label>
-                  <select
-                    required
-                    value={teamTourId || activeTourId}
-                    onChange={(e) => {
-                      const nextTid = e.target.value;
-                      setTeamTourId(nextTid);
-                      if (!editingTeamId) {
-                        const nextTour = tourObjMap.get(nextTid);
-                        if (nextTour?.location) {
-                          setPlace(nextTour.location.trim());
-                        }
-                      }
-                    }}
-                    className="w-full bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] py-2 text-[15px] text-slate-900 focus:outline-none transition-colors"
+                  <div
+                    id="team-modal-tournament"
+                    aria-readonly="true"
+                    className="w-full py-2 border-b border-slate-400 bg-transparent text-[15px] font-medium text-slate-900 flex items-center justify-between gap-2 cursor-default select-none"
                   >
-                    {activeOnlyTournaments.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
+                    <span className="truncate">
+                      {tourObjMap.get(teamTourId || activeTourId)?.name ||
+                        activeOnlyTournaments[0]?.name ||
+                        '—'}
+                    </span>
+                    <Lock
+                      className="w-3.5 h-3.5 text-slate-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               )}
 

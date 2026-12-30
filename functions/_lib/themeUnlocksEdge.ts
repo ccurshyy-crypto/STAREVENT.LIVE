@@ -1,12 +1,11 @@
 export type ScoreboardThemeId =
-  | 'tata-ipl-2022'
-  | 'worldcup'
   | 'lightning-pro'
-  | 'star-navy-orange'
   | 'carbon-red-pro'
-  | 'royal-hex-pro'
+  | 'ispl-pro'
   | 'star-pulse-pro'
-  | 'auction-scoreboard';
+  | 'wc-16x9-pro'
+  | 'auction-scoreboard'
+  | 'wedding-bottom-frame';
 
 export interface ThemeUnlockEntry {
   themeId: ScoreboardThemeId;
@@ -52,14 +51,13 @@ export interface CloudflarePagesContext<E = CloudflareThemeEnv> {
 }
 
 export const VALID_SCOREBOARD_THEMES: Readonly<Record<ScoreboardThemeId, string>> = {
-  'tata-ipl-2022': 'TATA IPL 2022',
-  worldcup: 'WorldCup Broadcast',
   'lightning-pro': 'Lightning Premier',
-  'star-navy-orange': 'Star Navy Orange',
   'carbon-red-pro': 'Carbon Red Pro',
-  'royal-hex-pro': 'Royal Hex Pro',
+  'ispl-pro': 'ISPL',
   'star-pulse-pro': 'IPL 25',
+  'wc-16x9-pro': 'World Asia Cup 2025',
   'auction-scoreboard': 'Auction Scoreboard Studio',
+  'wedding-bottom-frame': 'Wedding Bottom Frame',
 };
 
 export const AUCTION_UNLOCK_THEME_ID: ScoreboardThemeId = 'auction-scoreboard';
@@ -67,6 +65,9 @@ export const AUCTION_UNLOCK_PRICE_INR = 3500;
 export const AUCTION_UNLOCK_PRICE_PAISE = AUCTION_UNLOCK_PRICE_INR * 100;
 export const AUCTION_UNLOCK_LIFETIME_DAYS = 3650;
 export const CUSTOM_THEME_LIFETIME_DAYS = 3650;
+
+export const WEDDING_FRAME_THEME_ID: ScoreboardThemeId = 'wedding-bottom-frame';
+export const WEDDING_FRAME_PRICE_PER_DAY_INR = 50;
 
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
@@ -130,6 +131,14 @@ export function getExpectedUnlockPricing(
     };
   }
   const safeDays = Number.isFinite(days) && days > 0 ? days : 1;
+  if (themeId === WEDDING_FRAME_THEME_ID) {
+    const amountInr = safeDays * WEDDING_FRAME_PRICE_PER_DAY_INR;
+    return {
+      amountInr,
+      amountPaise: Math.round(amountInr * 100),
+      days: safeDays,
+    };
+  }
   if (themeId === CARBON_RED_PRO_THEME_ID) {
     const amountInr = safeDays * CARBON_RED_PRICE_PER_DAY_INR;
     return {

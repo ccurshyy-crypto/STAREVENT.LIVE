@@ -4,11 +4,40 @@ import { db } from '../firebase';
 import { subscribeUserThemeUnlocksRtdb } from './rtdbDatabase';
 import type { OverlayThemeId } from '../types/cricketSuite';
 
-export type UnlockItemId = OverlayThemeId | 'auction-scoreboard';
+export type UnlockItemId =
+  | OverlayThemeId
+  | 'auction-scoreboard'
+  | 'wedding-bottom-frame';
 export type ThemeUnlockDays = 1 | 3 | 7;
 
 export const AUCTION_UNLOCK_THEME_ID = 'auction-scoreboard' as const;
 export const AUCTION_UNLOCK_PRICE_INR = 3500;
+export const WEDDING_FRAME_THEME_ID = 'wedding-bottom-frame' as const;
+export const WEDDING_FRAME_PRICE_PER_DAY_INR = 50;
+export const WEDDING_FRAME_DURATION_OPTIONS: readonly ThemeDurationOption[] = [
+  {
+    days: 1,
+    shortTitle: '1 Day (24 Hours)',
+    label: '1 Day — ₹50',
+    amountInr: 50,
+  },
+  {
+    days: 3,
+    shortTitle: '3 Days (72 Hours)',
+    label: '3 Days — ₹150',
+    amountInr: 150,
+  },
+  {
+    days: 7,
+    shortTitle: '7 Days',
+    label: '7 Days — ₹350',
+    amountInr: 350,
+  },
+] as const;
+
+export function hasWeddingFrameAdminAccess(userId: string | null | undefined): boolean {
+  return ADMIN_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+}
 export const ADMIN_GRANTED_AUCTION_IDS: ReadonlySet<string> = new Set([
   'TENNISCRICKETIN',
   'STAREVENTLIVE2652',
@@ -32,8 +61,8 @@ export const STAR_PULSE_EARLY_ACCESS_IDS: ReadonlySet<string> = new Set([
   'SAHYADRIEVENTLIVE',
 ]);
 
-export function hasStarPulseThemeAccess(userId: string | null | undefined): boolean {
-  return STAR_PULSE_EARLY_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
+export function hasStarPulseThemeAccess(_userId?: string | null | undefined): boolean {
+  return true;
 }
 
 export const CARBON_RED_PRO_THEME_ID = 'carbon-red-pro' as const;
@@ -186,15 +215,13 @@ export interface VerifyThemeOrderResponse {
 }
 
 const VALID_THEME_IDS: ReadonlySet<string> = new Set([
-  'tata-ipl-2022',
-  'worldcup',
   'lightning-pro',
-  'star-navy-orange',
   'carbon-red-pro',
-  'royal-hex-pro',
   'ispl-pro',
   'star-pulse-pro',
+  'wc-16x9-pro',
   AUCTION_UNLOCK_THEME_ID,
+  WEDDING_FRAME_THEME_ID,
 ]);
 
 export function normalizeThemeUnlockUserId(raw: string | null | undefined): string {
@@ -258,9 +285,11 @@ function sanitizeUnlockMap(raw: unknown): UserUnlockedThemesMap {
       rec.amountInr ??
         (key === AUCTION_UNLOCK_THEME_ID
           ? AUCTION_UNLOCK_PRICE_INR
-          : key === CARBON_RED_PRO_THEME_ID
-            ? days * CARBON_RED_PRICE_PER_DAY_INR
-            : days * THEME_PRICE_PER_DAY_INR)
+          : key === WEDDING_FRAME_THEME_ID
+            ? days * WEDDING_FRAME_PRICE_PER_DAY_INR
+            : key === CARBON_RED_PRO_THEME_ID
+              ? days * CARBON_RED_PRICE_PER_DAY_INR
+              : days * THEME_PRICE_PER_DAY_INR)
     );
     if (!Number.isFinite(expiresAt) || expiresAt <= 0) continue;
     result[key as UnlockItemId] = {

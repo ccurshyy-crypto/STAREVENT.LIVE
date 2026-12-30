@@ -8,10 +8,17 @@ import {
   checkFirebaseRtdbHealthEdge,
   type CloudflarePagesContext,
   type CloudflareThemeEnv,
+  DAY_MS,
   encodeBasicAuthHeader,
+  getUserThemeUnlocksEdge,
   jsonResponse,
+  normalizeThemeUserId,
+  type ScoreboardThemeId,
+  type ThemeUnlockEntry,
+  type ThemeUnlocksMap,
   verifyRazorpayOrderSignatureEdge,
 } from './functions/_lib/themeUnlocksEdge';
+import firebaseAppletConfig from './firebase-applet-config.json';
 
 interface AssetsBinding {
   fetch(request: Request | string): Promise<Response>;
@@ -23,6 +30,9 @@ interface WorkerEnv extends CloudflareThemeEnv {
   OWNER_ADMIN_ACCESS_ID?: string;
   OWNER_ADMIN_PASSWORD?: string;
   OWNER_ADMIN_CLIENT?: string;
+  OWNER_UPI_ID?: string;
+  OWNER_UPI_PAYEE_NAME?: string;
+  FIREBASE_WEB_API_KEY?: string;
 }
 
 interface ExecutionContextLike {
@@ -53,11 +63,17 @@ interface WorkerOverlayAccount {
   updatedAt: string;
 }
 
+const WORKER_OWNER_ADMIN_EMAILS = new Set<string>([
+  'ccurshyy@gmail.com',
+  'crushyyphotography@gmail.com',
+]);
+
 interface SignedTokenPayload {
   role: 'owner_admin' | 'owner_gate' | 'customer_session';
   loginId: string;
   uid?: string;
   assignedUser?: string;
+  email?: string;
   exp: number;
   jti: string;
 }
@@ -99,6 +115,28 @@ const TOURNAMENT_QUOTA_MAX_DAYS = 30;
 const TOURNAMENT_QUOTA_DAY_MS = 24 * 60 * 60 * 1000;
 const TOURNAMENT_QUOTA_QR_TTL_SEC = 20 * 60;
 const TOURNAMENT_QUOTA_KV_PREFIX = 'starevent:tournament_quota:v1:';
+const ADMIN_PAYMENTS_KV_KEY = 'starevent:admin_payments_ledger:v1';
+const ADMIN_PAYMENTS_RTDB_PATH = 'adminPaymentsLedger';
+const DEFAULT_OWNER_UPI_ID = 'crushyyphotography@oksbi';
+const DEFAULT_OWNER_UPI_PAYEE_NAME = 'Crushyyphotography';
+const WORLDCUP_FIXED_AMOUNT_INR = 149;
+
+const WORKER_PAID_THEME_PRODUCTS: Readonly<
+  Record<'worldcup' | 'lightning-pro', { themeId: 'worldcup' | 'lightning-pro'; productCode: string; productName: string; amountInr: number }>
+> = {
+  worldcup: {
+    themeId: 'worldcup',
+    productCode: 'worldcup_scoreboard',
+    productName: 'WorldCup Scoreboard',
+    amountInr: 149,
+  },
+  'lightning-pro': {
+    themeId: 'lightning-pro',
+    productCode: 'lightning_pro_scoreboard',
+    productName: 'Lightning Premier Scoreboard',
+    amountInr: 79,
+  },
+};
 
 
 function bytesToHex(bytes: Uint8Array): string {
@@ -672,21 +710,242 @@ function generateWorkerUnlockCode(): string {
   return `TRN-${part1}-${part2}`;
 }
 
+interface WorkerFirebaseAccessAccount {
+  accessId: string;
+  label: string;
+  isActive: boolean;
+  passwordSalt: string;
+  passwordHash: string;
+  workspaceUid: string;
+  expiresAtMs: number | null;
+}
+
+function getWorkerFirebaseMeta(env: WorkerEnv) {
+  const apiKey = env.FIREBASE_WEB_API_KEY?.trim() || firebaseAppletConfig.apiKey || '';
+  const projectId = env.FIREBASE_PROJECT_ID?.trim() || firebaseAppletConfig.projectId || '';
+  const databaseId = env.FIREBASE_DATABASE_ID?.trim() || firebaseAppletConfig.firestoreDatabaseId || '';
+  return { apiKey, projectId, databaseId };
+}
+
+function parseWorkerFirestoreTimestampMs(val: unknown): number | null {
+  if (!val || typeof val !== 'object') return null;
+  const v = val as Record<string, unknown>;
+  if (typeof v.timestampValue === 'string') {
+    const ms = Date.parse(v.timestampValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof v.integerValue === 'string' || typeof v.integerValue === 'number') {
+    const ms = Number(v.integerValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (typeof v.doubleValue === 'number' && Number.isFinite(v.doubleValue)) {
+    return v.doubleValue;
+  }
+  if (typeof v.stringValue === 'string') {
+    const ms = Date.parse(v.stringValue);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function parseWorkerFirestoreAccessFields(
+  fields: Record<string, unknown> | undefined,
+  fallbackId: string
+): WorkerFirebaseAccessAccount | null {
+  if (!fields || typeof fields !== 'object') return null;
+  const str = (key: string) => {
+    const raw = fields[key] as { stringValue?: unknown } | undefined;
+    return typeof raw?.stringValue === 'string' ? raw.stringValue : '';
+  };
+  const bool = (key: string) => {
+    const raw = fields[key] as { booleanValue?: unknown } | undefined;
+    return raw?.booleanValue === true;
+  };
+  const passwordSalt = str('passwordSalt');
+  const passwordHash = str('passwordHash');
+  if (!passwordSalt || !passwordHash) return null;
+  const accessId = sanitizeLoginId(str('accessId') || fallbackId);
+  if (accessId.length < 3) return null;
+  const workspaceCandidate = sanitizeLoginId(str('workspaceUid'));
+  return {
+    accessId,
+    label: str('label') || accessId,
+    isActive: bool('isActive'),
+    passwordSalt,
+    passwordHash,
+    workspaceUid: workspaceCandidate.length >= 3 ? workspaceCandidate : accessId,
+    expiresAtMs: parseWorkerFirestoreTimestampMs(fields.expiresAt),
+  };
+}
+
+function parseWorkerRtdbAccessObject(
+  raw: Record<string, unknown> | null | undefined,
+  fallbackId: string
+): WorkerFirebaseAccessAccount | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const passwordSalt = typeof raw.passwordSalt === 'string' ? raw.passwordSalt : '';
+  const passwordHash = typeof raw.passwordHash === 'string' ? raw.passwordHash : '';
+  if (!passwordSalt || !passwordHash) return null;
+  const accessId = sanitizeLoginId(
+    typeof raw.accessId === 'string' && raw.accessId.trim() ? raw.accessId : fallbackId
+  );
+  if (accessId.length < 3) return null;
+  const workspaceCandidate = sanitizeLoginId(
+    typeof raw.workspaceUid === 'string' ? raw.workspaceUid : ''
+  );
+  let expiresAtMs: number | null = null;
+  if (typeof raw.expiresAt === 'number' && Number.isFinite(raw.expiresAt)) {
+    expiresAtMs = raw.expiresAt;
+  } else if (typeof raw.expiresAt === 'string' && raw.expiresAt.trim()) {
+    const parsed = Date.parse(raw.expiresAt);
+    expiresAtMs = Number.isFinite(parsed) ? parsed : null;
+  }
+  return {
+    accessId,
+    label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim() : accessId,
+    isActive: raw.isActive === true,
+    passwordSalt,
+    passwordHash,
+    workspaceUid: workspaceCandidate.length >= 3 ? workspaceCandidate : accessId,
+    expiresAtMs,
+  };
+}
+
+async function fetchWorkerFirebaseAccessAccount(
+  env: WorkerEnv,
+  rawId: string
+): Promise<WorkerFirebaseAccessAccount | null> {
+  const cleanId = sanitizeLoginId(rawId);
+  if (cleanId.length < 3) return null;
+
+  const meta = getWorkerFirebaseMeta(env);
+  if (meta.apiKey && meta.projectId && meta.databaseId) {
+    try {
+      const fsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        meta.projectId
+      )}/databases/${encodeURIComponent(
+        meta.databaseId
+      )}/documents/accessAccounts/${encodeURIComponent(cleanId)}?key=${encodeURIComponent(
+        meta.apiKey
+      )}`;
+      const res = await fetch(fsUrl, {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const json = (await res.json().catch(() => null)) as {
+          fields?: Record<string, unknown>;
+        } | null;
+        const parsed = parseWorkerFirestoreAccessFields(json?.fields, cleanId);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Fall through to RTDB lookup below
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `accessAccounts/${encodeURIComponent(sanitizeRtdbWorkerKey(cleanId))}`
+  );
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, {
+        method: 'GET',
+        signal: AbortSignal.timeout(4000),
+      });
+      if (res.ok) {
+        const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+        const parsed = parseWorkerRtdbAccessObject(raw, cleanId);
+        if (parsed) return parsed;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  return null;
+}
+
+async function verifyFirebaseIdTokenWorker(
+  env: WorkerEnv,
+  idToken: string
+): Promise<{ localId: string; email?: string; displayName?: string } | null> {
+  const token = String(idToken || '').trim();
+  const { apiKey } = getWorkerFirebaseMeta(env);
+  if (!token || !apiKey || token.split('.').length !== 3) return null;
+  try {
+    const res = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: token }),
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+    if (!res.ok) return null;
+    const json = (await res.json().catch(() => null)) as {
+      users?: Array<{
+        localId?: string;
+        email?: string;
+        emailVerified?: boolean;
+        displayName?: string;
+        disabled?: boolean;
+      }>;
+    } | null;
+    const user = Array.isArray(json?.users) ? json.users[0] : null;
+    if (!user?.localId || user.disabled || user.emailVerified !== true) return null;
+    return {
+      localId: user.localId,
+      email:
+        typeof user.email === 'string' && user.email.includes('@')
+          ? user.email.trim().toLowerCase()
+          : undefined,
+      displayName:
+        typeof user.displayName === 'string' && user.displayName.trim()
+          ? user.displayName.trim()
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function resolveWorkerCustomer(
   request: Request,
   env: WorkerEnv
-): Promise<{ customerId: string; customerName: string } | null> {
+): Promise<{ customerId: string; customerName: string; email?: string } | null> {
   const cookies = parseCookies(request.headers.get('cookie'));
-  const candidate = extractBearer(request) || cookies[CUSTOMER_SESSION_COOKIE] || '';
-  if (!candidate) return null;
-  const verified = await verifySignedToken(env, candidate, 'customer_session');
-  if (!verified.valid || !verified.payload) return null;
-  const customerId = String(verified.payload.uid || verified.payload.loginId || '').trim();
-  if (!customerId) return null;
-  return {
-    customerId: customerId.toUpperCase(),
-    customerName: String(verified.payload.assignedUser || customerId),
-  };
+  const bearer = extractBearer(request);
+  const candidate = bearer || cookies[CUSTOMER_SESSION_COOKIE] || '';
+  if (candidate) {
+    const verified = await verifySignedToken(env, candidate, 'customer_session');
+    if (verified.valid && verified.payload) {
+      const customerId = String(verified.payload.uid || verified.payload.loginId || '').trim();
+      if (customerId) {
+        return {
+          customerId: customerId.toUpperCase(),
+          customerName: String(verified.payload.assignedUser || customerId),
+          email: verified.payload.email,
+        };
+      }
+    }
+  }
+  if (bearer && bearer.split('.').length === 3) {
+    const fbUser = await verifyFirebaseIdTokenWorker(env, bearer);
+    if (fbUser) {
+      const customerId = normalizeThemeUserId(`FB_${fbUser.localId.slice(0, 24)}`);
+      if (customerId) {
+        return {
+          customerId,
+          customerName: fbUser.displayName || fbUser.email || customerId,
+          email: fbUser.email,
+        };
+      }
+    }
+  }
+  return null;
 }
 
 interface WorkerQuotaOrder {
@@ -929,6 +1188,370 @@ function buildWorkerQuotaUnlockSummary(order: WorkerQuotaOrder) {
     amountPaid: order.total_amount_inr || validDays * TOURNAMENT_QUOTA_PRICE_INR,
     unlockedAt: createdAt,
   };
+}
+
+interface WorkerAdminPaymentRow {
+  order_id: string;
+  customer_id: string;
+  customer_email: string;
+  customer_name: string;
+  product_code?: string;
+  product_name: string;
+  expected_amount: number;
+  currency: string;
+  cf_order_id: string | null;
+  cf_payment_id: string | null;
+  payment_status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED';
+  cashfree_raw_status: string | null;
+  unlock_status: 'LOCKED' | 'UNLOCKED';
+  verified_at: string | null;
+  created_at: string;
+}
+
+interface WorkerAdminUnlockRow {
+  customer_id: string;
+  product_code?: string;
+  unlock_status: 'LOCKED' | 'UNLOCKED';
+  grant_source: 'cashfree' | 'admin_manual';
+  order_id: string | null;
+  cf_payment_id: string | null;
+  unlocked_at: string;
+  expires_at: string | null;
+  granted_by: string | null;
+  grant_reason: string | null;
+  updated_at: string;
+}
+
+interface WorkerAdminAuditLogRow {
+  id: string;
+  actor: string;
+  action: 'MANUAL_GRANT' | 'MANUAL_REVOKE';
+  customer_id: string;
+  reason: string;
+  ip_address: string;
+  created_at: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface WorkerAdminPaymentsState {
+  payments: WorkerAdminPaymentRow[];
+  unlocks: WorkerAdminUnlockRow[];
+  auditLogs: WorkerAdminAuditLogRow[];
+  updatedAt: number;
+}
+
+let memoryAdminPaymentsState: WorkerAdminPaymentsState = {
+  payments: [],
+  unlocks: [],
+  auditLogs: [],
+  updatedAt: 0,
+};
+
+function resolveWorkerPaidThemeProduct(raw: unknown) {
+  const val = String(raw || 'worldcup').trim().toLowerCase();
+  if (val === 'lightning-pro' || val === 'lightning_pro_scoreboard') {
+    return WORKER_PAID_THEME_PRODUCTS['lightning-pro'];
+  }
+  if (val === 'worldcup' || val === 'worldcup_scoreboard') {
+    return WORKER_PAID_THEME_PRODUCTS.worldcup;
+  }
+  return null;
+}
+
+function getWorkerClientIp(request: Request): string {
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  const fwd = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  if (fwd) return fwd.slice(0, 64);
+  return 'unknown';
+}
+
+async function loadWorkerAdminPaymentsState(env: WorkerEnv): Promise<WorkerAdminPaymentsState> {
+  const paymentsById = new Map<string, WorkerAdminPaymentRow>();
+  const unlocksByKey = new Map<string, WorkerAdminUnlockRow>();
+  const auditById = new Map<string, WorkerAdminAuditLogRow>();
+  let updatedAt = memoryAdminPaymentsState.updatedAt || 0;
+
+  const mergeState = (incoming?: Partial<WorkerAdminPaymentsState> | null) => {
+    if (!incoming || typeof incoming !== 'object') return;
+    if (Array.isArray(incoming.payments)) {
+      for (const p of incoming.payments) {
+        if (!p || typeof p.order_id !== 'string' || !p.order_id) continue;
+        const prev = paymentsById.get(p.order_id);
+        if (!prev || p.payment_status === 'PAID' || prev.payment_status !== 'PAID') {
+          paymentsById.set(p.order_id, p);
+        }
+      }
+    }
+    if (Array.isArray(incoming.unlocks)) {
+      for (const u of incoming.unlocks) {
+        if (!u || typeof u.customer_id !== 'string' || !u.customer_id) continue;
+        const key = `${u.customer_id}::${u.product_code || 'worldcup_scoreboard'}`;
+        const prev = unlocksByKey.get(key);
+        if (!prev || Date.parse(u.updated_at || '') >= Date.parse(prev.updated_at || '')) {
+          unlocksByKey.set(key, u);
+        }
+      }
+    }
+    if (Array.isArray(incoming.auditLogs)) {
+      for (const a of incoming.auditLogs) {
+        if (!a || typeof a.id !== 'string' || !a.id) continue;
+        auditById.set(a.id, a);
+      }
+    }
+    updatedAt = Math.max(updatedAt, Number(incoming.updatedAt) || 0);
+  };
+
+  mergeState(memoryAdminPaymentsState);
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      const kvData = (await env.THEME_UNLOCKS_KV.get(
+        ADMIN_PAYMENTS_KV_KEY,
+        'json'
+      )) as Partial<WorkerAdminPaymentsState> | null;
+      mergeState(kvData);
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, ADMIN_PAYMENTS_RTDB_PATH);
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(3500) });
+      if (res.ok) {
+        const raw = (await res.json().catch(() => null)) as Partial<WorkerAdminPaymentsState> | null;
+        mergeState(raw);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  // Also surface active theme unlocks saved directly under userThemeUnlocks in RTDB
+  const unlocksRtdbTarget = await buildRtdbRestUrlEdge(env, 'userThemeUnlocks');
+  if (unlocksRtdbTarget) {
+    try {
+      const res = await fetch(unlocksRtdbTarget.url, { signal: AbortSignal.timeout(3500) });
+      if (res.ok) {
+        const rawMap = (await res.json().catch(() => null)) as Record<
+          string,
+          { unlockedThemes?: ThemeUnlocksMap }
+        > | null;
+        if (rawMap && typeof rawMap === 'object') {
+          for (const [rawUserId, userDoc] of Object.entries(rawMap)) {
+            const themes = userDoc?.unlockedThemes;
+            if (!themes || typeof themes !== 'object') continue;
+            for (const [rawThemeId, entry] of Object.entries(themes)) {
+              if (!entry || typeof entry !== 'object') continue;
+              const product = resolveWorkerPaidThemeProduct(rawThemeId);
+              if (!product) continue;
+              const key = `${rawUserId}::${product.productCode}`;
+              if (unlocksByKey.has(key)) continue;
+              const unlockedAtIso = new Date(Number(entry.unlockedAt) || Date.now()).toISOString();
+              const expiresAtIso = Number.isFinite(entry.expiresAt)
+                ? new Date(Number(entry.expiresAt)).toISOString()
+                : null;
+              const isExpired = Number.isFinite(entry.expiresAt) && Number(entry.expiresAt) <= Date.now();
+              unlocksByKey.set(key, {
+                customer_id: rawUserId,
+                product_code: product.productCode,
+                unlock_status: isExpired ? 'LOCKED' : 'UNLOCKED',
+                grant_source: entry.source === 'admin_grant' ? 'admin_manual' : 'cashfree',
+                order_id: entry.qrCodeId || null,
+                cf_payment_id: entry.paymentId || null,
+                unlocked_at: unlockedAtIso,
+                expires_at: expiresAtIso,
+                granted_by: entry.source === 'admin_grant' ? 'owner_admin' : null,
+                grant_reason: entry.source === 'admin_grant' ? 'Admin grant' : 'Verified Razorpay payment',
+                updated_at: unlockedAtIso,
+              });
+            }
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const nextState: WorkerAdminPaymentsState = {
+    payments: Array.from(paymentsById.values()).sort(
+      (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+    ),
+    unlocks: Array.from(unlocksByKey.values()).sort(
+      (a, b) => Date.parse(b.updated_at || '') - Date.parse(a.updated_at || '')
+    ),
+    auditLogs: Array.from(auditById.values()).sort(
+      (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+    ),
+    updatedAt,
+  };
+  memoryAdminPaymentsState = nextState;
+  return nextState;
+}
+
+async function saveWorkerAdminPaymentsState(
+  env: WorkerEnv,
+  state: WorkerAdminPaymentsState
+): Promise<void> {
+  const next: WorkerAdminPaymentsState = {
+    payments: state.payments.slice(0, 500),
+    unlocks: state.unlocks.slice(0, 500),
+    auditLogs: state.auditLogs.slice(0, 500),
+    updatedAt: Date.now(),
+  };
+  memoryAdminPaymentsState = next;
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      await env.THEME_UNLOCKS_KV.put(ADMIN_PAYMENTS_KV_KEY, JSON.stringify(next));
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, ADMIN_PAYMENTS_RTDB_PATH);
+  if (rtdbTarget) {
+    try {
+      await fetch(rtdbTarget.url, {
+        method: 'PUT',
+        headers: rtdbTarget.headers,
+        body: JSON.stringify(next),
+        signal: AbortSignal.timeout(3500),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+async function writeWorkerThemeUnlockOverride(
+  env: WorkerEnv,
+  customerId: string,
+  themeId: ScoreboardThemeId,
+  entry: ThemeUnlockEntry | null
+): Promise<void> {
+  const normalizedId = normalizeThemeUserId(customerId);
+  if (!normalizedId) return;
+  const existing = await getUserThemeUnlocksEdge(env, normalizedId);
+  const nextMap: ThemeUnlocksMap = { ...existing };
+  if (entry) {
+    nextMap[themeId] = entry;
+  } else {
+    delete nextMap[themeId];
+  }
+
+  if (env.THEME_UNLOCKS_KV) {
+    try {
+      await env.THEME_UNLOCKS_KV.put(
+        `theme_unlocks:${normalizedId}`,
+        JSON.stringify({
+          userId: normalizedId,
+          updatedAt: Date.now(),
+          unlockedThemes: nextMap,
+        })
+      );
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(
+    env,
+    `userThemeUnlocks/${encodeURIComponent(normalizedId)}`
+  );
+  if (rtdbTarget) {
+    try {
+      await fetch(rtdbTarget.url, {
+        method: 'PUT',
+        headers: rtdbTarget.headers,
+        body: JSON.stringify({
+          userId: normalizedId,
+          updatedAt: Date.now(),
+          unlockedThemes: nextMap,
+        }),
+        signal: AbortSignal.timeout(3500),
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+async function listAllWorkerTournamentOrders(
+  env: WorkerEnv
+): Promise<Array<WorkerQuotaOrder & { _ledgerKey: string }>> {
+  const ledgersByKey = new Map<string, WorkerCustomerQuotaLedger>();
+
+  for (const [custId, ledger] of memoryQuotaLedgers.entries()) {
+    ledgersByKey.set(custId, ledger);
+  }
+
+  const rtdbTarget = await buildRtdbRestUrlEdge(env, 'tournamentQuota');
+  if (rtdbTarget) {
+    try {
+      const res = await fetch(rtdbTarget.url, { signal: AbortSignal.timeout(4000) });
+      if (res.ok) {
+        const rawMap = (await res.json().catch(() => null)) as Record<
+          string,
+          Partial<WorkerCustomerQuotaLedger>
+        > | null;
+        if (rawMap && typeof rawMap === 'object') {
+          for (const [key, doc] of Object.entries(rawMap)) {
+            if (!doc || typeof doc !== 'object') continue;
+            const safeKey = sanitizeLoginId(key) || key;
+            const existing = ledgersByKey.get(safeKey);
+            const mergedOrdersMap = new Map<string, WorkerQuotaOrder>();
+            for (const o of existing?.orders || []) {
+              if (o?.order_id) mergedOrdersMap.set(o.order_id, o);
+            }
+            if (Array.isArray(doc.orders)) {
+              for (const o of doc.orders) {
+                if (!o || !o.order_id) continue;
+                const prev = mergedOrdersMap.get(o.order_id);
+                if (!prev || prev.payment_status !== 'PAID' || o.payment_status === 'PAID') {
+                  mergedOrdersMap.set(o.order_id, o);
+                }
+              }
+            }
+            const mergedUsageMap = new Map<string, WorkerQuotaUsage>();
+            for (const u of existing?.usage || []) {
+              if (u?.id) mergedUsageMap.set(u.id, u);
+            }
+            if (Array.isArray(doc.usage)) {
+              for (const u of doc.usage) {
+                if (u?.id) mergedUsageMap.set(u.id, u);
+              }
+            }
+            ledgersByKey.set(safeKey, {
+              orders: Array.from(mergedOrdersMap.values()),
+              usage: Array.from(mergedUsageMap.values()),
+              updatedAt: Math.max(existing?.updatedAt || 0, Number(doc.updatedAt) || 0),
+            });
+          }
+        }
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
+
+  const allOrdersById = new Map<string, WorkerQuotaOrder & { _ledgerKey: string }>();
+  for (const [ledgerKey, ledger] of ledgersByKey.entries()) {
+    for (const o of ledger.orders || []) {
+      if (!o || !o.order_id) continue;
+      const prev = allOrdersById.get(o.order_id);
+      if (!prev || prev.payment_status !== 'PAID' || o.payment_status === 'PAID') {
+        allOrdersById.set(o.order_id, { ...o, _ledgerKey: ledgerKey });
+      }
+    }
+  }
+
+  return Array.from(allOrdersById.values()).sort(
+    (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+  );
 }
 
 async function loadLiveSyncRoom(
@@ -1227,9 +1850,9 @@ async function loadWorkspaceRoom(env: WorkerEnv, roomKey: string): Promise<Worke
       if (
         assembled &&
         (!best ||
-          (assembled.updatedAt || 0) > (best.updatedAt || 0) ||
-          ((assembled.updatedAt || 0) === (best.updatedAt || 0) &&
-            (assembled.revision || 0) >= (best.revision || 0)))
+          (assembled.revision || 0) > (best.revision || 0) ||
+          ((assembled.revision || 0) === (best.revision || 0) &&
+            (assembled.updatedAt || 0) >= (best.updatedAt || 0)))
       ) {
         best = assembled;
         break;
@@ -1684,6 +2307,7 @@ async function handleApiRequest(
     return jsonResponse({
       ok: true,
       accounts: Array.from(accounts.values()).map(serializeOverlayAccount),
+      persistentStoreConfigured: Boolean(env.THEME_UNLOCKS_KV),
     });
   }
 
@@ -1875,7 +2499,121 @@ async function handleApiRequest(
       );
     }
 
+    // Firebase Firestore / RTDB Access Accounts (users created in Admin Panel / Generate User)
+    if (!loginId.includes('@')) {
+      const fbAcct = await fetchWorkerFirebaseAccessAccount(env, loginId);
+      if (fbAcct) {
+        const derived = await derivePbkdf2Hex(password, fbAcct.passwordSalt);
+        if (!constantTimeEqual(derived.toLowerCase(), fbAcct.passwordHash.toLowerCase())) {
+          return jsonResponse({ ok: false, error: 'Invalid Login ID or Password.' }, 401);
+        }
+        if (!fbAcct.isActive) {
+          return jsonResponse(
+            { ok: false, error: 'This account is currently inactive. Contact Star Event Live.' },
+            403
+          );
+        }
+        if (fbAcct.expiresAtMs !== null && fbAcct.expiresAtMs <= Date.now()) {
+          return jsonResponse(
+            { ok: false, error: 'This account validity has expired. Contact Star Event Live.' },
+            403
+          );
+        }
+        const canonicalUid = sanitizeLoginId(fbAcct.workspaceUid || fbAcct.accessId);
+        const label = fbAcct.label || fbAcct.accessId;
+        const customerToken = await issueSignedToken(env, {
+          role: 'customer_session',
+          uid: canonicalUid,
+          loginId: fbAcct.accessId,
+          assignedUser: label,
+        });
+        const headers = new Headers({
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        headers.append(
+          'Set-Cookie',
+          buildSessionCookie(CUSTOMER_SESSION_COOKIE, customerToken, ttlSec, isHttps)
+        );
+        headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            token: customerToken,
+            customerId: fbAcct.accessId,
+            label,
+            isOwnerAccount: false,
+          }),
+          { status: 200, headers }
+        );
+      }
+    }
+
     return jsonResponse({ ok: false, error: 'Invalid Login ID or Password.' }, 401);
+  }
+
+  if (path === '/api/customer-auth/sync-firebase' && method === 'POST') {
+    const bearer = extractBearer(request);
+    if (!bearer) {
+      return jsonResponse({ ok: false, error: 'Valid Firebase authentication token required.' }, 401);
+    }
+    const fbUser = await verifyFirebaseIdTokenWorker(env, bearer);
+    if (!fbUser) {
+      return jsonResponse({ ok: false, error: 'Verified Google account is required to sign in.' }, 401);
+    }
+    const ttlSec = Math.floor(SESSION_TTL_MS / 1000);
+    const customerId = normalizeThemeUserId(`FB_${fbUser.localId.slice(0, 24)}`);
+    const label = fbUser.displayName || fbUser.email || customerId;
+    const isOwner = Boolean(fbUser.email && WORKER_OWNER_ADMIN_EMAILS.has(fbUser.email));
+
+    const token = await issueSignedToken(env, {
+      role: 'customer_session',
+      uid: customerId,
+      loginId: customerId,
+      assignedUser: label,
+      email: fbUser.email,
+    });
+    const headers = new Headers({
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    headers.append('Set-Cookie', buildSessionCookie(CUSTOMER_SESSION_COOKIE, token, ttlSec, isHttps));
+
+    let ownerGateToken = '';
+    if (isOwner) {
+      ownerGateToken = await issueSignedToken(env, {
+        role: 'owner_gate',
+        uid: customerId,
+        loginId: customerId,
+        assignedUser: label,
+        email: fbUser.email,
+      });
+      const ownerAdminToken = await issueSignedToken(env, {
+        role: 'owner_admin',
+        uid: customerId,
+        loginId: customerId,
+        assignedUser: label,
+        email: fbUser.email,
+      });
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, ownerGateToken, ttlSec, isHttps));
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_ADMIN_COOKIE, ownerAdminToken, ttlSec, isHttps));
+    } else {
+      headers.append('Set-Cookie', buildSessionCookie(OWNER_GATE_COOKIE, '', 0, isHttps));
+    }
+
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        token,
+        customerId,
+        normalizedUserKey: normalizeWorkspaceUserKey(fbUser.email || customerId),
+        email: fbUser.email,
+        label,
+        isOwnerAccount: isOwner,
+        ownerGateToken: isOwner ? ownerGateToken : undefined,
+      }),
+      { status: 200, headers }
+    );
   }
 
   if (path === '/api/customer-auth/session' && method === 'GET') {
@@ -1892,7 +2630,8 @@ async function handleApiRequest(
       ok: true,
       authenticated: true,
       customerId,
-      normalizedUserKey: customerId.toLowerCase(),
+      normalizedUserKey: normalizeWorkspaceUserKey(verified.payload.email || customerId),
+      email: verified.payload.email,
       label: verified.payload.assignedUser || customerId,
       isOwnerAccount: gate.valid || admin.valid,
       authSource: 'cloudflare_worker',
@@ -2027,7 +2766,7 @@ async function handleApiRequest(
   }
 
   if (path === '/api/tournaments/unlock/redeem' && method === 'POST') {
-    const customer = await resolveWorkerCustomer(request, env);
+    const customer = await resolveWorkerQuotaCustomer(request, env);
     if (!customer) {
       return jsonResponse(
         { ok: false, error: 'Please sign in again to redeem a Tournament Unlock Code.' },
@@ -2049,15 +2788,6 @@ async function handleApiRequest(
     }
     if (existing.status === 'REVOKED') {
       return jsonResponse({ ok: false, error: 'This code has been revoked by Admin.' }, 403);
-    }
-    if (
-      existing.assigned_customer_id &&
-      existing.assigned_customer_id.toUpperCase() !== customer.customerId
-    ) {
-      return jsonResponse(
-        { ok: false, error: `This code is locked to ${existing.assigned_customer_id}.` },
-        403
-      );
     }
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
@@ -2808,6 +3538,458 @@ async function handleApiRequest(
     });
   }
 
+  // 4E. Owner Admin Payment Ledger, Approvals & Audited Manual Grants
+  if (path === '/api/admin/payments/worldcup' && method === 'GET') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const statusFilter = String(url.searchParams.get('status') || 'ALL').toUpperCase();
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    const payments =
+      statusFilter === 'ALL'
+        ? adminState.payments
+        : adminState.payments.filter((p) => p.payment_status === statusFilter);
+    return jsonResponse({
+      ok: true,
+      razorpayConfigured: Boolean(env.RAZORPAY_KEY_ID?.trim() && env.RAZORPAY_KEY_SECRET?.trim()),
+      ownerUpiId: env.OWNER_UPI_ID?.trim() || DEFAULT_OWNER_UPI_ID,
+      ownerUpiPayeeName: env.OWNER_UPI_PAYEE_NAME?.trim() || DEFAULT_OWNER_UPI_PAYEE_NAME,
+      fixedAmountInr: WORLDCUP_FIXED_AMOUNT_INR,
+      products: WORKER_PAID_THEME_PRODUCTS,
+      payments,
+      unlocks: adminState.unlocks,
+      auditLogs: adminState.auditLogs,
+    });
+  }
+
+  if (path === '/api/admin/payments/upi-qr/approve' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+    if (!orderId) {
+      return jsonResponse({ ok: false, error: 'Valid orderId is required.' }, 400);
+    }
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    const paymentIdx = adminState.payments.findIndex((p) => p.order_id === orderId);
+    if (paymentIdx < 0) {
+      return jsonResponse({ ok: false, error: 'UPI QR payment order not found.' }, 404);
+    }
+    const nowIso = new Date().toISOString();
+    const target = adminState.payments[paymentIdx];
+    const updatedPayment: WorkerAdminPaymentRow = {
+      ...target,
+      payment_status: 'PAID',
+      unlock_status: 'UNLOCKED',
+      verified_at: nowIso,
+    };
+    const product = resolveWorkerPaidThemeProduct(target.product_code || 'worldcup') || WORKER_PAID_THEME_PRODUCTS.worldcup;
+    const unlockRec: WorkerAdminUnlockRow = {
+      customer_id: target.customer_id,
+      product_code: product.productCode,
+      unlock_status: 'UNLOCKED',
+      grant_source: 'admin_manual',
+      order_id: target.order_id,
+      cf_payment_id: target.cf_payment_id,
+      unlocked_at: nowIso,
+      expires_at: null,
+      granted_by: 'owner_admin',
+      grant_reason:
+        typeof body?.note === 'string' && body.note.trim()
+          ? body.note.trim().slice(0, 200)
+          : `Approved UPI QR order ${orderId}`,
+      updated_at: nowIso,
+    };
+    const auditLog: WorkerAdminAuditLogRow = {
+      id: `aud_${Date.now()}_${randomHex(3).toUpperCase()}`,
+      actor: 'owner_admin',
+      action: 'MANUAL_GRANT',
+      customer_id: target.customer_id,
+      reason: unlockRec.grant_reason || `Approved UPI QR order ${orderId}`,
+      ip_address: getWorkerClientIp(request),
+      created_at: nowIso,
+      metadata: { order_id: orderId, product_code: product.productCode },
+    };
+    adminState.payments[paymentIdx] = updatedPayment;
+    adminState.unlocks = [
+      unlockRec,
+      ...adminState.unlocks.filter(
+        (u) => !(u.customer_id === unlockRec.customer_id && (u.product_code || 'worldcup_scoreboard') === product.productCode)
+      ),
+    ];
+    adminState.auditLogs = [auditLog, ...adminState.auditLogs];
+    await Promise.all([
+      saveWorkerAdminPaymentsState(env, adminState),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, target.customer_id, product.themeId, {
+            themeId: product.themeId,
+            unlockedAt: Date.now(),
+            expiresAt: Date.now() + 3650 * DAY_MS,
+            days: 3650,
+            amountInr: target.expected_amount || product.amountInr,
+            qrCodeId: orderId,
+            paymentId: target.cf_payment_id || undefined,
+            source: 'admin_grant',
+          })
+        : Promise.resolve(),
+    ]);
+    return jsonResponse({ ok: true, payment: updatedPayment, unlock: unlockRec, auditLog });
+  }
+
+  if (path === '/api/admin/payments/upi-qr/reject' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+    if (!orderId) {
+      return jsonResponse({ ok: false, error: 'Valid orderId is required.' }, 400);
+    }
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    const paymentIdx = adminState.payments.findIndex((p) => p.order_id === orderId);
+    if (paymentIdx < 0) {
+      return jsonResponse({ ok: false, error: 'UPI QR payment order not found.' }, 404);
+    }
+    const nowIso = new Date().toISOString();
+    const target = adminState.payments[paymentIdx];
+    const updatedPayment: WorkerAdminPaymentRow = {
+      ...target,
+      payment_status: 'FAILED',
+      unlock_status: 'LOCKED',
+    };
+    const auditLog: WorkerAdminAuditLogRow = {
+      id: `aud_${Date.now()}_${randomHex(3).toUpperCase()}`,
+      actor: 'owner_admin',
+      action: 'MANUAL_REVOKE',
+      customer_id: target.customer_id,
+      reason:
+        typeof body?.reason === 'string' && body.reason.trim()
+          ? body.reason.trim().slice(0, 200)
+          : `Rejected UPI QR order ${orderId}`,
+      ip_address: getWorkerClientIp(request),
+      created_at: nowIso,
+      metadata: { order_id: orderId },
+    };
+    adminState.payments[paymentIdx] = updatedPayment;
+    adminState.auditLogs = [auditLog, ...adminState.auditLogs];
+    await saveWorkerAdminPaymentsState(env, adminState);
+    return jsonResponse({ ok: true, payment: updatedPayment, auditLog });
+  }
+
+  if (path === '/api/admin/payments/worldcup/manual-grant' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const customerId = normalizeThemeUserId(body?.customerId);
+    const product = resolveWorkerPaidThemeProduct(body?.themeId ?? body?.productCode ?? 'worldcup');
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 240) : '';
+    const durationDaysRaw = Number(body?.durationDays);
+    const durationDays =
+      Number.isFinite(durationDaysRaw) && durationDaysRaw > 0
+        ? Math.min(365, Math.floor(durationDaysRaw))
+        : null;
+    if (!product) {
+      return jsonResponse({ ok: false, error: 'Invalid scoreboard theme product.' }, 400);
+    }
+    if (customerId.length < 3) {
+      return jsonResponse({ ok: false, error: 'Valid Customer ID / Access ID is required.' }, 400);
+    }
+    if (reason.length < 5) {
+      return jsonResponse(
+        { ok: false, error: 'An audit reason (at least 5 characters) is mandatory for manual access grants.' },
+        400
+      );
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAtMs = durationDays ? nowMs + durationDays * DAY_MS : nowMs + 3650 * DAY_MS;
+    const expiresAtIso = durationDays ? new Date(expiresAtMs).toISOString() : null;
+    const unlockRec: WorkerAdminUnlockRow = {
+      customer_id: customerId,
+      product_code: product.productCode,
+      unlock_status: 'UNLOCKED',
+      grant_source: 'admin_manual',
+      order_id: null,
+      cf_payment_id: null,
+      unlocked_at: nowIso,
+      expires_at: expiresAtIso,
+      granted_by: 'owner_admin',
+      grant_reason: reason,
+      updated_at: nowIso,
+    };
+    const auditLog: WorkerAdminAuditLogRow = {
+      id: `aud_${nowMs}_${randomHex(3).toUpperCase()}`,
+      actor: 'owner_admin',
+      action: 'MANUAL_GRANT',
+      customer_id: customerId,
+      reason,
+      ip_address: getWorkerClientIp(request),
+      created_at: nowIso,
+      metadata: {
+        theme_id: product.themeId,
+        product_code: product.productCode,
+        product_name: product.productName,
+        expires_at: expiresAtIso,
+      },
+    };
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    adminState.unlocks = [
+      unlockRec,
+      ...adminState.unlocks.filter(
+        (u) => !(u.customer_id === customerId && (u.product_code || 'worldcup_scoreboard') === product.productCode)
+      ),
+    ];
+    adminState.auditLogs = [auditLog, ...adminState.auditLogs];
+    await Promise.all([
+      saveWorkerAdminPaymentsState(env, adminState),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, customerId, product.themeId, {
+            themeId: product.themeId,
+            unlockedAt: nowMs,
+            expiresAt: expiresAtMs,
+            days: durationDays || 3650,
+            amountInr: 0,
+            source: 'admin_grant',
+          })
+        : Promise.resolve(),
+    ]);
+    return jsonResponse({ ok: true, unlock: unlockRec, auditLog }, 201);
+  }
+
+  if (path === '/api/admin/payments/worldcup/revoke' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const customerId = normalizeThemeUserId(body?.customerId);
+    const product = resolveWorkerPaidThemeProduct(body?.themeId ?? body?.productCode ?? 'worldcup');
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 240) : '';
+    if (!product) {
+      return jsonResponse({ ok: false, error: 'Invalid scoreboard theme product.' }, 400);
+    }
+    if (customerId.length < 3) {
+      return jsonResponse({ ok: false, error: 'Valid Customer ID is required.' }, 400);
+    }
+    if (reason.length < 5) {
+      return jsonResponse(
+        { ok: false, error: 'An audit reason (at least 5 characters) is required.' },
+        400
+      );
+    }
+    const nowIso = new Date().toISOString();
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    const existing = adminState.unlocks.find(
+      (u) => u.customer_id === customerId && (u.product_code || 'worldcup_scoreboard') === product.productCode
+    );
+    const revokedRec: WorkerAdminUnlockRow = {
+      customer_id: customerId,
+      product_code: product.productCode,
+      unlock_status: 'LOCKED',
+      grant_source: existing?.grant_source || 'admin_manual',
+      order_id: existing?.order_id || null,
+      cf_payment_id: existing?.cf_payment_id || null,
+      unlocked_at: existing?.unlocked_at || nowIso,
+      expires_at: nowIso,
+      granted_by: 'owner_admin',
+      grant_reason: reason,
+      updated_at: nowIso,
+    };
+    const auditLog: WorkerAdminAuditLogRow = {
+      id: `aud_${Date.now()}_${randomHex(3).toUpperCase()}`,
+      actor: 'owner_admin',
+      action: 'MANUAL_REVOKE',
+      customer_id: customerId,
+      reason,
+      ip_address: getWorkerClientIp(request),
+      created_at: nowIso,
+      metadata: {
+        theme_id: product.themeId,
+        product_code: product.productCode,
+        product_name: product.productName,
+      },
+    };
+    adminState.unlocks = [
+      revokedRec,
+      ...adminState.unlocks.filter(
+        (u) => !(u.customer_id === customerId && (u.product_code || 'worldcup_scoreboard') === product.productCode)
+      ),
+    ];
+    adminState.auditLogs = [auditLog, ...adminState.auditLogs];
+    await Promise.all([
+      saveWorkerAdminPaymentsState(env, adminState),
+      product.themeId === 'lightning-pro'
+        ? writeWorkerThemeUnlockOverride(env, customerId, product.themeId, null)
+        : Promise.resolve(),
+    ]);
+    return jsonResponse({ ok: true, unlock: revokedRec, auditLog });
+  }
+
+  if (path === '/api/admin/payments/tournaments' && method === 'GET') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const orders = (await listAllWorkerTournamentOrders(env)).map(({ _ledgerKey: _ignored, ...o }) => o);
+    return jsonResponse({
+      ok: true,
+      pricePerTicketInr: TOURNAMENT_QUOTA_PRICE_INR,
+      orders,
+    });
+  }
+
+  if (path === '/api/admin/payments/tournaments/approve' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+    if (!orderId) {
+      return jsonResponse({ ok: false, error: 'Valid orderId is required.' }, 400);
+    }
+    const allOrders = await listAllWorkerTournamentOrders(env);
+    const found = allOrders.find((o) => o.order_id === orderId);
+    if (!found) {
+      return jsonResponse({ ok: false, error: 'Tournament payment order not found.' }, 404);
+    }
+    const ledger = await loadWorkerQuotaLedger(env, found._ledgerKey);
+    const idx = ledger.orders.findIndex((o) => o.order_id === orderId);
+    if (idx < 0) {
+      return jsonResponse({ ok: false, error: 'Tournament payment order not found in ledger.' }, 404);
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const validDays = Math.max(1, Number(ledger.orders[idx].validDays || ledger.orders[idx].tickets_count || 1));
+    const updatedOrder: WorkerQuotaOrder = {
+      ...ledger.orders[idx],
+      payment_status: 'PAID',
+      status: 'UNLOCKED',
+      qrOrderStatus: 'paid',
+      paid_at: nowIso,
+      expiresAt: new Date(nowMs + validDays * TOURNAMENT_QUOTA_DAY_MS).toISOString(),
+      updated_at: nowIso,
+    };
+    ledger.orders[idx] = updatedOrder;
+    await saveWorkerQuotaLedger(env, found._ledgerKey, ledger);
+    const summary = summarizeWorkerQuota(ledger);
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    adminState.auditLogs = [
+      {
+        id: `aud_${nowMs}_${randomHex(3).toUpperCase()}`,
+        actor: 'owner_admin',
+        action: 'MANUAL_GRANT',
+        customer_id: updatedOrder.customer_id,
+        reason: `Approved tournament payment ${orderId} (+${validDays} day${validDays > 1 ? 's' : ''})`,
+        ip_address: getWorkerClientIp(request),
+        created_at: nowIso,
+      },
+      ...adminState.auditLogs,
+    ];
+    await saveWorkerAdminPaymentsState(env, adminState);
+    return jsonResponse({
+      ok: true,
+      order: updatedOrder,
+      balanceTickets: summary.balanceTickets,
+    });
+  }
+
+  if (path === '/api/admin/payments/tournaments/reject' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : '';
+    if (!orderId) {
+      return jsonResponse({ ok: false, error: 'Valid orderId is required.' }, 400);
+    }
+    const allOrders = await listAllWorkerTournamentOrders(env);
+    const found = allOrders.find((o) => o.order_id === orderId);
+    if (!found) {
+      return jsonResponse({ ok: false, error: 'Tournament payment order not found.' }, 404);
+    }
+    const ledger = await loadWorkerQuotaLedger(env, found._ledgerKey);
+    const idx = ledger.orders.findIndex((o) => o.order_id === orderId);
+    if (idx < 0) {
+      return jsonResponse({ ok: false, error: 'Tournament payment order not found in ledger.' }, 404);
+    }
+    const nowIso = new Date().toISOString();
+    const updatedOrder: WorkerQuotaOrder = {
+      ...ledger.orders[idx],
+      payment_status: 'FAILED',
+      status: 'FAILED',
+      qrOrderStatus: 'failed',
+      note: reason || ledger.orders[idx].note,
+      updated_at: nowIso,
+    };
+    ledger.orders[idx] = updatedOrder;
+    await saveWorkerQuotaLedger(env, found._ledgerKey, ledger);
+    const adminState = await loadWorkerAdminPaymentsState(env);
+    adminState.auditLogs = [
+      {
+        id: `aud_${Date.now()}_${randomHex(3).toUpperCase()}`,
+        actor: 'owner_admin',
+        action: 'MANUAL_REVOKE',
+        customer_id: updatedOrder.customer_id,
+        reason: reason || `Rejected tournament payment ${orderId}`,
+        ip_address: getWorkerClientIp(request),
+        created_at: nowIso,
+      },
+      ...adminState.auditLogs,
+    ];
+    await saveWorkerAdminPaymentsState(env, adminState);
+    return jsonResponse({ ok: true, order: updatedOrder });
+  }
+
+  if (path === '/api/admin/payments/tournaments/grant' && method === 'POST') {
+    if (!(await isOwnerAdminRequest(request, env))) {
+      return jsonResponse({ ok: false, error: 'Owner admin authentication required.' }, 401);
+    }
+    const body = await readJsonBody(request);
+    const customerId = normalizeThemeUserId(body?.customerId);
+    const ticketsCount = clampWorkerQuotaDays(body?.ticketsCount);
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 200) : 'Admin manual grant';
+    if (customerId.length < 3 || !ticketsCount) {
+      return jsonResponse({ ok: false, error: 'Valid customerId and ticketsCount (1-30) are required.' }, 400);
+    }
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const order: WorkerQuotaOrder = {
+      order_id: generateWorkerQuotaOrderId('TQRZP'),
+      customer_id: customerId,
+      customer_name: customerId,
+      customer_email: '',
+      customer_mobile: '',
+      tickets_count: ticketsCount,
+      selectedDays: ticketsCount,
+      unit_price_inr: TOURNAMENT_QUOTA_PRICE_INR,
+      total_amount_inr: ticketsCount * TOURNAMENT_QUOTA_PRICE_INR,
+      currency: 'INR',
+      payment_method: 'razorpay',
+      payment_status: 'PAID',
+      status: 'UNLOCKED',
+      qrOrderStatus: 'paid',
+      validDays: ticketsCount,
+      qrExpiresAt: null,
+      expiresAt: new Date(nowMs + ticketsCount * TOURNAMENT_QUOTA_DAY_MS).toISOString(),
+      utr: null,
+      gateway_order_id: null,
+      gateway_payment_id: 'ADMIN_GRANT',
+      note: reason,
+      created_at: nowIso,
+      paid_at: nowIso,
+      updated_at: nowIso,
+    };
+    const ledger = await loadWorkerQuotaLedger(env, customerId);
+    ledger.orders = [order, ...ledger.orders];
+    await saveWorkerQuotaLedger(env, customerId, ledger);
+    const summary = summarizeWorkerQuota(ledger);
+    return jsonResponse(
+      { ok: true, order, balanceTickets: summary.balanceTickets },
+      201
+    );
+  }
+
   // 5. Real-Time Live Scoreboard Sync Hub (`/api/live-sync/:roomId`)
   if (path.startsWith('/api/live-sync/')) {
     const subPath = path.slice('/api/live-sync/'.length);
@@ -3378,12 +4560,15 @@ async function handleApiRequest(
       const incomingRev = Math.max(1, Math.floor(Number(incoming.revision) || 1));
       const incomingUpdatedAt = Math.max(0, Math.floor(Number(incoming.updatedAt) || 0));
       const nowTs = Date.now();
+      const maxAllowedClientTs = nowTs + 5 * 60 * 1000;
+      const safeIncomingTs =
+        incomingUpdatedAt > maxAllowedClientTs ? nowTs : incomingUpdatedAt;
       const committedRevision = existing
         ? incomingRev > existing.revision
           ? incomingRev
           : existing.revision + 1
         : incomingRev;
-      const committedUpdatedAt = Math.max(nowTs, incomingUpdatedAt);
+      const committedUpdatedAt = Math.max(nowTs, safeIncomingTs);
 
       const committedWorkspace: Record<string, unknown> = {
         ...incoming,

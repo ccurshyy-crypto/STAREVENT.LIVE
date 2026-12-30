@@ -29,28 +29,33 @@ export function StandaloneOverlayPage({
   uid,
   matchId,
 }: StandaloneOverlayPageProps) {
-  const { bgMode, resolvedMatchId, requestedWidth, requestedHeight } = useMemo(() => {
-    if (typeof window === 'undefined') {
+  const { bgMode, resolvedMatchId, resolvedTournamentId, requestedWidth, requestedHeight } =
+    useMemo(() => {
+      if (typeof window === 'undefined') {
+        return {
+          bgMode: 'transparent' as const,
+          resolvedMatchId: matchId || undefined,
+          resolvedTournamentId: undefined as string | undefined,
+          requestedWidth: null as number | null,
+          requestedHeight: null as number | null,
+        };
+      }
+      const params = new URLSearchParams(window.location.search);
+      const wParam = Number(params.get('w'));
+      const hParam = Number(params.get('h'));
       return {
-        bgMode: 'transparent' as const,
-        resolvedMatchId: matchId || undefined,
-        requestedWidth: null as number | null,
-        requestedHeight: null as number | null,
+        bgMode:
+          params.get('bg')?.toLowerCase() === 'green'
+            ? ('green' as const)
+            : ('transparent' as const),
+        resolvedMatchId:
+          matchId || params.get('match') || params.get('matchId') || undefined,
+        resolvedTournamentId:
+          params.get('tournament') || params.get('tournamentId') || undefined,
+        requestedWidth: Number.isFinite(wParam) && wParam >= 320 ? wParam : null,
+        requestedHeight: Number.isFinite(hParam) && hParam >= 180 ? hParam : null,
       };
-    }
-    const params = new URLSearchParams(window.location.search);
-    const wParam = Number(params.get('w'));
-    const hParam = Number(params.get('h'));
-    return {
-      bgMode:
-        params.get('bg')?.toLowerCase() === 'green'
-          ? ('green' as const)
-          : ('transparent' as const),
-      resolvedMatchId: matchId || params.get('match') || undefined,
-      requestedWidth: Number.isFinite(wParam) && wParam >= 320 ? wParam : null,
-      requestedHeight: Number.isFinite(hParam) && hParam >= 180 ? hParam : null,
-    };
-  }, [matchId]);
+    }, [matchId]);
 
   const {
     uid: canonicalRoomId,
@@ -60,7 +65,8 @@ export function StandaloneOverlayPage({
     rtdbError,
     lastUpdatedAt,
     lastSyncSource,
-  } = useCricketOverlayListener(uid, resolvedMatchId);
+    retryRtdb,
+  } = useCricketOverlayListener(uid, resolvedMatchId, resolvedTournamentId);
 
   const { loading: themeUnlockLoading, isThemeActive } = useThemeQrUnlocks(
     canonicalRoomId || uid
@@ -184,6 +190,7 @@ export function StandaloneOverlayPage({
         revision={state?.revision}
         source={lastSyncSource}
         label="CRICKET OVERLAY"
+        onRetry={retryRtdb}
       />
     </div>
   );

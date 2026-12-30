@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  Eye,
+  Lock,
   Pencil,
   Play,
   Plus,
@@ -107,6 +109,7 @@ interface ScoringDashboardViewProps {
   onGoToGroups: () => void;
   onOpenOverlayController: () => void;
   onNavigateToMatches?: () => void;
+  onOpenMatchSummary?: (matchId: string) => void;
   onRequestLogout?: () => void;
   onToast: (msg: string) => void;
   firestoreStatus?: LiveSyncConnectionStatus;
@@ -154,6 +157,7 @@ export function ScoringDashboardView({
   onGoToGroups: _onGoToGroups,
   onOpenOverlayController: _onOpenOverlayController,
   onNavigateToMatches,
+  onOpenMatchSummary,
   onRequestLogout: _onRequestLogout,
   onToast,
   firestoreStatus = 'reconnecting',
@@ -346,11 +350,30 @@ export function ScoringDashboardView({
     const activeTourId = currentActiveTour?.id || '';
     if (!activeTourId) return undefined;
     const matchesList = Array.isArray(state.matches) ? state.matches : [];
-    const found =
-      matchesList.find(
-        (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
-      ) ?? matchesList.find((m) => m.tournamentId === activeTourId);
-    return found ? ensureMatchInningsIntegrity(found) : undefined;
+    const exactMatch = matchesList.find(
+      (m) => m.id === state.activeMatchId && m.tournamentId === activeTourId
+    );
+    if (exactMatch) {
+      return ensureMatchInningsIntegrity(exactMatch);
+    }
+    const tourMatches = matchesList.filter((m) => m.tournamentId === activeTourId);
+    if (tourMatches.length === 0) return undefined;
+    const ranked = [...tourMatches].sort((a, b) => {
+      const aLive = a.status === 'live' ? 1 : 0;
+      const bLive = b.status === 'live' ? 1 : 0;
+      if (bLive !== aLive) return bLive - aLive;
+      const aCreated = Number(a.createdAt) || 0;
+      const bCreated = Number(b.createdAt) || 0;
+      if (bCreated !== aCreated) return bCreated - aCreated;
+      const aBalls =
+        (Array.isArray(a.innings?.[0]?.balls) ? a.innings[0].balls.length : 0) +
+        (Array.isArray(a.innings?.[1]?.balls) ? a.innings[1].balls.length : 0);
+      const bBalls =
+        (Array.isArray(b.innings?.[0]?.balls) ? b.innings[0].balls.length : 0) +
+        (Array.isArray(b.innings?.[1]?.balls) ? b.innings[1].balls.length : 0);
+      return bBalls - aBalls;
+    });
+    return ensureMatchInningsIntegrity(ranked[0]);
   }, [state.matches, state.activeMatchId, currentActiveTour?.id]);
 
   const tournament = useMemo(
@@ -762,21 +785,32 @@ export function ScoringDashboardView({
     isPendingBowlerChange ||
     needsOpeningSetup;
 
+  const isMatchCompletedConfirmed = Boolean(match.matchCompletedConfirmed);
   const updateCurrentMatch = (
     updater: (m: CricketMatch, latestTeams: Team[]) => CricketMatch,
     transitionType?: TransitionOverlayType,
-    actionId?: string
+    actionId?: string,
+    allowWhilePendingComplete = false
   ) => {
     if (isTournamentExpiredFlag) {
       onToast(TOURNAMENT_EXPIRED_MESSAGE);
       return;
     }
+    if (
+      match.matchCompletedConfirmed ||
+      (!allowWhilePendingComplete && isSecondInningEnded)
+    ) {
+      onToast('Completed match is locked (view-only).');
+      return;
+    }
     updateState(
       (prev) => ({
         ...prev,
-        matches: prev.matches.map((item) =>
-          item.id === match.id ? updater(ensureMatchInningsIntegrity(item), prev.teams) : item
-        ),
+        matches: prev.matches.map((item) => {
+          if (item.id !== match.id) return item;
+          if (item.matchCompletedConfirmed) return item;
+          return updater(ensureMatchInningsIntegrity(item), prev.teams);
+        }),
         overlay:
           transitionType &&
           (prev.overlay.autoTransition ||
@@ -920,7 +954,8 @@ export function ScoringDashboardView({
     updateCurrentMatch(
       (m) => undoLastDelivery(m),
       undefined,
-      generateActionId('undo')
+      generateActionId('undo'),
+      true
     );
     onToast('Last ball undone.');
   };
@@ -1018,19 +1053,23 @@ export function ScoringDashboardView({
   };
 
   const handleConfirmMatchCompleted = () => {
-    updateCurrentMatch((m) =>
-      reconcileMatchCompletion(
-        {
-          ...m,
-          matchCompletedConfirmed: true,
-        },
-        state.teams,
-        { forceComplete: true, useNowForEndsAt: true }
-      )
+    updateCurrentMatch(
+      (m) =>
+        reconcileMatchCompletion(
+          {
+            ...m,
+            matchCompletedConfirmed: true,
+          },
+          state.teams,
+          { forceComplete: true, useNowForEndsAt: true }
+        ),
+      undefined,
+      undefined,
+      true
     );
     setMatchCompleteUndoStep(false);
     setMatchCompleteModalOpen(false);
-    onToast('Match Completed');
+    onToast('Match Completed — locked in view-only mode.');
   };
 
   const handleForceCompleteMatch = () => {
@@ -2009,6 +2048,10 @@ export function ScoringDashboardView({
 
   const submitEditScoreModal = (e?: FormEvent) => {
     e?.preventDefault();
+    if (isSecondInningEnded || isMatchCompletedConfirmed) {
+      onToast('Completed match is locked (view-only).');
+      return;
+    }
     const runsVal = Math.max(0, Math.floor(Number(editRuns) || 0));
     const wktsVal = Math.min(10, Math.max(0, Math.floor(Number(editWickets) || 0)));
     const ballsVal = Math.max(0, Math.floor(Number(editBalls) || 0));
@@ -2243,6 +2286,46 @@ export function ScoringDashboardView({
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Renew Tournament (₹99/Day)</span>
             </button>
+            {onNavigateToMatches && (
+              <button
+                type="button"
+                onClick={onNavigateToMatches}
+                className="px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Back to Matches
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!isTournamentExpiredFlag && isSecondInningEnded && (
+        <div
+          role="status"
+          className="rounded-xl bg-emerald-700 text-white px-4 py-3.5 shadow-md flex flex-wrap items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Lock className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-display font-bold text-sm">
+                Match Completed — Locked (View Only)
+              </p>
+              <p className="text-xs text-emerald-100 mt-0.5">
+                {match.resultText || 'This match has finished.'} Scoring and editing are disabled so it cannot be reused.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenMatchSummary && (
+              <button
+                type="button"
+                onClick={() => onOpenMatchSummary(match.id)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-emerald-50 text-emerald-900 text-xs font-extrabold uppercase tracking-wider shadow-sm transition-colors cursor-pointer"
+              >
+                <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>View Match Summary</span>
+              </button>
+            )}
             {onNavigateToMatches && (
               <button
                 type="button"
@@ -6604,7 +6687,7 @@ export function ScoringDashboardView({
 
       {/* ================= MODAL: ARE YOU SURE! (MATCH COMPLETED) ================= */}
       <AnimatePresence>
-        {matchCompleteModalOpen && match.status === 'completed' && (
+        {matchCompleteModalOpen && match.status === 'completed' && !match.matchCompletedConfirmed && (
           <motion.div
             key="match-complete-backdrop"
             initial={{ opacity: 0 }}
@@ -6945,7 +7028,7 @@ export function ScoringDashboardView({
             ...prev,
             user: {
               ...prev.user,
-              userTheme: unlockedId,
+              userTheme: 'lightning-pro',
               worldcupLastPaymentRef: cfPaymentId || orderId,
               customThemeColors: {
                 ...prev.user.customThemeColors,

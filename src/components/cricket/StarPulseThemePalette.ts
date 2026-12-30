@@ -9,35 +9,33 @@ export const SP_FONT_DISPLAY =
   "'Rajdhani', 'Barlow Condensed', 'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif";
 
 export const SP_CONSTANTS = {
-  centerDark: '#050A14',
-  centerPanel: '#0A1222',
-  goldLight: '#FFE066',
-  goldMid: '#F5C542',
-  goldDeep: '#EAB308',
-  goldDark: '#A16207',
-  goldTextOnLight: '#0A1222',
+  centerDark: '#000000',
+  centerPanel: '#0A0A0A',
+  goldLight: '#E5D36A',
+  goldMid: '#E8B92C',
+  goldDeep: '#E8B92C',
+  goldDark: '#8A670C',
+  goldTextOnLight: '#0A0A0A',
   wicketMaroon: '#7A0026',
-  wicketBorder: '#FB7185',
+  wicketBorder: '#E11D48',
   dotGreen: '#16A34A',
   pureWhite: '#FFFFFF',
-  // Default broadcast reference palette (Royal Blue -> Dark Navy -> Magenta Pink)
-  defaultBlueLight: '#1E70CC',
-  defaultBlue: '#004BA0',
-  defaultBlueDark: '#002B5C',
-  defaultPinkLight: '#FF3D8E',
-  defaultPink: '#E60067',
-  defaultPinkDark: '#A8004C',
+  // Exact IPL 25 matte scoreboard defaults: Royal Blue -> Pure Black -> Golden Yellow
+  defaultBlueLight: '#4396FF',
+  defaultBlue: '#1665DA',
+  defaultBlueDark: '#0C3C80',
+  defaultPinkLight: '#F6D365',
+  defaultPink: '#E8B92C',
+  defaultPinkDark: '#8A670C',
   // Orange / White variant fallback
   defaultOrangeLight: '#FF8A00',
   defaultOrange: '#EA580C',
   defaultOrangeDark: '#9A3412',
 };
 
-export const GOLD_GRADIENT =
-  'linear-gradient(135deg, #FFF3B0 0%, #F5C542 28%, #EAB308 62%, #B8860B 100%)';
-export const GOLD_HORIZONTAL_GRADIENT =
-  'linear-gradient(90deg, #D99B0C 0%, #FFE066 32%, #F5C542 66%, #C58A06 100%)';
-export const GOLD_BORDER_COLOR = '#F5C542';
+export const GOLD_GRADIENT = '#E8B92C';
+export const GOLD_HORIZONTAL_GRADIENT = '#E8B92C';
+export const GOLD_BORDER_COLOR = '#E8B92C';
 
 export type StarPulseColorVariant = 'orange-white' | 'blue-pink';
 
@@ -179,29 +177,36 @@ export function resolveStarPulsePalette(
       ? '#FF9E2C'
       : SP_CONSTANTS.defaultPinkLight;
 
-  const isLightLeft = getLuminance(leftBase) > 0.62;
-  const isLightRight = getLuminance(rightBase) > 0.62;
+  const isLightLeft = getLuminance(leftBase) > 0.45;
+  const isLightRight = getLuminance(rightBase) > 0.45;
 
-  const center = SP_CONSTANTS.centerDark;
+  const leftMidFade = hasLeft ? shadeHex(leftBase, -0.28) : '#1257B6';
+  const leftDarkEdge = hasLeft ? shadeHex(leftBase, -0.82) : '#01101E';
+  const rightMidFade1 = hasRight ? shadeHex(rightBase, -0.58) : '#5B450E';
+  const rightMidFade2 = hasRight ? shadeHex(rightBase, -0.3) : '#A27D1D';
+  const rightMidFade3 = hasRight ? shadeHex(rightBase, -0.14) : '#C8A631';
+
+  const center = '#000000';
+  const matteBar = `linear-gradient(90deg, ${leftBase} 0%, ${leftBase} 40%, ${leftMidFade} 44%, ${leftDarkEdge} 47%, #000000 49%, #000000 58%, ${rightMidFade1} 62%, ${rightMidFade2} 65%, ${rightMidFade3} 68%, ${rightBase} 72%, ${rightBase} 100%)`;
 
   return {
     leftBase,
     leftDark,
     leftLight,
-    leftText: isLightLeft ? '#0A1222' : '#FFFFFF',
-    leftGlow: hexWithAlpha(leftLight, 0.56),
-    leftBg: `linear-gradient(135deg, ${leftBase} 0%, ${leftDark} 100%)`,
+    leftText: isLightLeft ? '#0A0A0A' : '#FFFFFF',
+    leftGlow: 'none',
+    leftBg: leftBase,
     rightBase,
     rightDark,
     rightLight,
-    rightText: isLightRight ? '#0A1222' : '#FFFFFF',
-    rightGlow: hexWithAlpha(rightLight, 0.56),
-    rightBg: `linear-gradient(135deg, ${rightBase} 0%, ${rightDark} 100%)`,
+    rightText: isLightRight ? '#0A0A0A' : '#FFFFFF',
+    rightGlow: 'none',
+    rightBg: rightBase,
     center,
-    stripBg: `linear-gradient(90deg, ${leftDark} 0%, ${leftBase} 18%, #071326 38%, ${center} 50%, #1E091A 64%, ${rightBase} 84%, ${rightDark} 100%)`,
-    cardHeaderBg: `linear-gradient(90deg, ${leftDark} 0%, ${leftBase} 24%, ${center} 50%, ${rightBase} 78%, ${rightDark} 100%)`,
-    leftAccentText: isLightLeft ? '#0A1222' : '#FFE066',
-    rightAccentText: isLightRight ? '#0A1222' : '#FFE066',
+    stripBg: matteBar,
+    cardHeaderBg: matteBar,
+    leftAccentText: isLightLeft ? '#0A0A0A' : '#E5D36A',
+    rightAccentText: isLightRight ? '#0A0A0A' : '#E5D36A',
     isLightLeft,
     isLightRight,
   };
@@ -239,43 +244,59 @@ export function getBroadcastBallVisual(
   const lbl = String(ball.label || '').trim().toUpperCase();
   if (ball.isWicket || lbl === 'W' || lbl === 'OUT') {
     return {
-      bg: `linear-gradient(180deg, #9F1239 0%, ${SP_CONSTANTS.wicketMaroon} 100%)`,
-      border: '#F9A8D4',
+      bg: '#DC2626',
+      border: '#991B1B',
       color: '#FFFFFF',
       isDot: false,
       isWicket: true,
       isBoundary: false,
-      glow: '0 0 12px rgba(122, 0, 38, 0.78)',
     };
   }
   if (ball.isBoundary6 || lbl === '6') {
-    const sixDark = shadeHex(sixBaseColor, -0.35);
     return {
-      bg: `linear-gradient(180deg, ${sixBaseColor} 0%, ${sixDark} 100%)`,
-      border: SP_CONSTANTS.goldMid,
-      color: '#FFFFFF',
+      bg: '#EAB308',
+      border: '#854D0E',
+      color: '#0A0A0A',
       isDot: false,
       isWicket: false,
       isBoundary: true,
-      glow: `0 0 14px ${hexWithAlpha(SP_CONSTANTS.goldMid, 0.72)}`,
     };
   }
   if (ball.isBoundary4 || lbl === '4') {
     return {
-      bg: GOLD_GRADIENT,
-      border: '#FFF3B0',
-      color: '#0A1222',
+      bg: '#EAB308',
+      border: '#854D0E',
+      color: '#0A0A0A',
       isDot: false,
       isWicket: false,
       isBoundary: true,
-      glow: '0 0 12px rgba(245, 197, 66, 0.7)',
+    };
+  }
+  if (lbl.includes('WD') || lbl.includes('NB')) {
+    return {
+      bg: '#16A34A',
+      border: '#166534',
+      color: '#FFFFFF',
+      isDot: false,
+      isWicket: false,
+      isBoundary: false,
+    };
+  }
+  if (lbl.includes('LB')) {
+    return {
+      bg: sixBaseColor || '#2563EB',
+      border: '#1E3A8A',
+      color: '#FFFFFF',
+      isDot: false,
+      isWicket: false,
+      isBoundary: false,
     };
   }
   if (ball.isExtra) {
     return {
-      bg: 'linear-gradient(180deg, #FEF3C7 0%, #FCD34D 100%)',
-      border: '#D97706',
-      color: '#0A1222',
+      bg: '#16A34A',
+      border: '#166534',
+      color: '#FFFFFF',
       isDot: false,
       isWicket: false,
       isBoundary: false,
@@ -283,8 +304,8 @@ export function getBroadcastBallVisual(
   }
   if (lbl === '0' || lbl === '.' || lbl === '•') {
     return {
-      bg: 'linear-gradient(180deg, #F1F5F9 0%, #CBD5E1 100%)',
-      border: 'rgba(255,255,255,0.52)',
+      bg: '#FFFFFF',
+      border: '#CBD5E1',
       color: SP_CONSTANTS.dotGreen,
       isDot: true,
       isWicket: false,
@@ -292,9 +313,9 @@ export function getBroadcastBallVisual(
     };
   }
   return {
-    bg: 'linear-gradient(180deg, #F1F5F9 0%, #E2E8F0 100%)',
-    border: 'rgba(255,255,255,0.55)',
-    color: '#0A1222',
+    bg: '#FFFFFF',
+    border: '#CBD5E1',
+    color: '#0A0A0A',
     isDot: false,
     isWicket: false,
     isBoundary: false,

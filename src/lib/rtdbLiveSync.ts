@@ -1,9 +1,12 @@
 import {
   get,
+  goOffline,
+  goOnline,
   onValue,
   ref,
   serverTimestamp,
   set,
+  update,
 } from 'firebase/database';
 import { auth, isRtdbProjectMismatch, rtdb, RTDB_DATABASE_URL } from '../firebase';
 import {
@@ -54,6 +57,7 @@ export interface RtdbLiveMatchPayload {
   activeMatchId: string;
   activeTournamentId: string;
   matchStatus: 'upcoming' | 'live' | 'completed' | 'archived';
+  isCompleted?: boolean;
   runs: number;
   wickets: number;
   oversText: string;
@@ -151,18 +155,15 @@ function sanitizeForRtdb<T>(value: T): T {
 
 function resolveThemeId(raw: unknown): OverlayThemeId {
   if (
-    raw === 'worldcup' ||
     raw === 'lightning-pro' ||
-    raw === 'star-navy-orange' ||
     raw === 'carbon-red-pro' ||
-    raw === 'royal-hex-pro' ||
     raw === 'ispl-pro' ||
     raw === 'star-pulse-pro' ||
-    raw === 'tata-ipl-2022'
+    raw === 'wc-16x9-pro'
   ) {
     return raw;
   }
-  return 'tata-ipl-2022';
+  return 'lightning-pro';
 }
 
 function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | 'archived' {
@@ -170,6 +171,62 @@ function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | '
   if (raw === 'completed') return 'completed';
   if (raw === 'archived') return 'archived';
   return 'live';
+}
+
+export function isMatchMarkedCompleted(
+  match: Partial<CricketMatch> | null | undefined
+): boolean {
+  if (!match) return false;
+  if (match.status === 'completed' || Boolean(match.matchCompletedConfirmed)) {
+    return true;
+  }
+  const inn2 = match.innings?.[1];
+  return Boolean(inn2?.completed);
+}
+
+/**
+ * Strict one-way match status lock:
+ * Once a match is marked `completed` (or `matchCompletedConfirmed: true`),
+ * no incoming snapshot, page refresh, or re-mount may EVER revert it back to
+ * `live`, `innings_break`, `not_started`, or "Match is going on".
+ */
+export function enforceOneWayMatchStatus(
+  incoming: CricketMatch,
+  existing?: CricketMatch | null
+): CricketMatch {
+  const existingCompleted = isMatchMarkedCompleted(existing);
+  const incomingCompleted = isMatchMarkedCompleted(incoming);
+  if (!existingCompleted && !incomingCompleted) {
+    return incoming;
+  }
+  const safeInnings = ensureMatchInningsIntegrity(incoming).innings;
+  const lockedInnings: CricketMatch['innings'] = [
+    {
+      ...safeInnings[0],
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+    {
+      ...safeInnings[1],
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+  ];
+  return {
+    ...incoming,
+    status: 'completed',
+    matchCompletedConfirmed: true,
+    resultText:
+      incoming.resultText?.trim() ||
+      existing?.resultText?.trim() ||
+      'Match Completed',
+    endsAt: incoming.endsAt || existing?.endsAt || '',
+    innings: lockedInnings,
+  };
 }
 
 function findPlayerName(teams: Team[], playerId: string | null | undefined): string {
@@ -217,7 +274,14 @@ export function classifyRtdbError(error: unknown): {
 // Single shared `.info/connected` + error status manager (no duplicate listeners)
 // ============================================================================
 
+const RTDB_PUSH_TIMEOUT_MS = 18_000;
+const RTDB_READ_TIMEOUT_MS = 15_000;
+const RTDB_DISCONNECT_DEBOUNCE_MS = 4_000;
+
 let sharedInfoConnected = false;
+let sharedDisconnectDebounced = false;
+let disconnectDebounceTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
 let sharedIsWriting = false;
 let sharedErrorKind: 'permission' | 'network' | null = null;
 let sharedErrorMessage: string | null = null;
@@ -226,6 +290,39 @@ let sharedLastLatencyMs: number | null = null;
 let infoConnectedUnsub: (() => void) | null = null;
 let onlineHandlersAttached = false;
 const connectionSubscribers = new Set<(snap: RtdbConnectionSnapshot) => void>();
+const reconnectListeners = new Set<() => void>();
+
+function clearDisconnectDebounce(): void {
+  if (disconnectDebounceTimer !== null) {
+    globalThis.clearTimeout(disconnectDebounceTimer);
+    disconnectDebounceTimer = null;
+  }
+  sharedDisconnectDebounced = false;
+}
+
+function scheduleDisconnectDebounce(): void {
+  if (sharedInfoConnected || sharedDisconnectDebounced || disconnectDebounceTimer !== null) {
+    return;
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
+  disconnectDebounceTimer = globalThis.setTimeout(() => {
+    disconnectDebounceTimer = null;
+    if (sharedInfoConnected) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    sharedDisconnectDebounced = true;
+    if (!sharedErrorKind && !sharedErrorMessage) {
+      sharedErrorKind = 'network';
+      sharedErrorMessage =
+        'Connection to Firebase RTDB interrupted. Tap Retry or wait for auto-reconnect.';
+    } else if (sharedErrorKind === 'network' && !sharedErrorMessage) {
+      sharedErrorMessage =
+        'Connection to Firebase RTDB interrupted. Tap Retry or wait for auto-reconnect.';
+    }
+    notifyConnectionSubscribers();
+  }, RTDB_DISCONNECT_DEBOUNCE_MS);
+}
 
 function computeSnapshot(): RtdbConnectionSnapshot {
   const isBrowserOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -235,12 +332,11 @@ function computeSnapshot(): RtdbConnectionSnapshot {
     status = 'offline';
   } else if (sharedErrorKind === 'permission') {
     status = 'permission-error';
-  } else if (sharedErrorKind === 'network' && !sharedInfoConnected) {
-    status = 'network-error';
-  } else if (sharedIsWriting && sharedInfoConnected) {
-    status = 'syncing';
   } else if (sharedInfoConnected) {
-    status = 'connected';
+    status = sharedIsWriting ? 'syncing' : 'connected';
+  } else if (sharedDisconnectDebounced) {
+    // Only surface Net Err after `.info/connected` has stayed false for >= 4 seconds
+    status = 'network-error';
   } else {
     status = 'reconnecting';
   }
@@ -249,8 +345,9 @@ function computeSnapshot(): RtdbConnectionSnapshot {
     status,
     infoConnected: sharedInfoConnected,
     isWriting: sharedIsWriting,
-    errorKind: sharedErrorKind,
-    errorMessage: sharedErrorMessage,
+    errorKind: status === 'permission-error' ? 'permission' : status === 'network-error' ? 'network' : null,
+    errorMessage:
+      status === 'permission-error' || status === 'network-error' ? sharedErrorMessage : null,
     lastUpdatedAt: sharedLastUpdatedAt,
     lastLatencyMs: sharedLastLatencyMs,
     databaseUrl: RTDB_DATABASE_URL,
@@ -268,16 +365,81 @@ function notifyConnectionSubscribers(): void {
   });
 }
 
-function handleBrowserOnline(): void {
+export function resumeRtdbConnection(): void {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  try {
+    goOnline(rtdb);
+  } catch {
+    // ignore SDK transition error
+  }
+}
+
+export function forceReconnectRtdb(): void {
+  if (reconnectTimer !== null) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  clearDisconnectDebounce();
   if (sharedErrorKind === 'network') {
     sharedErrorKind = null;
     sharedErrorMessage = null;
   }
+  sharedInfoConnected = false;
+  notifyConnectionSubscribers();
+
+  try {
+    goOffline(rtdb);
+  } catch {
+    // ignore
+  }
+
+  reconnectTimer = globalThis.setTimeout(() => {
+    reconnectTimer = null;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      notifyConnectionSubscribers();
+      return;
+    }
+    try {
+      goOnline(rtdb);
+    } catch {
+      // ignore
+    }
+    reconnectListeners.forEach((cb) => {
+      try {
+        cb();
+      } catch {
+        // ignore listener re-attach error
+      }
+    });
+    scheduleDisconnectDebounce();
+    notifyConnectionSubscribers();
+  }, 80);
+}
+
+function handleBrowserOnline(): void {
+  clearDisconnectDebounce();
+  if (sharedErrorKind === 'network') {
+    sharedErrorKind = null;
+    sharedErrorMessage = null;
+  }
+  resumeRtdbConnection();
+  scheduleDisconnectDebounce();
   notifyConnectionSubscribers();
 }
 
 function handleBrowserOffline(): void {
+  clearDisconnectDebounce();
+  sharedInfoConnected = false;
   notifyConnectionSubscribers();
+}
+
+function handleVisibilityChange(): void {
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible') return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  resumeRtdbConnection();
+  if (!sharedInfoConnected) {
+    scheduleDisconnectDebounce();
+  }
 }
 
 function ensureConnectionListeners(): void {
@@ -287,18 +449,31 @@ function ensureConnectionListeners(): void {
       infoConnectedUnsub = onValue(
         connectedRef,
         (snapshot) => {
-          sharedInfoConnected = Boolean(snapshot.val());
-          if (sharedInfoConnected && sharedErrorKind === 'network') {
-            sharedErrorKind = null;
-            sharedErrorMessage = null;
+          const connected = Boolean(snapshot.val());
+          sharedInfoConnected = connected;
+          if (connected) {
+            clearDisconnectDebounce();
+            if (sharedErrorKind === 'network') {
+              sharedErrorKind = null;
+              sharedErrorMessage = null;
+            }
+          } else {
+            scheduleDisconnectDebounce();
           }
           notifyConnectionSubscribers();
         },
         (err) => {
           const classified = classifyRtdbError(err);
           sharedInfoConnected = false;
-          sharedErrorKind = classified.kind;
-          sharedErrorMessage = classified.message;
+          if (classified.kind === 'permission') {
+            clearDisconnectDebounce();
+            sharedErrorKind = 'permission';
+            sharedErrorMessage = classified.message;
+          } else {
+            sharedErrorKind = 'network';
+            sharedErrorMessage = classified.message;
+            scheduleDisconnectDebounce();
+          }
           notifyConnectionSubscribers();
         }
       );
@@ -306,6 +481,9 @@ function ensureConnectionListeners(): void {
       const classified = classifyRtdbError(err);
       sharedErrorKind = classified.kind;
       sharedErrorMessage = classified.message;
+      if (classified.kind === 'network') {
+        scheduleDisconnectDebounce();
+      }
     }
   }
 
@@ -313,11 +491,19 @@ function ensureConnectionListeners(): void {
     onlineHandlersAttached = true;
     window.addEventListener('online', handleBrowserOnline);
     window.addEventListener('offline', handleBrowserOffline);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
   }
 }
 
 function teardownConnectionListenersIfIdle(): void {
   if (connectionSubscribers.size > 0) return;
+  clearDisconnectDebounce();
+  if (reconnectTimer !== null) {
+    globalThis.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   if (infoConnectedUnsub) {
     try {
       infoConnectedUnsub();
@@ -330,6 +516,9 @@ function teardownConnectionListenersIfIdle(): void {
     onlineHandlersAttached = false;
     window.removeEventListener('online', handleBrowserOnline);
     window.removeEventListener('offline', handleBrowserOffline);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
   }
 }
 
@@ -354,6 +543,7 @@ export function subscribeRtdbConnectionStatus(
 }
 
 function recordRtdbSuccess(updatedAtMs: number, latencyMs?: number): void {
+  clearDisconnectDebounce();
   sharedErrorKind = null;
   sharedErrorMessage = null;
   sharedIsWriting = false;
@@ -370,8 +560,18 @@ function recordRtdbSuccess(updatedAtMs: number, latencyMs?: number): void {
 function recordRtdbFailure(err: unknown): { kind: 'permission' | 'network'; message: string } {
   const classified = classifyRtdbError(err);
   sharedIsWriting = false;
-  sharedErrorKind = classified.kind;
-  sharedErrorMessage = classified.message;
+  if (classified.kind === 'permission') {
+    clearDisconnectDebounce();
+    sharedErrorKind = 'permission';
+    sharedErrorMessage = classified.message;
+  } else {
+    // Keep Net Err strictly tied to `.info/connected` with a 4-second debounce
+    sharedErrorKind = 'network';
+    sharedErrorMessage = classified.message;
+    if (!sharedInfoConnected) {
+      scheduleDisconnectDebounce();
+    }
+  }
   notifyConnectionSubscribers();
   return classified;
 }
@@ -444,9 +644,10 @@ export function buildRtdbLiveMatchPayload(params: {
     venue: clampString(tournament?.location || activeMatch.venue || '', 120),
   };
 
-  // Strip oversized inline data URIs so RTDB updates stay ~4-14KB and sync in milliseconds
-  const MAX_INLINE_LOGO_CHARS = 36_000;
-  const MAX_INLINE_PLAYER_PHOTO_CHARS = 36_000;
+  // Strip oversized inline base64 data URIs so RTDB updates stay lean and sync in milliseconds
+  // (all https:// URLs and cached HD media in applyRtdbPayloadToSuiteState are preserved intact)
+  const MAX_INLINE_LOGO_CHARS = 24_000;
+  const MAX_INLINE_PLAYER_PHOTO_CHARS = 8_000;
   const leanTeams: Team[] = playingTeams.map((team) => ({
     ...team,
     logoUrl:
@@ -496,7 +697,10 @@ export function buildRtdbLiveMatchPayload(params: {
     matchId: cleanMatchId,
     activeMatchId: cleanMatchId,
     activeTournamentId: tournamentSummary.id,
-    matchStatus: resolveMatchStatus(activeMatch.status),
+    matchStatus: isMatchMarkedCompleted(safeActiveMatch)
+      ? 'completed'
+      : resolveMatchStatus(safeActiveMatch.status),
+    isCompleted: isMatchMarkedCompleted(safeActiveMatch),
     runs: Math.max(0, Math.floor(inn.runs || 0)),
     wickets: Math.max(0, Math.floor(inn.wickets || 0)),
     oversText: formatOvers(inn.legalBalls),
@@ -592,10 +796,16 @@ export async function pushRtdbMatchState(params: {
   notifyConnectionSubscribers();
 
   try {
-    await Promise.all([
-      set(ref(rtdb, matchPath), sanitizedPayload),
-      set(ref(rtdb, roomActivePath), sanitizedPayload),
-    ]);
+    // Single atomic multi-path update writes both liveMatches & liveRooms/active in 1 round-trip
+    // Use generous >= 15s grace period so unstable mobile/VoWiFi handoffs don't trigger premature timeouts
+    await withRtdbLiveTimeout(
+      update(ref(rtdb), {
+        [matchPath]: sanitizedPayload,
+        [roomActivePath]: sanitizedPayload,
+      }),
+      `push:${matchPath}`,
+      RTDB_PUSH_TIMEOUT_MS
+    );
     const elapsed = Math.max(
       1,
       Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
@@ -607,6 +817,48 @@ export async function pushRtdbMatchState(params: {
       updatedAtMs: built.updatedAtMs,
     };
   } catch (err) {
+    // Fallback to HTTPS REST PUT when the WebSocket SDK stalls or times out
+    try {
+      const restPayload = {
+        ...sanitizedPayload,
+        updatedAt: { '.sv': 'timestamp' },
+      };
+      const serialized = JSON.stringify(restPayload);
+      const putOne = async (path: string) => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? globalThis.setTimeout(() => controller.abort(), RTDB_READ_TIMEOUT_MS) : null;
+        try {
+          const res = await fetch(`${RTDB_DATABASE_URL}/${path}.json`, {
+            method: 'PUT',
+            cache: 'no-store',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+            },
+            body: serialized,
+            signal: controller?.signal,
+          });
+          return res.ok;
+        } finally {
+          if (timer !== null) globalThis.clearTimeout(timer);
+        }
+      };
+      const [mOk, rOk] = await Promise.all([putOne(matchPath), putOne(roomActivePath)]);
+      if (mOk || rOk) {
+        const elapsed = Math.max(
+          1,
+          Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt)
+        );
+        recordRtdbSuccess(built.updatedAtMs, elapsed);
+        return {
+          ok: true,
+          latencyMs: elapsed,
+          updatedAtMs: built.updatedAtMs,
+        };
+      }
+    } catch {
+      // Fall through to record original failure
+    }
     const classified = recordRtdbFailure(err);
     return {
       ok: false,
@@ -614,6 +866,125 @@ export async function pushRtdbMatchState(params: {
       errorKind: classified.kind,
       error: classified.message,
     };
+  } finally {
+    if (sharedIsWriting) {
+      sharedIsWriting = false;
+      notifyConnectionSubscribers();
+    }
+  }
+}
+
+/**
+ * Atomically updates ONLY the match status/result fields in Firebase RTDB using `update()`
+ * (never `set()` with a potentially stale full-match object) so completed status is permanently
+ * locked with a server-generated timestamp across mobile and PC/vMix.
+ */
+export async function updateMatchStatusAtomicallyInRtdb(params: {
+  roomId: string;
+  userKey?: string;
+  matchId: string;
+  status: CricketMatch['status'];
+  resultText?: string;
+  endsAt?: string;
+  matchCompletedConfirmed?: boolean;
+  updateActiveRoomPointer?: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { ok: false, error: 'Offline' };
+  }
+  const cleanRoomId = sanitizeRtdbRoomId(params.roomId);
+  const cleanMatchId = sanitizeRtdbMatchId(params.matchId);
+  if (!cleanRoomId || !cleanMatchId) {
+    return { ok: false, error: 'Missing roomId or matchId' };
+  }
+  const nowMs = Date.now();
+  const isCompleted =
+    params.status === 'completed' || Boolean(params.matchCompletedConfirmed);
+  const resolvedStatus = isCompleted ? 'completed' : params.status;
+  const matchPath = `liveMatches/${cleanRoomId}/${cleanMatchId}`;
+  const updates: Record<string, unknown> = {
+    [`${matchPath}/matchStatus`]: resolveMatchStatus(resolvedStatus),
+    [`${matchPath}/isCompleted`]: isCompleted,
+    [`${matchPath}/matchState/status`]: resolvedStatus,
+    [`${matchPath}/matchState/matchCompletedConfirmed`]: isCompleted,
+    [`${matchPath}/updatedAtMs`]: nowMs,
+    [`${matchPath}/updatedAt`]: serverTimestamp(),
+  };
+  if (typeof params.resultText === 'string' && params.resultText.trim()) {
+    updates[`${matchPath}/matchState/resultText`] = params.resultText.trim();
+  }
+  if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+    updates[`${matchPath}/matchState/endsAt`] = params.endsAt.trim();
+  }
+  if (isCompleted) {
+    updates[`${matchPath}/matchState/innings/0/completed`] = true;
+    updates[`${matchPath}/matchState/innings/1/completed`] = true;
+    updates[`${matchPath}/matchState/innings/1/pendingBowlerChange`] = false;
+    updates[`${matchPath}/matchState/innings/1/pendingNewBatter`] = false;
+  }
+
+  if (params.updateActiveRoomPointer) {
+    const roomActivePath = `liveRooms/${cleanRoomId}/active`;
+    updates[`${roomActivePath}/matchStatus`] = resolveMatchStatus(resolvedStatus);
+    updates[`${roomActivePath}/isCompleted`] = isCompleted;
+    updates[`${roomActivePath}/matchState/status`] = resolvedStatus;
+    updates[`${roomActivePath}/matchState/matchCompletedConfirmed`] = isCompleted;
+    updates[`${roomActivePath}/updatedAtMs`] = nowMs;
+    updates[`${roomActivePath}/updatedAt`] = serverTimestamp();
+    if (typeof params.resultText === 'string' && params.resultText.trim()) {
+      updates[`${roomActivePath}/matchState/resultText`] = params.resultText.trim();
+    }
+    if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+      updates[`${roomActivePath}/matchState/endsAt`] = params.endsAt.trim();
+    }
+    if (isCompleted) {
+      updates[`${roomActivePath}/matchState/innings/0/completed`] = true;
+      updates[`${roomActivePath}/matchState/innings/1/completed`] = true;
+    }
+  }
+
+  if (params.userKey) {
+    const safeUserKey = String(params.userKey)
+      .trim()
+      .toLowerCase()
+      .replace(/[.#$[\]/\s]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const safeMatchKey = String(params.matchId)
+      .trim()
+      .replace(/[.#$[\]/\s]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (safeUserKey && safeMatchKey) {
+      updates[`users/${safeUserKey}/matches/${safeMatchKey}/status`] = resolvedStatus;
+      updates[`users/${safeUserKey}/matches/${safeMatchKey}/matchCompletedConfirmed`] =
+        isCompleted;
+      updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/status`] = resolvedStatus;
+      updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/updatedAt`] = nowMs;
+      updates[`users/${safeUserKey}/updatedAtServer`] = serverTimestamp();
+      if (typeof params.resultText === 'string' && params.resultText.trim()) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/resultText`] =
+          params.resultText.trim();
+        updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/resultText`] =
+          params.resultText.trim();
+      }
+      if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/endsAt`] = params.endsAt.trim();
+      }
+      if (isCompleted) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/innings/0/completed`] = true;
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/innings/1/completed`] = true;
+      }
+    }
+  }
+
+  try {
+    await withRtdbLiveTimeout(update(ref(rtdb), updates), `status:${matchPath}`, RTDB_PUSH_TIMEOUT_MS);
+    recordRtdbSuccess(nowMs);
+    return { ok: true };
+  } catch (err) {
+    const classified = recordRtdbFailure(err);
+    return { ok: false, error: classified.message };
   }
 }
 
@@ -646,7 +1017,11 @@ function normalizeRtdbPayload(raw: unknown): RtdbLiveMatchPayload | null {
   };
 }
 
-function withRtdbLiveTimeout<T>(promise: Promise<T>, label: string, ms = 4000): Promise<T> {
+function withRtdbLiveTimeout<T>(
+  promise: Promise<T>,
+  label: string,
+  ms = RTDB_READ_TIMEOUT_MS
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = globalThis.setTimeout(() => {
       reject(new Error(`Firebase RTDB live read timed out (${label}) after ${ms}ms.`));
@@ -676,7 +1051,11 @@ export async function fetchRtdbLiveOnce(
     : getRtdbRoomActivePath(cleanRoomId);
 
   try {
-    const snap = await withRtdbLiveTimeout(get(ref(rtdb, targetPath)), targetPath, 4000);
+    const snap = await withRtdbLiveTimeout(
+      get(ref(rtdb, targetPath)),
+      targetPath,
+      RTDB_READ_TIMEOUT_MS
+    );
     if (!snap.exists()) return null;
     const normalized = normalizeRtdbPayload(snap.val());
     if (normalized) {
@@ -686,12 +1065,14 @@ export async function fetchRtdbLiveOnce(
   } catch (err) {
     // Fallback to HTTPS REST when WebSocket SDK stalls or is blocked
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = controller ? globalThis.setTimeout(() => controller.abort(), 3500) : null;
+    const timer = controller
+      ? globalThis.setTimeout(() => controller.abort(), RTDB_READ_TIMEOUT_MS)
+      : null;
     try {
       let idToken = '';
       if (!isRtdbProjectMismatch && auth.currentUser) {
         try {
-          idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 1500);
+          idToken = await withRtdbLiveTimeout(auth.currentUser.getIdToken(), 'id-token', 4000);
         } catch {
           idToken = '';
         }
@@ -741,11 +1122,22 @@ export function applyRtdbPayloadToSuiteState(
   const unwrapped = unwrapFirestoreValues(rawPayload);
 
   const liveMatch = unwrapped.matchState;
-  const updatedAtMs =
-    Math.max(
-      toSafeTimestampMs(unwrapped.updatedAtMs, 0),
-      toSafeTimestampMs(unwrapped.updatedAt, 0)
-    ) || base.updatedAt || 0;
+  const incomingRealTs = Math.max(
+    toSafeTimestampMs(unwrapped.updatedAtMs, 0),
+    toSafeTimestampMs(unwrapped.updatedAt, 0)
+  );
+  const prevRealTs = toSafeTimestampMs(base.updatedAt, 0);
+  // Ignore any incoming payload carrying a strictly older timestamp so stale scores NEVER overwrite newer scores
+  if (
+    prevState &&
+    !unwrapped.forceReset &&
+    incomingRealTs > 0 &&
+    prevRealTs > 0 &&
+    incomingRealTs < prevRealTs
+  ) {
+    return base;
+  }
+  const updatedAtMs = incomingRealTs || prevRealTs || 0;
   const prevRev = typeof base.revision === 'number' ? base.revision : 0;
   const incomingRev = Math.max(
     Number(unwrapped.revision) || 0,
@@ -771,27 +1163,37 @@ export function applyRtdbPayloadToSuiteState(
       continue;
     }
     const prevPlayers = toSafeArray<Team['players'][number]>(prevTeam.players);
-    const prevPlayerPhotoMap = new Map(
-      prevPlayers.map((p) => [p.id, p.photoUrl])
-    );
-    const playerMap = new Map<string, Team['players'][number]>();
-    for (const pp of prevPlayers) {
-      if (pp?.id) playerMap.set(pp.id, pp);
-    }
-    for (const p of incomingPlayers) {
-      if (!p?.id) continue;
-      const prevP = playerMap.get(p.id);
-      playerMap.set(p.id, {
-        ...(prevP || {}),
-        ...p,
-        photoUrl: p.photoUrl || prevP?.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
-      });
-    }
+    const prevPlayerPhotoMap = new Map(prevPlayers.map((p) => [p.id, p.photoUrl]));
+    const mergedPlayers =
+      incomingPlayers.length === 0 && prevPlayers.length > 0 && !unwrapped.forceReset
+        ? prevPlayers
+        : (() => {
+            if (unwrapped.forceReset) {
+              return incomingPlayers.map((p) => ({
+                ...p,
+                photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+              }));
+            }
+            const byId = new Map<string, Team['players'][number]>();
+            for (const p of prevPlayers) {
+              if (p?.id) byId.set(p.id, p);
+            }
+            for (const p of incomingPlayers) {
+              if (!p?.id) continue;
+              const prevP = byId.get(p.id);
+              byId.set(p.id, {
+                ...(prevP || {}),
+                ...p,
+                photoUrl: p.photoUrl || prevPlayerPhotoMap.get(p.id) || '',
+              });
+            }
+            return Array.from(byId.values());
+          })();
     nextTeamsMap.set(incomingTeam.id, {
       ...prevTeam,
       ...incomingTeam,
       logoUrl: incomingTeam.logoUrl || prevTeam.logoUrl,
-      players: Array.from(playerMap.values()),
+      players: mergedPlayers,
     });
   }
 
@@ -802,12 +1204,24 @@ export function applyRtdbPayloadToSuiteState(
   if (liveMatch?.id) {
     const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
     const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
-    nextMatchesMap.set(safeLiveMatch.id, {
-      ...safeLiveMatch,
+    const incomingCompletedFlag =
+      Boolean(unwrapped.isCompleted) ||
+      unwrapped.matchStatus === 'completed' ||
+      isMatchMarkedCompleted(safeLiveMatch);
+    const normalizedIncoming: CricketMatch = incomingCompletedFlag
+      ? {
+          ...safeLiveMatch,
+          status: 'completed',
+          matchCompletedConfirmed: true,
+        }
+      : safeLiveMatch;
+    const lockedMatch = enforceOneWayMatchStatus(normalizedIncoming, prevMatch);
+    nextMatchesMap.set(lockedMatch.id, {
+      ...lockedMatch,
       undoStack:
-        Array.isArray(prevMatch?.undoStack) && safeLiveMatch.undoStack.length === 0
+        Array.isArray(prevMatch?.undoStack) && lockedMatch.undoStack.length === 0
           ? prevMatch.undoStack
-          : safeLiveMatch.undoStack,
+          : lockedMatch.undoStack,
     });
   }
 
@@ -1003,12 +1417,20 @@ export function subscribeRtdbMatchAndRoom(params: {
     );
   };
 
-  if (fixedMatchId) {
-    attachMatchListener(fixedMatchId);
-  } else {
-    if (currentMatchKey) {
-      attachMatchListener(currentMatchKey);
+  const detachRoomListener = () => {
+    if (unsubRoom) {
+      try {
+        unsubRoom();
+      } catch {
+        // ignore
+      }
+      unsubRoom = null;
     }
+  };
+
+  const attachRoomListener = () => {
+    if (disposed || fixedMatchId) return;
+    detachRoomListener();
 
     const roomPath = getRtdbRoomActivePath(cleanRoomId);
     unsubRoom = onValue(
@@ -1038,19 +1460,29 @@ export function subscribeRtdbMatchAndRoom(params: {
         }
       }
     );
-  }
+  };
+
+  const attachInitialListeners = () => {
+    if (disposed) return;
+    if (fixedMatchId) {
+      attachMatchListener(fixedMatchId);
+    } else {
+      if (currentMatchKey) {
+        attachMatchListener(currentMatchKey);
+      }
+      attachRoomListener();
+    }
+  };
+
+  // Register re-attach handler so `forceReconnectRtdb()` cleanly rebinds `onValue` without page reload
+  reconnectListeners.add(attachInitialListeners);
+  attachInitialListeners();
 
   return () => {
     disposed = true;
+    reconnectListeners.delete(attachInitialListeners);
     detachMatchListener();
-    if (unsubRoom) {
-      try {
-        unsubRoom();
-      } catch {
-        // ignore
-      }
-      unsubRoom = null;
-    }
+    detachRoomListener();
     unsubConn();
   };
 }

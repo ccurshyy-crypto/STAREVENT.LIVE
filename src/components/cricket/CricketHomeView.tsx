@@ -59,7 +59,7 @@ export function CricketHomeView({
 
   const effectiveThemeId = isThemeUnlockedInStatus(state.user.userTheme, worldCupStatus)
     ? state.user.userTheme
-    : 'tata-ipl-2022';
+    : 'lightning-pro';
   const activeTheme = getThemePalette(effectiveThemeId, state.user.customThemeColors);
   const displayBalanceDays = Math.max(
     toSafeNumber(quota.balanceTickets, 0),
