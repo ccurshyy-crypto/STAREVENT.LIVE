@@ -1759,6 +1759,133 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
 
+    if (customMsgPatiBanner && customMsgPatiBanner.kind === 'HIGHLIGHT' && !liveActiveEvent) {
+      const msgHeadline = customMsgPatiBanner.headline;
+      const msgSubline =
+        overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+        overlay.mainCard.heading &&
+        overlay.mainCard.description
+          ? overlay.mainCard.description.replace(/!+/g, '').toUpperCase()
+          : '';
+
+      const hlStyle = useStarPulseProPatti
+        ? {
+            edgeClass: 'border-y border-[#FFE838]/70',
+            badgeClass:
+              'bg-black/45 border border-[#FFE838]/75 text-[#FFE838] rounded-sm tracking-[0.14em]',
+            headlineClass: 'font-display font-black tracking-[0.06em] text-[23px]',
+            subClass: 'font-display font-bold tracking-[0.04em] text-[17px] text-[#FFF3B0]',
+            sepChar: '•',
+          }
+        : useWc16x9ProPatti
+          ? {
+              edgeClass: 'border-t border-[#FFD84D]/80 border-b border-[#38BDF8]/80',
+              badgeClass:
+                'bg-[#0A102B]/80 border border-[#FFD84D]/80 text-[#FFD84D] rounded-sm -skew-x-12 tracking-[0.14em]',
+              headlineClass: 'font-display font-black italic tracking-[0.05em] text-[23px]',
+              subClass: 'font-display font-bold italic tracking-[0.04em] text-[17px] text-sky-200',
+              sepChar: '|',
+            }
+          : useCarbonRedProPatti
+            ? {
+                edgeClass: 'border-y border-white/25',
+                badgeClass:
+                  'bg-[#0B0D12]/90 border-l-4 border-[#EF4444] text-white rounded-none tracking-[0.16em]',
+                headlineClass: 'font-display font-black tracking-[0.08em] text-[22px]',
+                subClass: 'font-display font-bold tracking-[0.05em] text-[16px] text-white/95',
+                sepChar: '//',
+              }
+            : useIsplProPatti
+              ? {
+                  edgeClass: 'border-y border-amber-300/60',
+                  badgeClass:
+                    'bg-[#0F172A]/85 border border-amber-300/80 text-amber-300 rounded-sm -skew-x-12 tracking-[0.12em]',
+                  headlineClass: 'font-display font-black tracking-[0.06em] text-[23px]',
+                  subClass: 'font-display font-bold tracking-[0.04em] text-[17px] text-amber-100',
+                  sepChar: '•',
+                }
+              : useLightningProPatti
+                ? {
+                    edgeClass: 'border-y border-cyan-300/75',
+                    badgeClass:
+                      'bg-slate-950/80 border border-cyan-300/80 text-cyan-200 rounded-sm -skew-x-6 tracking-[0.14em]',
+                    headlineClass: 'font-display font-black italic tracking-[0.06em] text-[23px]',
+                    subClass: 'font-display font-bold italic tracking-[0.04em] text-[17px] text-cyan-100',
+                    sepChar: '›',
+                  }
+                : {
+                    edgeClass: 'border-y border-white/30',
+                    badgeClass:
+                      'bg-slate-950/75 border border-white/35 text-white rounded-md tracking-[0.14em]',
+                    headlineClass: 'font-display font-black tracking-[0.06em] text-[22px]',
+                    subClass: 'font-display font-bold tracking-[0.04em] text-[17px] text-white/95',
+                    sepChar: '•',
+                  };
+
+      const isSkewBadge = useWc16x9ProPatti || useIsplProPatti || useLightningProPatti;
+      const showAccentStyle =
+        !useStarPulseProPatti &&
+        !useWc16x9ProPatti &&
+        !useCarbonRedProPatti &&
+        !useIsplProPatti &&
+        !useLightningProPatti;
+
+      return (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img
+            src="/assets/aistudio/Pink_Purple_Grey_Acid_Brutalist_General_Electronic_Music_YouTube_Thumbnail__2__1a3a5b52.png"
+            alt=""
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-fill select-none pointer-events-none"
+          />
+          <div
+            className={`absolute inset-x-0 bottom-[16px] h-[53px] flex items-center justify-center gap-4 px-8 ${hlStyle.edgeClass}`}
+          >
+            <span
+              className={`shrink-0 font-display font-black text-[13px] leading-none uppercase px-3 py-1.5 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)] ${hlStyle.badgeClass}`}
+              style={
+                showAccentStyle && theme.accent
+                  ? { borderColor: theme.accent, color: theme.accent }
+                  : undefined
+              }
+            >
+              <span
+                className={
+                  useLightningProPatti
+                    ? 'inline-block skew-x-6'
+                    : isSkewBadge
+                      ? 'inline-block skew-x-12'
+                      : ''
+                }
+              >
+                HIGHLIGHT
+              </span>
+            </span>
+            <span
+              className={`leading-none uppercase text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.55)] ${hlStyle.headlineClass}`}
+            >
+              {msgHeadline}
+            </span>
+            {msgSubline && (
+              <>
+                <span
+                  className="shrink-0 text-white/80 text-[18px] font-bold drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
+                  aria-hidden="true"
+                >
+                  {hlStyle.sepChar}
+                </span>
+                <span
+                  className={`leading-none uppercase truncate max-w-[38%] drop-shadow-[0_2px_5px_rgba(0,0,0,0.5)] ${hlStyle.subClass}`}
+                >
+                  {msgSubline}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (useStarPulseProPatti && customMsgPatiBanner && !liveActiveEvent) {
       const msgBadge = customMsgPatiBanner.badge;
       const msgHeadline = customMsgPatiBanner.headline;
