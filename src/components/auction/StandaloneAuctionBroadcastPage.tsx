@@ -36,14 +36,9 @@ export function StandaloneAuctionBroadcastPage({
     };
   }, []);
 
-  const isEmpty =
-    !String(state.tournament.name || '').trim() &&
-    state.teams.length === 0 &&
-    state.players.length === 0;
-
   return (
     <div className="fixed inset-0 w-screen h-screen overflow-hidden bg-transparent m-0 p-0">
-      {!isEmpty && <AuctionBroadcastStage state={state} screen={screen} />}
+      <AuctionBroadcastStage state={state} screen={screen} />
     </div>
   );
 }

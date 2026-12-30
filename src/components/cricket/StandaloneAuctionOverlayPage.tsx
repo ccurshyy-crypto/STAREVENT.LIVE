@@ -59,12 +59,6 @@ export function StandaloneAuctionOverlayPage({ uid }: StandaloneAuctionOverlayPa
     );
   }
 
-  if (state.players.length === 0 && state.teams.length === 0) {
-    return (
-      <div className="overlay-instant-render fixed inset-0 w-screen h-screen overflow-hidden bg-transparent" />
-    );
-  }
-
   return (
     <div className="overlay-instant-render fixed inset-0 w-screen h-screen overflow-hidden bg-transparent flex items-center justify-center">
       <AuctionScoreboardStage

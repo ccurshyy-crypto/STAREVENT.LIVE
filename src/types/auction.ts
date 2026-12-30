@@ -215,25 +215,42 @@ function getAuctionChannelName(uid: string): string {
 const LEGACY_SAMPLE_NAMES = new Set(['SATVIK DESWAL', 'SURAJ KHADKE', 'PAPYA KHADKE']);
 
 export function createInitialAuctionState(uid: string): AuctionBoardState {
+  const initialPlayers: AuctionPlayer[] = [
+    {
+      id: 'auc_crushyy_1',
+      serial: '1',
+      name: 'CRUSHYY',
+      basePts: 100,
+      currPts: 100,
+      role: 'ALL-ROUNDER',
+      age: '24',
+      loc: 'KARJAT',
+      prev: 'ICON PLAYER',
+      photo: DEFAULT_AUCTION_PLAYER_PHOTO,
+      status: '',
+      soldTo: '',
+    },
+  ];
+
   return {
     version: 2,
     uid: sanitizeAuctionUid(uid),
     revision: 1,
     updatedAt: Date.now(),
-    boardVisible: false,
-    allCleared: true,
+    boardVisible: true,
+    allCleared: false,
     activeView: 'auction',
-    teamBalanceVisible: false,
-    tickerVisible: false,
+    teamBalanceVisible: true,
+    tickerVisible: true,
     top5Mode: 'lower',
     selectedSquadTeamId: '',
     increments: [10, 20, 50, 100],
     style: 'three-plate',
-    players: [],
+    players: initialPlayers,
     teams: [],
     activeIdx: 0,
-    soldTeamInput: '',
-    brandText: '',
+    soldTeamInput: 'CRUSHYY XI',
+    brandText: 'starevent.live',
     photoZoom: 115,
     redFlashMode: 'none',
     hammerStrikeNonce: 0,
@@ -241,8 +258,8 @@ export function createInitialAuctionState(uid: string): AuctionBoardState {
     bannerState: {
       status: '',
       team: '',
-      playerName: '',
-      pts: 0,
+      playerName: initialPlayers[0].name,
+      pts: initialPlayers[0].currPts,
     },
   };
 }
@@ -317,23 +334,9 @@ function normalizeIncrements(raw: unknown): [number, number, number, number] {
 function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | null {
   if (!raw || typeof raw !== 'object') return null;
   const parsed = raw as Partial<AuctionBoardState>;
+  if (!Array.isArray(parsed.players) || parsed.players.length === 0) return null;
+
   const fallback = createInitialAuctionState(uid);
-  if (!Array.isArray(parsed.players) || parsed.players.length === 0) {
-    return {
-      ...fallback,
-      revision: Math.max(1, Number(parsed.revision) || 1),
-      updatedAt: Number(parsed.updatedAt) || Date.now(),
-      lastModifiedByDevice: parsed.lastModifiedByDevice,
-      players: [],
-      teams: [],
-      activeIdx: 0,
-      soldTeamInput: '',
-      brandText: '',
-      boardVisible: false,
-      allCleared: true,
-      bannerState: { status: '', team: '', playerName: '', pts: 0 },
-    };
-  }
 
   // Auto-remove any legacy Cricket Scoreboard players previously imported via auc_tm_*
   const nonCricketPlayers = parsed.players.filter(
@@ -354,13 +357,13 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
   const cleanPlayers: AuctionPlayer[] = nonCricketPlayers.map((p, idx) => ({
     id: p.id || `auc_p_${idx + 1}`,
     serial: p.serial ? String(p.serial) : String(idx + 1),
-    name: String(p.name || '').toUpperCase(),
+    name: String(p.name || 'CRUSHYY').toUpperCase(),
     basePts: Math.max(0, Number(p.basePts) || 0),
     currPts: Math.max(0, Number(p.currPts) || 0),
-    role: String(p.role || '').toUpperCase(),
-    age: String(p.age || ''),
-    loc: String(p.loc || '').toUpperCase(),
-    prev: String(p.prev || '').toUpperCase(),
+    role: String(p.role || 'ALL-ROUNDER').toUpperCase(),
+    age: String(p.age || '--'),
+    loc: String(p.loc || 'LOCAL').toUpperCase(),
+    prev: String(p.prev || 'ICON PLAYER').toUpperCase(),
     photo: p.photo || DEFAULT_AUCTION_PLAYER_PHOTO,
     photoLocked: Boolean(p.photoLocked),
     photoFileName: typeof p.photoFileName === 'string' ? p.photoFileName : undefined,
@@ -421,14 +424,14 @@ function normalizeAuctionState(raw: unknown, uid: string): AuctionBoardState | n
     activeIdx: safeIdx,
     players: cleanPlayers,
     teams: cleanTeams,
-    soldTeamInput: String(parsed.soldTeamInput || cleanTeams[0]?.name || ''),
-    brandText: String(parsed.brandText || ''),
+    soldTeamInput: String(parsed.soldTeamInput || cleanTeams[0]?.name || 'CRUSHYY XI'),
+    brandText: String(parsed.brandText || 'starevent.live'),
     photoZoom: Math.max(80, Math.min(155, Number(parsed.photoZoom) || 115)),
     bannerState: parsed.bannerState ?? {
-      status: activePlayer?.status || '',
-      team: activePlayer?.soldTo || '',
-      playerName: activePlayer?.name || '',
-      pts: activePlayer?.currPts || 0,
+      status: activePlayer.status || '',
+      team: activePlayer.soldTo || '',
+      playerName: activePlayer.name,
+      pts: activePlayer.currPts,
     },
   };
 }

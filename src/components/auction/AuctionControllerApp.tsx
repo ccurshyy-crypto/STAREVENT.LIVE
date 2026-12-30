@@ -92,7 +92,19 @@ export function AuctionControllerApp({
 }: AuctionControllerAppProps) {
   const ownerId = sanitizeAuctionId(uid || 'STAR-OWNER');
   const [tournaments, setTournaments] = useState<LocalTournamentIndexItem[]>(() => {
-    return readTournamentIndex(ownerId);
+    const saved = readTournamentIndex(ownerId);
+    if (saved.length > 0) return saved;
+    return [
+      {
+        auctionId: ownerId,
+        name: 'STAR EVENT LIVE CRICKET AUCTION',
+        season: 'SEASON 2026',
+        status: 'upcoming',
+        auctionDate: new Date().toISOString().slice(0, 10),
+        updatedAt: Date.now(),
+        ownerUserId: ownerId,
+      },
+    ];
   });
 
   const [activeAuctionId, setActiveAuctionId] = useState<string>(
@@ -1606,7 +1618,7 @@ function TournamentManagerTab({
   const sponsorRef = useRef<HTMLInputElement | null>(null);
 
   const [newName, setNewName] = useState('');
-  const [newSeason, setNewSeason] = useState('');
+  const [newSeason, setNewSeason] = useState('SEASON 2026');
   const [newDate, setNewDate] = useState(new Date().toISOString().slice(0, 10));
   const [newAuctionId, setNewAuctionId] = useState(() => generateAuctionId('SEL'));
 
@@ -1621,7 +1633,7 @@ function TournamentManagerTab({
     const entry: LocalTournamentIndexItem = {
       auctionId: cleanId,
       name: cleanName,
-      season: newSeason.trim().toUpperCase(),
+      season: newSeason.trim().toUpperCase() || 'SEASON 2026',
       status: 'upcoming',
       auctionDate: newDate,
       updatedAt: Date.now(),

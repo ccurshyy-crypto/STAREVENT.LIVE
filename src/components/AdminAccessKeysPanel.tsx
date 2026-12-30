@@ -14,12 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import {
-  auth,
-  signInWithGooglePopup,
-  subscribeFirebaseAuth,
-  waitForFirebaseAuthReady,
-} from '../firebase';
+import { auth, signInWithGooglePopup, subscribeFirebaseAuth } from '../firebase';
 import {
   createFirebaseAccessAccount,
   deleteFirebaseAccessAccount,
@@ -94,7 +89,6 @@ async function copyText(text: string): Promise<boolean> {
 
 export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps) {
   const [fbUser, setFbUser] = useState<User | null>(() => auth.currentUser);
-  const [fbAuthReady, setFbAuthReady] = useState<boolean>(() => Boolean(auth.currentUser));
   const [connectingGoogle, setConnectingGoogle] = useState(false);
 
   const [accounts, setAccounts] = useState<FirebaseAccessAccount[]>([]);
@@ -117,21 +111,9 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
   const [resetting, setResetting] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    void waitForFirebaseAuthReady().then((restoredUser) => {
-      if (!active) return;
-      setFbUser(restoredUser);
-      setFbAuthReady(true);
-    });
-    const unsub = subscribeFirebaseAuth((user) => {
-      if (!active) return;
+    return subscribeFirebaseAuth((user) => {
       setFbUser(user);
-      setFbAuthReady(true);
     });
-    return () => {
-      active = false;
-      unsub();
-    };
   }, []);
 
   const fetchKeys = useCallback(async () => {
@@ -365,7 +347,7 @@ export function AdminAccessKeysPanel({ onLockAdmin }: AdminAccessKeysPanelProps)
       </div>
 
       {/* Owner Firebase Auth Connection Banner */}
-      {fbAuthReady && !fbUser && (
+      {!fbUser && (
         <div className="rounded-xl bg-amber-950/50 border border-[#FFE600]/45 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <p className="text-xs font-bold text-[#FFE600] uppercase tracking-wider">

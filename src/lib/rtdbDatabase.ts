@@ -414,21 +414,13 @@ function assembleStateFromRtdbNode(
   return { state: assembled, revision, updatedAt, deviceId };
 }
 
-const RTDB_READ_TIMEOUT_MS = 3500;
-const RTDB_WRITE_TIMEOUT_MS = 5500;
-const RTDB_REST_TIMEOUT_MS = 5500;
-const MAX_FUTURE_CLOCK_SKEW_MS = 5 * 60 * 1000;
-
-function clampSkewedTimestamp(ts: unknown, referenceNow = Date.now()): number {
-  const n = Math.floor(Number(ts) || 0);
-  if (n <= 0) return 0;
-  return n > referenceNow + MAX_FUTURE_CLOCK_SKEW_MS ? referenceNow : n;
-}
+const RTDB_READ_TIMEOUT_MS = 4500;
+const RTDB_REST_TIMEOUT_MS = 4500;
 
 function withRtdbTimeout<T>(promise: Promise<T>, label: string, ms = RTDB_READ_TIMEOUT_MS): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = globalThis.setTimeout(() => {
-      const err = new Error(`Firebase RTDB operation timed out (${label}) after ${ms}ms.`);
+      const err = new Error(`Firebase RTDB read timed out (${label}) after ${ms}ms.`);
       (err as { code?: string }).code = 'network-timeout';
       reject(err);
     }, ms);
@@ -525,452 +517,6 @@ async function fetchRtdbJsonViaRest(
   }
 }
 
-async function writeRtdbJsonViaRest(
-  path: string,
-  method: 'PATCH' | 'PUT',
-  body: unknown,
-  timeoutMs = RTDB_REST_TIMEOUT_MS
-): Promise<{
-  ok: boolean;
-  status: number;
-  permissionDenied?: boolean;
-  error?: string;
-}> {
-  const cleanPath = path.replace(/^\/+/, '').replace(/\.json$/i, '');
-  let idToken = '';
-  if (!isRtdbProjectMismatch) {
-    try {
-      if (auth.currentUser) {
-        idToken = await withRtdbTimeout(auth.currentUser.getIdToken(), 'auth-token-write', 1800);
-      }
-    } catch {
-      idToken = '';
-    }
-  }
-  const url = `${RTDB_DATABASE_URL}/${cleanPath}.json${
-    idToken ? `?auth=${encodeURIComponent(idToken)}` : ''
-  }`;
-  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = controller ? globalThis.setTimeout(() => controller.abort(), timeoutMs) : null;
-  try {
-    const res = await fetch(url, {
-      method,
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(body),
-      signal: controller?.signal,
-    });
-    if (res.status === 401 || res.status === 403) {
-      return {
-        ok: false,
-        status: res.status,
-        permissionDenied: true,
-        error: `Firebase RTDB permission denied (HTTP ${res.status}) on ${RTDB_DATABASE_URL}. Check Auth alignment and database.rules.json.`,
-      };
-    }
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: res.status,
-        error: `Firebase RTDB REST write returned HTTP ${res.status}.`,
-      };
-    }
-    return { ok: true, status: res.status };
-  } catch (err) {
-    const isAbort =
-      err instanceof Error && (err.name === 'AbortError' || err.message.toLowerCase().includes('abort'));
-    return {
-      ok: false,
-      status: 0,
-      error: isAbort
-        ? `Firebase RTDB REST write timed out after ${timeoutMs}ms.`
-        : classifyRtdbDbError(err).message,
-    };
-  } finally {
-    if (timer !== null) {
-      globalThis.clearTimeout(timer);
-    }
-  }
-}
-
-/**
- * Best-effort keepalive HTTPS REST flush directly to Firebase Realtime Database
- * for `pagehide` / `beforeunload` / `visibilitychange: hidden` so scoring actions
- * and newly added players survive an immediate browser refresh.
- */
-export function beaconSaveWorkspaceToRtdb(params: {
-  userKey: string;
-  state: CricketSuiteState;
-  deviceId: string;
-  allowDeletes?: boolean;
-}): void {
-  if (typeof window === 'undefined') return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  const safeKey = sanitizeRtdbKey(params.userKey);
-  if (!safeKey) return;
-
-  try {
-    const { workspaceMeta, tournamentsMap, teamsMap, playersMap, matchesMap, matchSummariesMap } =
-      buildWorkspaceRtdbMaps(params.state, params.deviceId);
-    const cleanPath = `users/${safeKey}`;
-    const url = `${RTDB_DATABASE_URL}/${cleanPath}.json`;
-    const restBody: Record<string, unknown> = {
-      workspace: workspaceMeta,
-      updatedAtServer: { '.sv': 'timestamp' },
-    };
-    if (params.allowDeletes) {
-      restBody.tournaments = tournamentsMap;
-      restBody.teams = teamsMap;
-      restBody.players = playersMap;
-      restBody.matches = matchesMap;
-      restBody.matchSummaries = matchSummariesMap;
-    } else {
-      for (const [k, v] of Object.entries(tournamentsMap)) {
-        restBody[`tournaments/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(teamsMap)) {
-        restBody[`teams/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(playersMap)) {
-        restBody[`players/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(matchesMap)) {
-        restBody[`matches/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(matchSummariesMap)) {
-        restBody[`matchSummaries/${k}`] = v;
-      }
-    }
-    const serialized = JSON.stringify(restBody);
-    const canKeepalive = serialized.length <= 58_000;
-    void fetch(url, {
-      method: params.allowDeletes ? 'PUT' : 'PATCH',
-      keepalive: canKeepalive,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: serialized,
-    }).catch(() => {});
-  } catch {
-    // ignore unload flush errors
-  }
-}
-
-function buildTargetedRtdbPatchPayload(params: {
-  state: CricketSuiteState;
-  deviceId: string;
-  changedTeamIds?: string[];
-  changedMatchIds?: string[];
-  includeWorkspacePointers?: boolean;
-}): {
-  revision: number;
-  nowMs: number;
-  updates: Record<string, unknown>;
-  hasEntityChanges: boolean;
-} {
-  const compact = stripHeavyMediaForWorkspace(params.state);
-  const realNow = Date.now();
-  const safeStateTs = clampSkewedTimestamp(compact.updatedAt, realNow);
-  const nowMs = Math.max(realNow, safeStateTs);
-  const revision = Math.max(1, Number(compact.revision) || 1);
-  const updates: Record<string, unknown> = {};
-  let hasEntityChanges = false;
-
-  const teamIdSet = new Set((params.changedTeamIds || []).filter(Boolean));
-  const matchIdSet = new Set((params.changedMatchIds || []).filter(Boolean));
-
-  for (const team of compact.teams || []) {
-    if (!team?.id || !teamIdSet.has(team.id)) continue;
-    const tKey = sanitizeRtdbKey(team.id);
-    const safePlayers = Array.isArray(team.players) ? team.players : [];
-    // Never overwrite a team's players node with nothing — write full team object only when safe
-    updates[`teams/${tKey}`] = sanitizeForRtdbDeep({
-      ...team,
-      players: safePlayers,
-    });
-    for (const player of safePlayers) {
-      if (!player?.id) continue;
-      updates[`players/${sanitizeRtdbKey(player.id)}`] = sanitizeForRtdbDeep({
-        ...player,
-        teamId: team.id,
-        teamName: team.name,
-        updatedAt: nowMs,
-      });
-    }
-    hasEntityChanges = true;
-  }
-
-  for (const match of compact.matches || []) {
-    if (!match?.id || !matchIdSet.has(match.id)) continue;
-    const mKey = sanitizeRtdbKey(match.id);
-    updates[`matches/${mKey}`] = sanitizeForRtdbDeep(match);
-    updates[`matchSummaries/${mKey}`] = sanitizeForRtdbDeep(
-      buildMatchSummary(match, compact.teams || [])
-    );
-    hasEntityChanges = true;
-  }
-
-  if (params.includeWorkspacePointers || hasEntityChanges) {
-    updates['workspace/revision'] = revision;
-    updates['workspace/updatedAt'] = nowMs;
-    updates['workspace/lastModifiedByDevice'] = params.deviceId;
-    if (compact.activeTournamentId) {
-      updates['workspace/activeTournamentId'] = compact.activeTournamentId;
-    }
-    if (compact.activeMatchId) {
-      updates['workspace/activeMatchId'] = compact.activeMatchId;
-    }
-    updates['updatedAtServer'] = { '.sv': 'timestamp' };
-  }
-
-  return { revision, nowMs, updates, hasEntityChanges };
-}
-
-/**
- * Lightweight atomic Firebase RTDB PATCH for ONLY the changed teams, players,
- * and matches (~1–8 KB instead of uploading the entire 1+ MB workspace).
- * Ensures every added player, lineup selection, and scored ball persists
- * immediately in Firebase RTDB even on slow mobile connections.
- */
-export async function saveTargetedChangesToRtdb(params: {
-  userKey: string;
-  state: CricketSuiteState;
-  deviceId: string;
-  changedTeamIds?: string[];
-  changedMatchIds?: string[];
-  includeWorkspacePointers?: boolean;
-}): Promise<RtdbWorkspaceSaveResult> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      ok: false,
-      offline: true,
-      revision: Number(params.state.revision) || 0,
-      updatedAt: Date.now(),
-      error: 'Browser is offline.',
-    };
-  }
-
-  const safeKey = sanitizeRtdbKey(params.userKey);
-  if (!safeKey) {
-    return {
-      ok: false,
-      revision: Number(params.state.revision) || 0,
-      updatedAt: Date.now(),
-      error: 'Missing user key for RTDB save.',
-    };
-  }
-
-  const { revision, nowMs, updates } = buildTargetedRtdbPatchPayload(params);
-  if (Object.keys(updates).length === 0) {
-    return { ok: true, revision, updatedAt: nowMs };
-  }
-
-  const basePath = `users/${safeKey}`;
-  // Direct HTTPS REST PATCH first for tiny payloads: avoids WebSocket stall/auth-mismatch hangs
-  // and completes reliably in ~80–250ms, falling back to SDK `update()` if REST fails.
-  const restRes = await writeRtdbJsonViaRest(basePath, 'PATCH', updates, RTDB_REST_TIMEOUT_MS);
-  if (restRes.ok) {
-    return { ok: true, revision, updatedAt: nowMs };
-  }
-
-  try {
-    const sdkUpdates: Record<string, unknown> = {};
-    for (const [relPath, val] of Object.entries(updates)) {
-      sdkUpdates[`${basePath}/${relPath}`] =
-        relPath === 'updatedAtServer' ? serverTimestamp() : val;
-    }
-    await withRtdbTimeout(update(ref(rtdb), sdkUpdates), `patch:${basePath}`, RTDB_WRITE_TIMEOUT_MS);
-    return { ok: true, revision, updatedAt: nowMs };
-  } catch (sdkErr) {
-    const classified = classifyRtdbDbError(sdkErr);
-    return {
-      ok: false,
-      offline: classified.kind === 'offline',
-      permissionDenied: Boolean(restRes.permissionDenied || classified.kind === 'permission-error'),
-      revision,
-      updatedAt: nowMs,
-      error: restRes.error || classified.message,
-    };
-  }
-}
-
-/**
- * Tiny (~1–8 KB) `keepalive: true` HTTPS REST PATCH for `pagehide` / `beforeunload` /
- * `visibilitychange: hidden`, guaranteeing the latest players and active match score
- * reach Firebase RTDB even when the user refreshes immediately after clicking.
- */
-export function beaconSaveTargetedChangesToRtdb(params: {
-  userKey: string;
-  state: CricketSuiteState;
-  deviceId: string;
-  changedTeamIds?: string[];
-  changedMatchIds?: string[];
-}): void {
-  if (typeof window === 'undefined') return;
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-  const safeKey = sanitizeRtdbKey(params.userKey);
-  if (!safeKey) return;
-
-  try {
-    const { updates } = buildTargetedRtdbPatchPayload({
-      ...params,
-      includeWorkspacePointers: true,
-    });
-    if (Object.keys(updates).length === 0) return;
-    const serialized = JSON.stringify(updates);
-    if (serialized.length > 60_000) return;
-    const url = `${RTDB_DATABASE_URL}/users/${safeKey}.json`;
-    void fetch(url, {
-      method: 'PATCH',
-      keepalive: true,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: serialized,
-    }).catch(() => {});
-  } catch {
-    // ignore unload flush errors
-  }
-}
-
-/**
- * Explicitly deletes a single match from EVERY Firebase RTDB node so deleted matches
- * never linger in `matchSummaries`, `liveMatches`, `liveRooms/active`, or resurrect on refresh:
- * - `users/{safeKey}/matches/{mKey}`
- * - `users/{safeKey}/matchSummaries/{mKey}`
- * - `users/{safeKey}/workspace/activeMatchId` (updated if provided)
- * - `liveMatches/{ROOM}/{MATCH}`
- * - `liveRooms/{ROOM}/active` (cleared only if it currently points to the deleted match)
- */
-export async function deleteMatchFromRtdb(params: {
-  userKey: string;
-  roomId?: string;
-  matchId: string;
-  nextActiveMatchId?: string;
-  revision?: number;
-  deviceId?: string;
-}): Promise<{ ok: boolean; error?: string }> {
-  const safeKey = sanitizeRtdbKey(params.userKey);
-  const rawMatchId = String(params.matchId || '').trim();
-  if (!safeKey || !rawMatchId) {
-    return { ok: false, error: 'Missing userKey or matchId.' };
-  }
-  const mKey = sanitizeRtdbKey(rawMatchId);
-  const liveMatchKey = rawMatchId.replace(/[.#$[\]/]/g, '_').slice(0, 128) || mKey;
-  const nowMs = Date.now();
-
-  const roomCandidates = new Set<string>();
-  const pushRoom = (val?: string) => {
-    const clean = String(val || '')
-      .trim()
-      .toUpperCase()
-      .replace(/[.#$[\]/\s]/g, '_')
-      .slice(0, 64);
-    if (clean) roomCandidates.add(clean);
-  };
-  pushRoom(params.roomId);
-  pushRoom(params.userKey);
-
-  const userPatch: Record<string, unknown> = {
-    [`matches/${mKey}`]: null,
-    [`matchSummaries/${mKey}`]: null,
-    updatedAtServer: { '.sv': 'timestamp' },
-  };
-  if (params.nextActiveMatchId !== undefined) {
-    userPatch['workspace/activeMatchId'] = params.nextActiveMatchId || '';
-  }
-  if (params.revision !== undefined) {
-    userPatch['workspace/revision'] = Math.max(1, Math.floor(Number(params.revision) || 1));
-  }
-  userPatch['workspace/updatedAt'] = nowMs;
-  if (params.deviceId) {
-    userPatch['workspace/lastModifiedByDevice'] = params.deviceId;
-  }
-
-  let userOk = false;
-  let lastError = '';
-
-  const userRestRes = await writeRtdbJsonViaRest(
-    `users/${safeKey}`,
-    'PATCH',
-    userPatch,
-    RTDB_REST_TIMEOUT_MS
-  );
-  if (userRestRes.ok) {
-    userOk = true;
-  } else {
-    lastError = userRestRes.error || 'RTDB REST match delete failed.';
-    try {
-      const sdkUpdates: Record<string, unknown> = {};
-      for (const [relPath, val] of Object.entries(userPatch)) {
-        sdkUpdates[`users/${safeKey}/${relPath}`] =
-          relPath === 'updatedAtServer' ? serverTimestamp() : val;
-      }
-      await withRtdbTimeout(
-        update(ref(rtdb), sdkUpdates),
-        `delMatch:users/${safeKey}/${mKey}`,
-        RTDB_WRITE_TIMEOUT_MS
-      );
-      userOk = true;
-    } catch (sdkErr) {
-      lastError = classifyRtdbDbError(sdkErr).message || lastError;
-    }
-  }
-
-  // Also clear liveMatches/{ROOM}/{matchId} and stale liveRooms/{ROOM}/active pointers in parallel
-  const liveTasks = Array.from(roomCandidates).map(async (cleanRoom) => {
-    const liveMatchPath = `liveMatches/${cleanRoom}/${liveMatchKey}`;
-    try {
-      await fetch(`${RTDB_DATABASE_URL}/${liveMatchPath}.json`, {
-        method: 'DELETE',
-        keepalive: true,
-        headers: { Accept: 'application/json' },
-      });
-    } catch {
-      try {
-        await withRtdbTimeout(
-          remove(ref(rtdb, liveMatchPath)),
-          `del:${liveMatchPath}`,
-          RTDB_WRITE_TIMEOUT_MS
-        );
-      } catch {
-        // non-fatal
-      }
-    }
-
-    const activePath = `liveRooms/${cleanRoom}/active`;
-    try {
-      const activeRes = await fetchRtdbJsonViaRest(activePath, RTDB_READ_TIMEOUT_MS);
-      if (activeRes.ok && activeRes.exists && activeRes.data && typeof activeRes.data === 'object') {
-        const rec = activeRes.data as Record<string, unknown>;
-        const activeMid = String(rec.matchId || rec.activeMatchId || '').trim();
-        const activeSanitized = activeMid.replace(/[.#$[\]/]/g, '_').slice(0, 128);
-        if (
-          activeMid === rawMatchId ||
-          activeMid === mKey ||
-          activeSanitized === liveMatchKey
-        ) {
-          await fetch(`${RTDB_DATABASE_URL}/${activePath}.json`, {
-            method: 'DELETE',
-            keepalive: true,
-            headers: { Accept: 'application/json' },
-          });
-        }
-      }
-    } catch {
-      // non-fatal
-    }
-  });
-
-  await Promise.allSettled(liveTasks);
-  return userOk ? { ok: true } : { ok: false, error: lastError };
-}
-
 async function readSingleRtdbUserNode(safeKey: string): Promise<{
   ok: boolean;
   exists: boolean;
@@ -1039,45 +585,26 @@ export async function loadWorkspaceFromRtdb(
     new Set([primaryKey, roomLowerKey, roomUpperKey, authUidKey].filter((k) => Boolean(k)))
   );
 
-  const results = await Promise.all(
-    candidateKeys.map(async (key) => ({
-      key,
-      res: await readSingleRtdbUserNode(key),
-    }))
-  );
-
   let anyOk = false;
   let lastError: string | undefined;
   let lastOffline = false;
   let lastPermissionDenied = false;
 
-  const assembledCandidates: Array<{
-    state: CricketSuiteState;
-    revision: number;
-    updatedAt: number;
-    deviceId: string;
-    richness: number;
-  }> = [];
-
-  for (const { res } of results) {
+  for (const key of candidateKeys) {
+    const res = await readSingleRtdbUserNode(key);
     if (res.ok) {
       anyOk = true;
       if (res.exists && res.raw) {
         const assembled = assembleStateFromRtdbNode(res.raw, roomId, userLabel);
         if (assembled) {
-          const totalPlayers = assembled.state.teams.reduce(
-            (sum, t) => sum + (Array.isArray(t.players) ? t.players.length : 0),
-            0
-          );
-          const richness =
-            assembled.state.tournaments.length * 1000 +
-            assembled.state.matches.length * 100 +
-            assembled.state.teams.length * 10 +
-            totalPlayers;
-          assembledCandidates.push({
-            ...assembled,
-            richness,
-          });
+          return {
+            ok: true,
+            exists: true,
+            state: assembled.state,
+            revision: assembled.revision,
+            updatedAt: assembled.updatedAt,
+            deviceId: assembled.deviceId,
+          };
         }
       }
     } else {
@@ -1085,32 +612,6 @@ export async function loadWorkspaceFromRtdb(
       lastOffline = Boolean(res.offline);
       lastPermissionDenied = Boolean(res.permissionDenied);
     }
-  }
-
-  if (assembledCandidates.length > 0) {
-    const nowRef = Date.now();
-    assembledCandidates.sort((a, b) => {
-      // Revision-first ordering so a device with a fast/skewed clock (+2h ahead of UTC)
-      // can NEVER override a strictly higher revision saved by another device.
-      if (b.revision !== a.revision) {
-        return b.revision - a.revision;
-      }
-      const aTs = clampSkewedTimestamp(a.updatedAt, nowRef);
-      const bTs = clampSkewedTimestamp(b.updatedAt, nowRef);
-      if (bTs !== aTs) {
-        return bTs - aTs;
-      }
-      return b.richness - a.richness;
-    });
-    const best = assembledCandidates[0];
-    return {
-      ok: true,
-      exists: true,
-      state: best.state,
-      revision: best.revision,
-      updatedAt: best.updatedAt,
-      deviceId: best.deviceId,
-    };
   }
 
   if (anyOk) {
@@ -1135,10 +636,25 @@ export async function loadWorkspaceFromRtdb(
   };
 }
 
-function buildWorkspaceRtdbMaps(state: CricketSuiteState, deviceId: string) {
-  const compact = stripHeavyMediaForWorkspace(state);
-  const realNow = Date.now();
-  const nowMs = Math.max(realNow, clampSkewedTimestamp(compact.updatedAt, realNow));
+export async function saveWorkspaceToRtdb(params: {
+  userKey: string;
+  state: CricketSuiteState;
+  deviceId: string;
+  allowDeletes?: boolean;
+}): Promise<RtdbWorkspaceSaveResult> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      ok: false,
+      offline: true,
+      revision: Number(params.state.revision) || 0,
+      updatedAt: Date.now(),
+      error: 'Browser is offline.',
+    };
+  }
+
+  const safeKey = sanitizeRtdbKey(params.userKey);
+  const compact = stripHeavyMediaForWorkspace(params.state);
+  const nowMs = Math.max(Date.now(), Number(compact.updatedAt) || 0);
   const revision = Math.max(1, Number(compact.revision) || 1);
 
   const tournamentsMap: Record<string, unknown> = {};
@@ -1184,65 +700,21 @@ function buildWorkspaceRtdbMaps(state: CricketSuiteState, deviceId: string) {
     fieldPositions: compact.fieldPositions || {},
     revision,
     updatedAt: nowMs,
-    lastModifiedByDevice: deviceId,
+    lastModifiedByDevice: params.deviceId,
   });
 
-  return {
-    nowMs,
-    revision,
-    workspaceMeta,
-    tournamentsMap,
-    teamsMap,
-    playersMap,
-    matchesMap,
-    matchSummariesMap,
-  };
-}
-
-export async function saveWorkspaceToRtdb(params: {
-  userKey: string;
-  state: CricketSuiteState;
-  deviceId: string;
-  allowDeletes?: boolean;
-}): Promise<RtdbWorkspaceSaveResult> {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    return {
-      ok: false,
-      offline: true,
-      revision: Number(params.state.revision) || 0,
-      updatedAt: Date.now(),
-      error: 'Browser is offline.',
-    };
-  }
-
-  const safeKey = sanitizeRtdbKey(params.userKey);
-  const {
-    nowMs,
-    revision,
-    workspaceMeta,
-    tournamentsMap,
-    teamsMap,
-    playersMap,
-    matchesMap,
-    matchSummariesMap,
-  } = buildWorkspaceRtdbMaps(params.state, params.deviceId);
-  const basePath = `users/${safeKey}`;
-
   try {
+    const basePath = `users/${safeKey}`;
     if (params.allowDeletes) {
-      await withRtdbTimeout(
-        set(ref(rtdb, basePath), {
-          workspace: workspaceMeta,
-          tournaments: tournamentsMap,
-          teams: teamsMap,
-          players: playersMap,
-          matches: matchesMap,
-          matchSummaries: matchSummariesMap,
-          updatedAtServer: serverTimestamp(),
-        }),
-        `set:${basePath}`,
-        RTDB_WRITE_TIMEOUT_MS
-      );
+      await set(ref(rtdb, basePath), {
+        workspace: workspaceMeta,
+        tournaments: tournamentsMap,
+        teams: teamsMap,
+        players: playersMap,
+        matches: matchesMap,
+        matchSummaries: matchSummariesMap,
+        updatedAtServer: serverTimestamp(),
+      });
     } else {
       const updates: Record<string, unknown> = {
         [`${basePath}/workspace`]: workspaceMeta,
@@ -1263,11 +735,7 @@ export async function saveWorkspaceToRtdb(params: {
       for (const [k, v] of Object.entries(matchSummariesMap)) {
         updates[`${basePath}/matchSummaries/${k}`] = v;
       }
-      await withRtdbTimeout(
-        update(ref(rtdb), updates),
-        `update:${basePath}`,
-        RTDB_WRITE_TIMEOUT_MS
-      );
+      await update(ref(rtdb), updates);
     }
 
     return {
@@ -1275,59 +743,15 @@ export async function saveWorkspaceToRtdb(params: {
       revision,
       updatedAt: nowMs,
     };
-  } catch (sdkErr) {
-    // Fallback to HTTPS REST API whenever the WebSocket SDK stalls, times out, or fails
-    // (critical when RTDB is on a different project than Firebase Auth or on strict networks).
-    const restBody: Record<string, unknown> = {
-      workspace: workspaceMeta,
-      updatedAtServer: { '.sv': 'timestamp' },
-    };
-    if (params.allowDeletes) {
-      restBody.tournaments = tournamentsMap;
-      restBody.teams = teamsMap;
-      restBody.players = playersMap;
-      restBody.matches = matchesMap;
-      restBody.matchSummaries = matchSummariesMap;
-    } else {
-      for (const [k, v] of Object.entries(tournamentsMap)) {
-        restBody[`tournaments/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(teamsMap)) {
-        restBody[`teams/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(playersMap)) {
-        restBody[`players/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(matchesMap)) {
-        restBody[`matches/${k}`] = v;
-      }
-      for (const [k, v] of Object.entries(matchSummariesMap)) {
-        restBody[`matchSummaries/${k}`] = v;
-      }
-    }
-
-    const restRes = await writeRtdbJsonViaRest(
-      basePath,
-      params.allowDeletes ? 'PUT' : 'PATCH',
-      restBody,
-      RTDB_REST_TIMEOUT_MS
-    );
-    if (restRes.ok) {
-      return {
-        ok: true,
-        revision,
-        updatedAt: nowMs,
-      };
-    }
-
-    const classified = classifyRtdbDbError(sdkErr);
+  } catch (err) {
+    const classified = classifyRtdbDbError(err);
     return {
       ok: false,
       offline: classified.kind === 'offline',
-      permissionDenied: Boolean(restRes.permissionDenied || classified.kind === 'permission-error'),
+      permissionDenied: classified.kind === 'permission-error',
       revision,
       updatedAt: nowMs,
-      error: restRes.error || classified.message,
+      error: classified.message,
     };
   }
 }
@@ -1362,9 +786,8 @@ export function subscribeWorkspaceFromRtdb(params: {
         firstEmit = false;
         return;
       }
-      // Skip echoing our own writes back (including initial emit if same tab wrote it)
-      if (assembled.deviceId && assembled.deviceId === params.deviceId) {
-        firstEmit = false;
+      // Skip echoing our own writes back after initial hydration
+      if (!firstEmit && assembled.deviceId && assembled.deviceId === params.deviceId) {
         return;
       }
       firstEmit = false;
@@ -1481,6 +904,10 @@ export async function redeemTournamentCodeInRtdb(params: {
     }
     if (current.status === 'REVOKED') {
       errorMsg = 'This Tournament Unlock Code has been revoked by Admin.';
+      return undefined;
+    }
+    if (current.assigned_customer_id && current.assigned_customer_id.toUpperCase() !== cleanCustomer) {
+      errorMsg = `This code is locked to customer ${current.assigned_customer_id}.`;
       return undefined;
     }
     const nowMs = Date.now();

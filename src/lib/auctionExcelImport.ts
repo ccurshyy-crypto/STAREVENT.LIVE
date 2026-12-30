@@ -472,6 +472,9 @@ export async function matchBulkPhotosToPlayers(
 export function downloadAuctionExcelTemplate(): void {
   const rows = [
     ['Player Name', 'Role', 'Age', 'Village', 'Base Points', 'Category', 'Photo URL / Pic'],
+    ['CRUSHYY', 'ALL-ROUNDER', 24, 'KARJAT', 100, 'ICON PLAYER', ''],
+    ['PLAYER 2', 'BATSMAN', 25, 'PANVEL', 100, 'CATEGORY A', ''],
+    ['PLAYER 3', 'BOWLER', 23, 'PUNE', 100, 'CATEGORY A', ''],
   ];
 
   const wb = XLSX.utils.book_new();

@@ -25,16 +25,11 @@ import {
 } from '../lib/firestoreLiveSync';
 import {
   applyRtdbPayloadToSuiteState,
-  enforceOneWayMatchStatus,
   fetchRtdbLiveOnce,
-  forceReconnectRtdb,
   getRtdbConnectionSnapshot,
-  isMatchMarkedCompleted,
   pushRtdbMatchState,
-  resumeRtdbConnection,
   subscribeRtdbConnectionStatus,
   subscribeRtdbMatchAndRoom,
-  updateMatchStatusAtomicallyInRtdb,
   type LiveSyncConnectionStatus,
   type RtdbLiveMatchPayload,
 } from '../lib/rtdbLiveSync';
@@ -65,12 +60,8 @@ import {
   subscribeServerWorkspaceStream,
 } from '../lib/realtimeWorkspaceSync';
 import {
-  beaconSaveTargetedChangesToRtdb,
-  beaconSaveWorkspaceToRtdb,
-  deleteMatchFromRtdb,
   loadWorkspaceFromRtdb,
   normalizeCloudUserKey,
-  saveTargetedChangesToRtdb,
   saveWorkspaceToRtdb,
   subscribeWorkspaceFromRtdb,
 } from '../lib/rtdbDatabase';
@@ -90,8 +81,6 @@ const WORKSPACE_BACKUP_PREFIX = 'starevent_workspace_backup_v1:';
 const TOURNAMENT_BACKUP_PREFIX = 'starevent_tournaments_backup_v1:';
 const LIVE_SCORE_BACKUP_PREFIX = 'starevent_live_score_v1:';
 const LIVE_SEQ_PREFIX = 'starevent_live_seq_v1:';
-const PENDING_SYNC_PREFIX = 'starevent_pending_sync_v1:';
-const ACTIVE_MATCH_BACKUP_PREFIX = 'starevent_active_match_v1:';
 const DELETED_TOURNAMENTS_PREFIX = 'starevent_deleted_tournaments_v1:';
 const DELETED_MATCHES_PREFIX = 'starevent_deleted_matches_v1:';
 const DELETED_TEAMS_PREFIX = 'starevent_deleted_teams_v1:';
@@ -153,141 +142,6 @@ function getBackupStorageKeys(cloudUserKey: string, uid: string): string[] {
   if (normCloud) keys.add(normCloud);
   if (normUid) keys.add(normUid);
   return Array.from(keys);
-}
-
-function markPendingSync(cloudUserKey: string, uid: string, revision: number, updatedAt: number): void {
-  if (typeof window === 'undefined') return;
-  const payload = JSON.stringify({
-    revision: Math.max(1, revision || 1),
-    updatedAt: Math.max(Date.now(), updatedAt || 0),
-  });
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      window.localStorage.setItem(`${PENDING_SYNC_PREFIX}${key}`, payload);
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
-function clearPendingSync(cloudUserKey: string, uid: string): void {
-  if (typeof window === 'undefined') return;
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      window.localStorage.removeItem(`${PENDING_SYNC_PREFIX}${key}`);
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
-function hasPendingSyncMarker(cloudUserKey: string, uid: string): boolean {
-  if (typeof window === 'undefined') return false;
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      if (window.localStorage.getItem(`${PENDING_SYNC_PREFIX}${key}`)) {
-        return true;
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-  return false;
-}
-
-function saveLocalActiveMatchId(cloudUserKey: string, uid: string, matchId: string): void {
-  if (typeof window === 'undefined' || !matchId) return;
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      window.localStorage.setItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`, matchId);
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
-function loadLocalActiveMatchId(cloudUserKey: string, uid: string): string {
-  if (typeof window === 'undefined') return '';
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      const val = window.localStorage.getItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`);
-      if (val && val.trim()) return val.trim();
-    } catch {
-      // ignore storage errors
-    }
-  }
-  return '';
-}
-
-function clearLocalActiveMatchId(cloudUserKey: string, uid: string): void {
-  if (typeof window === 'undefined') return;
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
-    try {
-      window.localStorage.removeItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`);
-    } catch {
-      // ignore storage errors
-    }
-  }
-}
-
-function clearLocalLiveMatchScoreBackup(
-  cloudUserKey: string,
-  uid: string,
-  matchIds?: ReadonlySet<string>
-): void {
-  if (typeof window === 'undefined') return;
-  const keys = getBackupStorageKeys(cloudUserKey, uid);
-  for (const [mapKey, entry] of Array.from(pendingLiveBackupWrites.entries())) {
-    if (!matchIds || matchIds.has(entry.payload.matchId)) {
-      pendingLiveBackupWrites.delete(mapKey);
-    }
-  }
-  for (const key of keys) {
-    const storageKey = `${LIVE_SCORE_BACKUP_PREFIX}${key}`;
-    try {
-      if (!matchIds) {
-        window.localStorage.removeItem(storageKey);
-        continue;
-      }
-      const raw = window.localStorage.getItem(storageKey);
-      if (!raw) continue;
-      const parsed = JSON.parse(raw) as { matchId?: string } | null;
-      if (!parsed?.matchId || matchIds.has(String(parsed.matchId))) {
-        window.localStorage.removeItem(storageKey);
-      }
-    } catch {
-      try {
-        window.localStorage.removeItem(storageKey);
-      } catch {
-        // ignore storage errors
-      }
-    }
-  }
-}
-
-function convertMaybeMapToList<T extends { id?: string }>(raw: unknown): T[] {
-  if (!raw) return [];
-  if (Array.isArray(raw)) {
-    return raw.filter((item): item is T => Boolean(item && typeof item === 'object'));
-  }
-  if (typeof raw === 'object') {
-    return Object.entries(raw as Record<string, unknown>)
-      .map(([k, v]) => {
-        if (!v || typeof v !== 'object') return null;
-        const obj = v as T;
-        return obj.id ? obj : ({ ...obj, id: k } as T);
-      })
-      .filter((item): item is T => Boolean(item));
-  }
-  return [];
-}
-
-const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
-function getSafeUpdatedAt(state: CricketSuiteState | null | undefined): number {
-  const ts = getUpdatedAt(state);
-  if (ts <= 0) return 0;
-  const now = Date.now();
-  return ts > now + MAX_FUTURE_SKEW_MS ? now : ts;
 }
 
 function loadDeletedTournamentIds(cloudUserKey: string, uid: string): Set<string> {
@@ -585,10 +439,7 @@ function saveLocalLiveMatchScoreBackup(
   if (keys.length === 0) return;
   const activeMatch =
     state.matches.find((m) => m.id === state.activeMatchId) ?? state.matches[0];
-  if (!activeMatch?.id) {
-    clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
-    return;
-  }
+  if (!activeMatch?.id) return;
 
   const playingTeamIds = new Set(
     [
@@ -932,31 +783,16 @@ function loadLocalWorkspaceBackup(
             if (!prevT) {
               teamMap.set(liveT.id, liveT);
             } else {
-              const prevPlayers = Array.isArray(prevT.players) ? prevT.players : [];
-              const livePlayers = Array.isArray(liveT.players) ? liveT.players : [];
-              // Never replace saved players with an empty array from a stale/partial live backup!
-              let mergedPlayers = prevPlayers;
-              if (livePlayers.length > 0) {
-                const playerMap = new Map<string, typeof prevPlayers[number]>();
-                for (const p of prevPlayers) {
-                  if (p?.id) playerMap.set(p.id, p);
-                }
-                for (const lp of livePlayers) {
-                  if (!lp?.id) continue;
-                  const existingP = playerMap.get(lp.id);
-                  playerMap.set(lp.id, {
-                    ...(existingP || {}),
-                    ...lp,
-                    photoUrl: lp.photoUrl || existingP?.photoUrl || '',
-                  });
-                }
-                mergedPlayers = Array.from(playerMap.values());
-              }
+              const prevPhotos = new Map((prevT.players || []).map((p) => [p.id, p.photoUrl]));
               teamMap.set(liveT.id, {
-                ...prevT,
                 ...liveT,
                 logoUrl: liveT.logoUrl || prevT.logoUrl,
-                players: mergedPlayers,
+                players: Array.isArray(liveT.players)
+                  ? liveT.players.map((p) => ({
+                      ...p,
+                      photoUrl: p.photoUrl || prevPhotos.get(p.id) || '',
+                    }))
+                  : prevT.players,
               });
             }
           }
@@ -1008,11 +844,13 @@ function hasMeaningfulUserData(state: CricketSuiteState | null | undefined): boo
     state.groups.length > 0 ||
     state.pointTableOverrides.length > 0 ||
     Boolean(state.user?.channelLogoUrl?.trim()) ||
+    state.user?.userTheme === 'worldcup' ||
     state.user?.userTheme === 'lightning-pro' ||
+    state.user?.userTheme === 'star-navy-orange' ||
     state.user?.userTheme === 'carbon-red-pro' ||
+    state.user?.userTheme === 'royal-hex-pro' ||
     state.user?.userTheme === 'ispl-pro' ||
     state.user?.userTheme === 'star-pulse-pro' ||
-    state.user?.userTheme === 'wc-16x9-pro' ||
     Boolean(state.user?.worldcupUnlockExpiresAt) ||
     Boolean(state.user?.customThemeColors?.enabled)
   );
@@ -1081,24 +919,23 @@ function reconcileActiveTournamentList(
 
   const now = new Date();
   const nonExpired = tournaments.filter((t) => !isTournamentExpired(t, now));
-  const liveNow = nonExpired.filter((t) => !isTournamentUpcoming(t, now));
   let activeTour: CricketSuiteState['tournaments'][number] | undefined;
 
   if (requestedActiveId) {
     const exactRequested = tournaments.find((t) => t.id === requestedActiveId);
-    if (exactRequested && !isTournamentExpired(exactRequested, now) && !isTournamentUpcoming(exactRequested, now)) {
+    if (exactRequested && !isTournamentExpired(exactRequested, now)) {
       activeTour = exactRequested;
     }
   }
 
   if (!activeTour) {
-    const flaggedLive = liveNow.filter((t) => Boolean(t.isActive));
-    if (flaggedLive.length > 0) {
-      activeTour = [...flaggedLive].sort(
+    const flagged = nonExpired.filter((t) => Boolean(t.isActive));
+    if (flagged.length > 0) {
+      activeTour = [...flagged].sort(
         (a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a)
       )[0];
-    } else if (liveNow.length > 0) {
-      activeTour = [...liveNow].sort(
+    } else if (nonExpired.length > 0) {
+      activeTour = [...nonExpired].sort(
         (a, b) => getTournamentCreatedMs(b) - getTournamentCreatedMs(a)
       )[0];
     }
@@ -1112,9 +949,10 @@ function reconcileActiveTournamentList(
     if (resolvedActiveId && t.id === resolvedActiveId) {
       return {
         ...t,
-        isActive: t.status !== 'completed',
-        status:
-          t.status === 'completed'
+        isActive: !isPending && t.status !== 'completed',
+        status: isPending
+          ? ('upcoming' as const)
+          : t.status === 'completed'
             ? ('completed' as const)
             : ('active' as const),
       };
@@ -1132,17 +970,10 @@ function reconcileActiveTournamentList(
     };
   });
 
-  // Sort: Active first, then Upcoming (soonest start date first), then Expired (newest first)
+  // Keep the active tournament first, followed by remaining tournaments newest-first
   reconciled.sort((a, b) => {
     if (a.id === resolvedActiveId) return -1;
     if (b.id === resolvedActiveId) return 1;
-    const aExp = isTournamentExpired(a, now);
-    const bExp = isTournamentExpired(b, now);
-    const aUp = !aExp && isTournamentUpcoming(a, now);
-    const bUp = !bExp && isTournamentUpcoming(b, now);
-    const rank = (exp: boolean, up: boolean) => (up ? 1 : !exp ? 0 : 2);
-    const diff = rank(aExp, aUp) - rank(bExp, bUp);
-    if (diff !== 0) return diff;
     return getTournamentCreatedMs(b) - getTournamentCreatedMs(a);
   });
 
@@ -1163,12 +994,8 @@ function compareCloudStatesDesc(a: CricketSuiteState, b: CricketSuiteState): num
   const bHasData = hasMeaningfulUserData(b);
   if (aHasData !== bHasData) return bHasData ? 1 : -1;
 
-  // Revision-first ordering (immune to devices whose system clock is hours ahead of UTC)
-  const revDiff = getRevision(b) - getRevision(a);
-  if (revDiff !== 0) return revDiff;
-
-  const aTs = getSafeUpdatedAt(a);
-  const bTs = getSafeUpdatedAt(b);
+  const aTs = getUpdatedAt(a);
+  const bTs = getUpdatedAt(b);
   if (Math.abs(bTs - aTs) > 5_000) {
     return bTs - aTs;
   }
@@ -1178,6 +1005,9 @@ function compareCloudStatesDesc(a: CricketSuiteState, b: CricketSuiteState): num
   if (aTourMs !== bTourMs) {
     return bTourMs - aTourMs;
   }
+
+  const revDiff = getRevision(b) - getRevision(a);
+  if (revDiff !== 0) return revDiff;
 
   return bTs - aTs;
 }
@@ -1297,36 +1127,18 @@ function normalizeLoadedState(
   userLabel?: string,
   serverUpdatedAtIso?: string | null
 ): CricketSuiteState | null {
-  if (!uid || !rawInput || typeof rawInput !== 'object') {
-    return null;
-  }
-  const hasMatchesField =
-    Array.isArray(rawInput.matches) ||
-    (rawInput.matches && typeof rawInput.matches === 'object');
-  const hasTeamsField =
-    Array.isArray(rawInput.teams) ||
-    (rawInput.teams && typeof rawInput.teams === 'object');
-  if (!hasMatchesField && !hasTeamsField) {
+  if (
+    !uid ||
+    !rawInput ||
+    typeof rawInput !== 'object' ||
+    !Array.isArray(rawInput.matches) ||
+    !Array.isArray(rawInput.teams)
+  ) {
     return null;
   }
 
   // Recursively unwrap any Firestore Timestamps (`{ seconds, nanoseconds }`) or Date instances
-  const rawUnwrapped = unwrapFirestoreValues(rawInput);
-  const raw = {
-    ...rawUnwrapped,
-    tournaments: convertMaybeMapToList<CricketSuiteState['tournaments'][number]>(
-      rawUnwrapped.tournaments
-    ),
-    teams: convertMaybeMapToList<CricketSuiteState['teams'][number]>(rawUnwrapped.teams).map(
-      (tm) => ({
-        ...tm,
-        players: convertMaybeMapToList<CricketSuiteState['teams'][number]['players'][number]>(
-          tm?.players
-        ),
-      })
-    ),
-    matches: convertMaybeMapToList<CricketSuiteState['matches'][number]>(rawUnwrapped.matches),
-  };
+  const raw = unwrapFirestoreValues(rawInput);
 
   const base = createInitialCricketSuiteState(uid, userLabel);
   const parsedServerTs = serverUpdatedAtIso ? Date.parse(serverUpdatedAtIso) : NaN;
@@ -1482,13 +1294,16 @@ function normalizeLoadedState(
     : [];
 
   const normalizedTheme: OverlayThemeId =
+    raw.user?.userTheme === 'worldcup' ||
     raw.user?.userTheme === 'lightning-pro' ||
+    raw.user?.userTheme === 'star-navy-orange' ||
     raw.user?.userTheme === 'carbon-red-pro' ||
+    raw.user?.userTheme === 'royal-hex-pro' ||
     raw.user?.userTheme === 'ispl-pro' ||
     raw.user?.userTheme === 'star-pulse-pro' ||
-    raw.user?.userTheme === 'wc-16x9-pro'
+    raw.user?.userTheme === 'tata-ipl-2022'
       ? (raw.user.userTheme as OverlayThemeId)
-      : 'lightning-pro';
+      : 'tata-ipl-2022';
   const normalizedThemeUpdatedAt = Math.max(
     0,
     toSafeTimestampMs(raw.user?.userThemeUpdatedAt, 0) ||
@@ -1770,32 +1585,13 @@ function restoreMissingMedia(
 function getMatchProgressRank(m: CricketSuiteState['matches'][number]): number {
   const inn0 = m?.innings?.[0];
   const inn1 = m?.innings?.[1];
-  const ballsCount =
+  const balls =
     (Array.isArray(inn0?.balls) ? inn0.balls.length : 0) +
     (Array.isArray(inn1?.balls) ? inn1.balls.length : 0);
-  const legalBallsCount = (Number(inn0?.legalBalls) || 0) + (Number(inn1?.legalBalls) || 0);
-  const runsTotal = (Number(inn0?.runs) || 0) + (Number(inn1?.runs) || 0);
-  const wicketsTotal = (Number(inn0?.wickets) || 0) + (Number(inn1?.wickets) || 0);
-  const lineupBonus =
-    (inn0?.strikerId ? 2 : 0) +
-    (inn0?.nonStrikerId ? 2 : 0) +
-    (inn0?.bowlerId ? 2 : 0) +
-    (inn1?.strikerId ? 2 : 0) +
-    (inn1?.nonStrikerId ? 2 : 0) +
-    (inn1?.bowlerId ? 2 : 0) +
-    (m?.tossWinnerId ? 1 : 0);
   const completedBonus =
-    m?.status === 'completed' ? (m.matchCompletedConfirmed ? 100000 : 50000) : 0;
-  const inn1DoneBonus = inn0?.completed ? 10000 : 0;
-  return (
-    completedBonus +
-    inn1DoneBonus +
-    ballsCount * 100 +
-    legalBallsCount * 50 +
-    runsTotal +
-    wicketsTotal * 10 +
-    lineupBonus
-  );
+    m?.status === 'completed' ? (m.matchCompletedConfirmed ? 10000 : 5000) : 0;
+  const inn1DoneBonus = inn0?.completed ? 1000 : 0;
+  return completedBonus + inn1DoneBonus + balls;
 }
 
 function mergeMatchesNonDestructively(
@@ -1809,20 +1605,18 @@ function mergeMatchesNonDestructively(
   const map = new Map<string, CricketSuiteState['matches'][number]>();
   for (const m of primaryMatches) {
     if (!m?.id || deletedMatchIds?.has(m.id)) continue;
-    map.set(m.id, enforceOneWayMatchStatus(m));
+    map.set(m.id, m);
   }
   let addedFromSecondary = false;
   for (const m of secondaryMatches) {
     if (!m?.id || deletedMatchIds?.has(m.id)) continue;
     const existing = map.get(m.id);
     if (!existing) {
-      map.set(m.id, enforceOneWayMatchStatus(m));
+      map.set(m.id, m);
       addedFromSecondary = true;
     } else if (getMatchProgressRank(m) > getMatchProgressRank(existing)) {
-      map.set(m.id, enforceOneWayMatchStatus(m, existing));
+      map.set(m.id, m);
       addedFromSecondary = true;
-    } else if (isMatchMarkedCompleted(existing) && !isMatchMarkedCompleted(m)) {
-      map.set(m.id, enforceOneWayMatchStatus(existing, m));
     }
   }
   const merged = Array.from(map.values()).sort(
@@ -1981,11 +1775,14 @@ function loadLockedTheme(uid: string): { theme: OverlayThemeId; updatedAt: numbe
     const parsed = JSON.parse(raw) as { theme?: string; updatedAt?: number } | null;
     if (
       parsed &&
-      (parsed.theme === 'lightning-pro' ||
+      (parsed.theme === 'tata-ipl-2022' ||
+        parsed.theme === 'worldcup' ||
+        parsed.theme === 'lightning-pro' ||
+        parsed.theme === 'star-navy-orange' ||
         parsed.theme === 'carbon-red-pro' ||
+        parsed.theme === 'royal-hex-pro' ||
         parsed.theme === 'ispl-pro' ||
-        parsed.theme === 'star-pulse-pro' ||
-        parsed.theme === 'wc-16x9-pro') &&
+        parsed.theme === 'star-pulse-pro') &&
       typeof parsed.updatedAt === 'number' &&
       parsed.updatedAt > 0
     ) {
@@ -2149,19 +1946,11 @@ function buildActiveLineupSignature(state: CricketSuiteState): string {
     m.id,
     m.team1Id,
     m.team2Id,
-    m.status || '',
-    m.resultText || '',
-    String(m.oversPerInnings ?? ''),
-    m.tossWinnerId || '',
-    m.tossDecision || '',
-    (m.playingXI1 || []).join(','),
-    (m.playingXI2 || []).join(','),
     m.currentInningsIndex,
     ...m.innings.map((inn) =>
       [
         inn.battingTeamId,
         inn.bowlingTeamId,
-        String(inn.target ?? ''),
         inn.strikerId || '',
         inn.nonStrikerId || '',
         inn.bowlerId || '',
@@ -2282,9 +2071,6 @@ export function useCricketSuiteStore(
   const inFlightPushPromiseRef = useRef<Promise<CloudSaveResult> | null>(null);
   const needsRepushRef = useRef(false);
   const wasOfflineRef = useRef(false);
-  const dirtyTeamIdsRef = useRef<Set<string>>(new Set());
-  const dirtyMatchIdsRef = useRef<Set<string>>(new Set());
-  const targetedRtdbTimerRef = useRef<number | null>(null);
 
   // Adaptive retry backoff counters for slow 2G/3G networks (reset immediately on success/online)
   const sseRetryDelayRef = useRef(450);
@@ -2385,8 +2171,8 @@ export function useCricketSuiteStore(
 
       const incomingRev = getRevision(incoming);
       const currentRev = getRevision(current);
-      const incomingTs = getSafeUpdatedAt(incoming);
-      const currentTs = getSafeUpdatedAt(current);
+      const incomingTs = getUpdatedAt(incoming);
+      const currentTs = getUpdatedAt(current);
       const fromOtherDevice =
         Boolean(incoming.lastModifiedByDevice) &&
         incoming.lastModifiedByDevice !== CLIENT_DEVICE_ID;
@@ -2405,15 +2191,23 @@ export function useCricketSuiteStore(
         return false;
       }
 
-      // Revision-first ordering so a device with a skewed/fast clock can NEVER
-      // overwrite a strictly higher revision from this or another device!
-      if (incomingRev > currentRev) return true;
-      if (incomingRev < currentRev && currentRev > 0) return false;
-
-      // Same revision: reject strictly stale snapshots, accept strictly newer safe timestamps
-      if (incomingTs > 0 && currentTs > 0 && incomingTs < currentTs - 5_000) {
+      // Reject strictly stale remote snapshots (older timestamp AND not higher revision)
+      if (incomingTs > 0 && currentTs > 0 && incomingTs < currentTs - 5_000 && incomingRev <= currentRev) {
         return false;
       }
+
+      // Prefer strictly newer timestamp when separated by >5s (handles cross-backend revision drift)
+      if (fromOtherDevice && fromCloudAuthoritative && incomingTs > currentTs + 5_000) {
+        return true;
+      }
+
+      // Prefer monotonic revision (immune to small Mobile vs Desktop clock skew)
+      if (incomingRev > currentRev) return true;
+
+      if (incomingRev < currentRev && currentRev > 0) return false;
+
+      // Same revision: accept if strictly newer timestamp or entity difference from another device
+      // (only when incoming timestamp is not stale!)
       if (incomingTs > currentTs) return true;
       if (
         fromOtherDevice &&
@@ -2602,41 +2396,13 @@ export function useCricketSuiteStore(
 
           // PRIMARY PERSISTENCE: Save full workspace (tournaments, teams, players, matches, matchSummaries)
           // directly to Firebase Realtime Database (`users/{cloudUserKey}`) + Worker/Server SSE bridge.
-          const rtdbSaveWithGuard = new Promise<Awaited<ReturnType<typeof saveWorkspaceToRtdb>>>(
-            (resolve) => {
-              const timer = globalThis.setTimeout(() => {
-                resolve({
-                  ok: false,
-                  revision: getRevision(candidateState),
-                  updatedAt: Date.now(),
-                  error: 'Firebase RTDB save timed out — retrying automatically.',
-                });
-              }, 12_000);
-              saveWorkspaceToRtdb({
-                userKey: cloudUserKey,
-                state: candidateState,
-                deviceId: CLIENT_DEVICE_ID,
-                allowDeletes: allowDestructiveOrDelete,
-              }).then(
-                (res) => {
-                  globalThis.clearTimeout(timer);
-                  resolve(res);
-                },
-                (err) => {
-                  globalThis.clearTimeout(timer);
-                  resolve({
-                    ok: false,
-                    revision: getRevision(candidateState),
-                    updatedAt: Date.now(),
-                    error: err instanceof Error ? err.message : 'Firebase RTDB save error.',
-                  });
-                }
-              );
-            }
-          );
-
           const [rtdbWsRes, serverRes, fsRes] = await Promise.all([
-            rtdbSaveWithGuard,
+            saveWorkspaceToRtdb({
+              userKey: cloudUserKey,
+              state: candidateState,
+              deviceId: CLIENT_DEVICE_ID,
+              allowDeletes: allowDestructiveOrDelete,
+            }),
             pushServerWorkspace({
               roomId: cloudUserKey,
               state: candidateState,
@@ -2683,7 +2449,6 @@ export function useCricketSuiteStore(
               setState(adopted);
               saveLocalWorkspaceBackup(cloudUserKey, uid, adopted, false);
               pendingRecordRef.current = null;
-              clearPendingSync(cloudUserKey, uid);
               setHasPendingSync(false);
               setSyncStatus('synced');
               setLastCloudError(null);
@@ -2754,9 +2519,8 @@ export function useCricketSuiteStore(
           setLastCloudSavedAt(savedTimestamp);
           setLastSyncedAt(savedTimestamp);
 
-          const firebaseWarning = !rtdbWsRes.ok
-            ? rtdbWsRes.error || 'Firebase RTDB save failed.'
-            : hasVerifiedFirebase && fsRes && !fsRes.ok && !fsRes.authRequired
+          const firebaseWarning =
+            hasVerifiedFirebase && fsRes && !fsRes.ok && !fsRes.authRequired
               ? fsRes.error || 'Firebase backup failed.'
               : null;
           setLastCloudError(firebaseWarning);
@@ -2777,48 +2541,12 @@ export function useCricketSuiteStore(
           if (hasNewerPending) {
             needsRepushRef.current = true;
             setHasPendingSync(true);
-            markPendingSync(
-              cloudUserKey,
-              uid,
-              getRevision(latestPending?.state),
-              latestPending?.queuedAt || Date.now()
-            );
-          } else if (rtdbWsRes.ok) {
+          } else {
             pendingRecordRef.current = null;
-            clearPendingSync(cloudUserKey, uid);
             setHasPendingSync(false);
             setIsOffline(false);
             wasOfflineRef.current = false;
             setSyncStatus('synced');
-          } else {
-            // Firebase RTDB write failed even if Worker/Server HTTP succeeded:
-            // keep pending marker and schedule retry so data is never lost silently!
-            if (!rtdbWsRes.permissionDenied) {
-              markPendingSync(
-                cloudUserKey,
-                uid,
-                getRevision(candidateState),
-                savedTimestamp
-              );
-              pendingRecordRef.current = {
-                ...record,
-                state: candidateState,
-              };
-              setHasPendingSync(true);
-              if (
-                !retryPushTimerRef.current &&
-                (typeof navigator === 'undefined' || navigator.onLine)
-              ) {
-                const delay = wsRetryDelayRef.current;
-                wsRetryDelayRef.current = Math.min(6000, Math.round(delay * 1.5));
-                retryPushTimerRef.current = window.setTimeout(() => {
-                  retryPushTimerRef.current = null;
-                  void flushPendingToCloud();
-                }, delay);
-              }
-            }
-            setIsOffline(Boolean(rtdbWsRes.offline));
-            setSyncStatus(rtdbWsRes.offline ? 'offline' : 'error');
           }
 
           if (
@@ -2905,7 +2633,6 @@ export function useCricketSuiteStore(
       };
       pendingRecordRef.current = record;
       setHasPendingSync(true);
-      markPendingSync(cloudUserKey, uid, getRevision(nextState), now);
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         setIsOffline(true);
@@ -2922,11 +2649,13 @@ export function useCricketSuiteStore(
       if (immediate) {
         void flushPendingToCloud(record);
       } else {
-        // Fast coalesced Firebase RTDB + workspace upload (120ms latest-wins)
+        // Coalesce full-workspace cloud uploads (1.8s latest-wins) during rapid ball-by-ball
+        // scoring so slow 2G/3G networks stay dedicated to the ~1 KB live score delta lane,
+        // while localStorage live backup + unload beacons guarantee zero refresh data loss.
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
           void flushPendingToCloud();
-        }, 120);
+        }, 1800);
       }
     },
     [uid, cloudUserKey, flushPendingToCloud]
@@ -2987,10 +2716,14 @@ export function useCricketSuiteStore(
     }, 15_000);
 
     try {
-      // Firebase RTDB / Cloud is the Single Source of Truth on page load/refresh.
-      // Never hydrate stale localStorage match/score snapshots ahead of Firebase!
       localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
       const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
+
+      // Immediately show backed-up tournaments while cloud databases respond
+      if (localBackup && hasMeaningfulUserData(localBackup)) {
+        stateRef.current = localBackup;
+        setState(localBackup);
+      }
 
       isHydratedRef.current = false;
       setLoadStatus('loading');
@@ -3022,7 +2755,7 @@ export function useCricketSuiteStore(
             updatedAt: 0,
             error: 'Firebase Realtime Database request timed out. Please retry.',
           },
-          12500
+          9500
         ),
         withStageTimeout(
           fetchServerWorkspace(cloudUserKey),
@@ -3150,17 +2883,27 @@ export function useCricketSuiteStore(
           : [];
     const bestCloudState = fullCloudCandidates[0] ?? cloudCandidates[0] ?? null;
 
-    const localHasPendingQueue = hasPendingSyncMarker(cloudUserKey, uid);
-    // CRITICAL: Never allow a cached localStorage object to beat Firebase RTDB/cloud
-    // or push stale state back into Firebase RTDB after a page refresh!
-    const allCandidates: CricketSuiteState[] = bestCloudState
-      ? cloudCandidates
-      : localBackup && hasMeaningfulUserData(localBackup)
-        ? [localBackup]
-        : [];
+    const localHasStrictlyNewerUnflushedEdit = Boolean(
+      localBackup &&
+        hasMeaningfulUserData(localBackup) &&
+        bestCloudState &&
+        localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID &&
+        (getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 350 ||
+          getRevision(localBackup) > getRevision(bestCloudState))
+    );
+
+    const allCandidates: CricketSuiteState[] = localHasStrictlyNewerUnflushedEdit && localBackup
+      ? [localBackup, ...cloudCandidates]
+      : bestCloudState
+        ? cloudCandidates
+        : localBackup && hasMeaningfulUserData(localBackup)
+          ? [localBackup]
+          : [];
 
     const primaryState: CricketSuiteState | null = allCandidates[0] ?? null;
-    let needsCanonicalBackfill = Boolean(supabaseResult.fromLegacyKey);
+    let needsCanonicalBackfill = Boolean(
+      supabaseResult.fromLegacyKey || localHasStrictlyNewerUnflushedEdit || (!bestCloudState && localBackup)
+    );
 
     if (primaryState) {
       // Non-destructively union tournaments across cloud backends (and strictly newer local edits),
@@ -3251,7 +2994,32 @@ export function useCricketSuiteStore(
         needsCanonicalBackfill = true;
       }
 
-      // Never merge stale localStorage cache back into cloud-loaded state or trigger a backfill write.
+      // Append missing teams/matches from localBackup when no cloud record exists yet or local has
+      // strictly newer unflushed edits — never resurrect teams/matches explicitly deleted.
+      if (
+        localBackup &&
+        localBackup !== primaryState &&
+        (!bestCloudState || localHasStrictlyNewerUnflushedEdit)
+      ) {
+        const localTeamMerge = mergeTeamsNonDestructively(
+          mergedState.teams,
+          localBackup.teams,
+          deletedTeamIds
+        );
+        const localMatchMerge = mergeMatchesNonDestructively(
+          mergedState.matches,
+          localBackup.matches,
+          deletedMatchIds
+        );
+        if (localTeamMerge.addedFromSecondary || localMatchMerge.addedFromSecondary) {
+          mergedState = {
+            ...mergedState,
+            teams: localTeamMerge.teams,
+            matches: localMatchMerge.matches,
+          };
+          needsCanonicalBackfill = true;
+        }
+      }
 
       const isBackendBehind = (other: CricketSuiteState | null): boolean => {
         if (!other) return true;
@@ -3300,17 +3068,16 @@ export function useCricketSuiteStore(
           '';
         const sameActiveTour =
           Boolean(rtdbTourId) && rtdbTourId === resolvedState.activeTournamentId;
-        const wsUpdatedAt = getSafeUpdatedAt(resolvedState);
+        const wsUpdatedAt = getUpdatedAt(resolvedState);
         const existingMatch = resolvedState.matches.find(
           (m) => m.id === rtdbLiveSnap.matchState?.id
         );
         const rtdbAhead = Boolean(
           existingMatch &&
-            getMatchProgressRank(rtdbLiveSnap.matchState) > getMatchProgressRank(existingMatch)
+            getMatchProgressRank(rtdbLiveSnap.matchState) > getMatchProgressRank(existingMatch) &&
+            rtdbTs >= wsUpdatedAt - 2_000
         );
-        const rtdbSafeTs =
-          rtdbTs > Date.now() + MAX_FUTURE_SKEW_MS ? Date.now() : rtdbTs;
-        if (sameActiveTour && (rtdbSafeTs > wsUpdatedAt + 150 || rtdbAhead)) {
+        if (sameActiveTour && (rtdbTs > wsUpdatedAt + 150 || rtdbAhead)) {
           const mergedRtdb = applyRtdbPayloadToSuiteState(
             resolvedState,
             rtdbLiveSnap,
@@ -3360,29 +3127,8 @@ export function useCricketSuiteStore(
         }
       }
 
-      // Preserve explicit theme lock preference and enforce one-way completed status lock.
-      // NEVER restore a stale `activeMatchId` from localStorage over Firebase RTDB!
+      // Preserve explicit theme lock preference only
       resolvedState = preserveNewerTheme(resolvedState, undefined, uid);
-      resolvedState = {
-        ...resolvedState,
-        matches: resolvedState.matches.map((m) => enforceOneWayMatchStatus(m)),
-      };
-      // Clear any stale cached live score backup whenever active match/tournament differs or is completed.
-      const completedMatchIdsOnBoot = new Set(
-        resolvedState.matches.filter((m) => isMatchMarkedCompleted(m)).map((m) => m.id)
-      );
-      if (completedMatchIdsOnBoot.size > 0) {
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid, completedMatchIdsOnBoot);
-      }
-      if (resolvedState.activeMatchId && completedMatchIdsOnBoot.has(resolvedState.activeMatchId)) {
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
-      }
-      if (resolvedState.activeMatchId) {
-        saveLocalActiveMatchId(cloudUserKey, uid, resolvedState.activeMatchId);
-      } else {
-        clearLocalActiveMatchId(cloudUserKey, uid);
-      }
-      void localHasPendingQueue;
       const latestRemoteLiveTs = Math.max(bestLiveSnapTs, rtdbTs);
       const remoteLiveFloorSeq = Math.max(
         lastLiveSeqRef.current,
@@ -3455,7 +3201,6 @@ export function useCricketSuiteStore(
         setLoadStatus('ready');
         setLastCloudSavedAt(getUpdatedAt(resolvedState) || Date.now());
         pendingRecordRef.current = null;
-        clearPendingSync(cloudUserKey, uid);
         setHasPendingSync(false);
         setSyncStatus('synced');
       }
@@ -3646,7 +3391,7 @@ export function useCricketSuiteStore(
 
       if (res.ok) {
         succeeded = true;
-        sseRetryDelayRef.current = 250;
+        sseRetryDelayRef.current = 450;
         lastCommittedActionIdRef.current = nextItem.actionId;
         sseConnectedRef.current = true;
         if (typeof res.revision === 'number') {
@@ -3849,7 +3594,7 @@ export function useCricketSuiteStore(
 
       if (res.ok) {
         succeeded = true;
-        rtdbRetryDelayRef.current = 350;
+        rtdbRetryDelayRef.current = 700;
         rtdbConnectedRef.current = true;
         lastCommittedActionIdRef.current = nextItem.actionId;
         const ts = res.updatedAtMs || Date.now();
@@ -3887,12 +3632,9 @@ export function useCricketSuiteStore(
         if (!queuedAfter || nextItem.seq > queuedAfter.seq) {
           rtdbQueuedCommitRef.current = nextItem;
         }
-        // Keep Net Err strictly tied to `.info/connected` (with 4s debounce) instead of
-        // flashing a red error banner on a single slow mobile/VoWiFi write.
-        const snap = getRtdbConnectionSnapshot();
-        rtdbConnectedRef.current = snap.infoConnected;
-        setRtdbStatus(snap.status);
-        setRtdbError(snap.errorMessage);
+        rtdbConnectedRef.current = false;
+        setRtdbStatus('network-error');
+        setRtdbError(res.error || 'Network error syncing with Firebase RTDB.');
       }
     } finally {
       rtdbInFlightRef.current = false;
@@ -4028,24 +3770,39 @@ export function useCricketSuiteStore(
       }
 
       // 3. FIREBASE REALTIME DATABASE: `liveMatches/{ROOM}/{MATCH_ID}` + `liveRooms/{ROOM}/active`
-      //    Dispatch IMMEDIATELY (0ms). In-flight latest-wins queue (`rtdbInFlightRef`) automatically
-      //    coalesces rapid multi-taps without introducing artificial idle latency.
+      //    0ms immediate on wicket/lineup/match-status/structural switch; light 80ms debounce for rapid ball taps.
       rtdbQueuedCommitRef.current = { state: nextState, actionId, seq, forceReset };
-      if (rtdbCoalesceTimerRef.current) {
-        window.clearTimeout(rtdbCoalesceTimerRef.current);
-        rtdbCoalesceTimerRef.current = null;
+      if (forceReset || options?.forceFullSnapshot) {
+        if (rtdbCoalesceTimerRef.current) {
+          window.clearTimeout(rtdbCoalesceTimerRef.current);
+          rtdbCoalesceTimerRef.current = null;
+        }
+        void flushRtdbQueue();
+      } else {
+        if (rtdbCoalesceTimerRef.current) {
+          window.clearTimeout(rtdbCoalesceTimerRef.current);
+        }
+        rtdbCoalesceTimerRef.current = window.setTimeout(() => {
+          rtdbCoalesceTimerRef.current = null;
+          void flushRtdbQueue();
+        }, 80);
       }
-      void flushRtdbQueue();
 
       // 4. CLOUD MIRROR: Firebase Firestore `/liveScoreboards/{ROOM}` (when Google Auth signed in)
-      //    Dispatch immediately (0ms) so vMix / OBS Firestore listeners stay in lockstep.
       if (auth.currentUser?.emailVerified) {
         fsLiveQueuedCommitRef.current = { state: nextState, actionId, seq };
-        if (fsLiveCoalesceTimerRef.current) {
-          window.clearTimeout(fsLiveCoalesceTimerRef.current);
-          fsLiveCoalesceTimerRef.current = null;
+        if (forceReset || options?.forceFullSnapshot) {
+          if (fsLiveCoalesceTimerRef.current) {
+            window.clearTimeout(fsLiveCoalesceTimerRef.current);
+            fsLiveCoalesceTimerRef.current = null;
+          }
+          void flushFirestoreLiveQueue();
+        } else if (!fsLiveCoalesceTimerRef.current) {
+          fsLiveCoalesceTimerRef.current = window.setTimeout(() => {
+            fsLiveCoalesceTimerRef.current = null;
+            void flushFirestoreLiveQueue();
+          }, 150);
         }
-        void flushFirestoreLiveQueue();
       }
     },
     [
@@ -4977,41 +4734,12 @@ export function useCricketSuiteStore(
       }
 
       const pending = pendingRecordRef.current;
-      const recentEdit = Date.now() - lastLocalMutationAtRef.current < 15_000;
+      const recentEdit = Date.now() - lastLocalMutationAtRef.current < 10_000;
       const latestState = pending?.state ?? (recentEdit ? stateRef.current : null);
       if (!latestState) return;
 
       const unloadActionId = generateActionId('unload');
       const unloadSeq = Math.max(1, lastLiveSeqRef.current, getRevision(latestState));
-      if (cloudUserKey && hasMeaningfulUserData(latestState)) {
-        markPendingSync(
-          cloudUserKey,
-          uid,
-          Math.max(1, getRevision(latestState)),
-          getSafeUpdatedAt(latestState) || Date.now()
-        );
-        const activeMatchId = latestState.activeMatchId || latestState.matches[0]?.id || '';
-        const activeMatchObj = latestState.matches.find((m) => m.id === activeMatchId);
-        const beaconTeamIds = new Set<string>(Array.from(dirtyTeamIdsRef.current));
-        if (activeMatchObj?.team1Id) beaconTeamIds.add(activeMatchObj.team1Id);
-        if (activeMatchObj?.team2Id) beaconTeamIds.add(activeMatchObj.team2Id);
-        const beaconMatchIds = new Set<string>(Array.from(dirtyMatchIdsRef.current));
-        if (activeMatchId) beaconMatchIds.add(activeMatchId);
-        // Tiny (~2–8 KB) keepalive:true PATCH guaranteed to survive immediate browser refresh!
-        beaconSaveTargetedChangesToRtdb({
-          userKey: cloudUserKey,
-          state: latestState,
-          deviceId: CLIENT_DEVICE_ID,
-          changedTeamIds: Array.from(beaconTeamIds),
-          changedMatchIds: Array.from(beaconMatchIds),
-        });
-        beaconSaveWorkspaceToRtdb({
-          userKey: cloudUserKey,
-          state: latestState,
-          deviceId: CLIENT_DEVICE_ID,
-          allowDeletes: Boolean(pending?.explicitDeletion || pending?.allowDestructiveReset),
-        });
-      }
       if (uid && latestState.activeTournamentId) {
         const tinyDelta = buildMinimalLiveScoreDelta({
           state: latestState,
@@ -5186,14 +4914,9 @@ export function useCricketSuiteStore(
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
-      const prevMatchesById = new Map(prev.matches.map((m) => [m.id, m]));
-      const statusLockedMatches = safeNextRaw.matches.map((nm) =>
-        enforceOneWayMatchStatus(nm, prevMatchesById.get(nm.id))
-      );
       const next: CricketSuiteState = ensureSuiteStateIntegrity(
         compactStateForPersistence({
           ...safeNextRaw,
-          matches: statusLockedMatches,
           version: 2,
           uid,
           revision: nextRevision,
@@ -5274,30 +4997,6 @@ export function useCricketSuiteStore(
       if (removedMatchIds.length > 0 || addedMatchIds.length > 0) {
         updateDeletedMatchIds(cloudUserKey, uid, removedMatchIds, addedMatchIds);
       }
-      if (removedMatchIds.length > 0) {
-        const removedSet = new Set(removedMatchIds);
-        for (const mid of removedMatchIds) {
-          dirtyMatchIdsRef.current.delete(mid);
-        }
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid, removedSet);
-        if (!next.activeMatchId || removedSet.has(prev.activeMatchId)) {
-          if (next.activeMatchId) {
-            saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
-          } else {
-            clearLocalActiveMatchId(cloudUserKey, uid);
-          }
-        }
-        for (const mid of removedMatchIds) {
-          void deleteMatchFromRtdb({
-            userKey: cloudUserKey,
-            roomId: uid,
-            matchId: mid,
-            nextActiveMatchId: next.activeMatchId || '',
-            revision: next.revision,
-            deviceId: CLIENT_DEVICE_ID,
-          });
-        }
-      }
 
       // Track explicitly deleted vs newly created team IDs so unioning teams across backends never resurrects deleted ones
       const nextTeamIds = new Set(next.teams.map((t) => t.id));
@@ -5331,44 +5030,12 @@ export function useCricketSuiteStore(
       );
       lastLiveSeqRef.current = nextSeq;
 
-      // Update React state IMMEDIATELY (0ms UI latency) + clear stale cache on match/tournament switch or completion
+      // Update React state IMMEDIATELY (0ms UI latency) + write ultra-fast (<0.5ms) localStorage backup
+      // FIRST so even on slow internet or an immediate F5 refresh, the score & all tournaments stay intact!
       lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
-
-      const switchedMatchOrTournament =
-        prev.activeMatchId !== next.activeMatchId ||
-        prev.activeTournamentId !== next.activeTournamentId;
-      const newlyCompletedMatches = next.matches.filter((nm) => {
-        const pm = prev.matches.find((m) => m.id === nm.id);
-        return isMatchMarkedCompleted(nm) && (!pm || !isMatchMarkedCompleted(pm));
-      });
-      if (switchedMatchOrTournament) {
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
-      }
-      if (newlyCompletedMatches.length > 0) {
-        clearLocalLiveMatchScoreBackup(
-          cloudUserKey,
-          uid,
-          new Set(newlyCompletedMatches.map((m) => m.id))
-        );
-        for (const cm of newlyCompletedMatches) {
-          void updateMatchStatusAtomicallyInRtdb({
-            roomId: uid,
-            userKey: cloudUserKey,
-            matchId: cm.id,
-            status: 'completed',
-            resultText: cm.resultText,
-            endsAt: cm.endsAt,
-            matchCompletedConfirmed: true,
-            updateActiveRoomPointer: cm.id === next.activeMatchId,
-          });
-        }
-      }
-
-      if (!nextActiveMatch || !isMatchMarkedCompleted(nextActiveMatch)) {
-        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, true);
-      }
+      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq);
 
       if (isImmediateFlush) {
         if (localBackupTimerRef.current) {
@@ -5383,7 +5050,7 @@ export function useCricketSuiteStore(
         localBackupTimerRef.current = window.setTimeout(() => {
           localBackupTimerRef.current = null;
           saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
-        }, 60);
+        }, 200);
       }
 
       // 1. Emit live overlay updates FIRST (0ms delay: ~1 KB delta on ball taps, full snapshot on structural/undo)
@@ -5397,73 +5064,7 @@ export function useCricketSuiteStore(
         forceFullSnapshot: isImmediateFlush || isUndoOrBallDecrease,
       });
 
-      // Detect exact changed teams & matches so we can PATCH ONLY ~1–8 KB directly
-      // to Firebase RTDB `users/{key}/teams`, `players`, `matches`, and `workspace`
-      // immediately (never stuck behind a 1+ MB full-workspace upload!).
-      const prevTeamMap = new Map(prev.teams.map((t) => [t.id, t]));
-      const changedTeamIds: string[] = [];
-      for (const nt of next.teams) {
-        if (!nt?.id) continue;
-        const pt = prevTeamMap.get(nt.id);
-        if (!pt || pt !== nt) {
-          if (
-            !pt ||
-            pt.name !== nt.name ||
-            pt.shortName !== nt.shortName ||
-            pt.logoUrl !== nt.logoUrl ||
-            pt.customColor !== nt.customColor ||
-            pt.textColor !== nt.textColor ||
-            (pt.players || []).length !== (nt.players || []).length ||
-            JSON.stringify(pt.players || []) !== JSON.stringify(nt.players || [])
-          ) {
-            changedTeamIds.push(nt.id);
-          }
-        }
-      }
-      const prevMatchMap = new Map(prev.matches.map((m) => [m.id, m]));
-      const changedMatchIds: string[] = [];
-      for (const nm of next.matches) {
-        if (!nm?.id) continue;
-        const pm = prevMatchMap.get(nm.id);
-        if (!pm || pm !== nm) {
-          changedMatchIds.push(nm.id);
-        }
-      }
-      if (next.activeMatchId) {
-        saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
-      } else {
-        clearLocalActiveMatchId(cloudUserKey, uid);
-      }
-      for (const tid of changedTeamIds) dirtyTeamIdsRef.current.add(tid);
-      for (const mid of changedMatchIds) dirtyMatchIdsRef.current.add(mid);
-
-      if (!explicitDeletion && (changedTeamIds.length > 0 || changedMatchIds.length > 0 || next.activeMatchId !== prev.activeMatchId)) {
-        const dispatchTargetedPatch = () => {
-          const teamIdsToSend = Array.from(dirtyTeamIdsRef.current);
-          const matchIdsToSend = Array.from(dirtyMatchIdsRef.current);
-          const latestSnap = stateRef.current;
-          void saveTargetedChangesToRtdb({
-            userKey: cloudUserKey,
-            state: latestSnap,
-            deviceId: CLIENT_DEVICE_ID,
-            changedTeamIds: teamIdsToSend,
-            changedMatchIds: matchIdsToSend,
-            includeWorkspacePointers: true,
-          }).then((res) => {
-            if (res.ok) {
-              for (const tid of teamIdsToSend) dirtyTeamIdsRef.current.delete(tid);
-              for (const mid of matchIdsToSend) dirtyMatchIdsRef.current.delete(mid);
-            }
-          });
-        };
-        if (targetedRtdbTimerRef.current) {
-          window.clearTimeout(targetedRtdbTimerRef.current);
-          targetedRtdbTimerRef.current = null;
-        }
-        dispatchTargetedPatch();
-      }
-
-      // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 350ms for rapid balls)
+      // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 1.8s for rapid balls)
       scheduleCloudPush(
         next,
         baseRev,
@@ -5504,7 +5105,6 @@ export function useCricketSuiteStore(
   }, [uid, cloudUserKey, enqueueLiveCommit, scheduleCloudPush]);
 
   const syncNow = useCallback(() => {
-    forceReconnectRtdb();
     if (uid && isHydratedRef.current) {
       enqueueLiveCommit(stateRef.current, generateActionId('sync'), false, {
         forceFullSnapshot: true,
@@ -5651,15 +5251,10 @@ function computeOverlayContentFingerprint(
  * 3. FALLBACK: Express SSE Hub (`/api/live-sync/:ROOM/stream`) with heartbeat watchdog + `/latest` reconciliation
  * 4. Instant same-browser BroadcastChannel + localStorage fallback
  */
-export function useCricketOverlayListener(
-  rawUid: string,
-  rawMatchId?: string,
-  rawTournamentId?: string
-) {
+export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
   const requestedUid = sanitizeUid(rawUid);
   const canonicalRoomId = requestedUid ? sanitizeLiveRoomId(requestedUid) : '';
   const requestedMatchId = rawMatchId ? sanitizeUid(rawMatchId) : undefined;
-  const requestedTournamentId = rawTournamentId ? sanitizeUid(rawTournamentId) : undefined;
   const [state, setState] = useState<CricketSuiteState | null>(null);
   const [connectionStatus, setConnectionStatus] =
     useState<LiveSyncConnectionStatus>('reconnecting');
@@ -5755,17 +5350,8 @@ export function useCricketOverlayListener(
 
     const matchesRequestedMatch = (
       incomingActiveMatchId?: string,
-      incomingMatchStateId?: string,
-      incomingTournamentId?: string
+      incomingMatchStateId?: string
     ): boolean => {
-      if (requestedTournamentId && incomingTournamentId) {
-        if (
-          incomingTournamentId.trim().toLowerCase() !==
-          requestedTournamentId.trim().toLowerCase()
-        ) {
-          return false;
-        }
-      }
       if (!requestedMatchId) return true;
       const target = requestedMatchId.trim().toLowerCase();
       const active = (incomingActiveMatchId || '').trim().toLowerCase();
@@ -5985,8 +5571,21 @@ export function useCricketOverlayListener(
       setLastSyncSource(meta.source);
     };
 
-    // Firebase RTDB (`liveMatches`) is the Single Source of Truth for vMix/OBS overlays.
-    // NEVER hydrate stale scores from localStorage/sessionStorage on load or refresh!
+    // 0. INSTANT 0ms SAME-BROWSER / OBS CACHE BOOT:
+    // If localStorage in this browser/CEF already holds a valid workspace for this room,
+    // render immediately so the scoreboard never waits blank while cloud channels connect.
+    const localBootState = loadLocalWorkspaceBackup(
+      normalizeCloudUserKey(canonicalRoomId),
+      canonicalRoomId
+    );
+    if (localBootState && hasMeaningfulUserData(localBootState)) {
+      commitOverlayState(localBootState, {
+        source: 'local',
+        seq: getRevision(localBootState),
+        updatedAt: getUpdatedAt(localBootState) || Date.now(),
+        fingerprint: computeOverlayContentFingerprint(localBootState, requestedMatchId),
+      });
+    }
 
     const scheduleBackgroundHydrate = () => {
       if (!mounted || deltaHydrateTimer !== null) return;
@@ -6159,18 +5758,7 @@ export function useCricketOverlayListener(
 
     const applyRtdbPayload = (payload: RtdbLiveMatchPayload) => {
       if (!mounted) return;
-      const incomingTourId =
-        payload.activeTournamentId ||
-        payload.tournamentSummary?.id ||
-        payload.matchState?.tournamentId ||
-        '';
-      if (
-        !matchesRequestedMatch(
-          payload.activeMatchId || payload.matchId,
-          payload.matchState?.id,
-          incomingTourId
-        )
-      ) {
+      if (!matchesRequestedMatch(payload.activeMatchId || payload.matchId, payload.matchState?.id)) {
         return;
       }
       const prev = currentStateRef.current;
@@ -6225,7 +5813,6 @@ export function useCricketOverlayListener(
     };
 
     // 1. PRIMARY FIREBASE REALTIME DATABASE (`onValue` on Match ID path & active room pointer)
-    // Persistent real-time listener lets Firebase SDK handle WebSocket reconnection automatically.
     const unsubscribeRtdb = subscribeRtdbMatchAndRoom({
       roomId: canonicalRoomId,
       matchId: requestedMatchId,
@@ -6237,10 +5824,15 @@ export function useCricketOverlayListener(
       },
       onData: ({ payload }) => {
         if (!mounted) return;
-        setRtdbError(null);
         updateAggregatedStatus('rtdb', 'connected');
         applyRtdbPayload(payload);
       },
+    });
+
+    // Cold-start direct RTDB read so OBS / vMix receives initial score immediately
+    void fetchRtdbLiveOnce(canonicalRoomId, requestedMatchId).then((payload) => {
+      if (!mounted || !payload) return;
+      applyRtdbPayload(payload);
     });
 
     const unsubscribeSupabase = () => {};
@@ -6364,9 +5956,13 @@ export function useCricketOverlayListener(
       };
     }
 
-    const pullFallbackNonRtdb = () => {
+    const pullLatestFromAll = () => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      void fetchRtdbLiveOnce(canonicalRoomId, requestedMatchId).then((payload) => {
+        if (!mounted || !payload) return;
+        applyRtdbPayload(payload);
+      });
       void fetchLatestRealtimeSnapshot(canonicalRoomId, requestedMatchId).then((snap) => {
         if (!mounted || !snap) return;
         applyLiveSnapshot(snap, 'sse');
@@ -6381,7 +5977,6 @@ export function useCricketOverlayListener(
     const fallbackTimer = window.setInterval(() => {
       if (!mounted) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      // Do NOT poll Firebase RTDB `get()` — persistent `onValue()` handles reconnects automatically.
       const anyRealtimeConnected =
         rtdbActiveRef.current ||
         supabaseActiveRef.current ||
@@ -6389,23 +5984,22 @@ export function useCricketOverlayListener(
         sseStreamConnected;
       if (anyRealtimeConnected && currentStateRef.current) return;
       const now = Date.now();
-      if (now - lastFallbackPullAt >= 15_000) {
+      if (now - lastFallbackPullAt >= 2_500) {
         lastFallbackPullAt = now;
-        pullFallbackNonRtdb();
+        pullLatestFromAll();
       }
-    }, 5_000);
+    }, 2_500);
 
     const onOnline = () => {
       setConnectionStatus('reconnecting');
-      resumeRtdbConnection();
-      pullFallbackNonRtdb();
+      pullLatestFromAll();
     };
     const onOffline = () => {
       setConnectionStatus('offline');
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        resumeRtdbConnection();
+        pullLatestFromAll();
       }
     };
     window.addEventListener('online', onOnline);
@@ -6428,13 +6022,7 @@ export function useCricketOverlayListener(
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [requestedUid, canonicalRoomId, requestedMatchId, requestedTournamentId]);
-
-  const retryRtdb = useCallback(() => {
-    setRtdbError(null);
-    setConnectionStatus('reconnecting');
-    forceReconnectRtdb();
-  }, []);
+  }, [requestedUid, canonicalRoomId, requestedMatchId]);
 
   return {
     uid: canonicalRoomId || requestedUid,
@@ -6445,6 +6033,5 @@ export function useCricketOverlayListener(
     lastUpdatedAt,
     lastSyncSource,
     lastHeartbeatAt,
-    retryRtdb,
   };
 }

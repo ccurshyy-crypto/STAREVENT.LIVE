@@ -298,56 +298,19 @@ export async function getFirebaseAccessAccountById(
   return null;
 }
 
-const FIRESTORE_LIST_TIMEOUT_MS = 8000;
-const RTDB_LEGACY_LIST_TIMEOUT_MS = 2500;
-
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = globalThis.setTimeout(() => {
-      reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s.`));
-    }, ms);
-    promise.then(
-      (value) => {
-        globalThis.clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        globalThis.clearTimeout(timer);
-        reject(err);
-      }
-    );
-  });
-}
-
 /**
  * Fetches all saved accounts from Firebase Firestore primary storage,
  * merging any legacy RTDB-only records without clearing or overwriting Firestore rows.
- * Runs both sources in parallel with bounded timeouts so a slow or mismatched RTDB
- * endpoint never stalls the accounts list.
  */
 export async function listFirebaseAccessAccounts(): Promise<FirebaseAccessAccount[]> {
   const merged = new Map<string, FirebaseAccessAccount>();
 
-  const firestorePromise = withTimeout(
-    getDocs(query(collection(db, ACCESS_ACCOUNTS_COLLECTION), limit(200))),
-    FIRESTORE_LIST_TIMEOUT_MS,
-    'Firestore account lookup'
-  );
-  const rtdbPromise = withTimeout(
-    rtdbGet(rtdbRef(rtdb, ACCESS_ACCOUNTS_COLLECTION)),
-    RTDB_LEGACY_LIST_TIMEOUT_MS,
-    'Legacy RTDB lookup'
-  );
-
-  const [firestoreResult, rtdbResult] = await Promise.allSettled([
-    firestorePromise,
-    rtdbPromise,
-  ]);
-
-  // 1. Primary: Firebase Firestore
+  // 1. Primary: Firebase Firestore (bounded query; client-side sort avoids dropping legacy docs without createdAt)
   let firestoreFailed: unknown = null;
-  if (firestoreResult.status === 'fulfilled') {
-    for (const d of firestoreResult.value.docs) {
+  try {
+    const q = query(collection(db, ACCESS_ACCOUNTS_COLLECTION), limit(200));
+    const snap = await getDocs(q);
+    for (const d of snap.docs) {
       const normalized = normalizeRecord(
         d.data() as Partial<FirebaseAccessAccount>,
         d.id,
@@ -357,14 +320,15 @@ export async function listFirebaseAccessAccounts(): Promise<FirebaseAccessAccoun
         merged.set(normalized.accessId, normalized);
       }
     }
-  } else {
-    firestoreFailed = firestoreResult.reason;
+  } catch (err) {
+    firestoreFailed = err;
   }
 
   // 2. Merge any legacy RTDB-only records that were created before Firestore primary migration
-  if (rtdbResult.status === 'fulfilled' && rtdbResult.value.exists()) {
-    const raw = rtdbResult.value.val() as Record<string, Partial<FirebaseAccessAccount>>;
-    if (raw && typeof raw === 'object') {
+  try {
+    const snap = await rtdbGet(rtdbRef(rtdb, ACCESS_ACCOUNTS_COLLECTION));
+    if (snap.exists()) {
+      const raw = snap.val() as Record<string, Partial<FirebaseAccessAccount>>;
       for (const [id, data] of Object.entries(raw)) {
         if (!data || typeof data !== 'object') continue;
         const normalized = normalizeRecord(data, id, 'rtdb');
@@ -373,13 +337,11 @@ export async function listFirebaseAccessAccounts(): Promise<FirebaseAccessAccoun
         }
       }
     }
+  } catch {
+    // RTDB may point at a separate legacy project; do not hide Firestore errors below
   }
 
-  if (firestoreFailed && merged.size === 0) {
-    const msg = firestoreFailed instanceof Error ? firestoreFailed.message : '';
-    if (msg.includes('timed out')) {
-      throw new Error('Database took too long to respond. Please check your internet connection.');
-    }
+  if (firestoreFailed) {
     handleFirestoreError(firestoreFailed, OperationType.LIST, ACCESS_ACCOUNTS_COLLECTION);
   }
 

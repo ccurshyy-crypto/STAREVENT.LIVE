@@ -132,8 +132,8 @@ function buildFullPayload(
     ownerUid,
     currentBid: clampInt(activePlayer?.currPts ?? 0, 0, 100000000),
     leadingTeam,
-    basePts: clampInt(activePlayer?.basePts ?? 0, 0, 100000000),
-    playerName: clampString(activePlayer?.name || '', 120),
+    basePts: clampInt(activePlayer?.basePts ?? 100, 0, 100000000),
+    playerName: clampString(activePlayer?.name || 'CRUSHYY', 120) || 'CRUSHYY',
     playerRole: clampString(activePlayer?.role || '', 80),
     playerAge: clampString(activePlayer?.age || '', 16),
     playerLoc: clampString(activePlayer?.loc || '', 80),
@@ -141,7 +141,7 @@ function buildFullPayload(
     playerStatus: safeStatus(activePlayer?.status),
     style: safeStyle(state.style),
     boardVisible: Boolean(state.boardVisible),
-    brandText: clampString(state.brandText || '', 80),
+    brandText: clampString(state.brandText || 'starevent.live', 80),
     photoZoom: clampInt(state.photoZoom ?? 115, 80, 155),
     activeIdx: clampInt(state.activeIdx ?? 0, 0, 5000),
     playerPhoto: safePhoto,
@@ -174,10 +174,6 @@ export async function pushNewBidToFirestore(
   }
 ): Promise<boolean> {
   if (!canWriteFirestore()) return false;
-  const fallbackPlayer =
-    meta.fullStateFallback.players[meta.fullStateFallback.activeIdx] ??
-    meta.fullStateFallback.players[0];
-  if (!fallbackPlayer || !String(fallbackPlayer.name || '').trim()) return false;
   const roomId = sanitizeRoomId(rawUid);
   const path = `${COLLECTION}/${roomId}`;
   const docRef = doc(db, COLLECTION, roomId);
@@ -222,8 +218,6 @@ export async function pushFullAuctionBoardToFirestore(
   if (!canWriteFirestore()) return false;
   const user = auth.currentUser;
   if (!user) return false;
-  const activePlayer = state.players[state.activeIdx] ?? state.players[0];
-  if (!activePlayer || !String(activePlayer.name || '').trim()) return false;
 
   const roomId = sanitizeRoomId(rawUid);
   const path = `${COLLECTION}/${roomId}`;
@@ -290,8 +284,8 @@ export function subscribeLiveAuctionFromFirestore(
       onRemoteUpdate({
         currentBid: clampInt(data.currentBid, 0, 100000000),
         leadingTeam: clampString(data.leadingTeam || '', 120),
-        basePts: clampInt(data.basePts ?? 0, 0, 100000000),
-        playerName: clampString(data.playerName || '', 120),
+        basePts: clampInt(data.basePts ?? 100, 0, 100000000),
+        playerName: clampString(data.playerName || 'CRUSHYY', 120),
         playerRole: clampString(data.playerRole || '', 80),
         playerAge: clampString(data.playerAge || '', 16),
         playerLoc: clampString(data.playerLoc || '', 80),
@@ -299,7 +293,7 @@ export function subscribeLiveAuctionFromFirestore(
         playerStatus: safeStatus(data.playerStatus),
         style: safeStyle(data.style),
         boardVisible: data.boardVisible !== false,
-        brandText: clampString(data.brandText || '', 80),
+        brandText: clampString(data.brandText || 'starevent.live', 80),
         photoZoom: clampInt(data.photoZoom ?? 115, 80, 155),
         activeIdx: clampInt(data.activeIdx ?? 0, 0, 5000),
         playerPhoto: String(data.playerPhoto || ''),

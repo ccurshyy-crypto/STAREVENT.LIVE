@@ -1295,7 +1295,7 @@ export function TvOverlayControllerView({
             ...prev,
             user: {
               ...prev.user,
-              userTheme: 'lightning-pro',
+              userTheme: unlockedId,
               worldcupLastPaymentRef: cfPaymentId || orderId,
               customThemeColors: {
                 ...prev.user.customThemeColors,

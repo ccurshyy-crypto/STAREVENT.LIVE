@@ -374,8 +374,8 @@ export function saveAuctionRoom(
   const envelope: StoredAuctionRoomEnvelope = {
     auctionId: clean,
     ownerUserId: ownerUserId || existing?.ownerUserId || String(tourn.ownerUserId || ''),
-    tournamentName: String(tourn.name || existing?.tournamentName || '').slice(0, 120),
-    season: String(tourn.season || existing?.season || '').slice(0, 40),
+    tournamentName: String(tourn.name || existing?.tournamentName || 'STAR EVENT LIVE AUCTION').slice(0, 120),
+    season: String(tourn.season || existing?.season || 'SEASON 2026').slice(0, 40),
     status: String(tourn.status || existing?.status || 'upcoming').slice(0, 24),
     updatedAt: now,
     revision: Math.max((existing?.revision || 0) + 1, Math.floor(Number(state.revision) || 1)),

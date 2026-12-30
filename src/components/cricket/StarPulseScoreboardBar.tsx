@@ -321,32 +321,30 @@ function Ipl25DottedHalo({ tone }: { tone: 'yellow' | 'blue' }) {
 function Ipl25FirstInnBatIcon() {
   return (
     <svg
-      width={30}
-      height={34}
-      viewBox="0 0 28 32"
+      width={22}
+      height={26}
+      viewBox="0 0 24 28"
       style={{ display: 'block', flexShrink: 0 }}
       aria-hidden="true"
     >
-      <g transform="rotate(26 14 16)">
+      <g transform="rotate(24 12 14)">
         <rect
-          x="11.2"
+          x="9.5"
           y="1.5"
-          width="5.2"
-          height="9.4"
-          rx="1.8"
-          fill="#DC2626"
-          stroke="#111827"
-          strokeWidth="1.15"
+          width="4.4"
+          height="8"
+          rx="1.6"
+          fill="#D95050"
+          stroke="#4A2018"
+          strokeWidth="0.7"
         />
-        <rect x="11.8" y="3.8" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
-        <rect x="11.8" y="6.6" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
         <path
-          d="M8.8 10.6h10c1 0 1.7 0.7 1.7 1.7v14.8c0 1.4-1.1 2.5-2.5 2.5H9.6c-1.4 0-2.5-1.1-2.5-2.5V12.3c0-1 0.7-1.7 1.7-1.7z"
-          fill="#F5D39E"
-          stroke="#111827"
-          strokeWidth="1.25"
+          d="M7.8 9.2h7.8c0.8 0 1.4 0.6 1.4 1.4v12.8c0 1.1-0.9 2-2 2H8.4c-1.1 0-2-0.9-2-2V10.6c0-0.8 0.6-1.4 1.4-1.4z"
+          fill="#E5C089"
+          stroke="#593B17"
+          strokeWidth="0.95"
         />
-        <line x1="13.8" y1="11.2" x2="13.8" y2="28.2" stroke="#B48349" strokeWidth="1.2" />
+        <line x1="11.7" y1="9.6" x2="11.7" y2="24.2" stroke="#AA7D47" strokeWidth="1" />
       </g>
     </svg>
   );
@@ -1117,7 +1115,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       transition: 'opacity 220ms ease',
                     }}
                   >
-                    <div style={{ width: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div style={{ width: 30, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
                       {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
                     </div>
                     <span
@@ -1452,45 +1450,27 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       const rawLabel = String(ball.label || '').trim();
                       const upper = rawLabel.toUpperCase();
                       const isDot = upper === '0' || upper === '•' || upper === '.';
-                      const isWicket =
-                        Boolean(ball.isWicket) ||
-                        upper === 'W' ||
-                        upper === 'OUT' ||
-                        upper.startsWith('W+') ||
-                        upper.includes('OUT');
-                      const isWideOrNb = upper.includes('WD') || upper.includes('NB');
-                      const isLegBye = upper.includes('LB');
+                      const isWicket = Boolean(ball.isWicket) || upper === 'W' || upper === 'OUT';
                       const isFour = Boolean(ball.isBoundary4) || upper === '4';
                       const isSix = Boolean(ball.isBoundary6) || upper === '6';
-                      const isExtra = Boolean(ball.isExtra) || isWideOrNb || isLegBye;
+                      const isExtra =
+                        Boolean(ball.isExtra) ||
+                        upper.includes('WD') ||
+                        upper.includes('NB');
 
                       let boxBg = '#FFFFFF';
                       let boxBorder = '1.5px solid rgba(8, 18, 90, 0.35)';
                       let boxText = '#0A0A0A';
-                      let displayText = isExtra ? rawLabel.toUpperCase() : upper;
+                      let displayText = isExtra ? rawLabel.toLowerCase() : upper;
 
                       if (isWicket) {
-                        boxBg = '#DC2626';
-                        boxBorder = '1.5px solid #7F1D1D';
+                        boxBg = '#0A0A0A';
+                        boxBorder = '1.5px solid rgba(255, 255, 255, 0.45)';
                         boxText = '#FFFFFF';
-                        displayText = upper.includes('OUT') ? 'W' : upper || 'W';
-                      } else if (isWideOrNb) {
-                        boxBg = '#16A34A';
-                        boxBorder = '1.5px solid #14532D';
-                        boxText = '#FFFFFF';
-                      } else if (isLegBye) {
-                        boxBg = '#2563EB';
-                        boxBorder = '1.5px solid #1E3A8A';
-                        boxText = '#FFFFFF';
+                        displayText = 'W';
                       } else if (isSix) {
-                        boxBg = '#FACC15';
-                        boxBorder = '1.5px solid #CA8A04';
-                        boxText = '#0A0A0A';
                         displayText = '6';
                       } else if (isFour) {
-                        boxBg = '#FACC15';
-                        boxBorder = '1.5px solid #CA8A04';
-                        boxText = '#0A0A0A';
                         displayText = '4';
                       }
 
@@ -1870,18 +1850,22 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       flex: 1,
                     }}
                   >
-                    <div
+                    <span
                       aria-hidden="true"
                       style={{
-                        width: 34,
-                        display: 'flex',
+                        width: 14,
+                        display: 'inline-flex',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        fontSize: 20,
+                        lineHeight: 1,
+                        color: bat.active && !bat.dimmed ? colors.leftPrimaryText : 'transparent',
                         flexShrink: 0,
+                        transform: 'translateY(-1px)',
                       }}
                     >
-                      {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
-                    </div>
+                      ▸
+                    </span>
                     <span
                       style={{
                         fontFamily: SP_FONT_DISPLAY,
@@ -2185,16 +2169,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       }
 
                       const upper = ball.label.toUpperCase();
-                      const isWicket =
-                        Boolean(ball.isWicket) ||
-                        upper === 'W' ||
-                        upper === 'OUT' ||
-                        upper.startsWith('W+') ||
-                        upper.includes('OUT');
-                      const isWideOrNb = upper.includes('WD') || upper.includes('NB');
-                      const isLegBye = upper.includes('LB');
-                      const isFour = Boolean(ball.isBoundary4) || upper === '4';
-                      const isSix = Boolean(ball.isBoundary6) || upper === '6';
+                      const isWicket = Boolean(ball.isWicket) || upper === 'W';
+                      const isExtra =
+                        Boolean(ball.isExtra) || upper.startsWith('WD') || upper.startsWith('NB');
 
                       let boxBg = colors.rightFilledBallBg;
                       let boxBorder = colors.rightFilledBallBorder;
@@ -2202,19 +2179,11 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
                       if (isWicket) {
                         boxBg = '#DC2626';
-                        boxBorder = '#7F1D1D';
+                        boxBorder = '#450A0A';
                         boxText = '#FFFFFF';
-                      } else if (isWideOrNb) {
-                        boxBg = '#16A34A';
-                        boxBorder = '#14532D';
-                        boxText = '#FFFFFF';
-                      } else if (isLegBye) {
-                        boxBg = '#2563EB';
-                        boxBorder = '#1E3A8A';
-                        boxText = '#FFFFFF';
-                      } else if (isSix || isFour) {
-                        boxBg = '#FACC15';
-                        boxBorder = '#CA8A04';
+                      } else if (isExtra) {
+                        boxBg = '#55A1BC';
+                        boxBorder = '#1C3E4D';
                         boxText = '#0A0A0A';
                       }
 
