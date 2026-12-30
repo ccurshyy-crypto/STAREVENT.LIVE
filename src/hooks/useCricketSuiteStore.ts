@@ -25,13 +25,16 @@ import {
 } from '../lib/firestoreLiveSync';
 import {
   applyRtdbPayloadToSuiteState,
+  enforceOneWayMatchStatus,
   fetchRtdbLiveOnce,
   forceReconnectRtdb,
   getRtdbConnectionSnapshot,
+  isMatchMarkedCompleted,
   pushRtdbMatchState,
   resumeRtdbConnection,
   subscribeRtdbConnectionStatus,
   subscribeRtdbMatchAndRoom,
+  updateMatchStatusAtomicallyInRtdb,
   type LiveSyncConnectionStatus,
   type RtdbLiveMatchPayload,
 } from '../lib/rtdbLiveSync';
@@ -1806,18 +1809,20 @@ function mergeMatchesNonDestructively(
   const map = new Map<string, CricketSuiteState['matches'][number]>();
   for (const m of primaryMatches) {
     if (!m?.id || deletedMatchIds?.has(m.id)) continue;
-    map.set(m.id, m);
+    map.set(m.id, enforceOneWayMatchStatus(m));
   }
   let addedFromSecondary = false;
   for (const m of secondaryMatches) {
     if (!m?.id || deletedMatchIds?.has(m.id)) continue;
     const existing = map.get(m.id);
     if (!existing) {
-      map.set(m.id, m);
+      map.set(m.id, enforceOneWayMatchStatus(m));
       addedFromSecondary = true;
     } else if (getMatchProgressRank(m) > getMatchProgressRank(existing)) {
-      map.set(m.id, m);
+      map.set(m.id, enforceOneWayMatchStatus(m, existing));
       addedFromSecondary = true;
+    } else if (isMatchMarkedCompleted(existing) && !isMatchMarkedCompleted(m)) {
+      map.set(m.id, enforceOneWayMatchStatus(existing, m));
     }
   }
   const merged = Array.from(map.values()).sort(
@@ -2982,14 +2987,10 @@ export function useCricketSuiteStore(
     }, 15_000);
 
     try {
+      // Firebase RTDB / Cloud is the Single Source of Truth on page load/refresh.
+      // Never hydrate stale localStorage match/score snapshots ahead of Firebase!
       localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
       const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
-
-      // Immediately show backed-up tournaments while cloud databases respond
-      if (localBackup && hasMeaningfulUserData(localBackup)) {
-        stateRef.current = localBackup;
-        setState(localBackup);
-      }
 
       isHydratedRef.current = false;
       setLoadStatus('loading');
@@ -3150,32 +3151,16 @@ export function useCricketSuiteStore(
     const bestCloudState = fullCloudCandidates[0] ?? cloudCandidates[0] ?? null;
 
     const localHasPendingQueue = hasPendingSyncMarker(cloudUserKey, uid);
-    const localHasStrictlyNewerUnflushedEdit = Boolean(
-      localBackup &&
-        hasMeaningfulUserData(localBackup) &&
-        bestCloudState &&
-        ((localHasPendingQueue &&
-          (getUpdatedAt(localBackup) >= getUpdatedAt(bestCloudState) ||
-            getRevision(localBackup) >= getRevision(bestCloudState))) ||
-          (localBackup.lastModifiedByDevice === CLIENT_DEVICE_ID &&
-            (getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 200 ||
-              getRevision(localBackup) > getRevision(bestCloudState))) ||
-          getRevision(localBackup) > getRevision(bestCloudState) ||
-          getUpdatedAt(localBackup) > getUpdatedAt(bestCloudState) + 500)
-    );
-
-    const allCandidates: CricketSuiteState[] = localHasStrictlyNewerUnflushedEdit && localBackup
-      ? [localBackup, ...cloudCandidates]
-      : bestCloudState
-        ? cloudCandidates
-        : localBackup && hasMeaningfulUserData(localBackup)
-          ? [localBackup]
-          : [];
+    // CRITICAL: Never allow a cached localStorage object to beat Firebase RTDB/cloud
+    // or push stale state back into Firebase RTDB after a page refresh!
+    const allCandidates: CricketSuiteState[] = bestCloudState
+      ? cloudCandidates
+      : localBackup && hasMeaningfulUserData(localBackup)
+        ? [localBackup]
+        : [];
 
     const primaryState: CricketSuiteState | null = allCandidates[0] ?? null;
-    let needsCanonicalBackfill = Boolean(
-      supabaseResult.fromLegacyKey || localHasStrictlyNewerUnflushedEdit || (!bestCloudState && localBackup)
-    );
+    let needsCanonicalBackfill = Boolean(supabaseResult.fromLegacyKey);
 
     if (primaryState) {
       // Non-destructively union tournaments across cloud backends (and strictly newer local edits),
@@ -3266,32 +3251,7 @@ export function useCricketSuiteStore(
         needsCanonicalBackfill = true;
       }
 
-      // Only append missing teams/matches from localBackup when no cloud record exists yet
-      // or local has strictly newer unflushed edits — never resurrect deleted or stale items.
-      if (
-        localBackup &&
-        localBackup !== primaryState &&
-        (!bestCloudState || localHasStrictlyNewerUnflushedEdit)
-      ) {
-        const localTeamMerge = mergeTeamsNonDestructively(
-          mergedState.teams,
-          localBackup.teams,
-          deletedTeamIds
-        );
-        const localMatchMerge = mergeMatchesNonDestructively(
-          mergedState.matches,
-          localBackup.matches,
-          deletedMatchIds
-        );
-        if (localTeamMerge.addedFromSecondary || localMatchMerge.addedFromSecondary) {
-          mergedState = {
-            ...mergedState,
-            teams: localTeamMerge.teams,
-            matches: localMatchMerge.matches,
-          };
-          needsCanonicalBackfill = true;
-        }
-      }
+      // Never merge stale localStorage cache back into cloud-loaded state or trigger a backfill write.
 
       const isBackendBehind = (other: CricketSuiteState | null): boolean => {
         if (!other) return true;
@@ -3400,36 +3360,29 @@ export function useCricketSuiteStore(
         }
       }
 
-      // Preserve explicit theme lock preference and restore last active match if missing/unlinked
+      // Preserve explicit theme lock preference and enforce one-way completed status lock.
+      // NEVER restore a stale `activeMatchId` from localStorage over Firebase RTDB!
       resolvedState = preserveNewerTheme(resolvedState, undefined, uid);
-      const savedActiveMatchId = loadLocalActiveMatchId(cloudUserKey, uid);
-      if (savedActiveMatchId) {
-        const savedMatchObj = resolvedState.matches.find(
-          (m) =>
-            m.id === savedActiveMatchId &&
-            (!resolvedState.activeTournamentId ||
-              m.tournamentId === resolvedState.activeTournamentId)
-        );
-        if (
-          savedMatchObj &&
-          (!resolvedState.activeMatchId ||
-            localHasPendingQueue ||
-            !resolvedState.matches.some(
-              (m) =>
-                m.id === resolvedState.activeMatchId &&
-                (!resolvedState.activeTournamentId ||
-                  m.tournamentId === resolvedState.activeTournamentId)
-            ))
-        ) {
-          resolvedState = {
-            ...resolvedState,
-            activeMatchId: savedMatchObj.id,
-          };
-        }
+      resolvedState = {
+        ...resolvedState,
+        matches: resolvedState.matches.map((m) => enforceOneWayMatchStatus(m)),
+      };
+      // Clear any stale cached live score backup whenever active match/tournament differs or is completed.
+      const completedMatchIdsOnBoot = new Set(
+        resolvedState.matches.filter((m) => isMatchMarkedCompleted(m)).map((m) => m.id)
+      );
+      if (completedMatchIdsOnBoot.size > 0) {
+        clearLocalLiveMatchScoreBackup(cloudUserKey, uid, completedMatchIdsOnBoot);
+      }
+      if (resolvedState.activeMatchId && completedMatchIdsOnBoot.has(resolvedState.activeMatchId)) {
+        clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
       }
       if (resolvedState.activeMatchId) {
         saveLocalActiveMatchId(cloudUserKey, uid, resolvedState.activeMatchId);
+      } else {
+        clearLocalActiveMatchId(cloudUserKey, uid);
       }
+      void localHasPendingQueue;
       const latestRemoteLiveTs = Math.max(bestLiveSnapTs, rtdbTs);
       const remoteLiveFloorSeq = Math.max(
         lastLiveSeqRef.current,
@@ -5233,9 +5186,14 @@ export function useCricketSuiteStore(
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
+      const prevMatchesById = new Map(prev.matches.map((m) => [m.id, m]));
+      const statusLockedMatches = safeNextRaw.matches.map((nm) =>
+        enforceOneWayMatchStatus(nm, prevMatchesById.get(nm.id))
+      );
       const next: CricketSuiteState = ensureSuiteStateIntegrity(
         compactStateForPersistence({
           ...safeNextRaw,
+          matches: statusLockedMatches,
           version: 2,
           uid,
           revision: nextRevision,
@@ -5373,12 +5331,44 @@ export function useCricketSuiteStore(
       );
       lastLiveSeqRef.current = nextSeq;
 
-      // Update React state IMMEDIATELY (0ms UI latency) + write ultra-fast (<0.5ms) localStorage backup
-      // FIRST so even on slow internet or an immediate F5 refresh, the score & all tournaments stay intact!
+      // Update React state IMMEDIATELY (0ms UI latency) + clear stale cache on match/tournament switch or completion
       lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
-      saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, true);
+
+      const switchedMatchOrTournament =
+        prev.activeMatchId !== next.activeMatchId ||
+        prev.activeTournamentId !== next.activeTournamentId;
+      const newlyCompletedMatches = next.matches.filter((nm) => {
+        const pm = prev.matches.find((m) => m.id === nm.id);
+        return isMatchMarkedCompleted(nm) && (!pm || !isMatchMarkedCompleted(pm));
+      });
+      if (switchedMatchOrTournament) {
+        clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
+      }
+      if (newlyCompletedMatches.length > 0) {
+        clearLocalLiveMatchScoreBackup(
+          cloudUserKey,
+          uid,
+          new Set(newlyCompletedMatches.map((m) => m.id))
+        );
+        for (const cm of newlyCompletedMatches) {
+          void updateMatchStatusAtomicallyInRtdb({
+            roomId: uid,
+            userKey: cloudUserKey,
+            matchId: cm.id,
+            status: 'completed',
+            resultText: cm.resultText,
+            endsAt: cm.endsAt,
+            matchCompletedConfirmed: true,
+            updateActiveRoomPointer: cm.id === next.activeMatchId,
+          });
+        }
+      }
+
+      if (!nextActiveMatch || !isMatchMarkedCompleted(nextActiveMatch)) {
+        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, true);
+      }
 
       if (isImmediateFlush) {
         if (localBackupTimerRef.current) {
@@ -5661,10 +5651,15 @@ function computeOverlayContentFingerprint(
  * 3. FALLBACK: Express SSE Hub (`/api/live-sync/:ROOM/stream`) with heartbeat watchdog + `/latest` reconciliation
  * 4. Instant same-browser BroadcastChannel + localStorage fallback
  */
-export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
+export function useCricketOverlayListener(
+  rawUid: string,
+  rawMatchId?: string,
+  rawTournamentId?: string
+) {
   const requestedUid = sanitizeUid(rawUid);
   const canonicalRoomId = requestedUid ? sanitizeLiveRoomId(requestedUid) : '';
   const requestedMatchId = rawMatchId ? sanitizeUid(rawMatchId) : undefined;
+  const requestedTournamentId = rawTournamentId ? sanitizeUid(rawTournamentId) : undefined;
   const [state, setState] = useState<CricketSuiteState | null>(null);
   const [connectionStatus, setConnectionStatus] =
     useState<LiveSyncConnectionStatus>('reconnecting');
@@ -5760,8 +5755,17 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     const matchesRequestedMatch = (
       incomingActiveMatchId?: string,
-      incomingMatchStateId?: string
+      incomingMatchStateId?: string,
+      incomingTournamentId?: string
     ): boolean => {
+      if (requestedTournamentId && incomingTournamentId) {
+        if (
+          incomingTournamentId.trim().toLowerCase() !==
+          requestedTournamentId.trim().toLowerCase()
+        ) {
+          return false;
+        }
+      }
       if (!requestedMatchId) return true;
       const target = requestedMatchId.trim().toLowerCase();
       const active = (incomingActiveMatchId || '').trim().toLowerCase();
@@ -5981,21 +5985,8 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       setLastSyncSource(meta.source);
     };
 
-    // 0. INSTANT 0ms SAME-BROWSER / OBS CACHE BOOT:
-    // If localStorage in this browser/CEF already holds a valid workspace for this room,
-    // render immediately so the scoreboard never waits blank while cloud channels connect.
-    const localBootState = loadLocalWorkspaceBackup(
-      normalizeCloudUserKey(canonicalRoomId),
-      canonicalRoomId
-    );
-    if (localBootState && hasMeaningfulUserData(localBootState)) {
-      commitOverlayState(localBootState, {
-        source: 'local',
-        seq: getRevision(localBootState),
-        updatedAt: getUpdatedAt(localBootState) || Date.now(),
-        fingerprint: computeOverlayContentFingerprint(localBootState, requestedMatchId),
-      });
-    }
+    // Firebase RTDB (`liveMatches`) is the Single Source of Truth for vMix/OBS overlays.
+    // NEVER hydrate stale scores from localStorage/sessionStorage on load or refresh!
 
     const scheduleBackgroundHydrate = () => {
       if (!mounted || deltaHydrateTimer !== null) return;
@@ -6168,7 +6159,18 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
 
     const applyRtdbPayload = (payload: RtdbLiveMatchPayload) => {
       if (!mounted) return;
-      if (!matchesRequestedMatch(payload.activeMatchId || payload.matchId, payload.matchState?.id)) {
+      const incomingTourId =
+        payload.activeTournamentId ||
+        payload.tournamentSummary?.id ||
+        payload.matchState?.tournamentId ||
+        '';
+      if (
+        !matchesRequestedMatch(
+          payload.activeMatchId || payload.matchId,
+          payload.matchState?.id,
+          incomingTourId
+        )
+      ) {
         return;
       }
       const prev = currentStateRef.current;
@@ -6426,7 +6428,7 @@ export function useCricketOverlayListener(rawUid: string, rawMatchId?: string) {
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [requestedUid, canonicalRoomId, requestedMatchId]);
+  }, [requestedUid, canonicalRoomId, requestedMatchId, requestedTournamentId]);
 
   const retryRtdb = useCallback(() => {
     setRtdbError(null);

@@ -292,22 +292,14 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .cr-anim-roll-out,
 .overlay-instant-render .cr-anim-roll-out {
-  animation-name: crScoreRollOutUp !important;
-  animation-duration: 360ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
-  animation-fill-mode: forwards !important;
-  will-change: transform, opacity;
+  animation: none !important;
+  transition: none !important;
 }
 
 .cr-anim-roll-in,
 .overlay-instant-render .cr-anim-roll-in {
-  animation-name: crScoreRollInUp !important;
-  animation-duration: 380ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
-  animation-fill-mode: both !important;
-  will-change: transform, opacity;
+  animation: none !important;
+  transition: none !important;
 }
 
 .cr-anim-ball-enter,

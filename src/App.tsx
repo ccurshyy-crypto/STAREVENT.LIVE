@@ -113,7 +113,7 @@ function getOverlayUidFromUrl(): string {
 function getOverlayMatchIdFromUrl(): string {
   if (typeof window === 'undefined') return '';
   const params = new URLSearchParams(window.location.search);
-  return params.get('match') || '';
+  return (params.get('match') || params.get('matchId') || '').trim();
 }
 
 function getInitialPage(): PageRoute {

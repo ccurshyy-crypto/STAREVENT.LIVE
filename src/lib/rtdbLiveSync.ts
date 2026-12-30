@@ -57,6 +57,7 @@ export interface RtdbLiveMatchPayload {
   activeMatchId: string;
   activeTournamentId: string;
   matchStatus: 'upcoming' | 'live' | 'completed' | 'archived';
+  isCompleted?: boolean;
   runs: number;
   wickets: number;
   oversText: string;
@@ -170,6 +171,62 @@ function resolveMatchStatus(raw: unknown): 'upcoming' | 'live' | 'completed' | '
   if (raw === 'completed') return 'completed';
   if (raw === 'archived') return 'archived';
   return 'live';
+}
+
+export function isMatchMarkedCompleted(
+  match: Partial<CricketMatch> | null | undefined
+): boolean {
+  if (!match) return false;
+  if (match.status === 'completed' || Boolean(match.matchCompletedConfirmed)) {
+    return true;
+  }
+  const inn2 = match.innings?.[1];
+  return Boolean(inn2?.completed);
+}
+
+/**
+ * Strict one-way match status lock:
+ * Once a match is marked `completed` (or `matchCompletedConfirmed: true`),
+ * no incoming snapshot, page refresh, or re-mount may EVER revert it back to
+ * `live`, `innings_break`, `not_started`, or "Match is going on".
+ */
+export function enforceOneWayMatchStatus(
+  incoming: CricketMatch,
+  existing?: CricketMatch | null
+): CricketMatch {
+  const existingCompleted = isMatchMarkedCompleted(existing);
+  const incomingCompleted = isMatchMarkedCompleted(incoming);
+  if (!existingCompleted && !incomingCompleted) {
+    return incoming;
+  }
+  const safeInnings = ensureMatchInningsIntegrity(incoming).innings;
+  const lockedInnings: CricketMatch['innings'] = [
+    {
+      ...safeInnings[0],
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+    {
+      ...safeInnings[1],
+      completed: true,
+      pendingBowlerChange: false,
+      pendingNewBatter: false,
+      pendingBatterSlot: undefined,
+    },
+  ];
+  return {
+    ...incoming,
+    status: 'completed',
+    matchCompletedConfirmed: true,
+    resultText:
+      incoming.resultText?.trim() ||
+      existing?.resultText?.trim() ||
+      'Match Completed',
+    endsAt: incoming.endsAt || existing?.endsAt || '',
+    innings: lockedInnings,
+  };
 }
 
 function findPlayerName(teams: Team[], playerId: string | null | undefined): string {
@@ -640,7 +697,10 @@ export function buildRtdbLiveMatchPayload(params: {
     matchId: cleanMatchId,
     activeMatchId: cleanMatchId,
     activeTournamentId: tournamentSummary.id,
-    matchStatus: resolveMatchStatus(activeMatch.status),
+    matchStatus: isMatchMarkedCompleted(safeActiveMatch)
+      ? 'completed'
+      : resolveMatchStatus(safeActiveMatch.status),
+    isCompleted: isMatchMarkedCompleted(safeActiveMatch),
     runs: Math.max(0, Math.floor(inn.runs || 0)),
     wickets: Math.max(0, Math.floor(inn.wickets || 0)),
     oversText: formatOvers(inn.legalBalls),
@@ -814,6 +874,120 @@ export async function pushRtdbMatchState(params: {
   }
 }
 
+/**
+ * Atomically updates ONLY the match status/result fields in Firebase RTDB using `update()`
+ * (never `set()` with a potentially stale full-match object) so completed status is permanently
+ * locked with a server-generated timestamp across mobile and PC/vMix.
+ */
+export async function updateMatchStatusAtomicallyInRtdb(params: {
+  roomId: string;
+  userKey?: string;
+  matchId: string;
+  status: CricketMatch['status'];
+  resultText?: string;
+  endsAt?: string;
+  matchCompletedConfirmed?: boolean;
+  updateActiveRoomPointer?: boolean;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { ok: false, error: 'Offline' };
+  }
+  const cleanRoomId = sanitizeRtdbRoomId(params.roomId);
+  const cleanMatchId = sanitizeRtdbMatchId(params.matchId);
+  if (!cleanRoomId || !cleanMatchId) {
+    return { ok: false, error: 'Missing roomId or matchId' };
+  }
+  const nowMs = Date.now();
+  const isCompleted =
+    params.status === 'completed' || Boolean(params.matchCompletedConfirmed);
+  const resolvedStatus = isCompleted ? 'completed' : params.status;
+  const matchPath = `liveMatches/${cleanRoomId}/${cleanMatchId}`;
+  const updates: Record<string, unknown> = {
+    [`${matchPath}/matchStatus`]: resolveMatchStatus(resolvedStatus),
+    [`${matchPath}/isCompleted`]: isCompleted,
+    [`${matchPath}/matchState/status`]: resolvedStatus,
+    [`${matchPath}/matchState/matchCompletedConfirmed`]: isCompleted,
+    [`${matchPath}/updatedAtMs`]: nowMs,
+    [`${matchPath}/updatedAt`]: serverTimestamp(),
+  };
+  if (typeof params.resultText === 'string' && params.resultText.trim()) {
+    updates[`${matchPath}/matchState/resultText`] = params.resultText.trim();
+  }
+  if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+    updates[`${matchPath}/matchState/endsAt`] = params.endsAt.trim();
+  }
+  if (isCompleted) {
+    updates[`${matchPath}/matchState/innings/0/completed`] = true;
+    updates[`${matchPath}/matchState/innings/1/completed`] = true;
+    updates[`${matchPath}/matchState/innings/1/pendingBowlerChange`] = false;
+    updates[`${matchPath}/matchState/innings/1/pendingNewBatter`] = false;
+  }
+
+  if (params.updateActiveRoomPointer) {
+    const roomActivePath = `liveRooms/${cleanRoomId}/active`;
+    updates[`${roomActivePath}/matchStatus`] = resolveMatchStatus(resolvedStatus);
+    updates[`${roomActivePath}/isCompleted`] = isCompleted;
+    updates[`${roomActivePath}/matchState/status`] = resolvedStatus;
+    updates[`${roomActivePath}/matchState/matchCompletedConfirmed`] = isCompleted;
+    updates[`${roomActivePath}/updatedAtMs`] = nowMs;
+    updates[`${roomActivePath}/updatedAt`] = serverTimestamp();
+    if (typeof params.resultText === 'string' && params.resultText.trim()) {
+      updates[`${roomActivePath}/matchState/resultText`] = params.resultText.trim();
+    }
+    if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+      updates[`${roomActivePath}/matchState/endsAt`] = params.endsAt.trim();
+    }
+    if (isCompleted) {
+      updates[`${roomActivePath}/matchState/innings/0/completed`] = true;
+      updates[`${roomActivePath}/matchState/innings/1/completed`] = true;
+    }
+  }
+
+  if (params.userKey) {
+    const safeUserKey = String(params.userKey)
+      .trim()
+      .toLowerCase()
+      .replace(/[.#$[\]/\s]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const safeMatchKey = String(params.matchId)
+      .trim()
+      .replace(/[.#$[\]/\s]/g, '_')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    if (safeUserKey && safeMatchKey) {
+      updates[`users/${safeUserKey}/matches/${safeMatchKey}/status`] = resolvedStatus;
+      updates[`users/${safeUserKey}/matches/${safeMatchKey}/matchCompletedConfirmed`] =
+        isCompleted;
+      updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/status`] = resolvedStatus;
+      updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/updatedAt`] = nowMs;
+      updates[`users/${safeUserKey}/updatedAtServer`] = serverTimestamp();
+      if (typeof params.resultText === 'string' && params.resultText.trim()) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/resultText`] =
+          params.resultText.trim();
+        updates[`users/${safeUserKey}/matchSummaries/${safeMatchKey}/resultText`] =
+          params.resultText.trim();
+      }
+      if (typeof params.endsAt === 'string' && params.endsAt.trim()) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/endsAt`] = params.endsAt.trim();
+      }
+      if (isCompleted) {
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/innings/0/completed`] = true;
+        updates[`users/${safeUserKey}/matches/${safeMatchKey}/innings/1/completed`] = true;
+      }
+    }
+  }
+
+  try {
+    await withRtdbLiveTimeout(update(ref(rtdb), updates), `status:${matchPath}`, RTDB_PUSH_TIMEOUT_MS);
+    recordRtdbSuccess(nowMs);
+    return { ok: true };
+  } catch (err) {
+    const classified = recordRtdbFailure(err);
+    return { ok: false, error: classified.message };
+  }
+}
+
 // ============================================================================
 // One-shot cold-start fetch & state hydration helper
 // ============================================================================
@@ -948,11 +1122,22 @@ export function applyRtdbPayloadToSuiteState(
   const unwrapped = unwrapFirestoreValues(rawPayload);
 
   const liveMatch = unwrapped.matchState;
-  const updatedAtMs =
-    Math.max(
-      toSafeTimestampMs(unwrapped.updatedAtMs, 0),
-      toSafeTimestampMs(unwrapped.updatedAt, 0)
-    ) || base.updatedAt || 0;
+  const incomingRealTs = Math.max(
+    toSafeTimestampMs(unwrapped.updatedAtMs, 0),
+    toSafeTimestampMs(unwrapped.updatedAt, 0)
+  );
+  const prevRealTs = toSafeTimestampMs(base.updatedAt, 0);
+  // Ignore any incoming payload carrying a strictly older timestamp so stale scores NEVER overwrite newer scores
+  if (
+    prevState &&
+    !unwrapped.forceReset &&
+    incomingRealTs > 0 &&
+    prevRealTs > 0 &&
+    incomingRealTs < prevRealTs
+  ) {
+    return base;
+  }
+  const updatedAtMs = incomingRealTs || prevRealTs || 0;
   const prevRev = typeof base.revision === 'number' ? base.revision : 0;
   const incomingRev = Math.max(
     Number(unwrapped.revision) || 0,
@@ -1019,12 +1204,24 @@ export function applyRtdbPayloadToSuiteState(
   if (liveMatch?.id) {
     const safeLiveMatch = ensureMatchInningsIntegrity(liveMatch);
     const prevMatch = nextMatchesMap.get(safeLiveMatch.id);
-    nextMatchesMap.set(safeLiveMatch.id, {
-      ...safeLiveMatch,
+    const incomingCompletedFlag =
+      Boolean(unwrapped.isCompleted) ||
+      unwrapped.matchStatus === 'completed' ||
+      isMatchMarkedCompleted(safeLiveMatch);
+    const normalizedIncoming: CricketMatch = incomingCompletedFlag
+      ? {
+          ...safeLiveMatch,
+          status: 'completed',
+          matchCompletedConfirmed: true,
+        }
+      : safeLiveMatch;
+    const lockedMatch = enforceOneWayMatchStatus(normalizedIncoming, prevMatch);
+    nextMatchesMap.set(lockedMatch.id, {
+      ...lockedMatch,
       undoStack:
-        Array.isArray(prevMatch?.undoStack) && safeLiveMatch.undoStack.length === 0
+        Array.isArray(prevMatch?.undoStack) && lockedMatch.undoStack.length === 0
           ? prevMatch.undoStack
-          : safeLiveMatch.undoStack,
+          : lockedMatch.undoStack,
     });
   }
 
