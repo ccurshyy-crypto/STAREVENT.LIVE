@@ -188,23 +188,22 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
 
   const eventLabel = rawEventType.replace(/_/g, ' ');
   const eventColor = isWicketEvent
-    ? '#FF3B5C'
+    ? '#FFF033'
     : isSixEvent
       ? '#22E3FF'
       : '#FFE600';
   const eventGlow = isWicketEvent
-    ? '0 0 28px rgba(255, 59, 92, 0.78), 0 4px 14px rgba(0, 0, 0, 0.55)'
+    ? '0 0 22px rgba(255, 240, 51, 0.92), 0 0 42px rgba(255, 200, 0, 0.58), 0 3px 10px rgba(40, 0, 90, 0.85)'
     : isSixEvent
-      ? '0 0 28px rgba(34, 227, 255, 0.78), 0 4px 14px rgba(0, 0, 0, 0.55)'
-      : '0 0 28px rgba(255, 230, 0, 0.72), 0 4px 14px rgba(0, 0, 0, 0.55)';
+      ? '0 0 24px rgba(34, 227, 255, 0.88), 0 0 42px rgba(34, 227, 255, 0.45), 0 3px 10px rgba(0, 10, 60, 0.85)'
+      : '0 0 22px rgba(255, 230, 0, 0.88), 0 0 42px rgba(255, 190, 0, 0.5), 0 3px 10px rgba(40, 0, 90, 0.85)';
   const eventGlyph = isFourEvent ? '4' : isSixEvent ? '6' : isWicketEvent ? 'W' : '';
+  // Video 00:02-00:04 shows WICKET as a clean full-bar laser sweep with no top counter pill
   const eventCounterPill = isFourEvent
     ? { label: 'FOURS - THIS INNINGS', value: inningsFours, accent: '#FFE600' }
     : isSixEvent
       ? { label: 'SIXES - THIS INNINGS', value: inningsSixes, accent: '#22E3FF' }
-      : isWicketEvent
-        ? { label: 'WICKETS - THIS INNINGS', value: wickets, accent: '#FF3B5C' }
-        : null;
+      : null;
 
   const extraPillHeight = hasActiveEvent && eventCounterPill ? 76 : 0;
   const renderHeight = Math.max(totalHeight, BAR_HEIGHT + extraPillHeight);
@@ -224,25 +223,65 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           0% { opacity: 0; transform: translateY(18px); }
           100% { opacity: 1; transform: translateY(0px); }
         }
-        @keyframes wcEventBgReveal {
-          0% { opacity: 0; clip-path: inset(0 0 0 100%); }
-          100% { opacity: 1; clip-path: inset(0 0 0 0%); }
+        @keyframes wcEventStageTimeline {
+          0% { opacity: 0; clip-path: inset(0 100% 0 0); }
+          11% { opacity: 1; clip-path: inset(0 0% 0 0); }
+          84% { opacity: 1; clip-path: inset(0 0% 0 0); }
+          100% { opacity: 0; clip-path: inset(0 0 0 100%); }
+        }
+        @keyframes wcEventBgGradientShift {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        @keyframes wcEventCoreGlow {
+          0% { opacity: 0; transform: scaleX(0.4); }
+          16% { opacity: 0.95; transform: scaleX(1.05); }
+          50% { opacity: 0.8; transform: scaleX(0.95); }
+          80% { opacity: 0.95; transform: scaleX(1.08); }
+          100% { opacity: 0; transform: scaleX(1.25); }
+        }
+        @keyframes wcLaserStreamWhipA {
+          0% { stroke-dashoffset: 1850; opacity: 0; }
+          10% { opacity: 1; }
+          35% { stroke-dashoffset: 0; opacity: 1; }
+          78% { stroke-dashoffset: -120; opacity: 0.92; }
+          100% { stroke-dashoffset: -1900; opacity: 0; }
+        }
+        @keyframes wcLaserStreamWhipB {
+          0% { stroke-dashoffset: -1850; opacity: 0; }
+          12% { opacity: 0.95; }
+          42% { stroke-dashoffset: 0; opacity: 1; }
+          76% { stroke-dashoffset: 140; opacity: 0.9; }
+          100% { stroke-dashoffset: 1900; opacity: 0; }
         }
         @keyframes wcEventShimmerSweep {
-          0% { transform: translateX(120%) skewX(-24deg); opacity: 0; }
-          25% { opacity: 1; }
-          75% { opacity: 1; }
-          100% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+          0% { transform: translateX(-420px) skewX(-28deg); opacity: 0; }
+          18% { opacity: 0.95; }
+          48% { transform: translateX(1820px) skewX(-28deg); opacity: 0.85; }
+          58% { opacity: 0; }
+          72% { transform: translateX(-420px) skewX(-28deg); opacity: 0; }
+          82% { opacity: 0.9; }
+          100% { transform: translateX(1820px) skewX(-28deg); opacity: 0; }
         }
-        @keyframes wcEventTextPop {
-          0% { opacity: 0; transform: scale(0.72); letter-spacing: 0.28em; }
-          55% { opacity: 1; transform: scale(1.06); letter-spacing: 0.08em; }
-          100% { opacity: 1; transform: scale(1); letter-spacing: 0.06em; }
+        @keyframes wcEventTextPopHoldExit {
+          0% { opacity: 0; transform: scale(0.76); letter-spacing: 0.28em; }
+          12% { opacity: 1; transform: scale(1.08); letter-spacing: 0.06em; }
+          20% { opacity: 1; transform: scale(1); letter-spacing: 0.08em; }
+          80% { opacity: 1; transform: scale(1.02); letter-spacing: 0.09em; }
+          100% { opacity: 0; transform: scale(1.18); letter-spacing: 0.16em; }
         }
-        @keyframes wcGlyphDrift {
-          0% { transform: translateX(48px); opacity: 0; }
-          25% { opacity: 0.16; }
-          100% { transform: translateX(-48px); opacity: 0.12; }
+        @keyframes wcGlyphSideDriftLeft {
+          0% { transform: translateX(36px) skewX(-12deg); opacity: 0; }
+          16% { opacity: 0.34; }
+          80% { transform: translateX(-18px) skewX(-12deg); opacity: 0.28; }
+          100% { transform: translateX(-54px) skewX(-12deg); opacity: 0; }
+        }
+        @keyframes wcGlyphSideDriftRight {
+          0% { transform: translateX(-36px) skewX(-12deg); opacity: 0; }
+          16% { opacity: 0.34; }
+          80% { transform: translateX(18px) skewX(-12deg); opacity: 0.28; }
+          100% { transform: translateX(54px) skewX(-12deg); opacity: 0; }
         }
         @keyframes wcStatPillRise {
           0% { opacity: 0; transform: translateY(28px) scale(0.92); }
@@ -408,7 +447,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             animation: compact ? undefined : 'wcScoreBarRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both',
           }}
         >
-          {/* Inline Event Sweep Overlay (FOUR / SIX / WICKET / etc.) between pinned lavender end caps */}
+          {/* Inline Event Sweep Overlay (exact video-matched WICKET / FOUR / SIX laser speed-stream) */}
           {hasActiveEvent && activeEvent && (
             <div
               key={activeEvent.id}
@@ -421,43 +460,83 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 zIndex: 20,
                 overflow: 'hidden',
                 background:
-                  'linear-gradient(90deg, #16056E 0%, #2C00A8 34%, #3D00B8 52%, #24008C 72%, #0B0554 100%)',
+                  'linear-gradient(90deg, rgba(16, 12, 74, 0.9) 0%, rgba(56, 12, 128, 0.94) 18%, rgba(168, 22, 224, 0.96) 44%, rgba(224, 38, 255, 0.96) 54%, rgba(102, 18, 198, 0.95) 76%, rgba(18, 24, 122, 0.92) 100%)',
+                backgroundSize: '140% 100%',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                animation: 'wcEventBgReveal 400ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                animation:
+                  'wcEventStageTimeline 3550ms cubic-bezier(0.22, 1, 0.36, 1) both, wcEventBgGradientShift 3200ms ease-in-out both',
               }}
             >
-              {/* Subtle Tiled Outlined Watermark Glyphs (4 / 6 / W) */}
+              {/* Hot Magenta-Pink Radial Center Flare */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '18%',
+                  right: '18%',
+                  top: -22,
+                  bottom: -22,
+                  background:
+                    'radial-gradient(ellipse at 50% 50%, rgba(248, 72, 255, 0.78) 0%, rgba(196, 28, 240, 0.42) 48%, rgba(44, 0, 120, 0) 76%)',
+                  pointerEvents: 'none',
+                  animation: 'wcEventCoreGlow 3550ms ease-in-out both',
+                }}
+              />
+
+              {/* Giant Tilted Outlined Side Watermark Glyphs (exact match to video 00:02-00:03) */}
               {eventGlyph && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-around',
-                    pointerEvents: 'none',
-                    fontSize: 96,
-                    fontWeight: 900,
-                    color: 'transparent',
-                    WebkitTextStroke: `2.5px ${eventColor}`,
-                    letterSpacing: '0.18em',
-                    animation: 'wcGlyphDrift 1400ms ease-out both',
-                  }}
-                  aria-hidden="true"
-                >
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                  <span>{eventGlyph}</span>
-                </div>
+                <>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 16,
+                      top: -12,
+                      bottom: -12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 78,
+                      pointerEvents: 'none',
+                      fontSize: 98,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: 'transparent',
+                      WebkitTextStroke: '3px rgba(255, 255, 255, 0.52)',
+                      animation: 'wcGlyphSideDriftLeft 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <span>{eventGlyph}</span>
+                    <span>{eventGlyph}</span>
+                    <span>{eventGlyph}</span>
+                  </div>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      right: 16,
+                      top: -12,
+                      bottom: -12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 78,
+                      pointerEvents: 'none',
+                      fontSize: 98,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: 'transparent',
+                      WebkitTextStroke: '3px rgba(255, 255, 255, 0.52)',
+                      animation: 'wcGlyphSideDriftRight 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                    }}
+                    aria-hidden="true"
+                  >
+                    <span>{eventGlyph}</span>
+                    <span>{eventGlyph}</span>
+                    <span>{eventGlyph}</span>
+                  </div>
+                </>
               )}
 
-              {/* Soft Multi-Layer Neon Glow Waves Under Text */}
+              {/* Multi-Layer Whipping Neon Laser Speed-Stream Ribbons (White / Magenta / Cyan) */}
               <svg
                 width="1692"
                 height="68"
@@ -466,60 +545,109 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  opacity: 0.85,
                   pointerEvents: 'none',
-                  filter: 'drop-shadow(0 0 8px rgba(56,189,248,0.65))',
+                  filter:
+                    'drop-shadow(0 0 8px rgba(240, 66, 255, 0.85)) drop-shadow(0 0 14px rgba(34, 227, 255, 0.65))',
                 }}
                 aria-hidden="true"
               >
+                {/* Electric Magenta / Fuchsia sweeping ribbons */}
                 <path
-                  d="M0 54 Q420 6 860 44 T1692 20"
+                  d="M-40 16 Q460 0 980 28 T1740 52"
+                  fill="none"
+                  stroke="#F042FF"
+                  strokeWidth="4.2"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) both' }}
+                />
+                <path
+                  d="M-40 54 Q520 6 1060 36 T1740 18"
+                  fill="none"
+                  stroke="#FF33CC"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both' }}
+                />
+                {/* Crisp Bright White high-speed laser streaks */}
+                <path
+                  d="M-20 8 Q540 18 1100 50 T1720 62"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="2.8"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both' }}
+                />
+                <path
+                  d="M120 4 Q620 26 1160 12 T1740 44"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.92)"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both' }}
+                />
+                <path
+                  d="M-30 34 Q480 48 1020 22 T1740 60"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.85)"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both' }}
+                />
+                {/* Electric Cyan / Sky lower & right-edge curved speed streaks */}
+                <path
+                  d="M-20 64 Q600 52 1140 28 T1740 6"
+                  fill="none"
+                  stroke="#22E3FF"
+                  strokeWidth="3.8"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both' }}
+                />
+                <path
+                  d="M260 66 Q820 40 1320 56 T1740 34"
                   fill="none"
                   stroke="#38BDF8"
-                  strokeWidth="3.8"
-                />
-                <path
-                  d="M0 64 Q480 18 940 58 T1692 32"
-                  fill="none"
-                  stroke="#E879F9"
-                  strokeWidth="3.4"
-                />
-                <path
-                  d="M120 42 Q640 62 1180 18 T1692 46"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.65)"
-                  strokeWidth="1.8"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeDasharray="1850"
+                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both' }}
                 />
               </svg>
 
-              {/* Moving Cyan/Magenta Shimmer Sweep */}
+              {/* Moving Neon Shimmer Sweep Flash (Enter + Exit) */}
               <div
                 style={{
                   position: 'absolute',
                   top: -12,
                   bottom: -12,
                   left: 0,
-                  width: 360,
+                  width: 340,
                   background:
-                    'linear-gradient(90deg, transparent 0%, rgba(56,189,248,0.42) 32%, rgba(232,121,249,0.72) 52%, rgba(255,255,255,0.45) 62%, transparent 100%)',
+                    'linear-gradient(90deg, transparent 0%, rgba(34,227,255,0.38) 30%, rgba(255,255,255,0.68) 50%, rgba(240,66,255,0.65) 70%, transparent 100%)',
                   pointerEvents: 'none',
-                  animation: 'wcEventShimmerSweep 950ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                  animation: 'wcEventShimmerSweep 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
                 }}
               />
 
-              {/* Centered Bold Event Text (e.g., FOUR, SIX, WICKET) */}
+              {/* Centered Bold Bright Yellow Event Text (WICKET / FOUR / SIX) */}
               <span
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  fontSize: eventLabel.length > 10 ? 34 : 46,
+                  fontSize: eventLabel.length > 10 ? 36 : 52,
                   fontWeight: 900,
                   color: eventColor,
                   textShadow: eventGlow,
                   textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
+                  letterSpacing: '0.08em',
+                  lineHeight: 1,
                   whiteSpace: 'nowrap',
-                  animation: 'wcEventTextPop 480ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both',
+                  animation: 'wcEventTextPopHoldExit 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
                 }}
               >
                 {eventLabel}
