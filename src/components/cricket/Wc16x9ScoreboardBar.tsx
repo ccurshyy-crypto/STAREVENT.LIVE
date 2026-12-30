@@ -187,25 +187,12 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   const isWicketEvent = rawEventType.includes('WICKET') || rawEventType === 'OUT';
 
   const eventLabel = rawEventType.replace(/_/g, ' ');
-  const eventColor = isWicketEvent
-    ? '#FFF033'
-    : isSixEvent
-      ? '#22E3FF'
-      : '#FFE600';
-  const eventGlow = isWicketEvent
-    ? '0 0 22px rgba(255, 240, 51, 0.92), 0 0 42px rgba(255, 200, 0, 0.58), 0 3px 10px rgba(40, 0, 90, 0.85)'
-    : isSixEvent
-      ? '0 0 24px rgba(34, 227, 255, 0.88), 0 0 42px rgba(34, 227, 255, 0.45), 0 3px 10px rgba(0, 10, 60, 0.85)'
-      : '0 0 22px rgba(255, 230, 0, 0.88), 0 0 42px rgba(255, 190, 0, 0.5), 0 3px 10px rgba(40, 0, 90, 0.85)';
+  // Video (00:02, 00:17-18, 00:32-34): SIX, FOUR & WICKET all use bright vibrant YELLOW centered text
+  const eventColor = '#FFF033';
+  const eventGlow =
+    '0 0 22px rgba(255, 240, 51, 0.94), 0 0 44px rgba(255, 200, 0, 0.6), 0 3px 10px rgba(40, 0, 90, 0.85)';
   const eventGlyph = isFourEvent ? '4' : isSixEvent ? '6' : isWicketEvent ? 'W' : '';
-  // Video 00:02-00:04 shows WICKET as a clean full-bar laser sweep with no top counter pill
-  const eventCounterPill = isFourEvent
-    ? { label: 'FOURS - THIS INNINGS', value: inningsFours, accent: '#FFE600' }
-    : isSixEvent
-      ? { label: 'SIXES - THIS INNINGS', value: inningsSixes, accent: '#22E3FF' }
-      : null;
-
-  const extraPillHeight = hasActiveEvent && eventCounterPill ? 76 : 0;
+  const extraPillHeight = 0;
   const renderHeight = Math.max(totalHeight, BAR_HEIGHT + extraPillHeight);
 
   return (
@@ -224,10 +211,10 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           100% { opacity: 1; transform: translateY(0px); }
         }
         @keyframes wcEventStageTimeline {
-          0% { opacity: 0; clip-path: inset(0 100% 0 0); }
-          11% { opacity: 1; clip-path: inset(0 0% 0 0); }
-          84% { opacity: 1; clip-path: inset(0 0% 0 0); }
-          100% { opacity: 0; clip-path: inset(0 0 0 100%); }
+          0% { opacity: 0; }
+          12% { opacity: 1; }
+          82% { opacity: 1; }
+          100% { opacity: 0; }
         }
         @keyframes wcEventBgGradientShift {
           0% { background-position: 0% 50%; }
@@ -303,61 +290,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           position: 'relative',
         }}
       >
-        {/* Floating Left Event Counter Pill (e.g. FOURS - THIS INNINGS / 7) matching broadcast video */}
-        {hasActiveEvent && activeEvent && eventCounterPill && (
-          <div
-            key={`wc-pill-${activeEvent.id}`}
-            style={{
-              position: 'absolute',
-              left: 114,
-              bottom: BAR_HEIGHT + (hasSubStrip ? SUB_STRIP_HEIGHT + 4 : 0),
-              width: 266,
-              height: 70,
-              borderTopLeftRadius: 12,
-              borderTopRightRadius: 12,
-              background:
-                'linear-gradient(135deg, #2D0B86 0%, #4E0A99 52%, #1D0B64 100%)',
-              borderTop: `2.5px solid ${eventCounterPill.accent}`,
-              borderLeft: '1.5px solid rgba(255,255,255,0.4)',
-              borderRight: '1.5px solid rgba(255,255,255,0.4)',
-              boxShadow: '0 -8px 26px rgba(24, 6, 86, 0.55)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '4px 12px',
-              gap: 2,
-              zIndex: 25,
-              animation: 'wcStatPillRise 440ms cubic-bezier(0.22, 1, 0.36, 1) 220ms both',
-            }}
-          >
-            <span
-              style={{
-                fontSize: 15,
-                fontWeight: 800,
-                color: '#FFFFFF',
-                letterSpacing: '0.04em',
-                textTransform: 'uppercase',
-                whiteSpace: 'nowrap',
-                opacity: 0.94,
-              }}
-            >
-              {eventCounterPill.label}
-            </span>
-            <span
-              style={{
-                fontSize: 38,
-                fontWeight: 900,
-                color: '#FFFFFF',
-                lineHeight: 0.95,
-                fontVariantNumeric: 'tabular-nums',
-                textShadow: `0 0 14px ${eventCounterPill.accent}66`,
-              }}
-            >
-              {eventCounterPill.value}
-            </span>
-          </div>
-        )}
+        {/* Clean inline event sweep mode (no top counter pill in reference broadcast) */}
         {/* Optional White/Silver Top Stats Hood (e.g. LAST 15 BALLS) */}
         {hasTopHood && topHoodStats && (
           <div
@@ -460,7 +393,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 zIndex: 20,
                 overflow: 'hidden',
                 background:
-                  'linear-gradient(90deg, rgba(16, 12, 74, 0.9) 0%, rgba(56, 12, 128, 0.94) 18%, rgba(168, 22, 224, 0.96) 44%, rgba(224, 38, 255, 0.96) 54%, rgba(102, 18, 198, 0.95) 76%, rgba(18, 24, 122, 0.92) 100%)',
+                  'linear-gradient(90deg, rgba(16, 12, 74, 0.84) 0%, rgba(56, 12, 128, 0.88) 18%, rgba(168, 22, 224, 0.92) 44%, rgba(224, 38, 255, 0.94) 54%, rgba(102, 18, 198, 0.9) 76%, rgba(18, 24, 122, 0.84) 100%)',
                 backgroundSize: '140% 100%',
                 display: 'flex',
                 alignItems: 'center',
