@@ -34,6 +34,7 @@ import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
+import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
@@ -1349,6 +1350,15 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Summary') {
+        if (useWc16x9ProPatti) {
+          return (
+            <Wc16x9MatchSummaryOverlay
+              match={match}
+              teamMap={teamMap}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (!useStarPulseProPatti) {
           return (
             <CarbonRedMatchSummaryOverlay
