@@ -1759,6 +1759,45 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
 
+    if (useStarPulseProPatti && customMsgPatiBanner && !liveActiveEvent) {
+      const msgBadge = customMsgPatiBanner.badge;
+      const msgHeadline = customMsgPatiBanner.headline;
+      const msgSubline =
+        overlay.mainCard.kind === 'CUSTOM_MESSAGE' &&
+        overlay.mainCard.heading &&
+        overlay.mainCard.description
+          ? overlay.mainCard.description.replace(/!+/g, '').toUpperCase()
+          : '';
+      return (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <img
+            src="/assets/aistudio/Pink_Purple_Grey_Acid_Brutalist_General_Electronic_Music_YouTube_Thumbnail__1__918697d4.png"
+            alt=""
+            draggable={false}
+            className="absolute inset-0 w-full h-full object-fill select-none pointer-events-none"
+          />
+          <div className="absolute inset-x-0 bottom-0 h-[48px] flex items-center justify-center gap-3.5 px-8">
+            <span className="shrink-0 font-display font-black text-[13px] leading-none uppercase tracking-[0.12em] text-yellow-200 px-2.5 py-1 rounded bg-black/25 whitespace-nowrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]">
+              {msgBadge}
+            </span>
+            <span className="font-display font-black text-[22px] leading-none uppercase tracking-[0.06em] text-white truncate drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]">
+              {msgHeadline}
+            </span>
+            {msgSubline && (
+              <>
+                <span className="shrink-0 text-white/75 text-[18px] font-bold" aria-hidden="true">
+                  •
+                </span>
+                <span className="font-display font-bold text-[17px] leading-none uppercase tracking-[0.04em] text-white/95 truncate max-w-[38%] drop-shadow-[0_1px_5px_rgba(0,0,0,0.4)]">
+                  {msgSubline}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     if (!match || !activeInn) {
       if (useIsplProPatti) {
         return (
