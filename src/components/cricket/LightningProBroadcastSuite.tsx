@@ -273,12 +273,23 @@ export function LightningProNeedCardOverlay({
         style={{ bottom: 64 }}
       >
         {/* Top Stepped Purple Hood */}
-        <LpPurpleHood minWidth={250} height={36} fontSize={20}>
-          <span style={{ color: '#FACC15' }}>NEED</span>
-        </LpPurpleHood>
+        <div className="lp-anim-hood-drop">
+          <LpPurpleHood minWidth={250} height={36} fontSize={20}>
+            <span style={{ color: '#FACC15' }}>NEED</span>
+          </LpPurpleHood>
+        </div>
 
         {/* Main Composite Card */}
-        <div className="relative w-full max-w-[1080px] flex flex-col items-center">
+        <div className="relative w-full max-w-[1080px] flex flex-col items-center lp-anim-need-punch">
+          {/* Brief yellow-orange flash glow on Zoom-in Punch */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-3 rounded-lg z-40 lp-anim-need-flash"
+            style={{
+              background:
+                'radial-gradient(ellipse at center, rgba(250,204,21,0.5) 0%, rgba(249,115,22,0.28) 48%, transparent 74%)',
+            }}
+          />
           {/* TOP HEXAGONAL WHITE WING + CENTER SCORE TRAPEZOID */}
           <div
             className="relative w-full h-[64px] p-[2.5px] z-20"
@@ -446,13 +457,13 @@ export function LightningProNeedCardOverlay({
           {/* Left & Right Slanted Orange-Gold Lightning Bolts flanking the trapezoid body */}
           <LpBoltSvg
             uid={`${uid}-nl`}
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ left: 12, top: 52, width: 46, height: 186 }}
           />
           <LpBoltSvg
             uid={`${uid}-nr`}
             flip
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ right: 12, top: 52, width: 46, height: 186 }}
           />
 
@@ -532,12 +543,14 @@ export function LightningProTournamentBar({
         fontFamily: LP_FONT,
       }}
     >
-      <LpPurpleHood minWidth={204} height={28} fontSize={15}>
-        <span style={{ color: '#FACC15' }}>TOURNAMENT</span>
-      </LpPurpleHood>
+      <div className="lp-anim-hood-drop">
+        <LpPurpleHood minWidth={204} height={28} fontSize={15}>
+          <span style={{ color: '#FACC15' }}>TOURNAMENT</span>
+        </LpPurpleHood>
+      </div>
 
       <div
-        className="relative w-full h-[80px] p-[3px]"
+        className="relative w-full h-[80px] p-[3px] lp-anim-tourn-sweep"
         style={{
           background: LP_BORDER_FRAME,
           clipPath:
@@ -563,7 +576,7 @@ export function LightningProTournamentBar({
 
           <LpBoltSvg
             uid={`${uid}-tl`}
-            className="h-full w-[24px] shrink-0 -mx-[11px] relative z-20 pointer-events-none"
+            className="h-full w-[24px] shrink-0 -mx-[11px] relative z-20 pointer-events-none lp-anim-bolt-idle"
           />
 
           {/* Center royal blue tournament banner */}
@@ -575,8 +588,17 @@ export function LightningProTournamentBar({
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/85 to-transparent"
             />
+            {/* Soft continuous shimmer across tournament text */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[26%] lp-anim-tourn-shimmer z-20"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%)',
+              }}
+            />
             <span
-              className="font-black uppercase tracking-wide text-center truncate"
+              className="relative z-10 font-black uppercase tracking-wide text-center truncate"
               style={{
                 fontSize: cleanTitle.length > 34 ? 26 : cleanTitle.length > 24 ? 32 : 38,
                 lineHeight: 1.18,
@@ -590,7 +612,7 @@ export function LightningProTournamentBar({
           <LpBoltSvg
             uid={`${uid}-tr`}
             flip
-            className="h-full w-[24px] shrink-0 -mx-[11px] relative z-20 pointer-events-none"
+            className="h-full w-[24px] shrink-0 -mx-[11px] relative z-20 pointer-events-none lp-anim-bolt-idle"
           />
 
           {/* Right white wing */}
@@ -632,11 +654,13 @@ export function LightningProLastWicketCard({
         className="absolute inset-x-0 flex flex-col items-center px-6"
         style={{ bottom: 48 }}
       >
-        <div className="relative w-full max-w-[660px] flex flex-col items-center">
-          <LpPurpleHood minWidth={230} height={30} fontSize={16}>
-            <span className="text-white">LAST</span>
-            <span style={{ color: '#FACC15' }}>WICKET</span>
-          </LpPurpleHood>
+        <div className="relative w-full max-w-[660px] flex flex-col items-center lp-anim-lw-wipe">
+          <div className="lp-anim-lw-shake">
+            <LpPurpleHood minWidth={230} height={30} fontSize={16}>
+              <span className="text-white">LAST</span>
+              <span style={{ color: '#FACC15' }}>WICKET</span>
+            </LpPurpleHood>
+          </div>
 
           <div
             className="relative w-full pb-[3px]"
@@ -653,9 +677,18 @@ export function LightningProLastWicketCard({
                 clipPath: 'polygon(13px 0%, calc(100% - 13px) 0%, 100% 100%, 0% 100%)',
               }}
             >
+              {/* Brief red impact flash across Last Wicket card */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-30 lp-anim-lw-redflash"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(220,38,38,0.65) 0%, rgba(239,68,68,0.35) 50%, rgba(220,38,38,0.65) 100%)',
+                }}
+              />
               {/* Top headline bar */}
               <div
-                className="flex items-center gap-2 pb-1.5 mb-2 border-b"
+                className="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b"
                 style={{ borderColor: 'rgba(125,211,252,0.45)' }}
               >
                 <span
@@ -663,6 +696,17 @@ export function LightningProLastWicketCard({
                   style={{ fontSize: 28, lineHeight: 1.05, color: '#FFFFFF' }}
                 >
                   LAST <span style={{ color: '#FACC15' }}>WICKET</span>
+                </span>
+                <span
+                  className="lp-anim-lw-shake px-2.5 py-0.5 rounded font-black italic uppercase text-white tracking-wider shrink-0"
+                  style={{
+                    background: LP_PINK_BADGE,
+                    fontSize: 13,
+                    lineHeight: 1.1,
+                    boxShadow: '0 0 12px rgba(244,63,94,0.65)',
+                  }}
+                >
+                  OUT
                 </span>
               </div>
 
@@ -746,13 +790,13 @@ export function LightningProLastWicketCard({
 
           <LpBoltSvg
             uid={`${uid}-lwl`}
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ left: -12, top: 28, width: 26, height: 112 }}
           />
           <LpBoltSvg
             uid={`${uid}-lwr`}
             flip
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ right: -12, top: 28, width: 26, height: 112 }}
           />
         </div>
@@ -786,7 +830,7 @@ export function LightningProLastBowlerCard({
         className="absolute inset-x-0 flex flex-col items-center px-6"
         style={{ bottom: 48 }}
       >
-        <div className="relative w-full max-w-[660px] flex flex-col items-center">
+        <div className="relative w-full max-w-[660px] flex flex-col items-center lp-anim-lb-slide">
           <LpPurpleHood minWidth={230} height={30} fontSize={16}>
             <span className="text-white">LAST</span>
             <span style={{ color: '#FACC15' }}>BOWLER</span>
@@ -859,7 +903,7 @@ export function LightningProLastBowlerCard({
                     FIGURES
                   </div>
                   <div
-                    className="font-black mt-1 whitespace-nowrap"
+                    className="font-black mt-1 whitespace-nowrap lp-anim-lb-pop"
                     style={{ color: '#FACC15', fontSize: 28, lineHeight: 1.05 }}
                   >
                     {wickets} - {runs}
@@ -880,7 +924,7 @@ export function LightningProLastBowlerCard({
                     OVERS
                   </div>
                   <div
-                    className="font-black text-white mt-1 whitespace-nowrap"
+                    className="font-black text-white mt-1 whitespace-nowrap lp-anim-lb-pop"
                     style={{ fontSize: 26, lineHeight: 1.05 }}
                   >
                     {overs}
@@ -892,13 +936,13 @@ export function LightningProLastBowlerCard({
 
           <LpBoltSvg
             uid={`${uid}-lbl`}
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ left: -12, top: 28, width: 26, height: 112 }}
           />
           <LpBoltSvg
             uid={`${uid}-lbr`}
             flip
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 lp-anim-bolt-idle"
             style={{ right: -12, top: 28, width: 26, height: 112 }}
           />
         </div>
@@ -1133,10 +1177,12 @@ export function LightningProMatchSummaryOverlay({
       <div className="absolute inset-0 flex flex-col items-center justify-center px-16">
         <div className="relative w-full max-w-[1040px] flex flex-col items-center">
           {/* Top Stepped Purple Hood */}
-          <LpPurpleHood minWidth={400} height={54} fontSize={36}>
-            <span className="text-white">MATCH</span>
-            <span style={{ color: '#FACC15' }}>SUMMARY</span>
-          </LpPurpleHood>
+          <div className="lp-anim-ms-header">
+            <LpPurpleHood minWidth={400} height={54} fontSize={36}>
+              <span className="text-white">MATCH</span>
+              <span style={{ color: '#FACC15' }}>SUMMARY</span>
+            </LpPurpleHood>
+          </div>
 
           {/* Main Framed Card */}
           <div
@@ -1148,7 +1194,7 @@ export function LightningProMatchSummaryOverlay({
             }}
           >
             {/* Sub-header tournament trapezoid */}
-            <div className="flex justify-center -mt-[1px]">
+            <div className="flex justify-center -mt-[1px] lp-anim-ms-sub">
               <div
                 className="px-14 h-[40px] flex items-center justify-center"
                 style={{
@@ -1168,7 +1214,7 @@ export function LightningProMatchSummaryOverlay({
             </div>
 
             {/* Innings 1 Panel */}
-            <div className="pt-2 px-3">
+            <div className="pt-2 px-3 lp-anim-ms-team1">
               <SummaryInningsPanel
                 uid={`${uid}-i1`}
                 innings={inn1}
@@ -1179,7 +1225,7 @@ export function LightningProMatchSummaryOverlay({
             </div>
 
             {/* Opposed horizontal lightning bolt divider */}
-            <div className="relative h-[22px] w-full flex items-center justify-center overflow-hidden my-0.5">
+            <div className="relative h-[22px] w-full flex items-center justify-center overflow-hidden my-0.5 lp-anim-ms-divider">
               <svg
                 viewBox="0 0 1000 22"
                 preserveAspectRatio="none"
@@ -1204,7 +1250,7 @@ export function LightningProMatchSummaryOverlay({
             </div>
 
             {/* Innings 2 Panel */}
-            <div className="pb-2 px-3">
+            <div className="pb-2 px-3 lp-anim-ms-team2">
               <SummaryInningsPanel
                 uid={`${uid}-i2`}
                 innings={inn2}
@@ -1216,7 +1262,7 @@ export function LightningProMatchSummaryOverlay({
 
             {/* Bottom Pearl-White Result Strip */}
             <div
-              className="relative w-full h-[54px] flex items-center justify-between px-6 border-t-[2px]"
+              className="relative w-full h-[54px] flex items-center justify-between px-6 border-t-[2px] lp-anim-ms-footer"
               style={{
                 background: LP_WHITE_WING,
                 borderTopColor: 'rgba(147,51,234,0.85)',

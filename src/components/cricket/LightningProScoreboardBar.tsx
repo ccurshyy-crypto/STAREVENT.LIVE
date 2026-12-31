@@ -1,7 +1,6 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
-import { RollingScoreText } from './RollingScoreText';
 import type {
   ScoreboardBottomNeedInfo,
   ScoreboardPatiBanner,
@@ -183,16 +182,38 @@ function getVersusTeamFontSize(left: string, right: string): string {
   return '14px';
 }
 
+function LpFlipNumber({
+  value,
+  className = '',
+  style,
+}: {
+  value: string | number;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const str = String(value);
+  return (
+    <span
+      className={`inline-flex items-center justify-center align-middle whitespace-nowrap tabular-nums overflow-hidden ${className}`}
+      style={{ lineHeight: 1.08, ...style }}
+    >
+      <span key={str} className="lp-anim-odometer">
+        {str}
+      </span>
+    </span>
+  );
+}
+
 function LightningDivider({ uid, flip = false }: { uid: string; flip?: boolean }) {
   return (
     <svg
       viewBox="0 0 28 74"
       preserveAspectRatio="none"
       aria-hidden="true"
-      className="h-full w-[22px] shrink-0 -mx-[10px] relative z-20 pointer-events-none"
+      className="h-full w-[22px] shrink-0 -mx-[10px] relative z-20 pointer-events-none lp-anim-bolt-idle"
       style={{
         transform: flip ? 'scaleX(-1)' : undefined,
-        filter: 'drop-shadow(0 0 4px rgba(245, 158, 11, 0.7))',
+        filter: 'drop-shadow(0 0 5px rgba(245, 158, 11, 0.78))',
       }}
     >
       <defs>
@@ -350,6 +371,56 @@ function LightningProScoreboardBarInner({
   const visibleBalls = showBalls ? balls.slice(-6) : [];
   const totalBallSlots = Math.max(6, visibleBalls.length);
 
+  // Track newly added balls so only fresh deliveries play the ripple pop
+  const prevBallIdsRef = useRef<Set<string>>(new Set());
+  const ballMountedRef = useRef(false);
+  const newBallIds = new Set<string>();
+  if (ballMountedRef.current) {
+    visibleBalls.forEach((b) => {
+      if (!prevBallIdsRef.current.has(b.id)) newBallIds.add(b.id);
+    });
+  }
+  useEffect(() => {
+    ballMountedRef.current = true;
+    prevBallIdsRef.current = new Set(visibleBalls.map((b) => b.id));
+  }, [visibleBalls]);
+
+  // Smooth strike rotation slide indicator (also pulses cleanly when batter names swap)
+  const [batSlideRow, setBatSlideRow] = useState<0 | 1>(strikerIndex === 2 ? 1 : 0);
+  const prevBatPairRef = useRef<{ b1: string; b2: string }>({
+    b1: batter1Name,
+    b2: batter2Name,
+  });
+  useEffect(() => {
+    const prev = prevBatPairRef.current;
+    if (strikerIndex === 2) {
+      setBatSlideRow(1);
+    } else if (
+      prev.b1 &&
+      prev.b2 &&
+      prev.b1 === batter2Name &&
+      prev.b2 === batter1Name
+    ) {
+      // Names swapped on strike change -> slide briefly from row 2 up to row 1
+      setBatSlideRow(1);
+      const raf = window.requestAnimationFrame(() => setBatSlideRow(0));
+      prevBatPairRef.current = { b1: batter1Name, b2: batter2Name };
+      return () => window.cancelAnimationFrame(raf);
+    } else {
+      setBatSlideRow(0);
+    }
+    prevBatPairRef.current = { b1: batter1Name, b2: batter2Name };
+    return undefined;
+  }, [strikerIndex, batter1Name, batter2Name]);
+
+  const isFourEvt = eventPreset?.badge === '4';
+  const isSixEvt = eventPreset?.badge === '6';
+  const isWicketEvt = eventPreset?.badge === 'W';
+  const isFreeHitOrPowerplay =
+    eventPreset?.badge === 'FH' ||
+    /FREE\s*HIT|POWER\s*PLAY|\bPP\b/i.test(`${topHoodText} ${bottomTickerText}`);
+  const isInBarEvent = isFourEvt || isSixEvt || isWicketEvt;
+
   const content = (
     <div
       className="mx-auto select-none relative"
@@ -361,7 +432,7 @@ function LightningProScoreboardBarInner({
       }}
     >
       {/* ================= TOP CENTER PURPLE TARGET / STATUS HOOD ================= */}
-      <div className="flex items-end justify-center h-[28px] relative z-20 -mb-[2px]">
+      <div className="flex items-end justify-center h-[28px] relative z-20 -mb-[2px] lp-anim-hood-drop">
         {/* Left stepped purple ear */}
         <div
           aria-hidden="true"
@@ -374,7 +445,9 @@ function LightningProScoreboardBarInner({
         />
         {/* Main central purple trapezoid hood */}
         <div
-          className="relative px-7 h-[28px] flex items-center justify-center shadow-lg overflow-hidden"
+          className={`relative px-7 h-[28px] flex items-center justify-center shadow-lg overflow-hidden ${
+            isFreeHitOrPowerplay ? 'lp-anim-hood-breathe' : ''
+          }`}
           style={{
             minWidth: '188px',
             background: 'linear-gradient(180deg, #6B12B8 0%, #43087A 52%, #240347 100%)',
@@ -385,7 +458,9 @@ function LightningProScoreboardBarInner({
           {eventPreset ? (
             <span
               key={`hood-event-${activeEvent?.id ?? eventPreset.badge}`}
-              className="lightning-hood-slide font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
+              className={`lightning-hood-slide font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5 ${
+                isWicketEvt ? 'lp-anim-lw-shake' : ''
+              }`}
               style={{
                 fontSize: '15px',
                 lineHeight: 1,
@@ -459,6 +534,44 @@ function LightningProScoreboardBarInner({
           boxShadow: '0 8px 26px rgba(15, 23, 42, 0.55)',
         }}
       >
+        {/* In-bar Event Edge Glow Overlays (FOUR: Green/Cyan, SIX: Gold/Orange, WICKET: Red) */}
+        {isFourEvt && (
+          <div
+            key={`lp-four-edge-${activeEvent?.id}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 lp-anim-edge-glow"
+            style={{
+              boxShadow: 'inset 0 0 0 3px #22D3EE, inset 0 0 24px rgba(34, 197, 94, 0.78)',
+              clipPath:
+                'polygon(22px 0%, calc(100% - 22px) 0%, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0% 50%)',
+            }}
+          />
+        )}
+        {isSixEvt && (
+          <div
+            key={`lp-six-edge-${activeEvent?.id}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 lp-anim-edge-glow"
+            style={{
+              boxShadow: 'inset 0 0 0 3px #FACC15, inset 0 0 28px rgba(249, 115, 22, 0.85)',
+              clipPath:
+                'polygon(22px 0%, calc(100% - 22px) 0%, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0% 50%)',
+            }}
+          />
+        )}
+        {isWicketEvt && (
+          <div
+            key={`lp-wkt-edge-${activeEvent?.id}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-30 lp-anim-edge-glow"
+            style={{
+              boxShadow: 'inset 0 0 0 3px #EF4444, inset 0 0 28px rgba(220, 38, 38, 0.85)',
+              clipPath:
+                'polygon(22px 0%, calc(100% - 22px) 0%, 100% 50%, calc(100% - 22px) 100%, 22px 100%, 0% 50%)',
+            }}
+          />
+        )}
+
         <div
           className="relative w-full h-full flex items-stretch overflow-hidden"
           style={{
@@ -467,9 +580,54 @@ function LightningProScoreboardBarInner({
               'polygon(20px 0%, calc(100% - 20px) 0%, 100% 50%, calc(100% - 20px) 100%, 20px 100%, 0% 50%)',
           }}
         >
+          {/* Fast diagonal cyan/green sweep across the bar on FOUR */}
+          {isFourEvt && (
+            <div
+              key={`lp-four-sweep-${activeEvent?.id}`}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[28%] z-30 lp-anim-four-sweep"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(34, 211, 238, 0.55) 45%, rgba(74, 222, 128, 0.72) 55%, transparent 100%)',
+              }}
+            />
+          )}
+
+          {/* Electric gold/orange border surge rails on SIX */}
+          {isSixEvt && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[4px] z-30 overflow-hidden"
+                style={{ background: 'rgba(250,204,21,0.28)' }}
+              >
+                <div
+                  className="lightning-event-line-fast h-full w-2/5 rounded-full"
+                  style={{
+                    background: 'linear-gradient(90deg, transparent 0%, #F97316 45%, #FEF08A 100%)',
+                    boxShadow: '0 0 12px #FACC15',
+                  }}
+                />
+              </div>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] z-30 overflow-hidden"
+                style={{ background: 'rgba(250,204,21,0.28)' }}
+              >
+                <div
+                  className="lightning-event-line-slow h-full w-2/5 rounded-full"
+                  style={{
+                    background: 'linear-gradient(90deg, #FEF08A 0%, #F97316 55%, transparent 100%)',
+                    boxShadow: '0 0 12px #FACC15',
+                  }}
+                />
+              </div>
+            </>
+          )}
+
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div
-            className="w-[218px] shrink-0 flex items-center justify-center pl-5 pr-1.5 relative overflow-hidden"
+            className="w-[218px] shrink-0 flex items-center justify-center pl-5 pr-1.5 relative overflow-hidden lp-anim-wing-l"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
@@ -496,116 +654,8 @@ function LightningProScoreboardBarInner({
 
           <LightningDivider uid={`${uid}-1`} />
 
-          {eventPreset ? (
-            eventPreset.badge === '4' || eventPreset.badge === '6' ? (
-              <div
-                key={`lp-stretch-${activeEvent?.id ?? eventPreset.badge}`}
-                className="flex-1 min-w-0 relative overflow-hidden flex items-center justify-center"
-                role="status"
-                aria-live="assertive"
-              >
-                {/* Center-out stretching neon curtain */}
-                <div
-                  className="lp-anim-stretch-curtain relative w-full h-full flex items-center justify-center overflow-hidden"
-                  style={{
-                    background: eventPreset.bgGradient,
-                    boxShadow: `inset 0 0 32px ${eventPreset.glowColor}, 0 0 22px ${eventPreset.glowColor}`,
-                  }}
-                >
-                  {/* Drifting diagonal kinetic stripes */}
-                  <div
-                    aria-hidden="true"
-                    className="sep-anim-stripes pointer-events-none absolute -inset-x-6 inset-y-0 opacity-20"
-                    style={{
-                      backgroundImage:
-                        'repeating-linear-gradient(-55deg, transparent 0px, transparent 14px, rgba(255,255,255,0.45) 14px, rgba(255,255,255,0.45) 20px)',
-                    }}
-                  />
-
-                  {/* Top & bottom kinetic speed rails */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 top-0 h-[4px] overflow-hidden"
-                    style={{ background: 'rgba(255,255,255,0.22)' }}
-                  >
-                    <div
-                      className="lightning-event-line-fast h-full w-2/5 rounded-full"
-                      style={{
-                        background: `linear-gradient(90deg, transparent 0%, ${eventPreset.lineColor} 50%, #FFFFFF 100%)`,
-                        boxShadow: `0 0 10px ${eventPreset.lineColor}`,
-                      }}
-                    />
-                  </div>
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] overflow-hidden"
-                    style={{ background: 'rgba(255,255,255,0.22)' }}
-                  >
-                    <div
-                      className="lightning-event-line-slow h-full w-2/5 rounded-full"
-                      style={{
-                        background: `linear-gradient(90deg, #FFFFFF 0%, ${eventPreset.lineColor} 50%, transparent 100%)`,
-                        boxShadow: `0 0 10px ${eventPreset.lineColor}`,
-                      }}
-                    />
-                  </div>
-
-                  {/* Subtle diagonal sheen sweep */}
-                  <div
-                    aria-hidden="true"
-                    className="sep-anim-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3"
-                    style={{
-                      background:
-                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)',
-                    }}
-                  />
-
-                  {/* Center stretching badge + headline */}
-                  <div className="lp-anim-stretch-text relative z-10 flex items-center justify-center gap-5 px-6 whitespace-nowrap">
-                    <span
-                      className="inline-flex items-center justify-center rounded-md px-3.5 h-[46px] font-black italic tabular-nums shrink-0 shadow-lg"
-                      style={{
-                        background: eventPreset.badgeBg,
-                        color: eventPreset.badgeText,
-                        fontSize: '30px',
-                        lineHeight: 1,
-                        minWidth: '54px',
-                        transform: 'skewX(-12deg)',
-                      }}
-                    >
-                      {eventPreset.badge}
-                    </span>
-                    <span
-                      className="font-black italic uppercase whitespace-nowrap"
-                      style={{
-                        color: eventPreset.textColor,
-                        fontSize: '42px',
-                        lineHeight: 1,
-                        textShadow:
-                          eventPreset.textColor === '#FFFFFF'
-                            ? `0 2px 12px rgba(0,0,0,0.6), 0 0 22px ${eventPreset.glowColor}`
-                            : '0 2px 0 rgba(255,255,255,0.45)',
-                      }}
-                    >
-                      {eventPreset.headline}
-                    </span>
-                    <span
-                      className="inline-flex items-center justify-center rounded-md px-3.5 h-[46px] font-black italic tabular-nums shrink-0 shadow-lg"
-                      style={{
-                        background: eventPreset.badgeBg,
-                        color: eventPreset.badgeText,
-                        fontSize: '30px',
-                        lineHeight: 1,
-                        minWidth: '54px',
-                        transform: 'skewX(-12deg)',
-                      }}
-                    >
-                      {eventPreset.badge}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ) : (
+          {eventPreset && !isInBarEvent ? (
+            (
               <div
                 key={`lp-event-${activeEvent?.id ?? eventPreset.badge}`}
                 className="lightning-event-wipe flex-1 min-w-0 relative overflow-hidden flex items-center"
@@ -711,10 +761,10 @@ function LightningProScoreboardBarInner({
                 </div>
               </div>
             )
-          ) : effectiveBanner ? (
+          ) : effectiveBanner && !isInBarEvent ? (
             effectiveBanner.kind === 'WINNER' ? (
               <div
-                className="flex-1 min-w-0 flex flex-col items-center justify-start overflow-hidden relative"
+                className="flex-1 min-w-0 flex flex-col items-center justify-start overflow-hidden relative lp-anim-winner-zoom"
                 style={{
                   background:
                     'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 60%, #000E3A 100%)',
@@ -724,7 +774,16 @@ function LightningProScoreboardBarInner({
               >
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/85 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-amber-300/90 to-transparent"
+                />
+                {/* Shimmering golden shine sweep across winner strip */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-[26%] lp-anim-winner-shine z-20"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(254,240,138,0.45) 50%, transparent 100%)',
+                  }}
                 />
                 {/* Centered hot-pink tapered WINNER badge */}
                 <div
@@ -888,7 +947,7 @@ function LightningProScoreboardBarInner({
             <>
           {/* 2. LEFT-CENTER ROYAL BLUE METALLIC PANEL: BATTERS */}
           <div
-            className="flex-1 min-w-[214px] flex flex-col justify-center px-3.5 relative overflow-hidden"
+            className="flex-1 min-w-[214px] flex flex-col justify-center px-3.5 relative overflow-hidden lp-anim-blue-panel-l"
             style={{
               background:
                 'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 52%, #001040 100%)',
@@ -906,7 +965,17 @@ function LightningProScoreboardBarInner({
                 </span>
               </div>
             ) : (
-              <>
+              <div className="relative flex flex-col">
+                {/* Sliding electric cyan bat strike icon (moves smoothly vertically on strike rotation) */}
+                <span
+                  aria-hidden="true"
+                  className="lp-bat-slider pointer-events-none absolute left-0 top-[14px] inline-block w-[16px] h-[5px] rounded-full z-10"
+                  style={{
+                    transform: `translate3d(0, ${batSlideRow * 33}px, 0) rotate(-42deg)`,
+                    background: 'linear-gradient(90deg, #7DD3FC 0%, #0EA5E9 100%)',
+                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.95)',
+                  }}
+                />
                 {/* Batter 1 */}
                 <div
                   className="flex items-center justify-between gap-2 h-[33px] border-b border-sky-400/35"
@@ -915,21 +984,7 @@ function LightningProScoreboardBarInner({
                     transition: 'opacity 220ms ease',
                   }}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {/* Slanted Electric Cyan Bat Strike Indicator */}
-                    <span
-                      aria-hidden="true"
-                      className="inline-block w-[16px] h-[5px] rounded-full shrink-0"
-                      style={{
-                        transform: 'rotate(-42deg)',
-                        background:
-                          strikerIndex === 1
-                            ? 'linear-gradient(90deg, #7DD3FC 0%, #0EA5E9 100%)'
-                            : 'transparent',
-                        boxShadow:
-                          strikerIndex === 1 ? '0 0 8px rgba(56, 189, 248, 0.95)' : 'none',
-                      }}
-                    />
+                  <div className="flex items-center gap-2 min-w-0 pl-[24px]">
                     <span
                       className="font-black uppercase italic text-white truncate tracking-wide"
                       style={{ fontSize: '19px', lineHeight: 1 }}
@@ -938,7 +993,7 @@ function LightningProScoreboardBarInner({
                     </span>
                   </div>
                   <div className="flex items-baseline gap-2.5 shrink-0 tabular-nums">
-                    <RollingScoreText
+                    <LpFlipNumber
                       value={formatTwoDigit(batter1Runs)}
                       className="font-black"
                       style={{ color: '#FACC15', fontSize: '21px', lineHeight: 1 }}
@@ -960,20 +1015,7 @@ function LightningProScoreboardBarInner({
                     transition: 'opacity 220ms ease',
                   }}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block w-[16px] h-[5px] rounded-full shrink-0"
-                      style={{
-                        transform: 'rotate(-42deg)',
-                        background:
-                          strikerIndex === 2
-                            ? 'linear-gradient(90deg, #7DD3FC 0%, #0EA5E9 100%)'
-                            : 'transparent',
-                        boxShadow:
-                          strikerIndex === 2 ? '0 0 8px rgba(56, 189, 248, 0.95)' : 'none',
-                      }}
-                    />
+                  <div className="flex items-center gap-2 min-w-0 pl-[24px]">
                     <span
                       className="font-black uppercase italic text-white/95 truncate tracking-wide"
                       style={{ fontSize: '19px', lineHeight: 1 }}
@@ -982,7 +1024,7 @@ function LightningProScoreboardBarInner({
                     </span>
                   </div>
                   <div className="flex items-baseline gap-2.5 shrink-0 tabular-nums">
-                    <RollingScoreText
+                    <LpFlipNumber
                       value={formatTwoDigit(batter2Runs)}
                       className="font-black"
                       style={{ color: '#FACC15', fontSize: '21px', lineHeight: 1 }}
@@ -995,7 +1037,7 @@ function LightningProScoreboardBarInner({
                     </span>
                   </div>
                 </div>
-              </>
+              </div>
             )}
           </div>
 
@@ -1003,13 +1045,26 @@ function LightningProScoreboardBarInner({
 
           {/* 3. CENTER PEARL-WHITE SCORE & MAGENTA SCORE PILL PANEL */}
           <div
-            className="w-[308px] shrink-0 flex flex-col justify-between px-3 py-[3px] relative overflow-hidden"
+            className="w-[308px] shrink-0 flex flex-col justify-between px-3 py-[3px] relative overflow-hidden lp-anim-center-pill"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 58%, #E2E8F0 100%)',
             }}
           >
+            {/* WICKET deep red pulse wave radiating outward from the score box */}
+            {isWicketEvt && (
+              <div
+                key={`lp-wkt-wave-${activeEvent?.id}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-1/2 top-[21px] w-[96px] h-[96px] -ml-[48px] -mt-[48px] rounded-full z-20 lp-anim-wicket-wave"
+                style={{
+                  border: '4px solid #EF4444',
+                  background: 'radial-gradient(circle, rgba(220,38,38,0.5) 0%, transparent 70%)',
+                }}
+              />
+            )}
+
             {/* Upper Row: Team v Team | Magenta Score Pill | Overs (MaxOvers) */}
-            <div className="flex items-center justify-between gap-1.5 h-[42px]">
+            <div className="relative z-10 flex items-center justify-between gap-1.5 h-[42px]">
               <span
                 className="font-black uppercase tracking-tight whitespace-nowrap"
                 style={{ color: '#09154A', fontSize: '15px', lineHeight: 1 }}
@@ -1017,13 +1072,23 @@ function LightningProScoreboardBarInner({
                 {cleanBatCode.slice(0, 5)} v {cleanBowlCode.slice(0, 5)}
               </span>
 
-              {/* Iconic Hot-Pink / Magenta Tapered Score Badge */}
+              {/* Iconic Hot-Pink / Magenta Tapered Score Badge with FOUR/SIX/WICKET animations */}
               <div
-                className="px-3.5 h-[38px] flex items-center justify-center rounded-md"
+                key={isInBarEvent ? `lp-pill-${activeEvent?.id}` : 'lp-pill-live'}
+                className={`relative px-3.5 h-[38px] flex items-center justify-center rounded-md overflow-hidden ${
+                  isFourEvt
+                    ? 'lp-anim-score-flip-four'
+                    : isSixEvt
+                      ? 'lp-anim-six-bounce'
+                      : isWicketEvt
+                        ? 'lp-anim-lw-shake'
+                        : ''
+                }`}
                 style={{
                   minWidth: '108px',
-                  background:
-                    'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 55%, #8E0456 100%)',
+                  background: isWicketEvt
+                    ? 'linear-gradient(180deg, #EF4444 0%, #B91C1C 60%, #7F1D1D 100%)'
+                    : 'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 55%, #8E0456 100%)',
                   clipPath: 'polygon(0% 0%, 100% 0%, 92% 100%, 8% 100%)',
                   boxShadow:
                     '0 3px 10px rgba(219, 39, 119, 0.45), inset 0 1.5px 0 rgba(255,255,255,0.45)',
@@ -1037,15 +1102,63 @@ function LightningProScoreboardBarInner({
                     textShadow: '0 2px 4px rgba(0,0,0,0.4)',
                   }}
                 >
-                  <RollingScoreText value={`${runs} - ${wickets}`} />
+                  <LpFlipNumber value={`${runs} - ${wickets}`} />
                 </span>
+
+                {/* FOUR flip-reveal stamp */}
+                {isFourEvt && (
+                  <span
+                    key={`lp-four-stamp-${activeEvent?.id}`}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center font-black italic uppercase tracking-wider lp-anim-score-badge-four"
+                    style={{
+                      background: 'linear-gradient(180deg, #10B981 0%, #06B6D4 100%)',
+                      color: '#052E16',
+                      fontSize: '23px',
+                      lineHeight: 1,
+                    }}
+                  >
+                    FOUR
+                  </span>
+                )}
+
+                {/* SIX slide-up stamp */}
+                {isSixEvt && (
+                  <span
+                    key={`lp-six-stamp-${activeEvent?.id}`}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center font-black italic uppercase tracking-wider lp-anim-six-slide"
+                    style={{
+                      background: 'linear-gradient(180deg, #FACC15 0%, #F97316 100%)',
+                      color: '#431407',
+                      fontSize: '24px',
+                      lineHeight: 1,
+                    }}
+                  >
+                    SIX
+                  </span>
+                )}
+
+                {/* WICKET stamp */}
+                {isWicketEvt && (
+                  <span
+                    key={`lp-wkt-stamp-${activeEvent?.id}`}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center font-black italic uppercase tracking-wide text-white"
+                    style={{
+                      background: 'linear-gradient(180deg, #DC2626 0%, #7F1D1D 100%)',
+                      fontSize: '20px',
+                      lineHeight: 1,
+                      textShadow: '0 2px 6px rgba(0,0,0,0.55)',
+                    }}
+                  >
+                    WICKET
+                  </span>
+                )}
               </div>
 
               <span
                 className="font-black tabular-nums whitespace-nowrap inline-flex items-baseline gap-1"
-                style={{ color: '#09154A', fontSize: '16px', lineHeight: 1 }}
+                style={{ color: '#09154A', fontSize: '15px', lineHeight: 1 }}
               >
-                <RollingScoreText value={oversText} /> ({maxOvers})
+                <LpFlipNumber value={oversText} /> ({maxOvers})
               </span>
             </div>
 
@@ -1080,7 +1193,7 @@ function LightningProScoreboardBarInner({
 
           {/* 4. RIGHT-CENTER ROYAL BLUE METALLIC PANEL: BOWLER & OVER BALLS OR OVERSIZED BOTTOM NEED */}
           <div
-            className={`flex-1 min-w-[214px] flex flex-col justify-center relative overflow-hidden ${
+            className={`flex-1 min-w-[214px] flex flex-col justify-center relative overflow-hidden lp-anim-blue-panel-r ${
               bottomNeed ? 'px-2.5' : 'px-3.5'
             }`}
             style={{
@@ -1177,18 +1290,16 @@ function LightningProScoreboardBarInner({
                 {bowlerName}
               </span>
               <div className="flex items-baseline gap-2 shrink-0 tabular-nums">
-                <span
+                <LpFlipNumber
+                  value={bowlerFigs}
                   className="font-black whitespace-nowrap"
                   style={{ color: '#FACC15', fontSize: '20px', lineHeight: 1 }}
-                >
-                  {bowlerFigs}
-                </span>
-                <span
+                />
+                <LpFlipNumber
+                  value={bowlerOvers}
                   className="font-extrabold text-white/95 whitespace-nowrap"
                   style={{ fontSize: '14px', lineHeight: 1 }}
-                >
-                  {bowlerOvers}
-                </span>
+                />
               </div>
             </div>
 
@@ -1224,32 +1335,40 @@ function LightningProScoreboardBarInner({
                 const isSix = !isWicket && Boolean(ball.isBoundary6);
                 const isFour = !isWicket && !isSix && Boolean(ball.isBoundary4);
 
-                let bg = 'radial-gradient(circle at 35% 30%, #38BDF8 0%, #0284C7 65%, #0369A1 100%)';
+                let bg = 'radial-gradient(circle at 35% 30%, #38BDF8 0%, #06B6D4 65%, #0284C7 100%)';
                 let border = '1.5px solid #7DD3FC';
                 let color = '#FFFFFF';
                 let glow = '0 0 7px rgba(56, 189, 248, 0.75)';
 
                 if (isWicket) {
-                  bg = 'radial-gradient(circle at 35% 30%, #38BDF8 0%, #2563EB 60%, #1D4ED8 100%)';
-                  border = '1.8px solid #BAE6FD';
+                  bg = 'radial-gradient(circle at 35% 30%, #F87171 0%, #DC2626 62%, #991B1B 100%)';
+                  border = '1.8px solid #FECACA';
                   color = '#FFFFFF';
-                  glow = '0 0 8px rgba(56, 189, 248, 0.9)';
+                  glow = '0 0 9px rgba(239, 68, 68, 0.9)';
                 } else if (isSix) {
-                  bg = 'radial-gradient(circle at 35% 30%, #F472B6 0%, #DB2777 65%, #9D174D 100%)';
-                  border = '1.8px solid #FBCFE8';
-                  color = '#FFFFFF';
-                  glow = '0 0 8px rgba(244, 114, 182, 0.85)';
-                } else if (isFour) {
-                  bg = 'radial-gradient(circle at 35% 30%, #FDE047 0%, #EAB308 68%, #CA8A04 100%)';
-                  border = '1.8px solid #FEF08A';
+                  bg = 'radial-gradient(circle at 35% 30%, #FEF08A 0%, #EAB308 65%, #CA8A04 100%)';
+                  border = '1.8px solid #FEF9C3';
                   color = '#09090B';
-                  glow = '0 0 8px rgba(250, 204, 21, 0.85)';
+                  glow = '0 0 9px rgba(250, 204, 21, 0.9)';
+                } else if (isFour) {
+                  bg = 'radial-gradient(circle at 35% 30%, #4ADE80 0%, #16A34A 68%, #15803D 100%)';
+                  border = '1.8px solid #BBF7D0';
+                  color = '#FFFFFF';
+                  glow = '0 0 9px rgba(34, 197, 94, 0.88)';
+                } else if (isDot) {
+                  bg = 'radial-gradient(circle at 35% 30%, #F8FAFC 0%, #CBD5E1 70%, #94A3B8 100%)';
+                  border = '1.5px solid #FFFFFF';
+                  color = '#0F172A';
+                  glow = '0 0 5px rgba(226, 232, 240, 0.55)';
                 }
 
+                const isNewBall = newBallIds.has(ball.id);
                 return (
                   <span
                     key={ball.id}
-                    className="inline-flex items-center justify-center rounded-full font-black leading-none shrink-0 tabular-nums"
+                    className={`inline-flex items-center justify-center rounded-full font-black leading-none shrink-0 tabular-nums ${
+                      isNewBall ? 'lp-anim-ball-pop' : ''
+                    }`}
                     style={{
                       minWidth: '21px',
                       height: '21px',
@@ -1276,7 +1395,7 @@ function LightningProScoreboardBarInner({
 
           {/* 5. FAR RIGHT WHITE WING: BOWLING TEAM NAME + SHORT CODE */}
           <div
-            className="w-[218px] shrink-0 flex items-center justify-center pl-1.5 pr-5 relative overflow-hidden"
+            className="w-[218px] shrink-0 flex items-center justify-center pl-1.5 pr-5 relative overflow-hidden lp-anim-wing-r"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
