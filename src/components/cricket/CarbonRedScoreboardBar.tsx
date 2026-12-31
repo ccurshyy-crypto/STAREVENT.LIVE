@@ -1199,9 +1199,9 @@ function CarbonRedScoreboardBarInner({
             >
               {/* Pure team color gradient base */}
               <div
-                className="absolute inset-0"
+                className="absolute inset-0 cr-anim-bg-drift"
                 style={{
-                  background: `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 18%, ${batBaseHex} 58%, ${batSoftHex} 82%, ${batDeepHex} 100%)`,
+                  background: `linear-gradient(90deg, ${batDeepHex} 0%, ${batBaseHex} 22%, ${batSoftHex} 52%, ${batBaseHex} 78%, ${batDeepHex} 100%)`,
                   borderBottom: `3px solid ${crShadeHex(batBaseHex, 0.14)}`,
                 }}
               />
@@ -1224,14 +1224,14 @@ function CarbonRedScoreboardBarInner({
               />
               {/* Crisp bottom red accent bar under left logo ring (keeps signature red detail pure on blue/green/light team colors) */}
               <div
-                className="absolute rounded-full"
+                className="absolute rounded-full cr-anim-accent-pulse"
                 style={{
                   left: '4.35%',
                   width: '4.35%',
                   bottom: '0.5%',
                   height: '5.5%',
                   background: '#ef4444',
-                  boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)',
+                  boxShadow: '0 0 8px rgba(239, 68, 68, 0.58)',
                 }}
               />
             </div>
@@ -1249,9 +1249,9 @@ function CarbonRedScoreboardBarInner({
             >
               {/* Pure team color gradient base */}
               <div
-                className="absolute inset-0"
+                className="absolute inset-0 cr-anim-bg-drift"
                 style={{
-                  background: `linear-gradient(90deg, ${bowlBaseHex} 0%, ${bowlBaseHex} 28%, ${bowlSoftHex} 60%, ${bowlDeepHex} 100%)`,
+                  background: `linear-gradient(90deg, ${bowlBaseHex} 0%, ${bowlSoftHex} 38%, ${bowlBaseHex} 72%, ${bowlDeepHex} 100%)`,
                   borderBottom: `3px solid ${crShadeHex(bowlBaseHex, 0.14)}`,
                 }}
               />
@@ -1291,14 +1291,14 @@ function CarbonRedScoreboardBarInner({
               </div>
               {/* Crisp bottom red accent bar under right logo ring (keeps signature red detail pure on blue/green/light team colors) */}
               <div
-                className="absolute rounded-full"
+                className="absolute rounded-full cr-anim-accent-pulse"
                 style={{
                   left: '73.5%',
                   width: '4.35%',
                   bottom: '0.5%',
                   height: '5.5%',
                   background: '#ef4444',
-                  boxShadow: '0 0 6px rgba(239, 68, 68, 0.5)',
+                  boxShadow: '0 0 8px rgba(239, 68, 68, 0.58)',
                 }}
               />
             </div>
@@ -1306,7 +1306,7 @@ function CarbonRedScoreboardBarInner({
 
           {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left accent bar) */}
           <div
-            className="absolute flex items-center justify-center"
+            className={`absolute flex items-center justify-center ${compact ? '' : 'cr-anim-emblem-breathe'}`}
             style={{ left: '3.6%', width: '5.8%', top: '4%', height: '84%' }}
           >
             <TeamCircleEmblem
@@ -1575,7 +1575,7 @@ function CarbonRedScoreboardBarInner({
 
           {/* Right Halftone Circle (Bowling Team Emblem directly above right accent bar) */}
           <div
-            className="absolute flex items-center justify-center"
+            className={`absolute flex items-center justify-center ${compact ? '' : 'cr-anim-emblem-breathe'}`}
             style={{ left: '72.9%', width: '5.5%', top: '4%', height: '84%' }}
           >
             <TeamCircleEmblem
@@ -1769,18 +1769,40 @@ function CarbonRedScoreboardBarInner({
         </div>
       )}
 
-      {/* Continuous Looping Broadcast Wipe Sheen across the Live Black & White Scoreboard Bar only (disabled on website previews) */}
+      {/* Subtle Carbon Red Structural Design Motion (gliding edge rails & breathing side crimson ticks — zero glare over text) */}
       {!compact && !eventPreset && !isCustomTossBanner && !isCustomWinnerBanner && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
         >
+          {/* Top gliding crimson hairline rail */}
+          <div className="absolute inset-x-0 top-0 h-[2px] overflow-hidden">
+            <div
+              className="absolute inset-y-0 left-0 w-[9%] cr-anim-rail-glide"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, #dc2626 35%, #ef4444 55%, #f97316 72%, transparent 100%)',
+              }}
+            />
+          </div>
+          {/* Bottom counter-gliding crimson hairline rail */}
+          <div className="absolute inset-x-0 bottom-0 h-[2px] overflow-hidden">
+            <div
+              className="absolute inset-y-0 left-0 w-[9%] cr-anim-rail-glide-rev"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, #ef4444 45%, #dc2626 70%, transparent 100%)',
+              }}
+            />
+          </div>
+          {/* Left & right breathing red edge ticks */}
           <div
-            className="absolute inset-y-0 left-0 w-[42%] cr-anim-scoreboard-wipe-loop"
-            style={{
-              background:
-                'linear-gradient(90deg, transparent 0%, rgba(249,115,22,0.42) 38%, rgba(255,255,255,0.58) 54%, transparent 100%)',
-            }}
+            className="absolute left-0 top-[22%] bottom-[22%] w-[3px] rounded-r-full cr-anim-accent-pulse-v"
+            style={{ background: '#ef4444' }}
+          />
+          <div
+            className="absolute right-0 top-[22%] bottom-[22%] w-[3px] rounded-l-full cr-anim-accent-pulse-v"
+            style={{ background: '#ef4444' }}
           />
         </div>
       )}

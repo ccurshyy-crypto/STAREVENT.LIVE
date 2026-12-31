@@ -1780,23 +1780,13 @@ export function CarbonRedTournamentBoundaryBadge({
         {/* Subtle diagonal geometric light rays matching Carbon Red Pro aesthetic */}
         <svg
           viewBox="0 0 248 66"
-          className="absolute inset-0 w-full h-full pointer-events-none"
+          className="absolute inset-0 w-full h-full pointer-events-none cr-anim-geo-drift"
           preserveAspectRatio="none"
         >
-          <polygon points="150,0 248,0 248,66 112,66" fill={CR.red} opacity="0.28" />
-          <polygon points="184,0 218,0 176,66 142,66" fill={CR.white} opacity="0.1" />
-          <polygon points="0,0 44,0 14,66 0,66" fill={CR.redBright} opacity="0.16" />
+          <polygon points="150,0 248,0 248,66 112,66" fill={CR.red} opacity="0.32" />
+          <polygon points="184,0 218,0 176,66 142,66" fill={CR.white} opacity="0.12" />
+          <polygon points="0,0 44,0 14,66 0,66" fill={CR.redBright} opacity="0.2" />
         </svg>
-
-        {/* Continuous subtle specular sweep */}
-        <div
-          aria-hidden="true"
-          className="cr-anim-boundary-sheen absolute inset-y-[-10%] w-16 pointer-events-none"
-          style={{
-            background:
-              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.38) 50%, rgba(255,255,255,0) 100%)',
-          }}
-        />
 
         {/* Metallic White Giant Counter Number */}
         <span

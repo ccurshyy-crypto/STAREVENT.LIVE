@@ -344,12 +344,9 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .cr-anim-sheen,
 .overlay-instant-render .cr-anim-sheen {
-  animation-name: crBoundarySheenSweep !important;
-  animation-duration: 1.85s !important;
-  animation-timing-function: ease-in-out !important;
-  animation-delay: 340ms !important;
-  animation-iteration-count: infinite !important;
-  will-change: transform, opacity;
+  display: none !important;
+  animation: none !important;
+  opacity: 0 !important;
 }
 
 .cr-anim-slide-fade,
@@ -1232,42 +1229,165 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .cr-anim-lw-wipe,
 .overlay-instant-render .cr-anim-lw-wipe {
-  animation-name: crLastWicketWipe !important;
-  animation-duration: 720ms !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 60ms !important;
-  animation-fill-mode: both !important;
-  will-change: transform, opacity;
+  display: none !important;
+  animation: none !important;
+  opacity: 0 !important;
 }
 
-@keyframes crScoreboardWipeLoop {
+@keyframes crRailGlide {
   0% {
-    transform: translate3d(-115%, 0, 0) skewX(-18deg);
+    transform: translate3d(-160%, 0, 0);
     opacity: 0;
   }
-  10% {
-    opacity: 0.55;
+  15% {
+    opacity: 0.92;
   }
-  34% {
-    transform: translate3d(115%, 0, 0) skewX(-18deg);
-    opacity: 0.45;
-  }
-  40% {
-    transform: translate3d(120%, 0, 0) skewX(-18deg);
-    opacity: 0;
+  85% {
+    opacity: 0.92;
   }
   100% {
-    transform: translate3d(120%, 0, 0) skewX(-18deg);
+    transform: translate3d(1320%, 0, 0);
     opacity: 0;
+  }
+}
+
+@keyframes crRailGlideRev {
+  0% {
+    transform: translate3d(1320%, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(-160%, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes crAccentPulse {
+  0%, 100% {
+    transform: scaleX(1);
+    opacity: 0.86;
+  }
+  50% {
+    transform: scaleX(1.38);
+    opacity: 1;
+  }
+}
+
+@keyframes crAccentPulseV {
+  0%, 100% {
+    transform: scaleY(0.75);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1.18);
+    opacity: 1;
+  }
+}
+
+@keyframes crBgDrift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes crEmblemBreathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.038);
+  }
+}
+
+@keyframes crGeoDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate3d(-7px, 0, 0);
+    opacity: 1;
   }
 }
 
 .cr-anim-scoreboard-wipe-loop,
 .overlay-instant-render .cr-anim-scoreboard-wipe-loop {
-  animation-name: crScoreboardWipeLoop !important;
+  display: none !important;
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+.cr-anim-rail-glide,
+.overlay-instant-render .cr-anim-rail-glide {
+  animation-name: crRailGlide !important;
+  animation-duration: 5.2s !important;
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1) !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-rail-glide-rev,
+.overlay-instant-render .cr-anim-rail-glide-rev {
+  animation-name: crRailGlideRev !important;
+  animation-duration: 5.8s !important;
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1) !important;
+  animation-delay: 0.8s !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
+}
+
+.cr-anim-accent-pulse,
+.overlay-instant-render .cr-anim-accent-pulse {
+  animation-name: crAccentPulse !important;
+  animation-duration: 3s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.cr-anim-accent-pulse-v,
+.overlay-instant-render .cr-anim-accent-pulse-v {
+  animation-name: crAccentPulseV !important;
+  animation-duration: 2.8s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.cr-anim-bg-drift,
+.overlay-instant-render .cr-anim-bg-drift {
+  background-size: 155% 100% !important;
+  animation-name: crBgDrift !important;
+  animation-duration: 9s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+}
+
+.cr-anim-emblem-breathe,
+.overlay-instant-render .cr-anim-emblem-breathe {
+  animation-name: crEmblemBreathe !important;
   animation-duration: 3.6s !important;
-  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
-  animation-delay: 0s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
+}
+
+.cr-anim-geo-drift,
+.overlay-instant-render .cr-anim-geo-drift {
+  animation-name: crGeoDrift !important;
+  animation-duration: 3.8s !important;
+  animation-timing-function: ease-in-out !important;
   animation-iteration-count: infinite !important;
   will-change: transform, opacity;
 }
@@ -1348,10 +1468,9 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 
 .cr-anim-boundary-sheen,
 .overlay-instant-render .cr-anim-boundary-sheen {
-  animation-name: crBoundarySheen !important;
-  animation-duration: 4.2s !important;
-  animation-timing-function: cubic-bezier(0.25, 0.85, 0.35, 1) !important;
-  animation-iteration-count: infinite !important;
+  display: none !important;
+  animation: none !important;
+  opacity: 0 !important;
 }
 
 /* ================= ISPL BROADCAST SCOREBOARD ANIMATIONS ================= */
