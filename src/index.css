@@ -6669,6 +6669,173 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   will-change: transform;
 }
 
+/* ================= IPL THEME (wc-16x9-pro) VIDEO-MATCHED ANIMATION SUITE ================= */
+@keyframes wcvRiseIn {
+  0% { opacity: 0; transform: translate3d(0, 100%, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes wcvSlideFromLeft {
+  0% { opacity: 0; transform: translate3d(-110%, 0, 0); }
+  72% { opacity: 1; transform: translate3d(2%, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes wcvSlideFromRight {
+  0% { opacity: 0; transform: translate3d(110%, 0, 0); }
+  72% { opacity: 1; transform: translate3d(-2%, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes wcvPanelFlipX {
+  0% { opacity: 0; transform: perspective(700px) rotateX(-64deg) scale(0.95); }
+  65% { opacity: 1; transform: perspective(700px) rotateX(6deg) scale(1.01); }
+  100% { opacity: 1; transform: perspective(700px) rotateX(0deg) scale(1); }
+}
+
+@keyframes wcvCardZoomIn {
+  0% { opacity: 0; transform: scale(0.84); }
+  65% { opacity: 1; transform: scale(1.025); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes wcvRibbonWipe {
+  0% { opacity: 0; clip-path: inset(0 50% 0 50%); }
+  100% { opacity: 1; clip-path: inset(0 0% 0 0%); }
+}
+
+@keyframes wcvRadarSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes wcvRadarSpinRev {
+  0% { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes wcvShimmerSweep {
+  0% { transform: translate3d(-140%, 0, 0) skewX(-24deg); opacity: 0; }
+  20% { opacity: 0.72; }
+  80% { opacity: 0.52; }
+  100% { transform: translate3d(260%, 0, 0) skewX(-24deg); opacity: 0; }
+}
+
+@keyframes wcvRowStagger {
+  0% { opacity: 0; transform: translate3d(-26px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes wcvBallPop {
+  0% { opacity: 0; transform: scale(0.25); }
+  65% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes wcvEventSlam3d {
+  0% { opacity: 0; transform: perspective(800px) scale(0.6) skewX(-8deg); }
+  14% { opacity: 1; transform: perspective(800px) scale(1.08) skewX(-6deg); }
+  22%, 78% { opacity: 1; transform: perspective(800px) scale(1) skewX(-6deg); }
+  100% { opacity: 0; transform: perspective(800px) scale(1.16) skewX(-4deg); }
+}
+
+@keyframes wcvEventDiagWipe {
+  0% { opacity: 0; clip-path: polygon(0 0, 0 0, -18% 100%, -18% 100%); }
+  14%, 82% { opacity: 1; clip-path: polygon(0 0, 118% 0, 100% 100%, 0 100%); }
+  100% { opacity: 0; clip-path: polygon(100% 0, 118% 0, 100% 100%, 82% 100%); }
+}
+
+@keyframes wcvGlowPulse {
+  0%, 100% { opacity: 0.88; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+.wcv-anim-rise,
+.overlay-instant-render .wcv-anim-rise {
+  animation: wcvRiseIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-slide-l,
+.overlay-instant-render .wcv-anim-slide-l {
+  animation: wcvSlideFromLeft 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-slide-r,
+.overlay-instant-render .wcv-anim-slide-r {
+  animation: wcvSlideFromRight 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-flip-x,
+.overlay-instant-render .wcv-anim-flip-x {
+  transform-origin: center center !important;
+  animation: wcvPanelFlipX 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-card-zoom,
+.overlay-instant-render .wcv-anim-card-zoom {
+  transform-origin: center center !important;
+  animation: wcvCardZoomIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-ribbon-wipe,
+.overlay-instant-render .wcv-anim-ribbon-wipe {
+  animation: wcvRibbonWipe 480ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: clip-path, opacity;
+}
+
+.wcv-anim-radar,
+.overlay-instant-render .wcv-anim-radar {
+  animation: wcvRadarSpin 12s linear infinite !important;
+  will-change: transform;
+}
+
+.wcv-anim-radar-rev,
+.overlay-instant-render .wcv-anim-radar-rev {
+  animation: wcvRadarSpinRev 9s linear infinite !important;
+  will-change: transform;
+}
+
+.wcv-anim-shimmer,
+.overlay-instant-render .wcv-anim-shimmer {
+  animation: wcvShimmerSweep 2.6s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-row,
+.overlay-instant-render .wcv-anim-row {
+  animation: wcvRowStagger 320ms cubic-bezier(0.22, 1, 0.36, 1) var(--wcv-delay, 0ms) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-ball,
+.overlay-instant-render .wcv-anim-ball {
+  animation: wcvBallPop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-event-bg,
+.overlay-instant-render .wcv-anim-event-bg {
+  animation: wcvEventDiagWipe 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: clip-path, opacity;
+}
+
+.wcv-anim-event-text,
+.overlay-instant-render .wcv-anim-event-text {
+  animation: wcvEventSlam3d 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-glow-pulse,
+.overlay-instant-render .wcv-anim-glow-pulse {
+  animation: wcvGlowPulse 2.2s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+
 /* ================= SCORING DASHBOARD WHITE BACKGROUND & HIGH-CONTRAST TEXT ================= */
 /* White background behind Scoring Dashboard page area */
 main:has(.scoring-dashboard-light) {

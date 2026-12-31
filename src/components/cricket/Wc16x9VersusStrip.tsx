@@ -13,8 +13,8 @@ export interface Wc16x9VersusStripProps {
 }
 
 const BASE_W = 1920;
-const STRIP_W = 940;
-const STRIP_H = 160;
+const WCV_FONT =
+  "'Roboto Condensed', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
 
 function teamDisplayName(team?: Team, fallback = 'TEAM'): string {
   return (team?.name || team?.shortName || fallback).trim().toUpperCase();
@@ -25,7 +25,8 @@ function teamCode(team?: Team, fallback = 'T'): string {
 }
 
 /**
- * Exact Versus Strip matching the sleek Indigo-Violet / Gold / Smoky-Slate Wing theme (`wc-16x9-pro`).
+ * Video-exact Versus / Versus With Logo Strip (`wc-16x9-pro`, video 00:24-00:29).
+ * Split yellow/hot-pink upper panel + sleek dark chrome VS bar + circular VS medallion + bottom tournament/venue line.
  */
 export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
   team1,
@@ -57,290 +58,196 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
   const t2Name = teamDisplayName(team2, 'TEAM 2');
   const t1Code = teamCode(team1, 'T1');
   const t2Code = teamCode(team2, 'T2');
-
-  const headerParts = [
-    tournamentName?.trim(),
-    stageBadge?.trim(),
-    matchLabel?.trim(),
-  ].filter(Boolean);
-  const headerLine = (headerParts.join(' · ') || 'STAR EVENT LIVE CRICKET').toUpperCase();
-  const bottomVenue = (venueText?.trim() || `${t1Code} VS ${t2Code}`).toUpperCase();
+  const subParts = [tournamentName, stageBadge, matchLabel].filter(Boolean);
+  const topLine = subParts.join(' · ') || 'STAR EVENT LIVE';
+  const bottomLine = venueText ? `LIVE FROM ${venueText.toUpperCase()}` : '';
 
   return (
     <div
       ref={hostRef}
-      className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
+      className="absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden"
       style={{
-        height: (STRIP_H + 54) * scale,
-        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
+        height: (showTeamLogo ? 360 : 280) * scale,
+        fontFamily: WCV_FONT,
       }}
     >
       <div
         style={{
-          position: 'absolute',
-          bottom: 0,
-          left: '50%',
           width: BASE_W,
-          height: STRIP_H + 54,
-          transform: `translateX(-50%) scale(${scale})`,
-          transformOrigin: 'bottom center',
+          height: showTeamLogo ? 360 : 280,
+          transform: `scale(${scale})`,
+          transformOrigin: 'bottom left',
+          position: 'relative',
           display: 'flex',
-          alignItems: 'flex-end',
-          justifyContent: 'center',
-          paddingBottom: 44,
+          flexDirection: 'column',
+          justifyContent: 'flex-end',
         }}
       >
+        {/* Upper Split Yellow / Hot-Pink Blocks (shows big team logos in Versus With Logo) */}
         <div
+          className="wcv-anim-ribbon-wipe"
           style={{
-            width: STRIP_W,
-            height: STRIP_H,
-            borderRadius: 12,
-            overflow: 'hidden',
+            width: '100%',
+            height: showTeamLogo ? 224 : 148,
             display: 'flex',
             alignItems: 'stretch',
-            boxShadow: '0 16px 42px rgba(4, 6, 36, 0.58)',
-            background: '#1C016B',
+            overflow: 'hidden',
+            boxShadow: '0 -10px 30px rgba(0,0,0,0.45)',
+            borderTop: '2px solid rgba(255,255,255,0.55)',
           }}
         >
-          {/* Left Smoky Purple-Slate Wing + Team 1 Logo / Flag */}
+          {/* Left Yellow Wing */}
           <div
+            className="flex-1 flex items-center justify-center relative wcv-anim-slide-l"
             style={{
-              width: 132,
-              flexShrink: 0,
-              position: 'relative',
-              background: 'linear-gradient(135deg, #4B456B 0%, #6E6792 48%, #474166 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 14,
-              overflow: 'hidden',
+              background: 'linear-gradient(135deg, #FFF033 0%, #F5EC14 55%, #DFC808 100%)',
             }}
           >
-            {/* Subtle Swirl Pattern */}
-            <svg
-              width="132"
-              height="160"
-              viewBox="0 0 132 160"
-              style={{ position: 'absolute', inset: 0, opacity: 0.24, pointerEvents: 'none' }}
-              aria-hidden="true"
-            >
-              <path d="M-20 40 Q48 0 138 64" fill="none" stroke="#FFFFFF" strokeWidth="14" />
-              <path d="M-10 116 Q56 154 140 94" fill="none" stroke="#D8B4FE" strokeWidth="10" />
-            </svg>
-            <div
-              style={{
-                position: 'relative',
-                zIndex: 1,
-                width: 112,
-                height: 112,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <img
-                src={showTeamLogo && team1?.logoUrl ? team1.logoUrl : STAR_EVENT_LIVE_LOGO}
-                alt={t1Code}
+            {showTeamLogo && (
+              <div
+                className="flex items-center justify-center rounded-full bg-black/90 p-3 shadow-2xl"
                 style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42))',
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Center Royal-Indigo Versus Panel */}
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              position: 'relative',
-              background: 'linear-gradient(180deg, #1E0275 0%, #190166 56%, #2C0385 100%)',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              overflow: 'hidden',
-            }}
-          >
-            {/* Subtle Magenta Glow Swoosh Bottom Right */}
-            <svg
-              width="676"
-              height="60"
-              viewBox="0 0 676 60"
-              style={{ position: 'absolute', left: 0, bottom: 0, pointerEvents: 'none', opacity: 0.55 }}
-              aria-hidden="true"
-            >
-              <path d="M120 56 Q390 22 680 42" fill="none" stroke="#E879F9" strokeWidth="2.5" />
-              <path d="M240 60 Q460 32 680 56" fill="rgba(236, 72, 153, 0.28)" />
-            </svg>
-
-            {/* Top Gold Tournament / Stage / Match Label */}
-            <div
-              style={{
-                padding: '14px 28px 2px',
-                textAlign: 'center',
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: headerLine.length > 36 ? 20 : 23,
-                  fontWeight: 800,
-                  color: '#FFE600',
-                  letterSpacing: '0.03em',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  display: 'block',
+                  width: 164,
+                  height: 164,
+                  border: '5px solid #FFFFFF',
+                  boxShadow: '0 14px 36px rgba(0,0,0,0.45)',
                 }}
               >
-                {headerLine}
-              </span>
-            </div>
+                <img
+                  src={team1?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                  alt={t1Code}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                />
+              </div>
+            )}
+          </div>
 
-            {/* Middle Teams Row: TEAM 1 v TEAM 2 */}
-            <div
+          {/* Right Hot-Pink Wing */}
+          <div
+            className="flex-1 flex items-center justify-center relative wcv-anim-slide-r"
+            style={{
+              background: 'linear-gradient(135deg, #F43F98 0%, #EC1582 55%, #B80A62 100%)',
+            }}
+          >
+            {showTeamLogo && (
+              <div
+                className="flex items-center justify-center rounded-full bg-black/90 p-3 shadow-2xl"
+                style={{
+                  width: 164,
+                  height: 164,
+                  border: '5px solid #FFFFFF',
+                  boxShadow: '0 14px 36px rgba(0,0,0,0.45)',
+                }}
+              >
+                <img
+                  src={team2?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                  alt={t2Code}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Sleek Dark Chrome Versus Name Bar */}
+        <div
+          className="wcv-anim-rise relative flex items-center"
+          style={{
+            width: '100%',
+            height: 76,
+            background: 'linear-gradient(180deg, #2D3340 0%, #0D1017 48%, #040507 100%)',
+            borderTop: '2px solid rgba(255,255,255,0.65)',
+            borderBottom: '2px solid rgba(255,255,255,0.35)',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.8)',
+          }}
+        >
+          <div className="flex-1 min-w-0 flex items-center justify-center px-16">
+            <span
               style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 32,
-                padding: '0 28px',
-                position: 'relative',
-                zIndex: 1,
+                fontSize: t1Name.length > 20 ? 32 : 40,
+                fontWeight: 900,
                 color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
-              <span
-                style={{
-                  fontSize: Math.max(t1Name.length, t2Name.length) > 14 ? 25 : 32,
-                  fontWeight: 900,
-                  letterSpacing: '0.02em',
-                  textAlign: 'right',
-                  flex: 1,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {t1Name}
-              </span>
-              <span
-                style={{
-                  fontSize: 22,
-                  fontWeight: 500,
-                  opacity: 0.9,
-                  textTransform: 'lowercase',
-                  flexShrink: 0,
-                }}
-              >
-                v
-              </span>
-              <span
-                style={{
-                  fontSize: Math.max(t1Name.length, t2Name.length) > 14 ? 25 : 32,
-                  fontWeight: 900,
-                  letterSpacing: '0.02em',
-                  textAlign: 'left',
-                  flex: 1,
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {t2Name}
-              </span>
-            </div>
-
-            {/* Crisp Hairline Divider */}
-            <div
-              style={{
-                height: 1,
-                background: 'rgba(255, 255, 255, 0.28)',
-                width: '100%',
-                position: 'relative',
-                zIndex: 1,
-              }}
-            />
-
-            {/* Bottom Venue Row */}
-            <div
-              style={{
-                padding: '9px 28px 12px',
-                textAlign: 'center',
-                position: 'relative',
-                zIndex: 1,
-              }}
-            >
-              <span
-                style={{
-                  fontSize: bottomVenue.length > 36 ? 19 : 22,
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  letterSpacing: '0.025em',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  display: 'block',
-                }}
-              >
-                {bottomVenue}
-              </span>
-            </div>
+              {t1Name}
+            </span>
           </div>
 
-          {/* Right Smoky Purple-Slate Wing + Team 2 Logo / Flag */}
+          {/* Center Circular White VS Medallion */}
           <div
+            className="wcv-anim-card-zoom flex items-center justify-center shrink-0 rounded-full"
             style={{
-              width: 132,
-              flexShrink: 0,
-              position: 'relative',
-              background: 'linear-gradient(225deg, #4B456B 0%, #6E6792 48%, #474166 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: 14,
-              overflow: 'hidden',
+              width: 82,
+              height: 82,
+              background: 'radial-gradient(circle at 35% 30%, #FFFFFF 0%, #CBD5E1 100%)',
+              border: '4px solid #090C12',
+              boxShadow: '0 0 0 2px rgba(255,255,255,0.75), 0 8px 24px rgba(0,0,0,0.7)',
+              zIndex: 4,
             }}
           >
-            {/* Subtle Swirl Pattern */}
-            <svg
-              width="132"
-              height="160"
-              viewBox="0 0 132 160"
-              style={{ position: 'absolute', inset: 0, opacity: 0.24, pointerEvents: 'none' }}
-              aria-hidden="true"
-            >
-              <path d="M152 40 Q84 0 -6 64" fill="none" stroke="#FFFFFF" strokeWidth="14" />
-              <path d="M142 116 Q76 154 -8 94" fill="none" stroke="#D8B4FE" strokeWidth="10" />
-            </svg>
-            <div
+            <span style={{ fontSize: 34, fontWeight: 900, color: '#090C12', lineHeight: 1 }}>VS</span>
+          </div>
+
+          <div className="flex-1 min-w-0 flex items-center justify-center px-16">
+            <span
               style={{
-                position: 'relative',
-                zIndex: 1,
-                width: 112,
-                height: 112,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
+                fontSize: t2Name.length > 20 ? 32 : 40,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
               }}
             >
-              <img
-                src={showTeamLogo && team2?.logoUrl ? team2.logoUrl : STAR_EVENT_LIVE_LOGO}
-                alt={t2Code}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 4px 10px rgba(0, 0, 0, 0.42))',
-                }}
-              />
-            </div>
+              {t2Name}
+            </span>
           </div>
+        </div>
+
+        {/* Bottom Tournament & Venue Strip */}
+        <div
+          className="wcv-anim-rise flex flex-col items-center justify-center px-10"
+          style={{
+            width: '100%',
+            height: 60,
+            background: 'linear-gradient(180deg, #161A22 0%, #05070B 100%)',
+            borderBottom: '2px solid rgba(255,255,255,0.28)',
+          }}
+        >
+          <span
+            style={{
+              fontSize: topLine.length > 42 ? 22 : 26,
+              fontWeight: 800,
+              color: '#FFFFFF',
+              letterSpacing: '0.03em',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '92%',
+            }}
+          >
+            {topLine}
+          </span>
+          {bottomLine && (
+            <span
+              style={{
+                fontSize: 17,
+                fontWeight: 700,
+                color: '#FFE800',
+                letterSpacing: '0.05em',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {bottomLine}
+            </span>
+          )}
         </div>
       </div>
     </div>

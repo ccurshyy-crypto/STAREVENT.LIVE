@@ -61,6 +61,13 @@ import {
   Wc16x9WagonwheelOverlay,
 } from './Wc16x9StatsSuite';
 import {
+  Wc16x9BottomTickerBar,
+  Wc16x9NeedCardOverlay,
+  Wc16x9PartnershipCardOverlay,
+  Wc16x9TournamentBoundaryBadge,
+  Wc16x9TournamentNameBar,
+} from './Wc16x9ExtrasSuite';
+import {
   StarPulseBothPlayingXIOverlay,
   StarPulseBottomNeedStrip,
   StarPulseLast15BallsStrip,
@@ -1836,6 +1843,28 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
     if (mode === 'EMPTY' && !customMsgPatiBanner && !liveActiveEvent) return null;
 
+    if (useWc16x9ProPatti && customMsgPatiBanner && !liveActiveEvent) {
+      const wcCardHeading =
+        overlay.mainCard.kind === 'CUSTOM_MESSAGE' ? (overlay.mainCard.heading || '').trim() : '';
+      const wcCardDesc =
+        overlay.mainCard.kind === 'CUSTOM_MESSAGE' ? (overlay.mainCard.description || '').trim() : '';
+      const isHighlightTab = customMsgPatiBanner.kind === 'HIGHLIGHT';
+      const tickerText = (wcCardDesc || wcCardHeading || customMsgPatiBanner.headline || '')
+        .replace(/!+/g, '')
+        .toUpperCase();
+      const tickerBadge = isHighlightTab
+        ? 'HIGHLIGHT'
+        : wcCardHeading && wcCardDesc
+          ? wcCardHeading.replace(/!+/g, '').toUpperCase()
+          : '';
+      return (
+        <Wc16x9BottomTickerBar
+          text={tickerText}
+          badgeLabel={tickerBadge}
+        />
+      );
+    }
+
     if (customMsgPatiBanner && customMsgPatiBanner.kind === 'HIGHLIGHT' && !liveActiveEvent) {
       const msgHeadline = customMsgPatiBanner.headline;
       const msgSubline =
@@ -3070,6 +3099,71 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         );
       }
 
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Tournament Name'
+      ) {
+        const wcTournamentRibbonName = (
+          activeMatchTournament?.name ||
+          tournament?.name ||
+          tournament?.shortName ||
+          safeUser?.channelTitle ||
+          'STAR EVENT LIVE'
+        ).toUpperCase();
+        return <Wc16x9TournamentNameBar tournamentName={wcTournamentRibbonName} />;
+      }
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Need'
+      ) {
+        const wcNeedRuns =
+          needRuns !== null
+            ? needRuns
+            : bottomNeedInfo
+              ? Number(bottomNeedInfo.runsValue) || 0
+              : 0;
+        const wcNeedBalls =
+          needRuns !== null
+            ? remBalls
+            : bottomNeedInfo
+              ? Number(bottomNeedInfo.ballsValue) || 0
+              : 0;
+        return (
+          <Wc16x9NeedCardOverlay
+            needRuns={wcNeedRuns}
+            needBalls={wcNeedBalls}
+            teamLogo={displayLeftTeam?.logoUrl || safeUser?.channelLogoUrl}
+          />
+        );
+      }
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Current Partnership'
+      ) {
+        const pB1Player = displayBatter1 ? findPlayerById(displayBatter1.playerId).player : undefined;
+        const pB2Player = displayBatter2 ? findPlayerById(displayBatter2.playerId).player : undefined;
+        return (
+          <Wc16x9PartnershipCardOverlay
+            partnershipRuns={partnership.runs}
+            partnershipBalls={partnership.balls}
+            batter1Name={displayBatter1?.playerName || 'BATTER 1'}
+            batter1Runs={displayBatter1?.runs ?? 0}
+            batter1Balls={displayBatter1?.balls ?? 0}
+            batter1Photo={overlay.showPlayerPhoto ? pB1Player?.photoUrl : undefined}
+            batter2Name={displayBatter2?.playerName || 'BATTER 2'}
+            batter2Runs={displayBatter2?.runs ?? 0}
+            batter2Balls={displayBatter2?.balls ?? 0}
+            batter2Photo={overlay.showPlayerPhoto ? pB2Player?.photoUrl : undefined}
+            team={displayLeftTeam ?? batTeam}
+          />
+        );
+      }
+
       const wcLeftHex = getCustomTeamColorHex(displayLeftTeam) || undefined;
       const wcRightHex = getCustomTeamColorHex(displayRightTeam) || undefined;
       const isOverCompletedWaitingBowler = Boolean(
@@ -3117,6 +3211,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       const isNeedMode = mode === 'Need';
       const isBottomNeedMode = mode === 'Bottom Need';
       const isResultMode = mode === 'Result' || Boolean(winnerInfo?.headline);
+      const isProjectedMode = mode === 'Projected Score';
+      const isMiniPartnershipMode = mode === 'Mini Curr. Partnership';
+      const isMiniComparisonMode = mode === 'Mini Match Comparison';
+      const isMiniFieldMode = mode === 'Mini Player Position';
+      const isBoundaryBadgeMode =
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        (mode === "6's" || mode === "4's");
+
+      const wcBoundaryTotal = isBoundaryBadgeMode
+        ? computeTournamentStats(
+            state,
+            activeMatchTournament?.id ?? tournament?.id
+          ).reduce(
+            (sum, s) => sum + (mode === "6's" ? s.sixes : s.fours),
+            0
+          )
+        : 0;
+
+      const numericWcCrr = Number(crr);
+      const wcProjectedScore =
+        Number.isFinite(numericWcCrr) && numericWcCrr > 0
+          ? Math.max(activeInn.runs, Math.round(numericWcCrr * activeInn.maxOvers))
+          : activeInn.runs;
 
       const batFullUpper = (
         displayLeftTeam?.name ||
@@ -3150,7 +3268,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               (bottomNeedInfo
                 ? `${batFullUpper} NEED ${bottomNeedInfo.runsValue} RUNS OFF ${bottomNeedInfo.ballsValue} BALLS`
                 : infoStrip || tossBanner)
-            : undefined;
+            : isProjectedMode
+              ? `PROJECTED SCORE  ${wcProjectedScore}  (AT ${crr} RPO)`
+              : undefined;
 
       const isLast15Mode = mode === 'Last 15 Balls';
       const l15Runs = last15Balls.reduce((s, b) => s + (Number(b.totalRuns) || 0), 0);
@@ -3179,26 +3299,86 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       const wcCenterTopLabel = isNeedMode
         ? ''
-        : isSecondInningsChase
-          ? 'TARGET'
-          : isLast15Mode
-            ? 'CURRENT RATE'
-            : isEarlyInn1
-              ? 'TOSS'
-              : 'CRR';
+        : isProjectedMode
+          ? 'PROJECTED'
+          : isSecondInningsChase
+            ? 'TARGET'
+            : isLast15Mode
+              ? 'CURRENT RATE'
+              : isEarlyInn1
+                ? 'TOSS'
+                : 'CRR';
       const wcCenterBottomLabel = isNeedMode
         ? shortVenue
-        : isSecondInningsChase
-          ? String(target)
-          : isLast15Mode
-            ? crr
-            : isEarlyInn1
-              ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
-              : crr;
+        : isProjectedMode
+          ? String(wcProjectedScore)
+          : isSecondInningsChase
+            ? String(target)
+            : isLast15Mode
+              ? crr
+              : isEarlyInn1
+                ? (tossWinnerTeam?.name || tossWinnerTeam?.shortName || '').toUpperCase()
+                : crr;
+
+      const wcInBarMode = isResultMode
+        ? 'RESULT'
+        : isMiniPartnershipMode
+          ? 'MINI_PARTNERSHIP'
+          : isMiniComparisonMode
+            ? 'MINI_COMPARISON'
+            : isLast15Mode
+              ? 'TIMELINE'
+              : isBottomNeedMode && isSecondInningsChase
+                ? 'RATES'
+                : 'NORMAL';
+
+      const wcMiniPartnership = isMiniPartnershipMode
+        ? {
+            runs: partnership.runs,
+            balls: partnership.balls,
+            batter1Name: displayBatter1?.playerName || 'BATTER 1',
+            batter1Runs: displayBatter1?.runs ?? 0,
+            batter1Balls: displayBatter1?.balls ?? 0,
+            batter2Name: displayBatter2?.playerName || 'BATTER 2',
+            batter2Runs: displayBatter2?.runs ?? 0,
+            batter2Balls: displayBatter2?.balls ?? 0,
+          }
+        : undefined;
+
+      const inn1AtSameBalls = (() => {
+        if (!inn1 || !Array.isArray(inn1.balls)) return null;
+        const limit = activeInn.legalBalls;
+        let legalCount = 0;
+        let rSum = 0;
+        let wSum = 0;
+        for (const ball of inn1.balls) {
+          rSum += Number(ball.totalRuns) || 0;
+          if (ball.isWicket) wSum += 1;
+          if (ball.isLegal) {
+            legalCount += 1;
+            if (legalCount >= limit) break;
+          }
+        }
+        return { runs: rSum, wickets: wSum };
+      })();
+
+      const wcMiniComparison = isMiniComparisonMode
+        ? {
+            leftTeamName: (inn1BatTeam?.shortName || inn1BatTeam?.name || 'TEAM 1').toUpperCase(),
+            leftScore: inn1AtSameBalls
+              ? `${inn1AtSameBalls.runs}-${inn1AtSameBalls.wickets}`
+              : `${inn1?.runs ?? 0}-${inn1?.wickets ?? 0}`,
+            rightTeamName: (displayLeftTeam?.shortName || displayLeftTeam?.name || 'TEAM 2').toUpperCase(),
+            rightScore: `${activeInn.runs}-${activeInn.wickets}`,
+            afterOversText: `AFTER ${formatOvers(activeInn.legalBalls)} OVERS`,
+          }
+        : undefined;
 
       const hasSpecialSubStrip = Boolean(
         !wcBannerMessage &&
           !isLast15Mode &&
+          !isMiniPartnershipMode &&
+          !isMiniComparisonMode &&
           mode !== 'Score' &&
           mode !== 'Last Wicket' &&
           mode !== 'Last Bowler' &&
@@ -3207,6 +3387,12 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+          {isBoundaryBadgeMode && (
+            <Wc16x9TournamentBoundaryBadge
+              kind={mode === "6's" ? 'SIXES' : 'FOURS'}
+              total={wcBoundaryTotal}
+            />
+          )}
           <Wc16x9ScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
@@ -3222,6 +3408,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
             crr={crr}
+            rrr={isSecondInningsChase ? rrr : undefined}
             centerTopLabel={wcCenterTopLabel}
             centerBottomLabel={wcCenterBottomLabel}
             isPowerplay={isPowerplay}
@@ -3240,6 +3427,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             balls={wcBallList}
             overCompletedDimmed={isOverCompletedWaitingBowler}
             bannerMessage={wcBannerMessage}
+            inBarMode={wcInBarMode}
+            miniPartnership={wcMiniPartnership}
+            miniComparison={wcMiniComparison}
+            showMiniFieldBadge={isMiniFieldMode}
+            fieldSpots={safeFieldPositions}
             topHoodStats={wcTopHoodStats}
             activeEvent={liveActiveEvent}
             inningsFours={(Array.isArray(activeInn.balls) ? activeInn.balls : []).filter((b) => b.isBoundary4).length}
@@ -3702,6 +3894,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             dismissalText={wcDismissal}
             runs={lastWicketBatterStats?.runs ?? 0}
             balls={lastWicketBatterStats?.balls ?? 0}
+            fours={lastWicketBatterStats?.fours ?? 0}
+            sixes={lastWicketBatterStats?.sixes ?? 0}
+            strikeRate={
+              lastWicketBatterStats?.balls && lastWicketBatterStats.balls > 0
+                ? ((lastWicketBatterStats.runs / lastWicketBatterStats.balls) * 100).toFixed(2)
+                : String(lastWicketBatterStats?.sr ?? '0.00')
+            }
             team={batTeam ?? team1}
             showTeamLogo={overlay.showTeamLogo}
           />
@@ -3730,6 +3929,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
               : '0-0'
           }
           overs={lastBowlerStats?.overs || '0.0'}
+          maidens={lastBowlerStats?.maidens ?? 0}
+          dots={dotCount}
+          runs={lastBowlerStats?.runs ?? 0}
+          wickets={lastBowlerStats?.wickets ?? 0}
+          economy={String(bEcon)}
           team={bowlTeam ?? team2}
           showTeamLogo={overlay.showTeamLogo}
         />
@@ -4181,9 +4385,10 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       {/* Bottom Broadcast Scorebug (includes theme-matched 4/6/NB/WD/Wicket/Free Hit + Winner/Versus/Toss/Msg/Highlight) */}
       {renderBottomBar()}
 
-      {/* Floating Tournament 4's / 6's Boundary Badge across all non-CarbonRed/non-IPL25 themes */}
+      {/* Floating Tournament 4's / 6's Boundary Badge across all non-CarbonRed/non-IPL25/non-IPL themes */}
       {!useCarbonRedProPatti &&
         !useStarPulseProPatti &&
+        !useWc16x9ProPatti &&
         match &&
         activeInn &&
         overlay.mainCard.kind === 'NONE' &&
