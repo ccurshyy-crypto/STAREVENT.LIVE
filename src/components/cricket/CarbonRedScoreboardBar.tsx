@@ -284,6 +284,74 @@ function BroadcastBoundaryMarqueeRibbon({
   );
 }
 
+const HALFTONE_RAYS = Array.from({ length: 7 }, (_, rayIdx) => {
+  const spread = rayIdx / 6;
+  return Array.from({ length: 9 }, (_, dotIdx) => {
+    const t = dotIdx / 8;
+    // Curved perspective ray radiating outward/downward like the Carbon Red side motif
+    const cx = 4 + spread * 54 + t * (16 + spread * 78) + t * t * 18;
+    const cy = 6 + t * 88 - spread * (t * 28);
+    const r = Math.max(0.9, 2.35 - spread * 0.85 - t * 0.65);
+    const delaySec = Number((t * 1.15 + spread * 0.45).toFixed(2));
+    return { cx: Number(cx.toFixed(1)), cy: Number(cy.toFixed(1)), r: Number(r.toFixed(2)), delaySec };
+  });
+}).flat();
+
+function HalftoneWavePattern({
+  side,
+  isLight = false,
+  compact = false,
+}: {
+  side: 'left' | 'right';
+  isLight?: boolean;
+  compact?: boolean;
+}) {
+  const dotColor = isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.9)';
+  const maskGradient =
+    side === 'left'
+      ? 'linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 58%, rgba(0,0,0,0) 100%)'
+      : 'linear-gradient(270deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 58%, rgba(0,0,0,0) 100%)';
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 bottom-0 overflow-hidden"
+      style={{
+        left: side === 'left' ? 0 : undefined,
+        right: side === 'right' ? 0 : undefined,
+        width: '10.2%',
+        WebkitMaskImage: maskGradient,
+        maskImage: maskGradient,
+      }}
+    >
+      <svg
+        viewBox="0 0 120 100"
+        preserveAspectRatio="none"
+        className={`w-full h-full ${compact ? '' : 'cr-anim-halftone-drift'}`}
+        style={{
+          transform: side === 'right' ? 'scaleX(-1)' : undefined,
+        }}
+      >
+        {HALFTONE_RAYS.map((dot, idx) => (
+          <circle
+            key={idx}
+            cx={dot.cx}
+            cy={dot.cy}
+            r={dot.r}
+            fill={dotColor}
+            className={compact ? undefined : 'cr-anim-halftone-dot'}
+            style={
+              compact
+                ? { opacity: 0.5 }
+                : { animationDelay: `${dot.delaySec}s` }
+            }
+          />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 function getBallBoxStyle(ball: ProScoreboardBallDot | null): {
   bg: string;
   color: string;
@@ -1304,9 +1372,13 @@ function CarbonRedScoreboardBarInner({
             </div>
           )}
 
+          {/* Animated Curved Halftone Dot-Ray Patterns on Left & Right Edges */}
+          <HalftoneWavePattern side="left" isLight={batIsLight} compact={compact} />
+          <HalftoneWavePattern side="right" isLight={bowlIsLight} compact={compact} />
+
           {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left accent bar) */}
           <div
-            className={`absolute flex items-center justify-center ${compact ? '' : 'cr-anim-emblem-breathe'}`}
+            className={`absolute flex items-center justify-center z-[2] ${compact ? '' : 'cr-anim-emblem-breathe'}`}
             style={{ left: '3.6%', width: '5.8%', top: '4%', height: '84%' }}
           >
             <TeamCircleEmblem

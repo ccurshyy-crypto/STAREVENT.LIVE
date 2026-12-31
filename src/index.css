@@ -1392,6 +1392,50 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   will-change: transform, opacity;
 }
 
+@keyframes crHalftoneWavePulse {
+  0%, 100% {
+    opacity: 0.18;
+    transform: scale(0.78);
+  }
+  42% {
+    opacity: 0.98;
+    transform: scale(1.32);
+  }
+  70% {
+    opacity: 0.42;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes crHalftoneDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(4px, 3px, 0);
+  }
+}
+
+.cr-anim-halftone-dot,
+.overlay-instant-render .cr-anim-halftone-dot {
+  animation-name: crHalftoneWavePulse !important;
+  animation-duration: 2.2s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.cr-anim-halftone-drift,
+.overlay-instant-render .cr-anim-halftone-drift {
+  animation-name: crHalftoneDrift !important;
+  animation-duration: 4.6s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform;
+}
+
 @keyframes crBoundaryBadgeIn {
   0% {
     clip-path: inset(0 100% 0 0);
