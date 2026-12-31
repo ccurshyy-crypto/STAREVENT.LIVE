@@ -36,6 +36,7 @@ import {
   LightningProMatchSummaryOverlay,
   LightningProNeedCardOverlay,
   LightningProTournamentBar,
+  LightningProVersusWithLogoOverlay,
 } from './LightningProBroadcastSuite';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
@@ -498,6 +499,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const isCarbonRedVersusWithLogoActive = Boolean(
     !useStarPulseProPatti &&
       !useWc16x9ProPatti &&
+      !useLightningProPatti &&
+      overlay.bottomScoreMode === 'Versus With Logo' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
+  );
+  const isLightningProVersusWithLogoActive = Boolean(
+    useLightningProPatti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
       overlay.mainCard.kind === 'NONE' &&
       !showTransition
@@ -1692,6 +1700,21 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isStarPulsePotmStripActive
     ) {
       return null;
+    }
+
+    if (isLightningProVersusWithLogoActive) {
+      return (
+        <LightningProVersusWithLogoOverlay
+          team1={team1 ?? batTeam}
+          team2={team2 ?? bowlTeam}
+          tournamentName={(
+            activeMatchTournament?.name ||
+            tournament?.name ||
+            safeUser?.channelTitle ||
+            'STAR EVENT LIVE'
+          ).toUpperCase()}
+        />
+      );
     }
 
     if (isCarbonRedVersusWithLogoActive) {
@@ -3565,6 +3588,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isMatchSummaryActive ||
       isCarbonRedFullScreenCardActive ||
       isCarbonRedVersusWithLogoActive ||
+      isLightningProVersusWithLogoActive ||
       isCarbonRedNeedCardActive ||
       isLightningProNeedCardActive ||
       isCarbonRedFullScreenEventActive ||

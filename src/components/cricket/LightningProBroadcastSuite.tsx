@@ -1297,3 +1297,279 @@ export function LightningProMatchSummaryOverlay({
     </LpScaledStage>
   );
 }
+
+/* ============================================================================
+ * 6. VERSUS WITH LOGO CARD (matches image_3c4eb26d.png)
+ * ============================================================================ */
+function LpGoldLogoMedallion({
+  src,
+  alt,
+}: {
+  src?: string;
+  alt: string;
+}) {
+  return (
+    <div
+      className="relative flex items-center justify-center rounded-full shrink-0"
+      style={{
+        width: 174,
+        height: 174,
+        padding: 9,
+        background:
+          'linear-gradient(145deg, #FEF9C3 0%, #EAB308 32%, #CA8A04 52%, #FEF08A 78%, #A16207 100%)',
+        boxShadow:
+          '0 12px 32px rgba(0,0,0,0.62), 0 0 28px rgba(250,204,21,0.32), inset 0 2px 4px rgba(255,255,255,0.75)',
+      }}
+    >
+      <div
+        className="w-full h-full rounded-full flex items-center justify-center p-2.5 bg-white"
+        style={{
+          boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.28)',
+        }}
+      >
+        <div
+          className="w-full h-full rounded-full flex items-center justify-center overflow-hidden bg-black p-2"
+          style={{
+            border: '2px solid #09154A',
+          }}
+        >
+          <img
+            src={src || STAR_EVENT_LIVE_LOGO}
+            alt={alt}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-contain block"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function LightningProVersusWithLogoOverlay({
+  team1,
+  team2,
+  tournamentName,
+}: {
+  team1?: Team;
+  team2?: Team;
+  tournamentName: string;
+}) {
+  const uid = useId().replace(/:/g, '');
+  const leftName = (team1?.name || team1?.shortName || 'TEAM 1').trim();
+  const rightName = (team2?.name || team2?.shortName || 'TEAM 2').trim();
+  const leftCode = (team1?.shortName || leftName).slice(0, 5).toUpperCase();
+  const rightCode = (team2?.shortName || rightName).slice(0, 5).toUpperCase();
+  const cleanTournament = (tournamentName || 'STAR EVENT LIVE').trim();
+
+  return (
+    <LpScaledStage>
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-10">
+        <div className="relative w-full max-w-[1060px] flex flex-col items-center">
+          {/* Top Stepped Purple Tournament Hood */}
+          <div className="lp-anim-hood-drop relative z-30">
+            <LpPurpleHood minWidth={420} height={48} fontSize={24}>
+              {highlightNumbers(cleanTournament, '#FACC15', '#FFFFFF')}
+            </LpPurpleHood>
+          </div>
+
+          {/* Center Composite Versus Body */}
+          <div className="relative w-full flex items-center justify-center" style={{ height: 356 }}>
+            {/* Sweeping White Outer Wing (Left) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute lp-anim-wing-l"
+              style={{
+                left: 6,
+                top: 26,
+                width: 118,
+                height: 296,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 65%, #CBD5E1 100%)',
+                clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 46% 100%)',
+                boxShadow: '0 14px 30px rgba(0,0,0,0.55)',
+              }}
+            />
+
+            {/* Sweeping White Outer Wing (Right) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute lp-anim-wing-r"
+              style={{
+                right: 6,
+                top: 26,
+                width: 118,
+                height: 296,
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 65%, #CBD5E1 100%)',
+                clipPath: 'polygon(0% 0%, 100% 0%, 54% 100%, 0% 100%)',
+                boxShadow: '0 14px 30px rgba(0,0,0,0.55)',
+              }}
+            />
+
+            {/* Wide Royal Blue Metallic Trapezoid Body */}
+            <div
+              className="relative w-[92%] h-full overflow-hidden flex items-stretch z-10"
+              style={{
+                background: LP_BLUE_PANEL,
+                clipPath: 'polygon(0% 0%, 100% 0%, 91.5% 100%, 8.5% 100%)',
+                boxShadow:
+                  '0 22px 58px rgba(0,0,0,0.75), inset 0 0 60px rgba(56,189,248,0.18)',
+              }}
+            >
+              {/* Glossy top sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-sky-300/85 to-transparent"
+              />
+
+              {/* Subtle cyan geometric circuit lines */}
+              <svg
+                viewBox="0 0 1000 356"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 w-full h-full opacity-55"
+              >
+                <path
+                  d="M72 0 L146 318 H410 L446 218"
+                  stroke="#38BDF8"
+                  strokeWidth="2.5"
+                  fill="none"
+                />
+                <path
+                  d="M928 0 L854 318 H590 L554 128"
+                  stroke="#38BDF8"
+                  strokeWidth="2.5"
+                  fill="none"
+                />
+                <path
+                  d="M42 0 L118 338"
+                  stroke="#0EA5E9"
+                  strokeWidth="1.5"
+                  fill="none"
+                  opacity="0.55"
+                />
+                <path
+                  d="M958 0 L882 338"
+                  stroke="#0EA5E9"
+                  strokeWidth="1.5"
+                  fill="none"
+                  opacity="0.55"
+                />
+              </svg>
+
+              {/* Left Team Panel */}
+              <div className="flex-1 min-w-0 flex flex-col items-center justify-center pl-16 pr-8 pt-4 pb-2 relative z-10 lp-anim-ms-team1">
+                <LpGoldLogoMedallion src={team1?.logoUrl} alt={leftCode} />
+                <div
+                  className="mt-5 font-black uppercase text-white text-center line-clamp-2 max-w-[330px]"
+                  style={{
+                    fontSize: leftName.length > 22 ? 28 : leftName.length > 16 ? 32 : 36,
+                    lineHeight: 1.24,
+                    textShadow: '0 4px 16px rgba(0,0,0,0.65)',
+                  }}
+                >
+                  {leftName}
+                </div>
+              </div>
+
+              {/* Right Team Panel */}
+              <div className="flex-1 min-w-0 flex flex-col items-center justify-center pl-8 pr-16 pt-4 pb-2 relative z-10 lp-anim-ms-team2">
+                <LpGoldLogoMedallion src={team2?.logoUrl} alt={rightCode} />
+                <div
+                  className="mt-5 font-black uppercase text-white text-center line-clamp-2 max-w-[330px]"
+                  style={{
+                    fontSize: rightName.length > 22 ? 28 : rightName.length > 16 ? 32 : 36,
+                    lineHeight: 1.24,
+                    textShadow: '0 4px 16px rgba(0,0,0,0.65)',
+                  }}
+                >
+                  {rightName}
+                </div>
+              </div>
+            </div>
+
+            {/* Left Slanted Orange-Gold Lightning Bolt (matches left \ trapezoid edge) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20"
+              style={{ left: 36, top: -6, width: 64, height: 372, transform: 'scaleX(-1) rotate(5deg)' }}
+            >
+              <LpBoltSvg
+                uid={`${uid}-vl`}
+                className="w-full h-full lp-anim-bolt-idle"
+              />
+            </div>
+
+            {/* Right Slanted Orange-Gold Lightning Bolt (matches right / trapezoid edge) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute z-20"
+              style={{ right: 36, top: -6, width: 64, height: 372, transform: 'rotate(5deg)' }}
+            >
+              <LpBoltSvg
+                uid={`${uid}-vr`}
+                className="w-full h-full lp-anim-bolt-idle"
+              />
+            </div>
+
+            {/* Center Full-Height Electric Lightning Bolt Divider */}
+            <LpBoltSvg
+              uid={`${uid}-vc`}
+              className="pointer-events-none absolute z-20 lp-anim-bolt-idle"
+              style={{
+                left: '50%',
+                top: -4,
+                width: 66,
+                height: 368,
+                marginLeft: -33,
+              }}
+            />
+
+            {/* Center Slanted Hot-Pink / Magenta VS Badge */}
+            <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none">
+              <div
+                className="lp-anim-need-punch flex items-center justify-center shadow-2xl"
+                style={{
+                  width: 124,
+                  height: 82,
+                  background: LP_PINK_BADGE,
+                  clipPath: 'polygon(14% 0%, 100% 0%, 86% 100%, 0% 100%)',
+                  boxShadow:
+                    '0 12px 30px rgba(219,39,119,0.65), inset 0 2px 0 rgba(255,255,255,0.45)',
+                }}
+              >
+                <span
+                  className="font-black italic uppercase text-white tracking-wider"
+                  style={{
+                    fontSize: 48,
+                    lineHeight: 1,
+                    textShadow: '0 3px 10px rgba(0,0,0,0.45)',
+                  }}
+                >
+                  VS
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Pearl-White Trapezoid Strip with Purple-Magenta Edge */}
+          <div
+            className="relative -mt-[2px] w-[86%] h-[34px] p-[2.5px] z-20 lp-anim-ms-footer"
+            style={{
+              background: 'linear-gradient(90deg, #9333EA 0%, #D946EF 50%, #9333EA 100%)',
+              clipPath: 'polygon(0% 0%, 100% 0%, 98% 100%, 2% 100%)',
+              boxShadow: '0 12px 32px rgba(0,0,0,0.65)',
+            }}
+          >
+            <div
+              className="w-full h-full"
+              style={{
+                background: LP_WHITE_WING,
+                clipPath: 'polygon(0% 0%, 100% 0%, 98% 100%, 2% 100%)',
+              }}
+            />
+          </div>
+        </div>
+      </div>
+    </LpScaledStage>
+  );
+}
+
