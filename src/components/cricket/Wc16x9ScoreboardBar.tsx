@@ -966,44 +966,108 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 </div>
               ) : (
                 <>
-                  {/* Solid Royal-Blue Center Info Block (CRR / RRR / TARGET) */}
-                  <div
-                    style={{
-                      width: 158,
-                      flexShrink: 0,
-                      background: `linear-gradient(180deg, ${pal.blueMain} 0%, ${pal.blueDark} 100%)`,
-                      borderLeft: '2px solid rgba(255,255,255,0.22)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '0 8px',
-                      color: '#FFFFFF',
-                      gap: 2,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: centerTop.length > 7 ? 17 : 22,
-                        fontWeight: 800,
-                        letterSpacing: '0.04em',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {centerTop}
-                    </span>
-                    <span
-                      className="tabular-nums"
-                      style={{
-                        fontSize: centerBottom.length > 7 ? 20 : 32,
-                        fontWeight: 900,
-                        lineHeight: 1.05,
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {centerBottom}
-                    </span>
-                  </div>
+                  {/* Solid Royal-Blue Center Info Block (CRR / TOSS + CRR / TARGET / PROJECTED) */}
+                  {(() => {
+                    const isTossCenter = centerTop === 'TOSS';
+                    const bottomLen = centerBottom.length;
+                    const tossFontSize =
+                      bottomLen > 24 ? 12.5 : bottomLen > 16 ? 14 : bottomLen > 10 ? 15.5 : 18;
+                    const defaultBottomFontSize =
+                      bottomLen > 16 ? 14 : bottomLen > 10 ? 17 : bottomLen > 7 ? 20 : 32;
+                    return (
+                      <div
+                        style={{
+                          width: isTossCenter ? 218 : 168,
+                          flexShrink: 0,
+                          overflow: 'hidden',
+                          boxSizing: 'border-box',
+                          background: `linear-gradient(180deg, ${pal.blueMain} 0%, ${pal.blueDark} 100%)`,
+                          borderLeft: '2px solid rgba(255,255,255,0.22)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: isTossCenter ? '3px 10px' : '2px 8px',
+                          color: '#FFFFFF',
+                          gap: isTossCenter ? 2 : 2,
+                          textAlign: 'center',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: isTossCenter ? 14 : centerTop.length > 7 ? 17 : 22,
+                            fontWeight: 800,
+                            letterSpacing: '0.06em',
+                            lineHeight: 1.05,
+                            color: isTossCenter ? '#FFE800' : '#FFFFFF',
+                            whiteSpace: 'nowrap',
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {centerTop}
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            fontSize: isTossCenter ? tossFontSize : defaultBottomFontSize,
+                            fontWeight: 900,
+                            lineHeight: isTossCenter ? 1.12 : 1.05,
+                            maxWidth: '100%',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            display: isTossCenter ? '-webkit-box' : 'block',
+                            WebkitLineClamp: isTossCenter ? 2 : undefined,
+                            WebkitBoxOrient: isTossCenter ? 'vertical' : undefined,
+                            whiteSpace: isTossCenter ? 'normal' : 'nowrap',
+                            wordBreak: isTossCenter ? 'break-word' : undefined,
+                          }}
+                        >
+                          {centerBottom}
+                        </span>
+                        {isTossCenter && (
+                          <div
+                            className="tabular-nums"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 5,
+                              marginTop: 1,
+                              padding: '1px 8px',
+                              borderRadius: 2,
+                              background: 'rgba(0,0,0,0.34)',
+                              maxWidth: '100%',
+                              overflow: 'hidden',
+                            }}
+                          >
+                            <span
+                              style={{
+                                fontSize: 12,
+                                fontWeight: 800,
+                                letterSpacing: '0.05em',
+                                color: 'rgba(255,255,255,0.85)',
+                                lineHeight: 1.1,
+                              }}
+                            >
+                              CRR
+                            </span>
+                            <span
+                              style={{
+                                fontSize: 14,
+                                fontWeight: 900,
+                                color: '#FFE800',
+                                lineHeight: 1.1,
+                              }}
+                            >
+                              {displayCrr}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Solid Hot-Pink Right Block (CURRENT/REQUIRED OR Bowler + 6 Balls OR TIMELINE) */}
                   {resolvedMode === 'RATES' ? (
