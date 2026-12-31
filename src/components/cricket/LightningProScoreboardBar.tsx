@@ -497,110 +497,220 @@ function LightningProScoreboardBarInner({
           <LightningDivider uid={`${uid}-1`} />
 
           {eventPreset ? (
-            <div
-              key={`lp-event-${activeEvent?.id ?? eventPreset.badge}`}
-              className="lightning-event-wipe flex-1 min-w-0 relative overflow-hidden flex items-center"
-              style={{
-                background: eventPreset.bgGradient,
-                boxShadow: `inset 0 0 28px ${eventPreset.glowColor}`,
-              }}
-              role="status"
-              aria-live="assertive"
-            >
-              {/* Top glowing speed line traveling across the bar */}
+            eventPreset.badge === '4' || eventPreset.badge === '6' ? (
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-[4px] overflow-hidden"
-                style={{ background: 'rgba(255,255,255,0.22)' }}
+                key={`lp-stretch-${activeEvent?.id ?? eventPreset.badge}`}
+                className="flex-1 min-w-0 relative overflow-hidden flex items-center justify-center"
+                role="status"
+                aria-live="assertive"
               >
+                {/* Center-out stretching neon curtain */}
                 <div
-                  className="lightning-event-line-fast h-full w-2/5 rounded-full"
+                  className="sep-anim-stretch-curtain relative w-full h-full flex items-center justify-center overflow-hidden"
                   style={{
-                    background: `linear-gradient(90deg, transparent 0%, ${eventPreset.lineColor} 50%, #FFFFFF 100%)`,
-                    boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                    background: eventPreset.bgGradient,
+                    boxShadow: `inset 0 0 32px ${eventPreset.glowColor}, 0 0 22px ${eventPreset.glowColor}`,
                   }}
-                />
-              </div>
+                >
+                  {/* Drifting diagonal kinetic stripes */}
+                  <div
+                    aria-hidden="true"
+                    className="sep-anim-stripes pointer-events-none absolute -inset-x-6 inset-y-0 opacity-20"
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(-55deg, transparent 0px, transparent 14px, rgba(255,255,255,0.45) 14px, rgba(255,255,255,0.45) 20px)',
+                    }}
+                  />
 
-              {/* Bottom glowing speed line traveling opposite for kinetic rail feel */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] overflow-hidden"
-                style={{ background: 'rgba(255,255,255,0.22)' }}
-              >
-                <div
-                  className="lightning-event-line-slow h-full w-2/5 rounded-full"
-                  style={{
-                    background: `linear-gradient(90deg, #FFFFFF 0%, ${eventPreset.lineColor} 50%, transparent 100%)`,
-                    boxShadow: `0 0 10px ${eventPreset.lineColor}`,
-                  }}
-                />
-              </div>
-
-              {/* Diagonal sweeping light streak */}
-              <div
-                aria-hidden="true"
-                className="lightning-event-beam pointer-events-none absolute inset-y-0 left-0 w-1/4"
-                style={{
-                  background:
-                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%)',
-                }}
-              />
-
-              {/* Inline horizontal traveling marquee line strictly inside the scoreboard patti */}
-              <div className="relative z-10 w-full overflow-hidden">
-                <div className="lightning-event-marquee-track">
-                  {[0, 1].map((dup) => (
+                  {/* Top & bottom kinetic speed rails */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 h-[4px] overflow-hidden"
+                    style={{ background: 'rgba(255,255,255,0.22)' }}
+                  >
                     <div
-                      key={dup}
-                      aria-hidden={dup === 1}
-                      className="flex items-center shrink-0 gap-7 pr-7"
+                      className="lightning-event-line-fast h-full w-2/5 rounded-full"
+                      style={{
+                        background: `linear-gradient(90deg, transparent 0%, ${eventPreset.lineColor} 50%, #FFFFFF 100%)`,
+                        boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                      }}
+                    />
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] overflow-hidden"
+                    style={{ background: 'rgba(255,255,255,0.22)' }}
+                  >
+                    <div
+                      className="lightning-event-line-slow h-full w-2/5 rounded-full"
+                      style={{
+                        background: `linear-gradient(90deg, #FFFFFF 0%, ${eventPreset.lineColor} 50%, transparent 100%)`,
+                        boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                      }}
+                    />
+                  </div>
+
+                  {/* Subtle diagonal sheen sweep */}
+                  <div
+                    aria-hidden="true"
+                    className="sep-anim-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.5) 50%, transparent 100%)',
+                    }}
+                  />
+
+                  {/* Center stretching badge + headline */}
+                  <div className="sep-anim-stretch-text relative z-10 flex items-center justify-center gap-5 px-6 whitespace-nowrap">
+                    <span
+                      className="inline-flex items-center justify-center rounded-md px-3.5 h-[46px] font-black italic tabular-nums shrink-0 shadow-lg"
+                      style={{
+                        background: eventPreset.badgeBg,
+                        color: eventPreset.badgeText,
+                        fontSize: '30px',
+                        lineHeight: 1,
+                        minWidth: '54px',
+                        transform: 'skewX(-12deg)',
+                      }}
                     >
-                      {[0, 1, 2].map((idx) => (
-                        <div key={idx} className="inline-flex items-center gap-3.5 shrink-0">
-                          <span
-                            className="inline-flex items-center justify-center rounded-md px-3 h-[42px] font-black italic tabular-nums shrink-0 shadow-md"
-                            style={{
-                              background: eventPreset.badgeBg,
-                              color: eventPreset.badgeText,
-                              fontSize: eventPreset.badge.length > 1 ? '21px' : '28px',
-                              lineHeight: 1,
-                              minWidth: '48px',
-                              transform: 'skewX(-12deg)',
-                            }}
-                          >
-                            {eventPreset.badge}
-                          </span>
-                          <span
-                            className="font-black italic uppercase tracking-[0.06em] whitespace-nowrap"
-                            style={{
-                              color: eventPreset.textColor,
-                              fontSize: '36px',
-                              lineHeight: 1,
-                              textShadow:
-                                eventPreset.textColor === '#FFFFFF'
-                                  ? `0 2px 10px rgba(0,0,0,0.55), 0 0 18px ${eventPreset.glowColor}`
-                                  : '0 2px 0 rgba(255,255,255,0.4)',
-                            }}
-                          >
-                            {eventPreset.headline}
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="inline-block w-[5px] h-[28px] rounded-[1px] shrink-0 opacity-80"
-                            style={{
-                              background: eventPreset.accentColor,
-                              transform: 'skewX(-22deg)',
-                              boxShadow: `0 0 8px ${eventPreset.accentColor}`,
-                            }}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  ))}
+                      {eventPreset.badge}
+                    </span>
+                    <span
+                      className="font-black italic uppercase whitespace-nowrap"
+                      style={{
+                        color: eventPreset.textColor,
+                        fontSize: '42px',
+                        lineHeight: 1,
+                        textShadow:
+                          eventPreset.textColor === '#FFFFFF'
+                            ? `0 2px 12px rgba(0,0,0,0.6), 0 0 22px ${eventPreset.glowColor}`
+                            : '0 2px 0 rgba(255,255,255,0.45)',
+                      }}
+                    >
+                      {eventPreset.headline}
+                    </span>
+                    <span
+                      className="inline-flex items-center justify-center rounded-md px-3.5 h-[46px] font-black italic tabular-nums shrink-0 shadow-lg"
+                      style={{
+                        background: eventPreset.badgeBg,
+                        color: eventPreset.badgeText,
+                        fontSize: '30px',
+                        lineHeight: 1,
+                        minWidth: '54px',
+                        transform: 'skewX(-12deg)',
+                      }}
+                    >
+                      {eventPreset.badge}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div
+                key={`lp-event-${activeEvent?.id ?? eventPreset.badge}`}
+                className="lightning-event-wipe flex-1 min-w-0 relative overflow-hidden flex items-center"
+                style={{
+                  background: eventPreset.bgGradient,
+                  boxShadow: `inset 0 0 28px ${eventPreset.glowColor}`,
+                }}
+                role="status"
+                aria-live="assertive"
+              >
+                {/* Top glowing speed line traveling across the bar */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[4px] overflow-hidden"
+                  style={{ background: 'rgba(255,255,255,0.22)' }}
+                >
+                  <div
+                    className="lightning-event-line-fast h-full w-2/5 rounded-full"
+                    style={{
+                      background: `linear-gradient(90deg, transparent 0%, ${eventPreset.lineColor} 50%, #FFFFFF 100%)`,
+                      boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                    }}
+                  />
+                </div>
+
+                {/* Bottom glowing speed line traveling opposite for kinetic rail feel */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-[4px] overflow-hidden"
+                  style={{ background: 'rgba(255,255,255,0.22)' }}
+                >
+                  <div
+                    className="lightning-event-line-slow h-full w-2/5 rounded-full"
+                    style={{
+                      background: `linear-gradient(90deg, #FFFFFF 0%, ${eventPreset.lineColor} 50%, transparent 100%)`,
+                      boxShadow: `0 0 10px ${eventPreset.lineColor}`,
+                    }}
+                  />
+                </div>
+
+                {/* Diagonal sweeping light streak */}
+                <div
+                  aria-hidden="true"
+                  className="lightning-event-beam pointer-events-none absolute inset-y-0 left-0 w-1/4"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%)',
+                  }}
+                />
+
+                {/* Inline horizontal traveling marquee line strictly inside the scoreboard patti */}
+                <div className="relative z-10 w-full overflow-hidden">
+                  <div className="lightning-event-marquee-track">
+                    {[0, 1].map((dup) => (
+                      <div
+                        key={dup}
+                        aria-hidden={dup === 1}
+                        className="flex items-center shrink-0 gap-7 pr-7"
+                      >
+                        {[0, 1, 2].map((idx) => (
+                          <div key={idx} className="inline-flex items-center gap-3.5 shrink-0">
+                            <span
+                              className="inline-flex items-center justify-center rounded-md px-3 h-[42px] font-black italic tabular-nums shrink-0 shadow-md"
+                              style={{
+                                background: eventPreset.badgeBg,
+                                color: eventPreset.badgeText,
+                                fontSize: eventPreset.badge.length > 1 ? '21px' : '28px',
+                                lineHeight: 1,
+                                minWidth: '48px',
+                                transform: 'skewX(-12deg)',
+                              }}
+                            >
+                              {eventPreset.badge}
+                            </span>
+                            <span
+                              className="font-black italic uppercase tracking-[0.06em] whitespace-nowrap"
+                              style={{
+                                color: eventPreset.textColor,
+                                fontSize: '36px',
+                                lineHeight: 1,
+                                textShadow:
+                                  eventPreset.textColor === '#FFFFFF'
+                                    ? `0 2px 10px rgba(0,0,0,0.55), 0 0 18px ${eventPreset.glowColor}`
+                                    : '0 2px 0 rgba(255,255,255,0.4)',
+                              }}
+                            >
+                              {eventPreset.headline}
+                            </span>
+                            <span
+                              aria-hidden="true"
+                              className="inline-block w-[5px] h-[28px] rounded-[1px] shrink-0 opacity-80"
+                              style={{
+                                background: eventPreset.accentColor,
+                                transform: 'skewX(-22deg)',
+                                boxShadow: `0 0 8px ${eventPreset.accentColor}`,
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )
           ) : effectiveBanner ? (
             <div
               className="flex-1 min-w-0 flex flex-col justify-between overflow-hidden relative"
