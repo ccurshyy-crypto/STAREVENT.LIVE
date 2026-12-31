@@ -397,14 +397,15 @@ function LightningProScoreboardBarInner({
             </span>
           ) : effectiveBanner && effectiveBanner.badge ? (
             <span
-              className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
+              className="font-black uppercase italic tracking-wider whitespace-nowrap tabular-nums"
               style={{
                 fontSize: '15px',
                 lineHeight: 1,
+                color: effectiveBanner.kind === 'WINNER' ? '#FACC15' : '#FFFFFF',
                 textShadow: '0 1px 4px rgba(0,0,0,0.65)',
               }}
             >
-              {effectiveBanner.badge}
+              {effectiveBanner.kind === 'WINNER' ? 'MATCH RESULT' : effectiveBanner.badge}
             </span>
           ) : activeHoodSlide ? (
             <span
@@ -711,119 +712,178 @@ function LightningProScoreboardBarInner({
               </div>
             )
           ) : effectiveBanner ? (
-            <div
-              className="flex-1 min-w-0 flex flex-col justify-between overflow-hidden relative"
-              style={{
-                background:
-                  effectiveBanner.kind === 'HIGHLIGHT'
-                    ? 'linear-gradient(180deg, #43087A 0%, #002882 48%, #001040 100%)'
-                    : 'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 52%, #001040 100%)',
-              }}
-              role="status"
-              aria-live="polite"
-            >
+            effectiveBanner.kind === 'WINNER' ? (
               <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/80 to-transparent"
-              />
-              {/* Upper Headline Row */}
-              <div className="flex-1 flex items-center justify-center gap-4 px-6 overflow-hidden">
-                {effectiveBanner.kind === 'VERSUS' ? (
-                  <>
-                    <span
-                      className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
-                      style={{
-                        fontSize: getVersusTeamFontSize(
-                          effectiveBanner.leftTeamName || cleanBatName,
-                          effectiveBanner.rightTeamName || cleanBowlName
-                        ),
-                      }}
-                    >
-                      {effectiveBanner.leftTeamName || cleanBatName}
-                    </span>
-                    <span
-                      className="px-4 py-1 rounded-md font-black italic uppercase text-white text-[18px] tracking-wider shrink-0 shadow-md"
-                      style={{
-                        background:
-                          'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 55%, #8E0456 100%)',
-                        clipPath: 'polygon(0% 0%, 100% 0%, 90% 100%, 10% 100%)',
-                      }}
-                    >
-                      VS
-                    </span>
-                    <span
-                      className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
-                      style={{
-                        fontSize: getVersusTeamFontSize(
-                          effectiveBanner.leftTeamName || cleanBatName,
-                          effectiveBanner.rightTeamName || cleanBowlName
-                        ),
-                      }}
-                    >
-                      {effectiveBanner.rightTeamName || cleanBowlName}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    {effectiveBanner.kind === 'WINNER' && <span aria-hidden="true">🏆</span>}
-                    {effectiveBanner.badge && (
+                className="flex-1 min-w-0 flex flex-col items-center justify-start overflow-hidden relative"
+                style={{
+                  background:
+                    'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 60%, #000E3A 100%)',
+                }}
+                role="status"
+                aria-live="polite"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/85 to-transparent"
+                />
+                {/* Centered hot-pink tapered WINNER badge */}
+                <div
+                  className="px-7 h-[30px] flex items-center justify-center shrink-0 rounded-b-sm shadow-lg"
+                  style={{
+                    minWidth: '156px',
+                    background:
+                      'linear-gradient(180deg, #F61A9A 0%, #D10B7F 55%, #8F0457 100%)',
+                    clipPath: 'polygon(0% 0%, 100% 0%, 91% 100%, 9% 100%)',
+                    boxShadow:
+                      '0 4px 14px rgba(219, 39, 119, 0.55), inset 0 1px 0 rgba(255,255,255,0.45)',
+                  }}
+                >
+                  <span
+                    className="font-black uppercase tracking-wider text-white whitespace-nowrap"
+                    style={{ fontSize: '18px', lineHeight: 1 }}
+                  >
+                    {effectiveBanner.badge || 'WINNER'}
+                  </span>
+                </div>
+
+                {/* Winner headline with gold-highlighted numbers */}
+                <div className="flex-1 w-full flex items-center justify-center px-6 pb-1 overflow-hidden">
+                  <span
+                    className="font-black uppercase tracking-wide text-center truncate tabular-nums"
+                    style={{
+                      fontSize: '23px',
+                      lineHeight: 1.15,
+                      textShadow: '0 2px 10px rgba(0,0,0,0.6)',
+                    }}
+                  >
+                    {String(effectiveBanner.headline || '')
+                      .split(/(\d+)/)
+                      .map((part, idx) =>
+                        /^\d+$/.test(part) ? (
+                          <span key={idx} style={{ color: '#FACC15' }}>
+                            {part}
+                          </span>
+                        ) : (
+                          <span key={idx} className="text-white">
+                            {part}
+                          </span>
+                        )
+                      )}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div
+                className="flex-1 min-w-0 flex flex-col justify-between overflow-hidden relative"
+                style={{
+                  background:
+                    effectiveBanner.kind === 'HIGHLIGHT'
+                      ? 'linear-gradient(180deg, #43087A 0%, #002882 48%, #001040 100%)'
+                      : 'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 52%, #001040 100%)',
+                }}
+                role="status"
+                aria-live="polite"
+              >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-sky-300/80 to-transparent"
+                />
+                {/* Upper Headline Row */}
+                <div className="flex-1 flex items-center justify-center gap-4 px-6 overflow-hidden">
+                  {effectiveBanner.kind === 'VERSUS' ? (
+                    <>
                       <span
-                        className="px-3 py-0.5 rounded font-black uppercase tracking-wider shrink-0 shadow-sm"
+                        className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
                         style={{
-                          background:
-                            effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
-                              ? 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)'
-                              : 'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 100%)',
-                          color:
-                            effectiveBanner.kind === 'WINNER' || effectiveBanner.kind === 'HIGHLIGHT'
-                              ? '#09154A'
-                              : '#FFFFFF',
-                          fontSize: '12px',
+                          fontSize: getVersusTeamFontSize(
+                            effectiveBanner.leftTeamName || cleanBatName,
+                            effectiveBanner.rightTeamName || cleanBowlName
+                          ),
                         }}
                       >
-                        {effectiveBanner.badge}
+                        {effectiveBanner.leftTeamName || cleanBatName}
                       </span>
-                    )}
-                    <span
-                      className="font-black uppercase italic tracking-wide truncate"
-                      style={{
-                        color: effectiveBanner.kind === 'WINNER' ? '#FACC15' : '#FFFFFF',
-                        fontSize: '21px',
-                        lineHeight: 1.1,
-                      }}
-                    >
-                      {effectiveBanner.headline}
-                    </span>
-                    {effectiveBanner.kind === 'WINNER' && <span aria-hidden="true">🏆</span>}
-                  </>
-                )}
-              </div>
+                      <span
+                        className="px-4 py-1 rounded-md font-black italic uppercase text-white text-[18px] tracking-wider shrink-0 shadow-md"
+                        style={{
+                          background:
+                            'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 55%, #8E0456 100%)',
+                          clipPath: 'polygon(0% 0%, 100% 0%, 90% 100%, 10% 100%)',
+                        }}
+                      >
+                        VS
+                      </span>
+                      <span
+                        className="font-black uppercase italic text-white tracking-wide text-center leading-tight break-words"
+                        style={{
+                          fontSize: getVersusTeamFontSize(
+                            effectiveBanner.leftTeamName || cleanBatName,
+                            effectiveBanner.rightTeamName || cleanBowlName
+                          ),
+                        }}
+                      >
+                        {effectiveBanner.rightTeamName || cleanBowlName}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {effectiveBanner.badge && (
+                        <span
+                          className="px-3 py-0.5 rounded font-black uppercase tracking-wider shrink-0 shadow-sm"
+                          style={{
+                            background:
+                              effectiveBanner.kind === 'HIGHLIGHT'
+                                ? 'linear-gradient(180deg, #FEF08A 0%, #FACC15 100%)'
+                                : 'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 100%)',
+                            color:
+                              effectiveBanner.kind === 'HIGHLIGHT'
+                                ? '#09154A'
+                                : '#FFFFFF',
+                            fontSize: '12px',
+                          }}
+                        >
+                          {effectiveBanner.badge}
+                        </span>
+                      )}
+                      <span
+                        className="font-black uppercase italic tracking-wide truncate text-white"
+                        style={{
+                          fontSize: '21px',
+                          lineHeight: 1.1,
+                        }}
+                      >
+                        {effectiveBanner.headline}
+                      </span>
+                    </>
+                  )}
+                </div>
 
-              {/* Lower Pearl-White Ticker Row with Magenta Accent Slashes */}
-              <div
-                className="h-[22px] flex items-center justify-center gap-2 px-4 shrink-0"
-                style={{
-                  background: 'linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 100%)',
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-[4px] h-[13px] shrink-0 rounded-[1px]"
-                  style={{ background: '#D946EF', transform: 'skewX(22deg)' }}
-                />
-                <span
-                  className="font-black uppercase tracking-wide truncate"
-                  style={{ color: '#09154A', fontSize: '13px', lineHeight: 1 }}
+                {/* Lower Pearl-White Ticker Row with Magenta Accent Slashes */}
+                <div
+                  className="h-[22px] flex items-center justify-center gap-2 px-4 shrink-0"
+                  style={{
+                    background: 'linear-gradient(180deg, #FFFFFF 0%, #E2E8F0 100%)',
+                  }}
                 >
-                  {effectiveBanner.subline || bottomTickerText}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="inline-block w-[4px] h-[13px] shrink-0 rounded-[1px]"
-                  style={{ background: '#D946EF', transform: 'skewX(-22deg)' }}
-                />
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-[4px] h-[13px] shrink-0 rounded-[1px]"
+                    style={{ background: '#D946EF', transform: 'skewX(22deg)' }}
+                  />
+                  <span
+                    className="font-black uppercase tracking-wide truncate"
+                    style={{ color: '#09154A', fontSize: '13px', lineHeight: 1 }}
+                  >
+                    {effectiveBanner.subline || bottomTickerText}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-[4px] h-[13px] shrink-0 rounded-[1px]"
+                    style={{ background: '#D946EF', transform: 'skewX(-22deg)' }}
+                  />
+                </div>
               </div>
-            </div>
+            )
           ) : (
             <>
           {/* 2. LEFT-CENTER ROYAL BLUE METALLIC PANEL: BATTERS */}

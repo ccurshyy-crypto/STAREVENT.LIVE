@@ -30,6 +30,13 @@ import {
   type ScoreboardPatiBanner,
 } from './TataIplScoreboardBar';
 import { LightningProScoreboardBar } from './LightningProScoreboardBar';
+import {
+  LightningProLastBowlerCard,
+  LightningProLastWicketCard,
+  LightningProMatchSummaryOverlay,
+  LightningProNeedCardOverlay,
+  LightningProTournamentBar,
+} from './LightningProBroadcastSuite';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
@@ -498,6 +505,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const isCarbonRedNeedCardActive = Boolean(
     !useStarPulseProPatti &&
       !useWc16x9ProPatti &&
+      !useLightningProPatti &&
+      match &&
+      overlay.bottomScoreMode === 'Need' &&
+      overlay.mainCard.kind === 'NONE' &&
+      !showTransition
+  );
+  const isLightningProNeedCardActive = Boolean(
+    useLightningProPatti &&
       match &&
       overlay.bottomScoreMode === 'Need' &&
       overlay.mainCard.kind === 'NONE' &&
@@ -1452,6 +1467,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             />
           );
         }
+        if (useLightningProPatti) {
+          return (
+            <LightningProMatchSummaryOverlay
+              match={match}
+              tournament={activeMatchTournament ?? tournament}
+              teamMap={teamMap}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (!useStarPulseProPatti) {
           return (
             <CarbonRedMatchSummaryOverlay
@@ -1676,6 +1702,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           tournament={activeMatchTournament ?? tournament}
           match={match}
           channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+        />
+      );
+    }
+
+    if (isLightningProNeedCardActive && match?.status !== 'completed' && activeInn) {
+      return (
+        <LightningProNeedCardOverlay
+          batTeam={batTeam ?? team1}
+          bowlTeam={bowlTeam ?? team2}
+          runs={activeInn.runs}
+          wickets={activeInn.wickets}
+          oversText={formatOvers(activeInn.legalBalls)}
+          maxOvers={activeInn.maxOvers}
+          needRuns={needRuns}
+          remBalls={remBalls}
+          target={target}
+          crr={crr}
+          tournamentName={(
+            activeMatchTournament?.name ||
+            tournament?.name ||
+            safeUser?.channelTitle ||
+            'STAR EVENT LIVE'
+          ).toUpperCase()}
+          showTeamLogo={overlay.showTeamLogo}
         />
       );
     }
@@ -2273,6 +2323,22 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         );
       }
       if (mode === 'Tournament Name') {
+        if (useLightningProPatti) {
+          return (
+            <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
+              <LightningProTournamentBar
+                tournamentName={(
+                  activeMatchTournament?.name ||
+                  tournament?.name ||
+                  safeUser?.channelTitle ||
+                  'STAR EVENT LIVE'
+                ).toUpperCase()}
+                leftLogo={overlay.showTeamLogo ? team1?.logoUrl : undefined}
+                rightLogo={overlay.showTeamLogo ? team2?.logoUrl : undefined}
+              />
+            </div>
+          );
+        }
         return (
           <CarbonRedTournamentRibbon
             tournamentName={(
@@ -3500,6 +3566,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       isCarbonRedFullScreenCardActive ||
       isCarbonRedVersusWithLogoActive ||
       isCarbonRedNeedCardActive ||
+      isLightningProNeedCardActive ||
       isCarbonRedFullScreenEventActive ||
       isStarPulseFullScreenCardActive ||
       isStarPulseVersusWithLogoActive ||
@@ -3713,6 +3780,30 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           showTeamLogo={overlay.showTeamLogo}
           leftColor={resolveTeamBrandHex(bowlTeam ?? team2)}
           rightColor={resolveTeamBrandHex(batTeam ?? team1)}
+        />
+      );
+    }
+
+    // Dedicated Lightning Premier Last Wicket & Last Bowler Cards
+    if (useLightningProPatti) {
+      if (isWicketMode) {
+        return (
+          <LightningProLastWicketCard
+            batterName={lastW?.playerName || lastWicketBatterStats?.playerName || 'NO WICKET YET'}
+            dismissalText={lastWicketBatterStats?.dismissalText || 'OUT'}
+            runs={lastWicketBatterStats?.runs ?? 0}
+            balls={lastWicketBatterStats?.balls ?? 0}
+            teamLogo={overlay.showTeamLogo ? batTeam?.logoUrl : undefined}
+          />
+        );
+      }
+      return (
+        <LightningProLastBowlerCard
+          bowlerName={lastBowlerStats?.playerName || 'BOWLER'}
+          wickets={lastBowlerStats?.wickets ?? 0}
+          runs={lastBowlerStats?.runs ?? 0}
+          overs={lastBowlerStats?.overs ?? '0.0'}
+          teamLogo={overlay.showTeamLogo ? bowlTeam?.logoUrl : undefined}
         />
       );
     }
