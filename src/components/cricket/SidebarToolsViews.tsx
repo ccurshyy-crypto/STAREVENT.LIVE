@@ -1233,28 +1233,32 @@ export function SidebarToolsViews({
                 >
                   {isWc16x9Pro ? (
                     <Wc16x9ScoreboardBar
-                      batTeamName="PAKISTAN"
-                      batTeamCode="PAK"
-                      bowlTeamName="INDIA"
-                      bowlTeamCode="IND"
-                      runs={6}
-                      wickets={1}
-                      oversText="1.1"
+                      batTeamName="INDIA"
+                      batTeamCode="IND"
+                      bowlTeamName="AUSTRALIA"
+                      bowlTeamCode="AUS"
+                      runs={0}
+                      wickets={0}
+                      oversText="0.3"
                       maxOvers={20}
-                      crr="5.14"
-                      centerTopLabel="TOSS"
-                      centerBottomLabel="PAKISTAN"
-                      isPowerplay
-                      batter1Name="HARIS"
-                      batter1Runs={3}
-                      batter1Balls={4}
-                      batter2Name="FARHAN"
-                      batter2Runs={2}
-                      batter2Balls={2}
+                      crr="0.00"
+                      centerTopLabel="TOSS WIN"
+                      centerBottomLabel="0.00"
+                      batter1Name="PAPYA"
+                      batter1Runs={0}
+                      batter1Balls={2}
+                      batter2Name="SURAJ"
+                      batter2Runs={0}
+                      batter2Balls={1}
                       strikerIndex={1}
-                      bowlerName="BUMRAH"
-                      bowlerFigs="0-1"
-                      bowlerOvers="0.1"
+                      bowlerName="CRUSHYY"
+                      bowlerFigs="0-0"
+                      bowlerOvers="0.3"
+                      balls={[
+                        { id: 'ipl-b1', label: '0' },
+                        { id: 'ipl-b2', label: '0' },
+                        { id: 'ipl-b3', label: '0' },
+                      ]}
                       compact
                     />
                   ) : isStarPulsePro ? (

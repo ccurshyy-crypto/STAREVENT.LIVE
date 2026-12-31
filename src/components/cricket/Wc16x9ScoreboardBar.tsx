@@ -1,7 +1,7 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
-import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
+import { shadeHex } from './StarPulseThemePalette';
 
 export interface Wc16x9ScoreboardBarProps {
   batTeamName: string;
@@ -53,9 +53,35 @@ export interface Wc16x9ScoreboardBarProps {
 }
 
 const BASE_WIDTH = 1920;
-const BAR_HEIGHT = 68;
+const BAR_HEIGHT = 82;
 const TOP_HOOD_HEIGHT = 44;
 const SUB_STRIP_HEIGHT = 32;
+
+const IPL_FONT =
+  "'Roboto Condensed', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
+const IPL_SERIF =
+  "'Georgia', 'Times New Roman', 'Noto Sans Devanagari', 'Noto Sans Gujarati', serif";
+
+function isValidHex(value?: string): value is string {
+  return typeof value === 'string' && /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.test(value.trim());
+}
+
+function getHexLuminance(hex: string): number {
+  const clean = hex.replace('#', '').trim();
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const n = parseInt(full, 16);
+  const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
 
 function formatTeamCode(code: string, name: string): string {
   const clean = (code || name || '').trim().toUpperCase();
@@ -66,15 +92,17 @@ function formatScorePair(runs: number, wickets: number): string {
   return `${runs}-${wickets}`;
 }
 
-function formatFiguresCompact(figs: string): string {
-  const cleaned = (figs || '0-0').trim().replace(/\s*-\s*/g, '-');
-  return cleaned || '0-0';
+function formatFiguresSpaced(figs: string): string {
+  const raw = String(figs || '0-0').trim();
+  if (!raw) return '0 - 0';
+  if (raw.includes(' - ')) return raw;
+  return raw.replace(/\s*[-/]\s*/, ' - ');
 }
 
-function formatBowlerOversClean(ov: string): string {
-  const raw = String(ov ?? '0.0').trim();
-  if (!raw) return '0.0';
-  return raw.includes('.') ? raw : `${raw}.0`;
+function formatBowlerOversCompact(ov: string): string {
+  const raw = String(ov ?? '0').trim();
+  if (!raw || raw === '0.0') return '0';
+  return raw.endsWith('.0') ? raw.slice(0, -2) : raw;
 }
 
 function computeFallbackCrr(runs: number, oversText: string): string {
@@ -86,33 +114,109 @@ function computeFallbackCrr(runs: number, oversText: string): string {
   return (runs / totalOvers).toFixed(2);
 }
 
-/** Sleek tilted golden cricket bat icon for the active striker */
-function YellowBatIcon() {
+/** Sharp diagonal sunburst rays fanning inward inside the left/right black end caps */
+function BurstRaysSvg({
+  color,
+  highlight,
+  side,
+}: {
+  color: string;
+  highlight: string;
+  side: 'left' | 'right';
+}) {
+  const rays = [
+    '0,6 76,20 0,13',
+    '0,17 94,30 0,25',
+    '0,29 108,38 0,36',
+    '0,40 100,47 0,48',
+    '0,51 92,58 0,58',
+    '0,62 78,72 0,68',
+    '0,72 56,82 0,78',
+    '0,0 52,14 0,4',
+  ];
   return (
     <svg
-      width="18"
-      height="32"
-      viewBox="0 0 18 32"
-      style={{ display: 'inline-block', flexShrink: 0, transform: 'rotate(18deg)' }}
+      viewBox="0 0 116 82"
+      preserveAspectRatio="none"
       aria-hidden="true"
+      style={{
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        [side]: 0,
+        width: 112,
+        height: '100%',
+        transform: side === 'right' ? 'scaleX(-1)' : undefined,
+        pointerEvents: 'none',
+        opacity: 0.92,
+      }}
     >
-      {/* Bat Handle */}
-      <rect x="7.5" y="1" width="3" height="9" rx="1.2" fill="#FDE047" />
-      <rect x="7.2" y="1" width="3.6" height="3.2" rx="1" fill="#FACC15" />
-      {/* Bat Blade */}
-      <path
-        d="M5.5 10.5C5.5 9.8 6.1 9.3 6.8 9.3H11.2C11.9 9.3 12.5 9.8 12.5 10.5L13.4 26.8C13.4 28.4 12.1 29.8 10.4 29.8H7.6C5.9 29.8 4.6 28.4 4.6 26.8L5.5 10.5Z"
-        fill="#FFE600"
-      />
-      {/* Subtle blade ridge */}
-      <line x1="9" y1="11" x2="9" y2="27" stroke="#EAB308" strokeWidth="1" opacity="0.65" />
+      {rays.map((pts, i) => (
+        <polygon key={i} points={pts} fill={i % 2 === 0 ? color : highlight} opacity={0.84 - (i % 3) * 0.14} />
+      ))}
     </svg>
   );
 }
 
+function EndCapBadge({
+  logoUrl,
+  code,
+  showTeamLogo,
+}: {
+  logoUrl?: string;
+  code: string;
+  showTeamLogo: boolean;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  if (showTeamLogo && logoUrl && logoUrl.trim() && !imgFailed) {
+    return (
+      <img
+        src={logoUrl}
+        alt={code}
+        referrerPolicy="no-referrer"
+        onError={() => setImgFailed(true)}
+        style={{
+          position: 'relative',
+          zIndex: 2,
+          width: 56,
+          height: 56,
+          objectFit: 'contain',
+          display: 'block',
+          filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72))',
+        }}
+      />
+    );
+  }
+
+  return (
+    <span
+      style={{
+        position: 'relative',
+        zIndex: 2,
+        fontFamily: IPL_SERIF,
+        fontWeight: 900,
+        fontSize: code.length > 4 ? 22 : code.length === 4 ? 26 : 31,
+        lineHeight: 1,
+        color: '#FFFFFF',
+        letterSpacing: '0.03em',
+        textShadow: '0 2px 8px rgba(0, 0, 0, 0.85)',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {code}
+    </span>
+  );
+}
+
 /**
- * Sleek Midnight-Indigo / Electric-Violet / Cyan / Gold Broadcast Scoreboard Strip (`wc-16x9-pro`).
- * Keeps full live English match details (Team, Score, Overs, P badge, CRR, Batters + yellow bat, Bowler).
+ * IPL Classic Broadcast Scoreboard Strip (replaces `World Asia Cup 2025`, theme id: `wc-16x9-pro`).
+ * Matches the sleek black burst end-caps, glossy charcoal score strip, royal blue score & batters block,
+ * amber-gold center info block, warm golden bowler/balls strip, and smooth event animations.
  */
 export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   batTeamName,
@@ -121,10 +225,13 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
+  leftTeamColor,
+  rightTeamColor,
   showTeamLogo = false,
   runs,
   wickets,
   oversText,
+  maxOvers = 20,
   crr,
   centerTopLabel,
   centerBottomLabel,
@@ -141,14 +248,13 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   bowlerName,
   bowlerFigs,
   bowlerOvers,
+  balls = [],
   overCompletedDimmed = false,
   bottomText,
   showSubStrip = false,
   bannerMessage,
   topHoodStats,
   activeEvent,
-  inningsFours = 0,
-  inningsSixes = 0,
   compact = false,
 }: Wc16x9ScoreboardBarProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -168,11 +274,47 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
     return () => ro.disconnect();
   }, []);
 
+  const palette = useMemo(() => {
+    const hasLeft = isValidHex(leftTeamColor);
+    const hasRight = isValidHex(rightTeamColor);
+    const leftMain = hasLeft ? (leftTeamColor as string) : '#135CE0';
+    const rightMain = hasRight ? (rightTeamColor as string) : '#F5C642';
+    const isLeftLight = getHexLuminance(leftMain) > 0.45;
+    const isRightLight = getHexLuminance(rightMain) > 0.45;
+    const centerBase = hasRight ? shadeHex(rightMain, -0.06) : '#F5A514';
+    const isCenterLight = getHexLuminance(centerBase) > 0.36;
+
+    return {
+      leftMain,
+      leftDark: shadeHex(leftMain, -0.26),
+      leftLight: shadeHex(leftMain, 0.2),
+      leftRay: hasLeft ? leftMain : '#1C6CFF',
+      leftRayHi: hasLeft ? shadeHex(leftMain, 0.22) : '#3B82F6',
+      leftText: isLeftLight ? '#0B1220' : '#FFFFFF',
+      leftSubText: isLeftLight ? '#1E293B' : 'rgba(255,255,255,0.92)',
+      leftDivider: isLeftLight ? 'rgba(15,23,42,0.35)' : 'rgba(255,255,255,0.45)',
+      centerBg: hasRight
+        ? `linear-gradient(135deg, ${shadeHex(rightMain, 0.08)} 0%, ${centerBase} 52%, ${shadeHex(rightMain, -0.2)} 100%)`
+        : 'linear-gradient(135deg, #FBBF24 0%, #F59E0B 52%, #E58C0A 100%)',
+      centerText: isCenterLight ? '#0B0F1A' : '#FFFFFF',
+      rightMain,
+      rightLight: hasRight ? shadeHex(rightMain, 0.2) : '#FCE282',
+      rightDark: hasRight ? shadeHex(rightMain, -0.18) : '#E0A81E',
+      rightRay: hasRight ? rightMain : '#EAB82E',
+      rightRayHi: hasRight ? shadeHex(rightMain, 0.26) : '#FDE068',
+      rightText: isRightLight ? '#0B0F1A' : '#FFFFFF',
+      rightSubText: isRightLight ? '#1E293B' : 'rgba(255,255,255,0.9)',
+      ballEmptyBg: isRightLight ? 'rgba(255, 252, 238, 0.88)' : 'rgba(255, 255, 255, 0.22)',
+      ballEmptyBorder: isRightLight ? 'rgba(180, 130, 10, 0.42)' : 'rgba(255, 255, 255, 0.4)',
+    };
+  }, [leftTeamColor, rightTeamColor]);
+
   const leftCode = formatTeamCode(batTeamCode, batTeamName);
   const rightCode = formatTeamCode(bowlTeamCode, bowlTeamName);
   const displayCrr = crr && crr.trim() ? crr.trim() : computeFallbackCrr(runs, oversText);
-  const leftLogoSrc = showTeamLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO;
-  const rightLogoSrc = showTeamLogo && bowlTeamLogo ? bowlTeamLogo : STAR_EVENT_LIVE_LOGO;
+  const cleanOvers = oversText && oversText.trim() ? oversText.trim() : '0.0';
+  const cleanMaxOvers = maxOvers || 20;
+
   const hasTopHood = Boolean(topHoodStats && topHoodStats.title);
   const hasSubStrip = Boolean(showSubStrip && bottomText && bottomText.trim());
   const totalHeight =
@@ -180,108 +322,92 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
     (hasTopHood ? TOP_HOOD_HEIGHT : 0) +
     (hasSubStrip ? SUB_STRIP_HEIGHT + 4 : 0);
 
+  const visibleBallSlots = useMemo(() => {
+    const isRebowledExtra = (b: ProScoreboardBallDot) => {
+      const upper = String(b.label || '').trim().toUpperCase();
+      if (upper.includes('WD') || upper.includes('NB')) return true;
+      if (Boolean(b.isExtra) && !upper.includes('LB') && !/^\d*B$/i.test(upper)) return true;
+      return false;
+    };
+    const extraCount = balls.reduce((acc, b) => acc + (isRebowledExtra(b) ? 1 : 0), 0);
+    const legalCount = Math.max(0, balls.length - extraCount);
+    const remainingLegal = overCompletedDimmed ? 0 : Math.max(0, 6 - legalCount);
+    const totalSlots = Math.max(6, balls.length + remainingLegal);
+    const out: Array<ProScoreboardBallDot | null> = [...balls];
+    while (out.length < totalSlots) out.push(null);
+    return out;
+  }, [balls, overCompletedDimmed]);
+
+  const slotCount = visibleBallSlots.length;
+  const ballGap = slotCount <= 7 ? 7 : slotCount <= 9 ? 5 : 4;
+  const ballSize = Math.max(22, Math.min(34, Math.floor((392 - ballGap * (slotCount - 1)) / slotCount)));
+
   const rawEventType = (activeEvent?.type || '').trim().toUpperCase();
   const hasActiveEvent = Boolean(activeEvent && rawEventType && rawEventType !== 'NONE');
   const isFourEvent = rawEventType.includes('FOUR') || rawEventType === '4';
   const isSixEvent = rawEventType.includes('SIX') || rawEventType === '6';
   const isWicketEvent = rawEventType.includes('WICKET') || rawEventType === 'OUT';
-
   const eventLabel = rawEventType.replace(/_/g, ' ');
-  // Video (00:02, 00:17-18, 00:32-34): SIX, FOUR & WICKET all use bright vibrant YELLOW centered text
-  const eventColor = '#FFF033';
-  const eventGlow =
-    '0 0 22px rgba(255, 240, 51, 0.94), 0 0 44px rgba(255, 200, 0, 0.6), 0 3px 10px rgba(40, 0, 90, 0.85)';
-  const eventGlyph = isFourEvent ? '4' : isSixEvent ? '6' : isWicketEvent ? 'W' : '';
-  const extraPillHeight = 0;
-  const renderHeight = Math.max(totalHeight, BAR_HEIGHT + extraPillHeight);
+
+  const eventBg = isWicketEvent
+    ? 'linear-gradient(90deg, #450A0A 0%, #B91C1C 38%, #DC2626 55%, #991B1B 75%, #2D0606 100%)'
+    : isSixEvent
+      ? 'linear-gradient(90deg, #1E1B4B 0%, #1D4ED8 30%, #F59E0B 52%, #1D4ED8 74%, #0B1120 100%)'
+      : isFourEvent
+        ? 'linear-gradient(90deg, #06214D 0%, #0284C7 34%, #2563EB 54%, #0369A1 76%, #06183A 100%)'
+        : 'linear-gradient(90deg, #0B194E 0%, #135CE0 38%, #F5A514 55%, #135CE0 74%, #0B194E 100%)';
+
+  const centerTop =
+    centerTopLabel === '' ? '' : (centerTopLabel || 'CRR').toUpperCase();
+  const centerBottom = (centerBottomLabel || displayCrr).toUpperCase();
 
   return (
     <div
       ref={hostRef}
       className="w-full overflow-hidden select-none"
       style={{
-        height: renderHeight * scale,
+        height: totalHeight * scale,
         lineHeight: 1.05,
-        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
+        fontFamily: IPL_FONT,
       }}
     >
       <style>{`
-        @keyframes wcScoreBarRise {
-          0% { opacity: 0; transform: translateY(18px); }
-          100% { opacity: 1; transform: translateY(0px); }
+        @keyframes iplClassicRise {
+          0% { opacity: 0; transform: translate3d(0, 16px, 0); }
+          100% { opacity: 1; transform: translate3d(0, 0, 0); }
         }
-        @keyframes wcEventStageTimeline {
+        @keyframes iplClassicEventTimeline {
           0% { opacity: 0; }
           12% { opacity: 1; }
-          82% { opacity: 1; }
+          84% { opacity: 1; }
           100% { opacity: 0; }
         }
-        @keyframes wcEventBgGradientShift {
-          0% { background-position: 0% 50%; }
-          50% { background-position: 100% 50%; }
-          100% { background-position: 0% 50%; }
+        @keyframes iplClassicTextPop {
+          0% { opacity: 0; transform: scale(0.76); letter-spacing: 0.24em; }
+          16% { opacity: 1; transform: scale(1.06); letter-spacing: 0.06em; }
+          80% { opacity: 1; transform: scale(1); letter-spacing: 0.07em; }
+          100% { opacity: 0; transform: scale(1.12); letter-spacing: 0.14em; }
         }
-        @keyframes wcEventCoreGlow {
-          0% { opacity: 0; transform: scaleX(0.4); }
-          16% { opacity: 0.95; transform: scaleX(1.05); }
-          50% { opacity: 0.8; transform: scaleX(0.95); }
-          80% { opacity: 0.95; transform: scaleX(1.08); }
-          100% { opacity: 0; transform: scaleX(1.25); }
+        @keyframes iplClassicSweep {
+          0% { transform: translate3d(-320px, 0, 0) skewX(-24deg); opacity: 0; }
+          20% { opacity: 0.72; }
+          80% { opacity: 0.55; }
+          100% { transform: translate3d(1850px, 0, 0) skewX(-24deg); opacity: 0; }
         }
-        @keyframes wcLaserStreamWhipA {
-          0% { stroke-dashoffset: 1850; opacity: 0; }
-          10% { opacity: 1; }
-          35% { stroke-dashoffset: 0; opacity: 1; }
-          78% { stroke-dashoffset: -120; opacity: 0.92; }
-          100% { stroke-dashoffset: -1900; opacity: 0; }
-        }
-        @keyframes wcLaserStreamWhipB {
-          0% { stroke-dashoffset: -1850; opacity: 0; }
-          12% { opacity: 0.95; }
-          42% { stroke-dashoffset: 0; opacity: 1; }
-          76% { stroke-dashoffset: 140; opacity: 0.9; }
-          100% { stroke-dashoffset: 1900; opacity: 0; }
-        }
-        @keyframes wcEventShimmerSweep {
-          0% { transform: translateX(-420px) skewX(-28deg); opacity: 0; }
-          18% { opacity: 0.95; }
-          48% { transform: translateX(1820px) skewX(-28deg); opacity: 0.85; }
-          58% { opacity: 0; }
-          72% { transform: translateX(-420px) skewX(-28deg); opacity: 0; }
-          82% { opacity: 0.9; }
-          100% { transform: translateX(1820px) skewX(-28deg); opacity: 0; }
-        }
-        @keyframes wcEventTextPopHoldExit {
-          0% { opacity: 0; transform: scale(0.76); letter-spacing: 0.28em; }
-          12% { opacity: 1; transform: scale(1.08); letter-spacing: 0.06em; }
-          20% { opacity: 1; transform: scale(1); letter-spacing: 0.08em; }
-          80% { opacity: 1; transform: scale(1.02); letter-spacing: 0.09em; }
-          100% { opacity: 0; transform: scale(1.18); letter-spacing: 0.16em; }
-        }
-        @keyframes wcGlyphSideDriftLeft {
-          0% { transform: translateX(36px) skewX(-12deg); opacity: 0; }
-          16% { opacity: 0.34; }
-          80% { transform: translateX(-18px) skewX(-12deg); opacity: 0.28; }
-          100% { transform: translateX(-54px) skewX(-12deg); opacity: 0; }
-        }
-        @keyframes wcGlyphSideDriftRight {
-          0% { transform: translateX(-36px) skewX(-12deg); opacity: 0; }
-          16% { opacity: 0.34; }
-          80% { transform: translateX(18px) skewX(-12deg); opacity: 0.28; }
-          100% { transform: translateX(54px) skewX(-12deg); opacity: 0; }
-        }
-        @keyframes wcStatPillRise {
-          0% { opacity: 0; transform: translateY(28px) scale(0.92); }
-          100% { opacity: 1; transform: translateY(0px) scale(1); }
+        @keyframes iplClassicBallPop {
+          0% { opacity: 0; transform: scale(0.4); }
+          65% { opacity: 1; transform: scale(1.18); }
+          100% { opacity: 1; transform: scale(1); }
         }
       `}</style>
+
       <div
         style={{
           width: BASE_WIDTH,
-          height: renderHeight,
+          height: totalHeight,
           transform: `scale(${scale})`,
           transformOrigin: 'top left',
-          padding: '0 36px',
+          padding: '0 22px',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
@@ -290,22 +416,22 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           position: 'relative',
         }}
       >
-        {/* Clean inline event sweep mode (no top counter pill in reference broadcast) */}
-        {/* Optional White/Silver Top Stats Hood (e.g. LAST 15 BALLS) */}
+        {/* Optional Top Stats Hood (LAST 15 BALLS etc.) */}
         {hasTopHood && topHoodStats && (
           <div
             style={{
-              width: 'calc(100% - 156px)',
+              width: 'calc(100% - 220px)',
               height: TOP_HOOD_HEIGHT,
-              borderTopLeftRadius: 10,
-              borderTopRightRadius: 10,
-              background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 65%, #DCE2EC 100%)',
-              borderBottom: '1px solid rgba(10, 16, 56, 0.14)',
-              boxShadow: '0 -4px 16px rgba(4, 6, 36, 0.25)',
+              borderTopLeftRadius: 8,
+              borderTopRightRadius: 8,
+              background: 'linear-gradient(180deg, #1E293B 0%, #0F172A 100%)',
+              border: '1px solid rgba(251, 191, 36, 0.5)',
+              borderBottom: 'none',
+              boxShadow: '0 -4px 16px rgba(0, 0, 0, 0.45)',
               display: 'flex',
               alignItems: 'center',
-              padding: '0 26px',
-              color: '#0A1038',
+              padding: '0 24px',
+              color: '#FFFFFF',
               position: 'relative',
               zIndex: 2,
             }}
@@ -316,9 +442,10 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                fontSize: 25,
+                fontSize: 23,
                 fontWeight: 900,
-                letterSpacing: '0.025em',
+                letterSpacing: '0.03em',
+                color: '#FCD34D',
                 textTransform: 'uppercase',
                 whiteSpace: 'nowrap',
               }}
@@ -334,53 +461,38 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 10,
-                  borderLeft: '2px solid rgba(10, 16, 56, 0.72)',
-                  height: 28,
+                  borderLeft: '1.5px solid rgba(255,255,255,0.28)',
+                  height: 26,
                   whiteSpace: 'nowrap',
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                <span
-                  style={{
-                    fontSize: 20,
-                    fontWeight: 700,
-                    letterSpacing: '0.02em',
-                    textTransform: 'uppercase',
-                    opacity: 0.92,
-                  }}
-                >
+                <span style={{ fontSize: 18, fontWeight: 700, opacity: 0.85, textTransform: 'uppercase' }}>
                   {item.label}
                 </span>
-                <span
-                  style={{
-                    fontSize: 27,
-                    fontWeight: 900,
-                    letterSpacing: '-0.01em',
-                  }}
-                >
-                  {item.value}
-                </span>
+                <span style={{ fontSize: 24, fontWeight: 900, color: '#FFFFFF' }}>{item.value}</span>
               </div>
             ))}
           </div>
         )}
 
-        {/* Main Sleek Rounded Broadcast Bar */}
+        {/* Main IPL Scoreboard Strip */}
         <div
           style={{
             width: '100%',
             height: BAR_HEIGHT,
-            borderRadius: 12,
-            overflow: 'hidden',
+            position: 'relative',
             display: 'flex',
             alignItems: 'stretch',
-            boxShadow: '0 10px 28px rgba(4, 6, 36, 0.55)',
-            background: '#08084A',
-            position: 'relative',
-            animation: compact ? undefined : 'wcScoreBarRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both',
+            overflow: 'hidden',
+            background: '#050811',
+            borderTop: '2px solid rgba(226, 232, 240, 0.58)',
+            borderBottom: '2px solid rgba(15, 23, 42, 0.92)',
+            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.25)',
+            animation: compact ? undefined : 'iplClassicRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both',
           }}
         >
-          {/* Inline Event Sweep Overlay (exact video-matched WICKET / FOUR / SIX laser speed-stream) */}
+          {/* Event Takeover Sweep (FOUR / SIX / WICKET / FREE HIT) */}
           {hasActiveEvent && activeEvent && (
             <div
               key={activeEvent.id}
@@ -388,718 +500,664 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 position: 'absolute',
                 top: 0,
                 bottom: 0,
-                left: 78,
-                right: 78,
-                zIndex: 20,
+                left: 138,
+                right: 138,
+                zIndex: 24,
                 overflow: 'hidden',
-                background:
-                  'linear-gradient(90deg, rgba(16, 12, 74, 0.84) 0%, rgba(56, 12, 128, 0.88) 18%, rgba(168, 22, 224, 0.92) 44%, rgba(224, 38, 255, 0.94) 54%, rgba(102, 18, 198, 0.9) 76%, rgba(18, 24, 122, 0.84) 100%)',
-                backgroundSize: '140% 100%',
+                background: eventBg,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                animation:
-                  'wcEventStageTimeline 3550ms cubic-bezier(0.22, 1, 0.36, 1) both, wcEventBgGradientShift 3200ms ease-in-out both',
+                animation: 'iplClassicEventTimeline 3400ms cubic-bezier(0.22, 1, 0.36, 1) both',
               }}
             >
-              {/* Hot Magenta-Pink Radial Center Flare */}
               <div
-                style={{
-                  position: 'absolute',
-                  left: '18%',
-                  right: '18%',
-                  top: -22,
-                  bottom: -22,
-                  background:
-                    'radial-gradient(ellipse at 50% 50%, rgba(248, 72, 255, 0.78) 0%, rgba(196, 28, 240, 0.42) 48%, rgba(44, 0, 120, 0) 76%)',
-                  pointerEvents: 'none',
-                  animation: 'wcEventCoreGlow 3550ms ease-in-out both',
-                }}
-              />
-
-              {/* Giant Tilted Outlined Side Watermark Glyphs (exact match to video 00:02-00:03) */}
-              {eventGlyph && (
-                <>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 16,
-                      top: -12,
-                      bottom: -12,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 78,
-                      pointerEvents: 'none',
-                      fontSize: 98,
-                      fontWeight: 900,
-                      lineHeight: 1,
-                      color: 'transparent',
-                      WebkitTextStroke: '3px rgba(255, 255, 255, 0.52)',
-                      animation: 'wcGlyphSideDriftLeft 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <span>{eventGlyph}</span>
-                    <span>{eventGlyph}</span>
-                    <span>{eventGlyph}</span>
-                  </div>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 16,
-                      top: -12,
-                      bottom: -12,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 78,
-                      pointerEvents: 'none',
-                      fontSize: 98,
-                      fontWeight: 900,
-                      lineHeight: 1,
-                      color: 'transparent',
-                      WebkitTextStroke: '3px rgba(255, 255, 255, 0.52)',
-                      animation: 'wcGlyphSideDriftRight 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
-                    }}
-                    aria-hidden="true"
-                  >
-                    <span>{eventGlyph}</span>
-                    <span>{eventGlyph}</span>
-                    <span>{eventGlyph}</span>
-                  </div>
-                </>
-              )}
-
-              {/* Multi-Layer Whipping Neon Laser Speed-Stream Ribbons (White / Magenta / Cyan) */}
-              <svg
-                width="1692"
-                height="68"
-                viewBox="0 0 1692 68"
-                preserveAspectRatio="none"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  pointerEvents: 'none',
-                  filter:
-                    'drop-shadow(0 0 8px rgba(240, 66, 255, 0.85)) drop-shadow(0 0 14px rgba(34, 227, 255, 0.65))',
-                }}
                 aria-hidden="true"
-              >
-                {/* Electric Magenta / Fuchsia sweeping ribbons */}
-                <path
-                  d="M-40 16 Q460 0 980 28 T1740 52"
-                  fill="none"
-                  stroke="#F042FF"
-                  strokeWidth="4.2"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) both' }}
-                />
-                <path
-                  d="M-40 54 Q520 6 1060 36 T1740 18"
-                  fill="none"
-                  stroke="#FF33CC"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 40ms both' }}
-                />
-                {/* Crisp Bright White high-speed laser streaks */}
-                <path
-                  d="M-20 8 Q540 18 1100 50 T1720 62"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.8"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both' }}
-                />
-                <path
-                  d="M120 4 Q620 26 1160 12 T1740 44"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.92)"
-                  strokeWidth="1.9"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 110ms both' }}
-                />
-                <path
-                  d="M-30 34 Q480 48 1020 22 T1740 60"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.85)"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 160ms both' }}
-                />
-                {/* Electric Cyan / Sky lower & right-edge curved speed streaks */}
-                <path
-                  d="M-20 64 Q600 52 1140 28 T1740 6"
-                  fill="none"
-                  stroke="#22E3FF"
-                  strokeWidth="3.8"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipA 3550ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both' }}
-                />
-                <path
-                  d="M260 66 Q820 40 1320 56 T1740 34"
-                  fill="none"
-                  stroke="#38BDF8"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeDasharray="1850"
-                  style={{ animation: 'wcLaserStreamWhipB 3550ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both' }}
-                />
-              </svg>
-
-              {/* Moving Neon Shimmer Sweep Flash (Enter + Exit) */}
-              <div
                 style={{
                   position: 'absolute',
-                  top: -12,
-                  bottom: -12,
+                  top: -10,
+                  bottom: -10,
                   left: 0,
-                  width: 340,
+                  width: 280,
                   background:
-                    'linear-gradient(90deg, transparent 0%, rgba(34,227,255,0.38) 30%, rgba(255,255,255,0.68) 50%, rgba(240,66,255,0.65) 70%, transparent 100%)',
-                  pointerEvents: 'none',
-                  animation: 'wcEventShimmerSweep 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.58) 50%, transparent 100%)',
+                  animation: 'iplClassicSweep 1350ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both',
                 }}
               />
-
-              {/* Centered Bold Bright Yellow Event Text (WICKET / FOUR / SIX) */}
               <span
                 style={{
                   position: 'relative',
                   zIndex: 2,
-                  fontSize: eventLabel.length > 10 ? 36 : 52,
+                  fontSize: eventLabel.length > 10 ? 38 : 54,
                   fontWeight: 900,
-                  color: eventColor,
-                  textShadow: eventGlow,
+                  fontStyle: 'italic',
+                  color: '#FFFFFF',
                   textTransform: 'uppercase',
-                  letterSpacing: '0.08em',
-                  lineHeight: 1,
                   whiteSpace: 'nowrap',
-                  animation: 'wcEventTextPopHoldExit 3550ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                  textShadow: '0 4px 18px rgba(0, 0, 0, 0.65), 0 0 24px rgba(253, 224, 71, 0.55)',
+                  animation: 'iplClassicTextPop 3400ms cubic-bezier(0.22, 1, 0.36, 1) both',
                 }}
               >
                 {eventLabel}
               </span>
             </div>
           )}
-          {/* 1. Far Left Lavender End Cap with Rectangular Logo / Badge */}
+
+          {/* 1. Far-Left Black End Cap with Blue Diagonal Burst Rays */}
           <div
             style={{
-              width: 78,
+              width: 138,
               flexShrink: 0,
-              background: 'linear-gradient(135deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
+              position: 'relative',
+              background: 'linear-gradient(90deg, #020408 0%, #060B16 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRight: '1px solid rgba(255,255,255,0.28)',
-              padding: '0 8px',
+              overflow: 'hidden',
+              paddingLeft: 18,
             }}
           >
-            <div
-              style={{
-                width: 64,
-                height: 54,
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <img
-                src={leftLogoSrc}
-                alt={leftCode}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
-                }}
-              />
-            </div>
+            <BurstRaysSvg color={palette.leftRay} highlight={palette.leftRayHi} side="left" />
+            <EndCapBadge logoUrl={batTeamLogo} code={leftCode} showTeamLogo={showTeamLogo} />
           </div>
 
-          {/* 2. Team / Score / Overs / Powerplay Block */}
+          {/* 2. Glossy Dark Charcoal/Steel Score Section (Team vs Team + Blue Score Box + Overs + CRR) */}
           <div
             style={{
-              width: 356,
+              width: 500,
               flexShrink: 0,
               position: 'relative',
-              background: 'linear-gradient(90deg, #1F1275 0%, #0C0D5C 58%, #070B46 100%)',
+              background:
+                'linear-gradient(108deg, #0B1018 0%, #1C2330 34%, #2F3744 50%, #151A24 68%, #0E131D 100%)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 28px 0 22px',
+              paddingLeft: 12,
+              paddingRight: 18,
+              gap: 14,
               overflow: 'hidden',
+              borderRight: '2px solid rgba(255,255,255,0.34)',
             }}
           >
-            {/* Subtle Magenta Glow Swoosh Bottom Left */}
+            {/* Subtle diagonal metallic glossy stripe */}
             <svg
-              width="140"
-              height="36"
-              viewBox="0 0 140 36"
-              style={{ position: 'absolute', left: -12, bottom: -6, pointerEvents: 'none', opacity: 0.72 }}
+              viewBox="0 0 500 82"
+              preserveAspectRatio="none"
               aria-hidden="true"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
             >
+              <polygon points="315,0 385,0 310,82 240,82" fill="rgba(255,255,255,0.08)" />
+              <polygon points="405,0 448,0 375,82 332,82" fill="rgba(255,255,255,0.12)" />
               <path
-                d="M0 34 Q48 4 132 32"
-                fill="none"
-                stroke="#D946EF"
-                strokeWidth="3.2"
-              />
-              <path
-                d="M0 36 Q42 14 118 36"
-                fill="rgba(217, 70, 239, 0.28)"
+                d="M0 0 Q180 42 500 26 L500 0 Z"
+                fill="rgba(255,255,255,0.12)"
               />
             </svg>
 
-            {/* Powerplay 'P' Badge (top-right corner) */}
-            {isPowerplay && (
+            {/* Stacked Team v Opp */}
+            <div
+              style={{
+                width: 96,
+                flexShrink: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                position: 'relative',
+                zIndex: 2,
+                gap: 4,
+              }}
+            >
               <span
                 style={{
-                  position: 'absolute',
-                  top: 0,
-                  right: 0,
-                  width: 24,
-                  height: 24,
-                  background: '#C0267A',
-                  color: '#FFFFFF',
-                  fontSize: 15,
+                  fontFamily: IPL_SERIF,
                   fontWeight: 900,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  borderBottomLeftRadius: 5,
-                  zIndex: 2,
-                }}
-              >
-                P
-              </span>
-            )}
-
-            {/* Batting Team Code (Cyan) */}
-            <span
-              style={{
-                fontSize: leftCode.length >= 4 ? 24 : 29,
-                fontWeight: 900,
-                color: '#22D3EE',
-                letterSpacing: '0.02em',
-                position: 'relative',
-                zIndex: 1,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {leftCode}
-            </span>
-
-            {/* Score (Vibrant Gold-Yellow) */}
-            <span
-              style={{
-                fontSize: 42,
-                fontWeight: 900,
-                color: '#FFE600',
-                letterSpacing: '-0.015em',
-                fontVariantNumeric: 'tabular-nums',
-                position: 'relative',
-                zIndex: 1,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {compact ? (
-                <span>{formatScorePair(runs, wickets)}</span>
-              ) : (
-                <RollingScoreText value={formatScorePair(runs, wickets)} />
-              )}
-            </span>
-
-            {/* Overs (Cyan) */}
-            <span
-              style={{
-                fontSize: 28,
-                fontWeight: 800,
-                color: '#22D3EE',
-                fontVariantNumeric: 'tabular-nums',
-                position: 'relative',
-                zIndex: 1,
-                whiteSpace: 'nowrap',
-                paddingTop: 2,
-              }}
-            >
-              {oversText}
-            </span>
-          </div>
-
-          {/* 3. White Center Info Panel (TOSS / Team OR CRR / Rate) */}
-          <div
-            style={{
-              width: 174,
-              flexShrink: 0,
-              background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 68%, #DCE2EC 100%)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '0 8px',
-              color: '#0A1038',
-              gap: 2,
-              overflow: 'hidden',
-            }}
-          >
-            {centerTopLabel !== '' && (
-              <span
-                style={{
-                  fontSize: 15,
-                  fontWeight: 800,
-                  letterSpacing: '0.06em',
-                  textTransform: 'uppercase',
-                  color: '#0F172A',
+                  fontSize: leftCode.length > 4 ? 22 : 28,
+                  lineHeight: 1,
+                  color: '#FFFFFF',
+                  letterSpacing: '0.02em',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {centerTopLabel || 'CRR'}
+                {leftCode}
               </span>
-            )}
-            <span
+              <span
+                style={{
+                  fontFamily: IPL_SERIF,
+                  fontWeight: 700,
+                  fontStyle: 'italic',
+                  fontSize: 18,
+                  lineHeight: 1,
+                  color: 'rgba(255,255,255,0.9)',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                v {rightCode}
+              </span>
+            </div>
+
+            {/* Score Box + Overs + Bottom CRR Line */}
+            <div
               style={{
-                fontSize:
-                  centerTopLabel === ''
-                    ? (centerBottomLabel || '').length > 10
-                      ? 18
-                      : 22
-                    : (centerBottomLabel || displayCrr).length > 8
-                      ? 17
-                      : (centerBottomLabel || displayCrr).length > 5
-                        ? 20
-                        : 28,
-                fontWeight: 900,
-                letterSpacing:
-                  centerTopLabel === '' || (centerBottomLabel || '').length > 5
-                    ? '0.02em'
-                    : '-0.01em',
-                fontVariantNumeric: 'tabular-nums',
-                color: '#0A1038',
-                lineHeight: 1.05,
-                textTransform: 'uppercase',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                maxWidth: '100%',
+                flex: 1,
+                minWidth: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                position: 'relative',
+                zIndex: 2,
+                gap: 3,
               }}
             >
-              {centerBottomLabel || displayCrr}
-            </span>
-          </div>
-
-          {/* 4. Deep Royal-Blue / Electric-Violet Batters + Bowler Strip */}
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              position: 'relative',
-              background:
-                'linear-gradient(90deg, #09066C 0%, #1F008A 26%, #3B0099 54%, #1C0078 78%, #070644 100%)',
-              display: 'flex',
-              alignItems: 'center',
-              overflow: 'hidden',
-              padding: '0 26px 0 34px',
-            }}
-          >
-            {/* Left Soft Wing Swoosh */}
-            <svg
-              width="120"
-              height="68"
-              viewBox="0 0 120 68"
-              style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', opacity: 0.4 }}
-              aria-hidden="true"
-            >
-              <path d="M-10 68 Q28 24 88 68 Z" fill="#C026D3" />
-              <path d="M-10 52 Q20 12 62 68" fill="none" stroke="#38BDF8" strokeWidth="2.5" />
-            </svg>
-
-            {/* Right Soft Magenta Swoosh behind bowler */}
-            <svg
-              width="130"
-              height="68"
-              viewBox="0 0 130 68"
-              style={{ position: 'absolute', right: 0, top: 0, pointerEvents: 'none', opacity: 0.36 }}
-              aria-hidden="true"
-            >
-              <path d="M22 0 Q78 24 130 4 L130 68 L62 68 Z" fill="#EC4899" />
-            </svg>
-
-            {bannerMessage && bannerMessage.trim() ? (
               <div
                 style={{
-                  flex: 1,
-                  minWidth: 0,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  position: 'relative',
-                  zIndex: 2,
-                  padding: '0 24px',
+                  gap: 14,
+                  width: '100%',
                 }}
               >
-                <span
+                {/* Solid Royal Blue Score Rectangle */}
+                <div
                   style={{
-                    fontSize: bannerMessage.length > 42 ? 24 : 30,
-                    fontWeight: 900,
+                    minWidth: 162,
+                    height: 46,
+                    padding: '0 20px',
+                    background: `linear-gradient(180deg, ${palette.leftLight} 0%, ${palette.leftMain} 42%, ${palette.leftDark} 100%)`,
+                    boxShadow:
+                      '0 3px 10px rgba(0, 0, 0, 0.52), inset 0 1.5px 0 rgba(255,255,255,0.34)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    position: 'relative',
+                    overflow: 'hidden',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      fontSize: 40,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: palette.leftText,
+                      letterSpacing: '0.01em',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {compact ? (
+                      <span>{formatScorePair(runs, wickets)}</span>
+                    ) : (
+                      <RollingScoreText value={formatScorePair(runs, wickets)} />
+                    )}
+                  </span>
+                  {isPowerplay && (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 4,
+                        fontSize: 12,
+                        fontWeight: 900,
+                        color: '#FDE047',
+                        lineHeight: 1,
+                      }}
+                    >
+                      P
+                    </span>
+                  )}
+                </div>
+
+                {/* Overs / Max Overs */}
+                <span
+                  className="tabular-nums"
+                  style={{
+                    fontSize: 28,
+                    fontWeight: 800,
+                    lineHeight: 1,
                     color: '#FFFFFF',
-                    letterSpacing: '0.03em',
+                    whiteSpace: 'nowrap',
+                    textShadow: '0 2px 6px rgba(0,0,0,0.6)',
+                  }}
+                >
+                  {cleanOvers}/{cleanMaxOvers}
+                </span>
+              </div>
+
+              {/* Clean bottom CRR / match label */}
+              <span
+                className="tabular-nums"
+                style={{
+                  fontSize: 15,
+                  fontWeight: 800,
+                  lineHeight: 1,
+                  letterSpacing: '0.06em',
+                  color: 'rgba(255,255,255,0.92)',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {`CRR ${displayCrr}`}
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Solid Royal Blue Stacked Batters Panel (or Banner Message) */}
+          {bannerMessage && bannerMessage.trim() ? (
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                background: `linear-gradient(90deg, ${palette.leftMain} 0%, ${palette.leftDark} 50%, #0F172A 100%)`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '0 32px',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: bannerMessage.length > 42 ? 25 : 32,
+                  fontWeight: 900,
+                  color: palette.leftText,
+                  letterSpacing: '0.03em',
+                  textTransform: 'uppercase',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {bannerMessage}
+              </span>
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  width: 452,
+                  flexShrink: 0,
+                  background: `linear-gradient(180deg, ${palette.leftMain} 0%, ${palette.leftDark} 100%)`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  padding: '0 20px',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22)',
+                }}
+              >
+                {[
+                  {
+                    name: batter1Name || 'BATTER 1',
+                    r: batter1Runs,
+                    b: batter1Balls,
+                    active: strikerIndex === 1,
+                    dimmed: batter1Dimmed,
+                  },
+                  {
+                    name: batter2Name || 'BATTER 2',
+                    r: batter2Runs,
+                    b: batter2Balls,
+                    active: strikerIndex === 2,
+                    dimmed: batter2Dimmed,
+                  },
+                ].map((bat, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      height: 39,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      borderTop: idx === 1 ? `1px solid ${palette.leftDivider}` : undefined,
+                      opacity: bat.dimmed ? 0.5 : 1,
+                      transition: 'opacity 200ms ease',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 10,
+                          fontSize: 16,
+                          fontWeight: 900,
+                          color: bat.active && !bat.dimmed ? '#FDE047' : 'transparent',
+                          lineHeight: 1,
+                          flexShrink: 0,
+                        }}
+                      >
+                        ▸
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 28,
+                          fontWeight: 800,
+                          lineHeight: 1,
+                          color: palette.leftText,
+                          letterSpacing: '0.02em',
+                          textTransform: 'uppercase',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {bat.name}
+                      </span>
+                    </div>
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        gap: 8,
+                        flexShrink: 0,
+                        color: palette.leftText,
+                      }}
+                    >
+                      <span style={{ fontSize: 31, fontWeight: 900, lineHeight: 1 }}>{bat.r}</span>
+                      <span
+                        style={{
+                          fontSize: 20,
+                          fontWeight: 600,
+                          lineHeight: 1,
+                          color: palette.leftSubText,
+                          minWidth: 20,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {bat.b}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 4. Center Amber-Gold Info Block (TOSS WIN / CRR / TARGET) */}
+              <div
+                style={{
+                  width: 192,
+                  flexShrink: 0,
+                  position: 'relative',
+                  background: palette.centerBg,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 10px',
+                  overflow: 'hidden',
+                  borderLeft: '2px solid rgba(255,255,255,0.28)',
+                  gap: 2,
+                }}
+              >
+                {/* Subtle angled gloss polygon */}
+                <svg
+                  viewBox="0 0 192 82"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+                >
+                  <polygon points="115,0 192,0 192,82 145,82" fill="rgba(255,255,255,0.16)" />
+                </svg>
+
+                {centerTop && (
+                  <span
+                    style={{
+                      position: 'relative',
+                      zIndex: 2,
+                      fontFamily: IPL_SERIF,
+                      fontWeight: 800,
+                      fontSize: centerTop.length > 9 ? 16 : 19,
+                      lineHeight: 1.05,
+                      color: palette.centerText,
+                      letterSpacing: '0.02em',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      maxWidth: '100%',
+                    }}
+                  >
+                    {centerTop}
+                  </span>
+                )}
+                <span
+                  className="tabular-nums"
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    fontFamily: IPL_SERIF,
+                    fontWeight: 900,
+                    fontSize: centerBottom.length > 10 ? 17 : centerBottom.length > 6 ? 21 : 25,
+                    lineHeight: 1.05,
+                    color: palette.centerText,
                     textTransform: 'uppercase',
                     whiteSpace: 'nowrap',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
+                    maxWidth: '100%',
                   }}
                 >
-                  {bannerMessage}
+                  {centerBottom}
                 </span>
               </div>
-            ) : (
-              <>
-                {/* Batter 1 */}
-                <div
-                  style={{
-                    flex: 1.05,
-                    minWidth: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    paddingRight: 28,
-                    opacity: batter1Dimmed ? 0.55 : 1,
-                    position: 'relative',
-                    zIndex: 1,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    {strikerIndex === 1 && <YellowBatIcon />}
-                    <span
-                      style={{
-                        fontSize: 28,
-                        fontWeight: 800,
-                        color: '#FFFFFF',
-                        letterSpacing: '0.015em',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {batter1Name || 'BATTER 1'}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      gap: 9,
-                      flexShrink: 0,
-                      fontVariantNumeric: 'tabular-nums',
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    <span style={{ fontSize: 33, fontWeight: 900 }}>{batter1Runs}</span>
-                    <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
-                      {batter1Balls}
-                    </span>
-                  </div>
-                </div>
 
-                {/* Batter 2 */}
-                <div
-                  style={{
-                    flex: 1.05,
-                    minWidth: 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    paddingLeft: 18,
-                    paddingRight: 34,
-                    opacity: batter2Dimmed ? 0.55 : 1,
-                    position: 'relative',
-                    zIndex: 1,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    {strikerIndex === 2 && <YellowBatIcon />}
-                    <span
-                      style={{
-                        fontSize: 28,
-                        fontWeight: 800,
-                        color: '#FFFFFF',
-                        letterSpacing: '0.015em',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {batter2Name || 'BATTER 2'}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      gap: 9,
-                      flexShrink: 0,
-                      fontVariantNumeric: 'tabular-nums',
-                      color: '#FFFFFF',
-                    }}
-                  >
-                    <span style={{ fontSize: 33, fontWeight: 900 }}>{batter2Runs}</span>
-                    <span style={{ fontSize: 21, fontWeight: 600, opacity: 0.92 }}>
-                      {batter2Balls}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Diagonal Pink/Blue Arc Divider between Batters and Bowler */}
+              {/* 5. Golden-Yellow Bowler + Dynamic Square Ball Boxes Panel */}
+              <div
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  position: 'relative',
+                  background: `linear-gradient(125deg, ${palette.rightMain} 0%, ${palette.rightLight} 46%, ${palette.rightDark} 100%)`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  padding: '0 22px 0 20px',
+                  gap: 5,
+                  overflow: 'hidden',
+                }}
+              >
+                {/* Subtle diamond/diagonal sheen overlay */}
                 <svg
-                  width="72"
-                  height="68"
-                  viewBox="0 0 72 68"
-                  style={{
-                    position: 'relative',
-                    flexShrink: 0,
-                    marginLeft: -22,
-                    marginRight: -6,
-                    zIndex: 2,
-                    pointerEvents: 'none',
-                  }}
+                  viewBox="0 0 460 82"
+                  preserveAspectRatio="none"
                   aria-hidden="true"
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
                 >
-                  <defs>
-                    <linearGradient id="wcSlashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#EC4899" />
-                      <stop offset="55%" stopColor="#A855F7" />
-                      <stop offset="100%" stopColor="#38BDF8" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M12 -4 Q40 24 64 72"
-                    fill="none"
-                    stroke="url(#wcSlashGrad)"
-                    strokeWidth="4.2"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M4 -4 Q32 28 54 72"
-                    fill="none"
-                    stroke="rgba(236, 72, 153, 0.38)"
-                    strokeWidth="2.5"
-                  />
+                  <polygon points="85,0 165,0 245,82 165,82" fill="rgba(255,255,255,0.16)" />
+                  <polygon points="210,0 295,0 190,82 105,82" fill="rgba(255,255,255,0.1)" />
+                  <polygon points="360,0 440,0 380,82 300,82" fill="rgba(255,255,255,0.14)" />
                 </svg>
 
-                {/* Bowler Slot */}
+                {/* Bowler Header Row */}
                 <div
                   style={{
-                    width: 382,
-                    flexShrink: 0,
+                    position: 'relative',
+                    zIndex: 2,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 14,
-                    paddingLeft: 10,
-                    opacity: overCompletedDimmed ? 0.58 : 1,
-                    position: 'relative',
-                    zIndex: 1,
+                    gap: 12,
+                    opacity: overCompletedDimmed ? 0.5 : 1,
+                    transition: 'opacity 200ms ease',
                   }}
                 >
                   <span
                     style={{
-                      fontSize: 28,
-                      fontWeight: 800,
-                      color: '#FFFFFF',
-                      letterSpacing: '0.015em',
+                      fontSize: 27,
+                      fontWeight: 900,
+                      lineHeight: 1,
+                      color: palette.rightText,
+                      letterSpacing: '0.02em',
+                      textTransform: 'uppercase',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
-                      textTransform: 'uppercase',
                     }}
                   >
                     {bowlerName || 'BOWLER'}
                   </span>
                   <div
+                    className="tabular-nums"
                     style={{
                       display: 'flex',
                       alignItems: 'baseline',
-                      gap: 9,
+                      gap: 7,
                       flexShrink: 0,
-                      fontVariantNumeric: 'tabular-nums',
-                      color: '#FFFFFF',
+                      color: palette.rightText,
                     }}
                   >
-                    <span style={{ fontSize: 33, fontWeight: 900, color: '#FFFFFF' }}>
-                      {formatFiguresCompact(bowlerFigs)}
+                    <span style={{ fontSize: 28, fontWeight: 900, lineHeight: 1, whiteSpace: 'nowrap' }}>
+                      {formatFiguresSpaced(bowlerFigs)}
                     </span>
-                    <span style={{ fontSize: 21, fontWeight: 600, color: '#FFFFFF', opacity: 0.94 }}>
-                      {formatBowlerOversClean(bowlerOvers)}
+                    <span
+                      style={{
+                        fontSize: 19,
+                        fontWeight: 700,
+                        lineHeight: 1,
+                        color: palette.rightSubText,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {formatBowlerOversCompact(bowlerOvers)}
                     </span>
                   </div>
                 </div>
-              </>
-            )}
-          </div>
 
-          {/* 5. Far Right Lavender End Cap with Rectangular Logo / Badge */}
+                {/* Square Ball Boxes Row */}
+                <div
+                  style={{
+                    position: 'relative',
+                    zIndex: 2,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: ballGap,
+                    opacity: overCompletedDimmed ? 0.5 : 1,
+                    transition: 'opacity 200ms ease',
+                  }}
+                >
+                  {visibleBallSlots.map((ball, idx) => {
+                    if (!ball) {
+                      return (
+                        <div
+                          key={`ipl-empty-${idx}`}
+                          style={{
+                            width: ballSize,
+                            height: Math.min(31, ballSize),
+                            background: palette.ballEmptyBg,
+                            border: `1.5px solid ${palette.ballEmptyBorder}`,
+                            borderRadius: 1,
+                            flexShrink: 0,
+                          }}
+                        />
+                      );
+                    }
+
+                    const upper = String(ball.label || '0').trim().toUpperCase();
+                    const isWicket =
+                      Boolean(ball.isWicket) ||
+                      upper === 'W' ||
+                      upper === 'OUT' ||
+                      upper.startsWith('W+');
+                    const isFour = Boolean(ball.isBoundary4) || upper === '4';
+                    const isSix = Boolean(ball.isBoundary6) || upper === '6';
+                    const isExtra = upper.includes('WD') || upper.includes('NB');
+                    const isFirstBallHighlight = idx === 0 && !isWicket && !isFour && !isSix && !isExtra;
+
+                    let bg = '#FFFDF5';
+                    let fg = '#0F172A';
+                    let border = '1.5px solid rgba(15, 23, 42, 0.25)';
+
+                    if (isWicket) {
+                      bg = '#DC2626';
+                      fg = '#FFFFFF';
+                      border = '1.5px solid #7F1D1D';
+                    } else if (isSix) {
+                      bg = '#6D28D9';
+                      fg = '#FFFFFF';
+                      border = '1.5px solid #4C1D95';
+                    } else if (isFour) {
+                      bg = '#0284C7';
+                      fg = '#FFFFFF';
+                      border = '1.5px solid #075985';
+                    } else if (isExtra) {
+                      bg = '#16A34A';
+                      fg = '#FFFFFF';
+                      border = '1.5px solid #14532D';
+                    } else if (isFirstBallHighlight) {
+                      bg = '#2490E0';
+                      fg = '#0A1020';
+                      border = '1.5px solid rgba(12, 74, 110, 0.55)';
+                    }
+
+                    const baseFont = upper.length > 2 ? 12 : upper.length === 2 ? 15 : 21;
+                    const fontSize = Math.max(10, Math.round((baseFont * ballSize) / 34));
+
+                    return (
+                      <div
+                        key={ball.id || `${upper}-${idx}`}
+                        className="tabular-nums"
+                        style={{
+                          width: ballSize,
+                          height: Math.min(31, ballSize),
+                          background: bg,
+                          color: fg,
+                          border,
+                          borderRadius: 1,
+                          fontSize,
+                          fontWeight: 900,
+                          lineHeight: 1,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          boxShadow: '0 1px 3px rgba(0,0,0,0.22)',
+                          animation: compact ? undefined : 'iplClassicBallPop 240ms cubic-bezier(0.22, 1, 0.36, 1) both',
+                        }}
+                      >
+                        {upper}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 6. Far-Right Black End Cap with Gold Diagonal Burst Rays */}
           <div
             style={{
-              width: 78,
+              width: 138,
               flexShrink: 0,
-              background: 'linear-gradient(225deg, #CFC9E3 0%, #ABA3C8 55%, #8D84AF 100%)',
+              position: 'relative',
+              background: 'linear-gradient(270deg, #020408 0%, #0D0A03 100%)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderLeft: '1px solid rgba(255,255,255,0.28)',
-              padding: '0 8px',
+              overflow: 'hidden',
+              paddingRight: 18,
+              borderLeft: '2px solid rgba(15, 23, 42, 0.65)',
             }}
           >
-            <div
-              style={{
-                width: 64,
-                height: 54,
-                overflow: 'hidden',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <img
-                src={rightLogoSrc}
-                alt={rightCode}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  filter: 'drop-shadow(0 2px 5px rgba(10, 12, 36, 0.35))',
-                }}
-              />
-            </div>
+            <BurstRaysSvg color={palette.rightRay} highlight={palette.rightRayHi} side="right" />
+            <EndCapBadge logoUrl={bowlTeamLogo} code={rightCode} showTeamLogo={showTeamLogo} />
           </div>
         </div>
 
-        {/* Optional slim status strip shown only during Winner / Need / Info modes */}
+        {/* Optional slim bottom strip shown only during special modes */}
         {hasSubStrip && (
           <div
             style={{
               height: SUB_STRIP_HEIGHT,
               marginTop: 4,
               padding: '0 32px',
-              borderRadius: 8,
-              background: 'linear-gradient(90deg, #070B46 0%, #240066 50%, #070B46 100%)',
-              border: '1px solid rgba(236, 72, 153, 0.45)',
+              borderRadius: 4,
+              background: 'linear-gradient(90deg, #091326 0%, #135CE0 50%, #091326 100%)',
+              border: '1px solid rgba(251, 191, 36, 0.65)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: '#FFFFFF',
-              fontSize: 17,
+              fontSize: 16,
               fontWeight: 800,
               letterSpacing: '0.05em',
               textTransform: 'uppercase',
