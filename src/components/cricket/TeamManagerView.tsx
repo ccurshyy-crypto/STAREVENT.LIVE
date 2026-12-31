@@ -44,27 +44,30 @@ const PICKER_FALLBACK_HEX = '#475569';
 
 const TEAM_COLOR_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
   { label: 'Default Color', hex: '' },
-  { label: 'Red', hex: '#DC2626' },
-  { label: 'Dark Red', hex: '#991B1B' },
-  { label: 'Light Red', hex: '#F87171' },
   { label: 'Blue', hex: '#2563EB' },
   { label: 'Navy Blue', hex: '#1E3A8A' },
-  { label: 'Sky Blue', hex: '#0EA5E9' },
   { label: 'Light Blue', hex: '#60A5FA' },
+  { label: 'Sky Blue', hex: '#0EA5E9' },
+  { label: 'Purple', hex: '#7C3AED' },
+  { label: 'Light Purple', hex: '#C084FC' },
+  { label: 'Black', hex: '#0F172A' },
+  { label: 'Gray', hex: '#64748B' },
   { label: 'Green', hex: '#16A34A' },
-  { label: 'Dark Green', hex: '#166534' },
   { label: 'Light Green', hex: '#4ADE80' },
   { label: 'Orange', hex: '#EA580C' },
   { label: 'Light Orange', hex: '#FB923C' },
-  { label: 'Yellow', hex: '#EAB308' },
-  { label: 'Light Yellow', hex: '#FDE047' },
   { label: 'Pink', hex: '#EC4899' },
   { label: 'Light Pink', hex: '#F9A8D4' },
-  { label: 'Purple', hex: '#7C3AED' },
-  { label: 'Light Purple', hex: '#C084FC' },
+  { label: 'Red', hex: '#DC2626' },
+  { label: 'Light Red', hex: '#F87171' },
+  { label: 'Yellow', hex: '#EAB308' },
+  { label: 'Light Yellow', hex: '#FDE047' },
   { label: 'Brown', hex: '#92400E' },
-  { label: 'Grey', hex: '#64748B' },
-  { label: 'Black', hex: '#0F172A' },
+  { label: 'Light Brown', hex: '#C2855B' },
+  { label: 'Peacock Green', hex: '#006D77' },
+  { label: 'Light Peacock Green', hex: '#14B8A6' },
+  { label: 'Dark Red', hex: '#991B1B' },
+  { label: 'Dark Green', hex: '#166534' },
   { label: 'White', hex: '#FFFFFF' },
 ];
 
@@ -1092,7 +1095,7 @@ export function TeamManagerView({
                       <div
                         role="listbox"
                         aria-label="Team color presets"
-                        className="absolute left-0 right-0 top-full mt-1.5 z-40 max-h-60 overflow-y-auto rounded-lg bg-white border border-slate-200 shadow-xl py-1"
+                        className="absolute left-0 top-full mt-1.5 z-40 w-full min-w-[264px] max-h-60 overflow-y-auto rounded-lg bg-white border border-slate-200 shadow-xl py-1"
                       >
                         {TEAM_COLOR_PRESETS.map((preset) => {
                           const isSelected = preset.hex
@@ -1124,8 +1127,8 @@ export function TeamManagerView({
                               ) : (
                                 <span className="w-4 h-4 rounded-xs border border-dashed border-slate-400 shrink-0" />
                               )}
-                              <span className="flex-1 truncate">{preset.label}</span>
-                              <span className="font-mono text-[10px] text-slate-400">
+                              <span className="flex-1 whitespace-nowrap">{preset.label}</span>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
                                 {preset.hex || 'Theme'}
                               </span>
                             </button>

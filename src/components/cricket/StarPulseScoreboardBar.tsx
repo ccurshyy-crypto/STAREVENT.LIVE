@@ -835,8 +835,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
     const firstInnBgGradient =
       hasCustomLeft || hasCustomRight
-        ? `linear-gradient(90deg, ${shadeHex(firstLeftMain, -0.1)} 0%, ${firstLeftMain} 9%, ${firstLeftMain} 49%, ${shadeHex(firstLeftMain, -0.12)} 53.5%, ${shadeHex(firstLeftMain, -0.68)} 56.2%, #000000 57.5%, #000000 63.5%, ${shadeHex(firstRightMain, -0.62)} 66.2%, ${firstRightMain} 69%, ${firstRightMain} 86%, ${shadeHex(firstRightMain, -0.14)} 100%)`
-        : 'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 49%, #FFEC3D 53.5%, #5A540E 56.2%, #000000 57.5%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)';
+        ? `linear-gradient(90deg, ${shadeHex(firstLeftMain, -0.1)} 0%, ${firstLeftMain} 9%, ${firstLeftMain} 51%, ${shadeHex(firstLeftMain, -0.14)} 54%, ${shadeHex(firstLeftMain, -0.68)} 56.4%, #000000 57.6%, #000000 63.5%, ${shadeHex(firstRightMain, -0.62)} 66.2%, ${firstRightMain} 69%, ${firstRightMain} 86%, ${shadeHex(firstRightMain, -0.14)} 100%)`
+        : 'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 51%, #FFEC3D 54%, #5A540E 56.4%, #000000 57.6%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)';
 
     return (
       <div
@@ -1086,8 +1086,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
-                  paddingLeft: 18,
-                  paddingRight: 88,
+                  paddingLeft: 14,
+                  paddingRight: 122,
                   gap: 8,
                 }}
               >
@@ -1144,8 +1144,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         display: 'flex',
                         alignItems: 'baseline',
                         justifyContent: 'flex-end',
-                        gap: 10,
-                        minWidth: 74,
+                        gap: 9,
+                        minWidth: 72,
                         flexShrink: 0,
                       }}
                     >
@@ -1833,8 +1833,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 flexDirection: 'column',
                 justifyContent: 'center',
                 gap: 6,
-                paddingLeft: 20,
-                paddingRight: 76,
+                paddingLeft: 16,
+                paddingRight: 104,
                 flexShrink: 0,
               }}
             >

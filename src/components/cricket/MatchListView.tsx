@@ -75,23 +75,31 @@ interface TeamColorOption {
 
 const TEAM_COLOR_OPTIONS: readonly TeamColorOption[] = [
   { label: 'Default', value: '', colorTag: 'Defoult' },
-  { label: 'Blue', value: '#1D24B8', swatchHex: '#1D24B8', colorTag: 'Blue' },
-  { label: 'Navy Blue', value: '#0B126E', swatchHex: '#0B126E', colorTag: 'Blue' },
-  { label: 'Light Blue', value: '#2B95EB', swatchHex: '#2B95EB', colorTag: 'Light_blue' },
-  { label: 'Sky Blue', value: '#6ECBF5', swatchHex: '#6ECBF5', colorTag: 'Light_blue' },
-  { label: 'Purple', value: '#6E0C6E', swatchHex: '#6E0C6E', colorTag: 'Royal_purple' },
-  { label: 'Light Purple', value: '#9C52B5', swatchHex: '#9C52B5', colorTag: 'Royal_purple' },
-  { label: 'Red', value: '#DC2626', swatchHex: '#DC2626', colorTag: 'Crimson_red' },
-  { label: 'Maroon', value: '#7F1D1D', swatchHex: '#7F1D1D', colorTag: 'Crimson_red' },
-  { label: 'Orange', value: '#FF8C00', swatchHex: '#FF8C00', colorTag: 'Metallic_gold' },
-  { label: 'Yellow', value: '#EAB308', swatchHex: '#EAB308', colorTag: 'Light_yellow' },
+  { label: 'Blue', value: '#2563EB', swatchHex: '#2563EB', colorTag: 'Blue' },
+  { label: 'Navy Blue', value: '#1E3A8A', swatchHex: '#1E3A8A', colorTag: 'Blue' },
+  { label: 'Light Blue', value: '#60A5FA', swatchHex: '#60A5FA', colorTag: 'Light_blue' },
+  { label: 'Sky Blue', value: '#0EA5E9', swatchHex: '#0EA5E9', colorTag: 'Light_blue' },
+  { label: 'Purple', value: '#7C3AED', swatchHex: '#7C3AED', colorTag: 'Royal_purple' },
+  { label: 'Light Purple', value: '#C084FC', swatchHex: '#C084FC', colorTag: 'Royal_purple' },
+  { label: 'Black', value: '#0F172A', swatchHex: '#0F172A', colorTag: 'Defoult' },
+  { label: 'Gray', value: '#64748B', swatchHex: '#64748B', colorTag: 'Defoult' },
   { label: 'Green', value: '#16A34A', swatchHex: '#16A34A', colorTag: 'Emerald_green' },
+  { label: 'Light Green', value: '#4ADE80', swatchHex: '#4ADE80', colorTag: 'Emerald_green' },
+  { label: 'Orange', value: '#EA580C', swatchHex: '#EA580C', colorTag: 'Metallic_gold' },
+  { label: 'Light Orange', value: '#FB923C', swatchHex: '#FB923C', colorTag: 'Metallic_gold' },
+  { label: 'Pink', value: '#EC4899', swatchHex: '#EC4899', colorTag: 'Light_pink' },
+  { label: 'Light Pink', value: '#F9A8D4', swatchHex: '#F9A8D4', colorTag: 'Light_pink' },
+  { label: 'Red', value: '#DC2626', swatchHex: '#DC2626', colorTag: 'Crimson_red' },
+  { label: 'Light Red', value: '#F87171', swatchHex: '#F87171', colorTag: 'Crimson_red' },
+  { label: 'Yellow', value: '#EAB308', swatchHex: '#EAB308', colorTag: 'Light_yellow' },
+  { label: 'Light Yellow', value: '#FDE047', swatchHex: '#FDE047', colorTag: 'Light_yellow' },
+  { label: 'Brown', value: '#92400E', swatchHex: '#92400E', colorTag: 'Light_brown' },
+  { label: 'Light Brown', value: '#C2855B', swatchHex: '#C2855B', colorTag: 'Light_brown' },
+  { label: 'Peacock Green', value: '#006D77', swatchHex: '#006D77', colorTag: 'Emerald_green' },
+  { label: 'Light Peacock Green', value: '#14B8A6', swatchHex: '#14B8A6', colorTag: 'Emerald_green' },
+  { label: 'Maroon', value: '#7F1D1D', swatchHex: '#7F1D1D', colorTag: 'Crimson_red' },
   { label: 'Dark Green', value: '#14532D', swatchHex: '#14532D', colorTag: 'Emerald_green' },
   { label: 'Teal', value: '#0D9488', swatchHex: '#0D9488', colorTag: 'Emerald_green' },
-  { label: 'Pink', value: '#EC4899', swatchHex: '#EC4899', colorTag: 'Light_pink' },
-  { label: 'Brown', value: '#92400E', swatchHex: '#92400E', colorTag: 'Light_brown' },
-  { label: 'Black', value: '#18181B', swatchHex: '#18181B', colorTag: 'Defoult' },
-  { label: 'Grey', value: '#64748B', swatchHex: '#64748B', colorTag: 'Defoult' },
 ];
 
 function matchColorOptionByHex(hex?: string): string {
@@ -170,7 +178,7 @@ function TeamColorDropdown({
       {open && (
         <div
           role="listbox"
-          className="absolute right-0 top-full mt-1 z-50 w-full min-w-[148px] max-h-56 overflow-y-auto overflow-x-hidden rounded-md bg-white border border-slate-200 shadow-xl py-1"
+          className="absolute right-0 top-full mt-1 z-50 w-full min-w-[216px] max-h-56 overflow-y-auto overflow-x-hidden rounded-md bg-white border border-slate-200 shadow-xl py-1"
         >
           {TEAM_COLOR_OPTIONS.map((opt) => {
             const isSelected = opt.value === value;
@@ -190,7 +198,7 @@ function TeamColorDropdown({
                     : 'text-slate-800 hover:bg-slate-100'
                 }`}
               >
-                <span className="truncate">{opt.label}</span>
+                <span className="whitespace-nowrap">{opt.label}</span>
                 {opt.swatchHex && (
                   <span
                     className="w-5 h-5 rounded-[2px] border border-black/15 shrink-0"
