@@ -202,7 +202,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
       style={{
         height: renderHeight * scale,
         lineHeight: 1.05,
-        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
       }}
     >
       <style>{`

@@ -357,7 +357,7 @@ function LightningProScoreboardBarInner({
         width: compact ? `${BASE_WIDTH}px` : '100%',
         maxWidth: compact ? `${BASE_WIDTH}px` : '1260px',
         height: `${BASE_HEIGHT}px`,
-        fontFamily: '"Roboto Condensed", "Oswald", var(--font-display), sans-serif',
+        fontFamily: '"Roboto Condensed", "Oswald", "Noto Sans Devanagari", "Noto Sans Gujarati", var(--font-display), sans-serif',
       }}
     >
       {/* ================= TOP CENTER PURPLE TARGET / STATUS HOOD ================= */}

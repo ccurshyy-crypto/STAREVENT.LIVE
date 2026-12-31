@@ -2222,8 +2222,8 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
             display: 'flex',
             alignItems: 'center',
             justifyContent: isWon ? 'center' : 'space-between',
-            paddingLeft: 32,
-            paddingRight: 48,
+            paddingLeft: isWon ? 32 : 76,
+            paddingRight: isWon ? 48 : 96,
             zIndex: 2,
             overflow: 'hidden',
           }}
@@ -2309,7 +2309,7 @@ export const StarPulseBottomNeedStrip = memo(function StarPulseBottomNeedStrip({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: 64,
+                  gap: 48,
                 }}
               >
                 <div

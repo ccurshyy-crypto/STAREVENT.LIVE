@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { STUDIO_CONTACT } from '../../data/content';
+import { useIndicTextAutoFix } from '../../lib/indicText';
 import {
   computeLiveTimerSeconds,
   formatClockMMSS,
@@ -1128,7 +1129,9 @@ export function KabaddiOverlayCanvas({
   state,
   bgMode = 'transparent',
 }: KabaddiOverlayCanvasProps) {
+  const overlayRootRef = useRef<HTMLDivElement | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  useIndicTextAutoFix(overlayRootRef, [state]);
 
   useEffect(() => {
     const hasRunningTimer =
@@ -1181,7 +1184,8 @@ export function KabaddiOverlayCanvas({
 
   return (
     <div
-      className="overlay-instant-render relative w-[1280px] h-[720px] overflow-hidden select-none font-sans"
+      ref={overlayRootRef}
+      className="overlay-instant-render indic-safe-overlay relative w-[1280px] h-[720px] overflow-hidden select-none font-sans"
       style={bgStyle}
     >
       {/* FULL BROADCAST CARD: MATCH VS BANNER */}

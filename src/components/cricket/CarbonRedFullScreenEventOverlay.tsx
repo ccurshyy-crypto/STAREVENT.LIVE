@@ -232,7 +232,7 @@ export const CarbonRedFullScreenEventOverlay = memo(
           <span
             className="font-black uppercase leading-none tracking-tight"
             style={{
-              fontFamily: "'Oswald', 'Plus Jakarta Sans', system-ui, sans-serif",
+              fontFamily: "'Oswald', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
               fontSize: style.isGiantDigit ? 310 : 148,
               letterSpacing: style.isGiantDigit ? '-0.02em' : '0.06em',
               color: style.headlineColor,

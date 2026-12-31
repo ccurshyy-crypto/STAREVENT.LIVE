@@ -231,7 +231,7 @@ function BroadcastBoundaryMarqueeRibbon({
           key={`${suffix}-${idx}`}
           className="font-black uppercase shrink-0 leading-none select-none whitespace-nowrap"
           style={{
-            fontFamily: "'Oswald', 'Plus Jakarta Sans', system-ui, sans-serif",
+            fontFamily: "'Oswald', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
             fontSize: isLongWord ? 48 : 54,
             letterSpacing: word === 'SIX' ? '0.07em' : '0.05em',
             color: lightText ? '#FFFFFF' : '#0B0C11',
@@ -680,7 +680,7 @@ function CarbonRedScoreboardBarInner({
       style={{
         width: compact ? BASE_WIDTH : '100%',
         height: BASE_HEIGHT,
-        fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
+        fontFamily: "'Plus Jakarta Sans', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
         boxShadow:
           isCustomTossBanner || isCustomWinnerBanner
             ? 'none'
@@ -1101,7 +1101,7 @@ function CarbonRedScoreboardBarInner({
               className="font-black uppercase text-center truncate w-full leading-none tracking-tight"
               style={{
                 color: winPrimaryText,
-                fontFamily: "'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif",
+                fontFamily: "'Montserrat', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
                 fontSize:
                   winnerCenterText.length > 38
                     ? 19

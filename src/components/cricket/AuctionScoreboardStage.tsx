@@ -8,6 +8,7 @@ import {
   DEFAULT_AUCTION_TEAM_COLORS,
   DEFAULT_AUCTION_TEAM_LOGO,
 } from '../../types/auction';
+import { useIndicTextAutoFix } from '../../lib/indicText';
 
 interface AuctionScoreboardStageProps {
   state: AuctionBoardState;
@@ -33,6 +34,7 @@ export function AuctionScoreboardStage({
   const activeView = overrideStyle ? 'auction' : state.activeView || 'auction';
   const allCleared = !overrideStyle && Boolean(state.allCleared);
   const showTicker = !overrideStyle && !allCleared && state.tickerVisible !== false;
+  useIndicTextAutoFix(containerRef, [state, activeStyle, activeView]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -925,7 +927,7 @@ export function AuctionScoreboardStage({
                   />
                   <div
                     style={{
-                      fontFamily: "'Montserrat', sans-serif",
+                      fontFamily: "'Montserrat', 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif",
                       fontSize: '16px',
                       fontWeight: 800,
                       letterSpacing: '0.8px',
@@ -995,7 +997,7 @@ export function AuctionScoreboardStage({
                     borderRadius: '10px',
                     background: soldAccentColor,
                     border: '2px solid #ffffff',
-                    fontFamily: "'Oswald', sans-serif",
+                    fontFamily: "'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif",
                     fontSize: '30px',
                     fontWeight: 700,
                     letterSpacing: '1.6px',

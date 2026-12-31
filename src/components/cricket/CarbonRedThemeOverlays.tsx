@@ -94,7 +94,7 @@ function CarbonRedOverlayStage({
           height: STAGE_HEIGHT,
           transform: `scale(${scale})`,
           transformOrigin: 'center center',
-          fontFamily: "'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif",
+          fontFamily: "'Plus Jakarta Sans', 'Outfit', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
         }}
       >
         <img
@@ -1363,7 +1363,7 @@ export function CarbonRedNeedCardOverlay({
             bottom: 22,
             width: CARD_WIDTH,
             height: CARD_HEIGHT,
-            fontFamily: "'Plus Jakarta Sans', 'Oswald', system-ui, sans-serif",
+            fontFamily: "'Plus Jakarta Sans', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
             boxShadow: '0 10px 30px rgba(0, 0, 0, 0.65)',
           }}
         >

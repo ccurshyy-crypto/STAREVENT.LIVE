@@ -228,7 +228,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
       className="absolute bottom-4 inset-x-0 z-10 pointer-events-none select-none overflow-hidden"
       style={{
         height: 224 * scale,
-        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
       }}
     >
       <div
@@ -494,7 +494,7 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
       className="absolute bottom-4 inset-x-0 z-10 pointer-events-none select-none overflow-hidden"
       style={{
         height: 224 * scale,
-        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
       }}
     >
       <div
@@ -811,7 +811,7 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
     <div
       ref={hostRef}
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
-      style={{ fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif" }}
+      style={{ fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif" }}
     >
       <style>{`
         @keyframes wc16x9CardWipeIn {
@@ -1410,7 +1410,7 @@ export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
       style={{
         height: BAR_H * scale,
         lineHeight: 1.05,
-        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
       }}
     >
       <style>{`

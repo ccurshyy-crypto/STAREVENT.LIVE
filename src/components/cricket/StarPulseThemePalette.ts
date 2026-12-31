@@ -4,9 +4,9 @@ import type { Team } from '../../types/cricketSuite';
 export const STAR_EVENT_LIVE_LOGO = '/assets/aistudio/STAR_EVENT_2.0_LOGO_PNG_0ff1b333.png';
 
 export const SP_FONT_CONDENSED =
-  "'Barlow Condensed', 'Teko', 'Rajdhani', 'Roboto Condensed', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
+  "'Barlow Condensed', 'Teko', 'Roboto Condensed', 'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Rajdhani', system-ui, sans-serif";
 export const SP_FONT_DISPLAY =
-  "'Rajdhani', 'Barlow Condensed', 'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif";
+  "'Barlow Condensed', 'Montserrat', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', 'Rajdhani', system-ui, sans-serif";
 
 export const SP_CONSTANTS = {
   centerDark: '#000000',

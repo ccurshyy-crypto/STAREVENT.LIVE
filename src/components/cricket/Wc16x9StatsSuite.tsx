@@ -223,7 +223,7 @@ function Wc16x9CardShell({
     <div
       ref={hostRef}
       className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
-      style={{ fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif" }}
+      style={{ fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif" }}
     >
       <style>{`
         @keyframes wc16x9StatsWipeIn {

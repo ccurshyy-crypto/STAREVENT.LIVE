@@ -72,7 +72,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
       className="absolute bottom-0 inset-x-0 pointer-events-none select-none overflow-hidden"
       style={{
         height: (STRIP_H + 54) * scale,
-        fontFamily: "'Montserrat', 'Inter', system-ui, sans-serif",
+        fontFamily: "'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
       }}
     >
       <div

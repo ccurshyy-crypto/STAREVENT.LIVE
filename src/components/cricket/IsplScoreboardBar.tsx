@@ -66,7 +66,8 @@ export interface IsplScoreboardBarProps {
  */
 const BASE_WIDTH = 1264;
 const BASE_HEIGHT = 75;
-const FONT_CONDENSED = "'Roboto Condensed', 'Oswald', 'Montserrat', system-ui, sans-serif";
+const FONT_CONDENSED =
+  "'Roboto Condensed', 'Oswald', 'Montserrat', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
 
 const ISPL_ASSETS = {
   frame: '/assets/ispl/ispl-bar-frame.png',

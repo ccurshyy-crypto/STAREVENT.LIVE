@@ -92,6 +92,7 @@ import {
 import { BroadcastMatchSummaryCard } from './BroadcastMatchSummaryCard';
 import { CarbonRedFullScreenEventOverlay } from './CarbonRedFullScreenEventOverlay';
 import { type PaidThemeId } from '../../lib/worldCupUnlock';
+import { useIndicTextAutoFix } from '../../lib/indicText';
 
 interface BroadcastOverlayCanvasProps {
   state: CricketSuiteState | null;
@@ -219,10 +220,13 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   isplUnlocked,
   starPulseUnlocked,
 }: BroadcastOverlayCanvasProps) {
+  const overlayRootRef = useRef<HTMLDivElement | null>(null);
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
   const mountedAtRef = useRef<number>(Date.now());
   const stateHydratedAtRef = useRef<number | null>(null);
   const lastSeenTransitionKeyRef = useRef<string>('');
+
+  useIndicTextAutoFix(overlayRootRef, [state, matchId, visibleTransitionId]);
 
   const hasState = Boolean(state);
   const activeTransition = state?.overlay?.activeTransition ?? null;
@@ -4048,7 +4052,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
 
   return (
     <div
-      className="overlay-instant-render relative w-full h-full select-none overflow-hidden font-sans"
+      ref={overlayRootRef}
+      className="overlay-instant-render indic-safe-overlay relative w-full h-full select-none overflow-hidden font-sans"
       style={bgStyle}
       aria-label="Live Cricket Broadcast Overlay"
     >

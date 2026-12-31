@@ -1087,7 +1087,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   flexDirection: 'column',
                   justifyContent: 'center',
                   paddingLeft: 18,
-                  paddingRight: 22,
+                  paddingRight: 88,
                   gap: 8,
                 }}
               >
@@ -1145,7 +1145,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         alignItems: 'baseline',
                         justifyContent: 'flex-end',
                         gap: 10,
-                        minWidth: 92,
+                        minWidth: 74,
                         flexShrink: 0,
                       }}
                     >
@@ -1353,6 +1353,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                       gap: 10,
                       flexShrink: 0,
                       color: firstRightPrimary,
+                      marginRight: -28,
+                      position: 'relative',
+                      zIndex: 2,
                     }}
                   >
                     <span
@@ -1831,7 +1834,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 justifyContent: 'center',
                 gap: 6,
                 paddingLeft: 20,
-                paddingRight: 22,
+                paddingRight: 76,
                 flexShrink: 0,
               }}
             >
@@ -2091,7 +2094,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     justifyContent: 'center',
                     gap: 6,
                     paddingLeft: 24,
-                    paddingRight: 18,
+                    paddingRight: 10,
                   }}
                 >
                   {/* Bowler Header Row */}
