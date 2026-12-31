@@ -6836,6 +6836,119 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   will-change: transform, opacity;
 }
 
+@keyframes wcvCenterCycleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) rotateX(-28deg) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes wcvBarSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  32% {
+    transform: translateX(760%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(760%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes wcvScorePulse {
+  0% {
+    transform: scale(1.09);
+    filter: brightness(1.32);
+    box-shadow: 0 0 22px rgba(255, 240, 51, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  55% {
+    transform: scale(0.985);
+    filter: brightness(1.08);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 3px 8px rgba(0, 0, 0, 0.45);
+  }
+}
+
+@keyframes wcvBorderFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes wcvBatPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.16) rotate(-8deg);
+    opacity: 1;
+  }
+}
+
+@keyframes wcvCapGlow {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+.wcv-anim-slot,
+.overlay-instant-render .wcv-anim-slot {
+  animation: wcvCenterCycleIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+  transform-origin: center center;
+}
+
+.wcv-anim-bar-sheen,
+.overlay-instant-render .wcv-anim-bar-sheen {
+  animation: wcvBarSheen 6.5s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-score-pulse,
+.overlay-instant-render .wcv-anim-score-pulse {
+  animation: wcvScorePulse 560ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, filter;
+}
+
+.wcv-anim-border-flow,
+.overlay-instant-render .wcv-anim-border-flow {
+  background-size: 200% 100%;
+  animation: wcvBorderFlow 4.2s linear infinite !important;
+  will-change: background-position;
+}
+
+.wcv-anim-bat-pulse,
+.overlay-instant-render .wcv-anim-bat-pulse {
+  animation: wcvBatPulse 1.8s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+
+.wcv-anim-cap-glow,
+.overlay-instant-render .wcv-anim-cap-glow {
+  animation: wcvCapGlow 3s ease-in-out infinite !important;
+  will-change: opacity;
+}
+
 /* ================= SCORING DASHBOARD WHITE BACKGROUND & HIGH-CONTRAST TEXT ================= */
 /* White background behind Scoring Dashboard page area */
 main:has(.scoring-dashboard-light) {

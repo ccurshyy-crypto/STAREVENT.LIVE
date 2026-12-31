@@ -38,6 +38,8 @@ export interface Wc16x9ScoreboardBarProps {
   maxOvers?: number;
   crr?: string;
   rrr?: string;
+  tossWinnerLabel?: string;
+  tournamentName?: string;
   centerTopLabel?: string;
   centerBottomLabel?: string;
   isPowerplay?: boolean;
@@ -314,8 +316,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
-  leftTeamColor,
-  rightTeamColor,
+  leftTeamColor: _leftTeamColor,
+  rightTeamColor: _rightTeamColor,
   showTeamLogo = true,
   runs,
   wickets,
@@ -323,6 +325,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   maxOvers = 20,
   crr,
   rrr,
+  tossWinnerLabel,
+  tournamentName,
   centerTopLabel,
   centerBottomLabel,
   isPowerplay = false,
@@ -368,27 +372,23 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
     return () => ro.disconnect();
   }, []);
 
+  // Keep IPL theme colors strictly fixed (never overridden by per-team colors)
   const pal = useMemo(() => {
-    const hasLeft = isValidHex(leftTeamColor);
-    const hasRight = isValidHex(rightTeamColor);
-    const t1 = hasLeft ? (leftTeamColor as string) : '#F5EC14';
-    const t2 = hasRight ? (rightTeamColor as string) : '#EC1582';
-    const t1Light = getHexLuminance(t1) > 0.38;
-    const t2Light = getHexLuminance(t2) > 0.38;
-
+    const t1 = '#F5EC14';
+    const t2 = '#EC1582';
     return {
       t1,
       t1Dark: shadeHex(t1, -0.14),
-      t1Text: t1Light ? '#0B0F19' : '#FFFFFF',
-      t1Sub: t1Light ? '#1E293B' : 'rgba(255,255,255,0.9)',
+      t1Text: '#0B0F19',
+      t1Sub: '#1E293B',
       t2,
       t2Dark: shadeHex(t2, -0.16),
-      t2Text: t2Light ? '#0B0F19' : '#FFFFFF',
-      t2Sub: t2Light ? '#1E293B' : 'rgba(255,255,255,0.92)',
+      t2Text: '#FFFFFF',
+      t2Sub: 'rgba(255,255,255,0.92)',
       blueMain: '#091BFF',
       blueDark: '#040C9E',
     };
-  }, [leftTeamColor, rightTeamColor]);
+  }, []);
 
   const leftCode = formatTeamCode(batTeamCode, batTeamName);
   const rightCode = formatTeamCode(bowlTeamCode, bowlTeamName);
@@ -427,6 +427,61 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
 
   const centerTop = (centerTopLabel ?? 'CRR').toUpperCase();
   const centerBottom = (centerBottomLabel ?? displayCrr).toUpperCase();
+
+  // Animated rotating center box slides: TOSS -> CRR -> TOURNAMENT (one at a time)
+  const centerSlides = useMemo(() => {
+    const canCycle =
+      centerTop === 'TOSS' ||
+      centerTop === 'CRR' ||
+      centerTop === 'TOURNAMENT';
+    if (!canCycle) {
+      return [
+        {
+          key: `${centerTop}-${centerBottom}`,
+          label: centerTop,
+          value: centerBottom,
+          kind: 'DEFAULT' as const,
+        },
+      ];
+    }
+    const items: Array<{
+      key: string;
+      label: string;
+      value: string;
+      kind: 'TOSS' | 'CRR' | 'TOURNAMENT' | 'DEFAULT';
+    }> = [];
+    const cleanToss = (tossWinnerLabel || (centerTop === 'TOSS' ? centerBottom : '')).trim().toUpperCase();
+    const cleanTour = (tournamentName || '').trim().toUpperCase();
+    if (cleanToss) {
+      items.push({ key: 'TOSS', label: 'TOSS', value: cleanToss, kind: 'TOSS' });
+    }
+    items.push({ key: 'CRR', label: 'CRR', value: displayCrr, kind: 'CRR' });
+    if (cleanTour) {
+      items.push({ key: 'TOURNAMENT', label: 'TOURNAMENT', value: cleanTour, kind: 'TOURNAMENT' });
+    }
+    return items;
+  }, [centerTop, centerBottom, tossWinnerLabel, tournamentName, displayCrr]);
+
+  const [centerSlideIdx, setCenterSlideIdx] = useState(0);
+  useEffect(() => {
+    if (compact || centerSlides.length <= 1) {
+      setCenterSlideIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setCenterSlideIdx((prev) => (prev + 1) % centerSlides.length);
+    }, 3600);
+    return () => window.clearInterval(timer);
+  }, [compact, centerSlides.length]);
+
+  const activeCenterSlide = centerSlides[centerSlideIdx % centerSlides.length] ?? {
+    key: 'CRR',
+    label: centerTop,
+    value: centerBottom,
+    kind: 'DEFAULT' as const,
+  };
+  const useWideCenterBox =
+    centerSlides.some((s) => s.kind === 'TOSS' || s.kind === 'TOURNAMENT');
 
   const resolvedMode =
     bannerMessage && bannerMessage.trim() && inBarMode === 'NORMAL'
@@ -585,11 +640,49 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             </div>
           )}
 
+          {/* Subtle animated top specular border flow across full score bar */}
+          {!compact && (
+            <div
+              aria-hidden="true"
+              className="wcv-anim-border-flow pointer-events-none"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 3,
+                zIndex: 14,
+                backgroundImage:
+                  'linear-gradient(90deg, rgba(255,255,255,0.28) 0%, #F5EC14 25%, #FFFFFF 42%, #091BFF 60%, #EC1582 80%, rgba(255,255,255,0.28) 100%)',
+              }}
+            />
+          )}
+
+          {/* Periodic glossy broadcast light sheen sweep across the entire bar */}
+          {!compact && (
+            <div
+              aria-hidden="true"
+              className="wcv-anim-bar-sheen pointer-events-none"
+              style={{
+                position: 'absolute',
+                top: -20,
+                bottom: -20,
+                left: 0,
+                width: 240,
+                zIndex: 12,
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.24) 50%, transparent 100%)',
+              }}
+            />
+          )}
+
           {/* 1. Far-Left Black Glossy Team Logo Cap */}
           <div
             style={{
               width: 112,
               flexShrink: 0,
+              position: 'relative',
+              overflow: 'hidden',
               background: 'linear-gradient(180deg, #1E2430 0%, #05070B 52%, #000000 100%)',
               display: 'flex',
               alignItems: 'center',
@@ -597,11 +690,25 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
               borderRight: '1.5px solid rgba(255,255,255,0.2)',
             }}
           >
-            <WcvCapLogo src={batTeamLogo} alt={leftCode} showTeamLogo={showTeamLogo} />
+            {!compact && (
+              <div
+                aria-hidden="true"
+                className="wcv-anim-cap-glow pointer-events-none"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: `radial-gradient(circle at 50% 50%, ${pal.t1}55 0%, transparent 72%)`,
+                }}
+              />
+            )}
+            <div className="relative z-10 flex items-center justify-center">
+              <WcvCapLogo src={batTeamLogo} alt={leftCode} showTeamLogo={showTeamLogo} />
+            </div>
           </div>
 
           {/* 2. Dark Chrome Team Code + Yellow Score Box + Overs + Sub-Line */}
           <div
+            className={compact ? '' : 'wcv-anim-slide-l'}
             style={{
               width: 454,
               flexShrink: 0,
@@ -629,8 +736,10 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 {leftCode}
               </span>
 
-              {/* Bold Team-1 Colored Score Box */}
+              {/* Bold Team-1 Colored Score Box with update pulse */}
               <div
+                key={`wcv-score-${runs}-${wickets}`}
+                className={compact ? '' : 'wcv-anim-score-pulse'}
                 style={{
                   minWidth: 148,
                   height: 44,
@@ -898,7 +1007,11 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
                       <div style={{ width: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                        {bat.active && !bat.dimmed ? <WcvStrikerBatIcon color={pal.t1Text} /> : null}
+                        {bat.active && !bat.dimmed ? (
+                          <div className={compact ? '' : 'wcv-anim-bat-pulse'}>
+                            <WcvStrikerBatIcon color={pal.t1Text} />
+                          </div>
+                        ) : null}
                       </div>
                       <span
                         style={{
@@ -966,18 +1079,19 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 </div>
               ) : (
                 <>
-                  {/* Solid Royal-Blue Center Info Block (CRR / TOSS + CRR / TARGET / PROJECTED) */}
+                  {/* Solid Royal-Blue Center Info Block: Animated Cycle (TOSS -> CRR -> TOURNAMENT) */}
                   {(() => {
-                    const isTossCenter = centerTop === 'TOSS';
-                    const bottomLen = centerBottom.length;
-                    const tossFontSize =
-                      bottomLen > 24 ? 12.5 : bottomLen > 16 ? 14 : bottomLen > 10 ? 15.5 : 18;
-                    const defaultBottomFontSize =
-                      bottomLen > 16 ? 14 : bottomLen > 10 ? 17 : bottomLen > 7 ? 20 : 32;
+                    const slide = activeCenterSlide;
+                    const isTextSlide = slide.kind === 'TOSS' || slide.kind === 'TOURNAMENT';
+                    const valLen = slide.value.length;
+                    const textFontSize =
+                      valLen > 28 ? 13 : valLen > 20 ? 14.5 : valLen > 14 ? 16 : valLen > 9 ? 18 : 21;
+                    const numericFontSize =
+                      valLen > 14 ? 15 : valLen > 10 ? 19 : valLen > 7 ? 24 : 36;
                     return (
                       <div
                         style={{
-                          width: isTossCenter ? 218 : 168,
+                          width: useWideCenterBox ? 222 : 176,
                           flexShrink: 0,
                           overflow: 'hidden',
                           boxSizing: 'border-box',
@@ -987,84 +1101,60 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                           flexDirection: 'column',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          padding: isTossCenter ? '3px 10px' : '2px 8px',
+                          padding: isTextSlide ? '4px 12px' : '2px 8px',
                           color: '#FFFFFF',
-                          gap: isTossCenter ? 2 : 2,
                           textAlign: 'center',
+                          perspective: 420,
                         }}
                       >
-                        <span
+                        <div
+                          key={slide.key}
+                          className={compact ? '' : 'wcv-anim-slot'}
                           style={{
-                            fontSize: isTossCenter ? 14 : centerTop.length > 7 ? 17 : 22,
-                            fontWeight: 800,
-                            letterSpacing: '0.06em',
-                            lineHeight: 1.05,
-                            color: isTossCenter ? '#FFE800' : '#FFFFFF',
-                            whiteSpace: 'nowrap',
-                            maxWidth: '100%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
+                            width: '100%',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: isTextSlide ? 3 : 1,
                           }}
                         >
-                          {centerTop}
-                        </span>
-                        <span
-                          className="tabular-nums"
-                          style={{
-                            fontSize: isTossCenter ? tossFontSize : defaultBottomFontSize,
-                            fontWeight: 900,
-                            lineHeight: isTossCenter ? 1.12 : 1.05,
-                            maxWidth: '100%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            display: isTossCenter ? '-webkit-box' : 'block',
-                            WebkitLineClamp: isTossCenter ? 2 : undefined,
-                            WebkitBoxOrient: isTossCenter ? 'vertical' : undefined,
-                            whiteSpace: isTossCenter ? 'normal' : 'nowrap',
-                            wordBreak: isTossCenter ? 'break-word' : undefined,
-                          }}
-                        >
-                          {centerBottom}
-                        </span>
-                        {isTossCenter && (
-                          <div
-                            className="tabular-nums"
+                          <span
                             style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: 5,
-                              marginTop: 1,
-                              padding: '1px 8px',
-                              borderRadius: 2,
-                              background: 'rgba(0,0,0,0.34)',
+                              fontSize: isTextSlide ? 14 : slide.label.length > 8 ? 16 : 20,
+                              fontWeight: 800,
+                              letterSpacing: '0.07em',
+                              lineHeight: 1.05,
+                              color: isTextSlide ? '#FFE800' : 'rgba(255,255,255,0.92)',
+                              whiteSpace: 'nowrap',
                               maxWidth: '100%',
                               overflow: 'hidden',
+                              textOverflow: 'ellipsis',
                             }}
                           >
-                            <span
-                              style={{
-                                fontSize: 12,
-                                fontWeight: 800,
-                                letterSpacing: '0.05em',
-                                color: 'rgba(255,255,255,0.85)',
-                                lineHeight: 1.1,
-                              }}
-                            >
-                              CRR
-                            </span>
-                            <span
-                              style={{
-                                fontSize: 14,
-                                fontWeight: 900,
-                                color: '#FFE800',
-                                lineHeight: 1.1,
-                              }}
-                            >
-                              {displayCrr}
-                            </span>
-                          </div>
-                        )}
+                            {slide.label}
+                          </span>
+                          <span
+                            className="tabular-nums"
+                            style={{
+                              fontSize: isTextSlide ? textFontSize : numericFontSize,
+                              fontWeight: 900,
+                              lineHeight: isTextSlide ? 1.16 : 1.02,
+                              color: '#FFFFFF',
+                              maxWidth: '100%',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              display: isTextSlide ? '-webkit-box' : 'block',
+                              WebkitLineClamp: isTextSlide ? 2 : undefined,
+                              WebkitBoxOrient: isTextSlide ? 'vertical' : undefined,
+                              whiteSpace: isTextSlide ? 'normal' : 'nowrap',
+                              wordBreak: isTextSlide ? 'break-word' : undefined,
+                              textShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                            }}
+                          >
+                            {slide.value}
+                          </span>
+                        </div>
                       </div>
                     );
                   })()}
@@ -1257,6 +1347,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             style={{
               width: 112,
               flexShrink: 0,
+              position: 'relative',
+              overflow: 'hidden',
               background: 'linear-gradient(180deg, #1E2430 0%, #05070B 52%, #000000 100%)',
               display: 'flex',
               alignItems: 'center',
@@ -1264,7 +1356,20 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
               borderLeft: '1.5px solid rgba(255,255,255,0.2)',
             }}
           >
-            <WcvCapLogo src={bowlTeamLogo} alt={rightCode} showTeamLogo={showTeamLogo} />
+            {!compact && (
+              <div
+                aria-hidden="true"
+                className="wcv-anim-cap-glow pointer-events-none"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: `radial-gradient(circle at 50% 50%, ${pal.t2}66 0%, transparent 72%)`,
+                }}
+              />
+            )}
+            <div className="relative z-10 flex items-center justify-center">
+              <WcvCapLogo src={bowlTeamLogo} alt={rightCode} showTeamLogo={showTeamLogo} />
+            </div>
           </div>
         </div>
       </div>
