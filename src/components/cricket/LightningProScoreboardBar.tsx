@@ -168,11 +168,11 @@ function formatTwoDigit(val: number | string | undefined): string {
 function getWingTeamFontSize(name: string): string {
   const len = name.length;
   const maxWordLen = name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
-  if (len <= 8 && maxWordLen <= 8) return '17px';
-  if (len <= 13 && maxWordLen <= 10) return '14.5px';
-  if (len <= 18 && maxWordLen <= 12) return '13px';
-  if (len <= 24 && maxWordLen <= 14) return '11.5px';
-  return '10.5px';
+  if (len <= 8 && maxWordLen <= 8) return '20px';
+  if (len <= 13 && maxWordLen <= 10) return '17.5px';
+  if (len <= 18 && maxWordLen <= 12) return '16px';
+  if (len <= 24 && maxWordLen <= 14) return '15px';
+  return '13.5px';
 }
 
 function getVersusTeamFontSize(left: string, right: string): string {
@@ -468,12 +468,12 @@ function LightningProScoreboardBarInner({
         >
           {/* 1. FAR LEFT WHITE WING: BATTING TEAM NAME */}
           <div
-            className="w-[196px] shrink-0 flex items-center justify-center pl-6 pr-2.5 relative overflow-hidden"
+            className="w-[218px] shrink-0 flex items-center justify-center pl-5 pr-1.5 relative overflow-hidden"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            <div className="flex items-center gap-2 min-w-0 w-full">
+            <div className="flex items-center gap-1.5 min-w-0 w-full">
               <img
                 src={effectiveShowLogo && batTeamLogo ? batTeamLogo : STAR_EVENT_LIVE_LOGO}
                 alt={cleanBatCode}
@@ -482,11 +482,10 @@ function LightningProScoreboardBarInner({
                 style={{ border: 'none', borderRadius: 0, background: 'transparent' }}
               />
               <span
-                className="font-black uppercase tracking-tight leading-[1.06] text-left break-words min-w-0 flex-1 line-clamp-2"
+                className="font-black uppercase tracking-tight leading-[1.08] text-left break-words min-w-0 flex-1 line-clamp-2"
                 style={{
                   color: '#09154A',
                   fontSize: getWingTeamFontSize(cleanBatName),
-                  overflowWrap: 'anywhere',
                 }}
               >
                 {cleanBatName}
@@ -506,7 +505,7 @@ function LightningProScoreboardBarInner({
               >
                 {/* Center-out stretching neon curtain */}
                 <div
-                  className="sep-anim-stretch-curtain relative w-full h-full flex items-center justify-center overflow-hidden"
+                  className="lp-anim-stretch-curtain relative w-full h-full flex items-center justify-center overflow-hidden"
                   style={{
                     background: eventPreset.bgGradient,
                     boxShadow: `inset 0 0 32px ${eventPreset.glowColor}, 0 0 22px ${eventPreset.glowColor}`,
@@ -561,7 +560,7 @@ function LightningProScoreboardBarInner({
                   />
 
                   {/* Center stretching badge + headline */}
-                  <div className="sep-anim-stretch-text relative z-10 flex items-center justify-center gap-5 px-6 whitespace-nowrap">
+                  <div className="lp-anim-stretch-text relative z-10 flex items-center justify-center gap-5 px-6 whitespace-nowrap">
                     <span
                       className="inline-flex items-center justify-center rounded-md px-3.5 h-[46px] font-black italic tabular-nums shrink-0 shadow-lg"
                       style={{
@@ -829,7 +828,7 @@ function LightningProScoreboardBarInner({
             <>
           {/* 2. LEFT-CENTER ROYAL BLUE METALLIC PANEL: BATTERS */}
           <div
-            className="flex-1 min-w-[235px] flex flex-col justify-center px-5 relative overflow-hidden"
+            className="flex-1 min-w-[214px] flex flex-col justify-center px-3.5 relative overflow-hidden"
             style={{
               background:
                 'linear-gradient(180deg, #0044C7 0%, #002882 44%, #001A5C 52%, #001040 100%)',
@@ -944,25 +943,25 @@ function LightningProScoreboardBarInner({
 
           {/* 3. CENTER PEARL-WHITE SCORE & MAGENTA SCORE PILL PANEL */}
           <div
-            className="w-[332px] shrink-0 flex flex-col justify-between px-4 py-[3px] relative overflow-hidden"
+            className="w-[308px] shrink-0 flex flex-col justify-between px-3 py-[3px] relative overflow-hidden"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 58%, #E2E8F0 100%)',
             }}
           >
             {/* Upper Row: Team v Team | Magenta Score Pill | Overs (MaxOvers) */}
-            <div className="flex items-center justify-between gap-2 h-[42px]">
+            <div className="flex items-center justify-between gap-1.5 h-[42px]">
               <span
                 className="font-black uppercase tracking-tight whitespace-nowrap"
-                style={{ color: '#09154A', fontSize: '16px', lineHeight: 1 }}
+                style={{ color: '#09154A', fontSize: '15px', lineHeight: 1 }}
               >
                 {cleanBatCode.slice(0, 5)} v {cleanBowlCode.slice(0, 5)}
               </span>
 
               {/* Iconic Hot-Pink / Magenta Tapered Score Badge */}
               <div
-                className="px-4 h-[38px] flex items-center justify-center rounded-md"
+                className="px-3.5 h-[38px] flex items-center justify-center rounded-md"
                 style={{
-                  minWidth: '118px',
+                  minWidth: '108px',
                   background:
                     'linear-gradient(180deg, #F61A9A 0%, #CC0A7B 55%, #8E0456 100%)',
                   clipPath: 'polygon(0% 0%, 100% 0%, 92% 100%, 8% 100%)',
@@ -1021,8 +1020,8 @@ function LightningProScoreboardBarInner({
 
           {/* 4. RIGHT-CENTER ROYAL BLUE METALLIC PANEL: BOWLER & OVER BALLS OR OVERSIZED BOTTOM NEED */}
           <div
-            className={`flex-1 min-w-[235px] flex flex-col justify-center relative overflow-hidden ${
-              bottomNeed ? 'px-3' : 'px-5'
+            className={`flex-1 min-w-[214px] flex flex-col justify-center relative overflow-hidden ${
+              bottomNeed ? 'px-2.5' : 'px-3.5'
             }`}
             style={{
               background:
@@ -1135,7 +1134,7 @@ function LightningProScoreboardBarInner({
 
             {/* Bottom Row: Glowing Neon-Blue Over Ball Circles */}
             <div
-              className="flex items-center gap-2 h-[33px]"
+              className="flex items-center gap-1.5 h-[33px]"
               style={{
                 opacity: overCompletedDimmed ? 0.42 : 1,
                 transition: 'opacity 220ms ease',
@@ -1217,24 +1216,23 @@ function LightningProScoreboardBarInner({
 
           {/* 5. FAR RIGHT WHITE WING: BOWLING TEAM NAME + SHORT CODE */}
           <div
-            className="w-[196px] shrink-0 flex items-center justify-center pl-2.5 pr-6 relative overflow-hidden"
+            className="w-[218px] shrink-0 flex items-center justify-center pl-1.5 pr-5 relative overflow-hidden"
             style={{
               background: 'linear-gradient(180deg, #FFFFFF 0%, #F1F5F9 56%, #DCE4F0 100%)',
             }}
           >
-            <div className="flex items-center gap-2 min-w-0 w-full justify-end">
+            <div className="flex items-center gap-1.5 min-w-0 w-full justify-end">
               <div className="min-w-0 flex-1 text-right">
                 <div
-                  className="font-black uppercase tracking-tight leading-[1.06] break-words line-clamp-2"
+                  className="font-black uppercase tracking-tight leading-[1.08] break-words line-clamp-2"
                   style={{
                     color: '#09154A',
                     fontSize: getWingTeamFontSize(cleanBowlName),
-                    overflowWrap: 'anywhere',
                   }}
                 >
                   {cleanBowlName}
                 </div>
-                {cleanBowlName.length <= 20 && cleanBowlCode && cleanBowlCode !== cleanBowlName && (
+                {cleanBowlName.length <= 15 && cleanBowlCode && cleanBowlCode !== cleanBowlName && (
                   <div
                     className="font-extrabold uppercase tracking-wider mt-0.5 whitespace-nowrap"
                     style={{ color: '#1E293B', fontSize: '10px', lineHeight: 1 }}

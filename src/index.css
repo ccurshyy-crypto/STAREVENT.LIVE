@@ -1393,47 +1393,114 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
 }
 
 @keyframes crHalftoneWavePulse {
-  0%, 100% {
-    opacity: 0.18;
-    transform: scale(0.78);
+  0% {
+    opacity: 0.14;
+    transform: scale(0.68);
   }
-  42% {
+  28% {
     opacity: 0.98;
-    transform: scale(1.32);
+    transform: scale(1.42);
   }
-  70% {
+  52% {
     opacity: 0.42;
-    transform: scale(0.96);
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0.14;
+    transform: scale(0.68);
+  }
+}
+
+@keyframes crHalftoneWavePulseRed {
+  0% {
+    opacity: 0.16;
+    transform: scale(0.7);
+    fill: rgba(255, 255, 255, 0.85);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.48);
+    fill: rgba(248, 113, 113, 0.96);
+  }
+  56% {
+    opacity: 0.46;
+    transform: scale(0.98);
+    fill: rgba(255, 255, 255, 0.9);
+  }
+  100% {
+    opacity: 0.16;
+    transform: scale(0.7);
+    fill: rgba(255, 255, 255, 0.85);
   }
 }
 
 @keyframes crHalftoneDrift {
   0%, 100% {
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(-2px, 0, 0) scale(1);
   }
   50% {
-    transform: translate3d(4px, 3px, 0);
+    transform: translate3d(3px, 2.5px, 0) scale(1.035);
+  }
+}
+
+@keyframes crHalftoneEnergySweep {
+  0% {
+    transform: translate3d(-35%, -20%, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.55;
+  }
+  65% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translate3d(135%, 35%, 0);
+    opacity: 0;
   }
 }
 
 .cr-anim-halftone-dot,
 .overlay-instant-render .cr-anim-halftone-dot {
   animation-name: crHalftoneWavePulse !important;
-  animation-duration: 2.2s !important;
-  animation-timing-function: ease-in-out !important;
+  animation-duration: 2.1s !important;
+  animation-timing-function: cubic-bezier(0.42, 0, 0.25, 1) !important;
+  animation-delay: var(--ht-delay, 0s) !important;
   animation-iteration-count: infinite !important;
   transform-box: fill-box;
   transform-origin: center;
   will-change: transform, opacity;
 }
 
+.cr-anim-halftone-dot-accent,
+.overlay-instant-render .cr-anim-halftone-dot-accent {
+  animation-name: crHalftoneWavePulseRed !important;
+  animation-duration: 2.4s !important;
+  animation-timing-function: cubic-bezier(0.42, 0, 0.25, 1) !important;
+  animation-delay: var(--ht-delay, 0s) !important;
+  animation-iteration-count: infinite !important;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity, fill;
+}
+
 .cr-anim-halftone-drift,
 .overlay-instant-render .cr-anim-halftone-drift {
   animation-name: crHalftoneDrift !important;
-  animation-duration: 4.6s !important;
+  animation-duration: 4.2s !important;
   animation-timing-function: ease-in-out !important;
   animation-iteration-count: infinite !important;
+  transform-origin: left top;
   will-change: transform;
+}
+
+.cr-anim-halftone-energy,
+.overlay-instant-render .cr-anim-halftone-energy {
+  animation-name: crHalftoneEnergySweep !important;
+  animation-duration: 3.1s !important;
+  animation-timing-function: ease-in-out !important;
+  animation-iteration-count: infinite !important;
+  will-change: transform, opacity;
 }
 
 @keyframes crBoundaryBadgeIn {
@@ -6059,32 +6126,110 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   }
 }
 
-.lightning-event-wipe {
-  animation: lightningEventWipeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+@keyframes lpStretchCurtain {
+  0% {
+    opacity: 0;
+    transform: scaleX(0);
+    clip-path: inset(0 50% 0 50% round 4px);
+  }
+  11% {
+    opacity: 1;
+    transform: scaleX(1.04);
+    clip-path: inset(0 0% 0 0% round 4px);
+  }
+  18% {
+    opacity: 1;
+    transform: scaleX(0.985);
+    clip-path: inset(0 0% 0 0% round 4px);
+  }
+  24%,
+  82% {
+    opacity: 1;
+    transform: scaleX(1);
+    clip-path: inset(0 0% 0 0% round 4px);
+  }
+  92% {
+    opacity: 0.94;
+    transform: scaleX(1.02);
+    clip-path: inset(0 18% 0 18% round 4px);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(0);
+    clip-path: inset(0 50% 0 50% round 4px);
+  }
 }
 
-.lightning-event-line-fast {
-  animation: lightningEventLineTravel 1.15s linear infinite;
+@keyframes lpStretchText {
+  0% {
+    opacity: 0;
+    letter-spacing: 0.01em;
+    transform: scaleX(0.32) scaleY(1.18);
+  }
+  15% {
+    opacity: 1;
+    letter-spacing: 0.26em;
+    transform: scaleX(1.1) scaleY(0.97);
+  }
+  24%,
+  80% {
+    opacity: 1;
+    letter-spacing: 0.16em;
+    transform: scaleX(1) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    letter-spacing: 0.36em;
+    transform: scaleX(1.24) scaleY(0.92);
+  }
 }
 
-.lightning-event-line-slow {
-  animation: lightningEventLineTravel 1.75s linear infinite reverse;
+.lp-anim-stretch-curtain,
+.overlay-instant-render .lp-anim-stretch-curtain {
+  transform-origin: center center !important;
+  animation: lpStretchCurtain 3550ms cubic-bezier(0.22, 1, 0.36, 1) 0ms both !important;
+  will-change: transform, opacity, clip-path;
 }
 
-.lightning-event-beam {
-  animation: lightningEventBeamSweep 1.35s ease-in-out infinite;
+.lp-anim-stretch-text,
+.overlay-instant-render .lp-anim-stretch-text {
+  transform-origin: center center !important;
+  animation: lpStretchText 3550ms cubic-bezier(0.2, 0.9, 0.25, 1) 0ms both !important;
+  will-change: transform, opacity, letter-spacing;
 }
 
-.lightning-event-marquee-track {
+.lightning-event-wipe,
+.overlay-instant-render .lightning-event-wipe {
+  animation: lightningEventWipeIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
+}
+
+.lightning-event-line-fast,
+.overlay-instant-render .lightning-event-line-fast {
+  animation: lightningEventLineTravel 1.15s linear infinite !important;
+}
+
+.lightning-event-line-slow,
+.overlay-instant-render .lightning-event-line-slow {
+  animation: lightningEventLineTravel 1.75s linear infinite reverse !important;
+}
+
+.lightning-event-beam,
+.overlay-instant-render .lightning-event-beam {
+  animation: lightningEventBeamSweep 1.35s ease-in-out infinite !important;
+}
+
+.lightning-event-marquee-track,
+.overlay-instant-render .lightning-event-marquee-track {
   display: inline-flex;
   align-items: center;
   width: max-content;
   will-change: transform;
-  animation: lightningEventMarquee 4.8s linear infinite;
+  animation: lightningEventMarquee 4.8s linear infinite !important;
 }
 
-.lightning-hood-slide {
-  animation: lightningHoodSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.lightning-hood-slide,
+.overlay-instant-render .lightning-hood-slide {
+  animation: lightningHoodSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards !important;
 }
 
 /* ================= SCORING DASHBOARD WHITE BACKGROUND & HIGH-CONTRAST TEXT ================= */

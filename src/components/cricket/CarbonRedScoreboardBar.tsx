@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { STAR_EVENT_LIVE_LOGO } from './StarPulseThemePalette';
 import type { ProScoreboardBallDot } from './ProScoreboardBar';
 import { RollingScoreText } from './RollingScoreText';
@@ -284,33 +284,43 @@ function BroadcastBoundaryMarqueeRibbon({
   );
 }
 
-const HALFTONE_RAYS = Array.from({ length: 7 }, (_, rayIdx) => {
-  const spread = rayIdx / 6;
-  return Array.from({ length: 9 }, (_, dotIdx) => {
-    const t = dotIdx / 8;
-    // Curved perspective ray radiating outward/downward like the Carbon Red side motif
-    const cx = 4 + spread * 54 + t * (16 + spread * 78) + t * t * 18;
-    const cy = 6 + t * 88 - spread * (t * 28);
-    const r = Math.max(0.9, 2.35 - spread * 0.85 - t * 0.65);
-    const delaySec = Number((t * 1.15 + spread * 0.45).toFixed(2));
-    return { cx: Number(cx.toFixed(1)), cy: Number(cy.toFixed(1)), r: Number(r.toFixed(2)), delaySec };
+const HALFTONE_RAYS = Array.from({ length: 8 }, (_, rayIdx) => {
+  const spread = rayIdx / 7; // 0 = steepest vertical inner fan, 1 = widest diagonal sweep
+  return Array.from({ length: 12 }, (_, dotIdx) => {
+    const t = dotIdx / 11; // 0 = top-inner tightly packed, 1 = bottom-outer fanning out
+    // Curved 3D perspective fan matching the Carbon Red side halftone motif
+    const cx = 8 + spread * 46 + t * (10 + spread * 62) + t * t * (10 + spread * 14);
+    const cy = 6 + t * 88 - spread * t * 24;
+    const rx = Math.max(1.0, 2.7 - spread * 0.9 - t * 0.7);
+    const ry = Math.max(0.65, 1.45 - spread * 0.42 - t * 0.35);
+    const rot = Number((-24 + spread * 18 + t * 8).toFixed(1));
+    // Staggered diagonal wave sweeping outward along the rays
+    const delaySec = Number((t * 1.15 + spread * 0.55).toFixed(2));
+    const isAccent = rayIdx % 3 === 1 && dotIdx >= 2 && dotIdx <= 8;
+    return {
+      cx: Number(cx.toFixed(1)),
+      cy: Number(cy.toFixed(1)),
+      rx: Number(rx.toFixed(2)),
+      ry: Number(ry.toFixed(2)),
+      rot,
+      delaySec,
+      isAccent,
+    };
   });
 }).flat();
 
 function HalftoneWavePattern({
   side,
   isLight = false,
-  compact = false,
+  hasCustomColor = false,
 }: {
   side: 'left' | 'right';
   isLight?: boolean;
-  compact?: boolean;
+  hasCustomColor?: boolean;
 }) {
-  const dotColor = isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.9)';
-  const maskGradient =
-    side === 'left'
-      ? 'linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 58%, rgba(0,0,0,0) 100%)'
-      : 'linear-gradient(270deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.85) 58%, rgba(0,0,0,0) 100%)';
+  const dotColor = isLight ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.95)';
+  const edgeMask =
+    'linear-gradient(90deg, rgba(0,0,0,1) 0%, rgba(0,0,0,0.92) 56%, rgba(0,0,0,0.22) 86%, rgba(0,0,0,0) 100%)';
 
   return (
     <div
@@ -319,34 +329,48 @@ function HalftoneWavePattern({
       style={{
         left: side === 'left' ? 0 : undefined,
         right: side === 'right' ? 0 : undefined,
-        width: '10.2%',
-        WebkitMaskImage: maskGradient,
-        maskImage: maskGradient,
+        width: '10.6%',
+        // Mirror strictly on the outer non-animated wrapper so crHalftoneDrift never overrides scaleX(-1)
+        transform: side === 'right' ? 'scaleX(-1)' : undefined,
+        WebkitMaskImage: edgeMask,
+        maskImage: edgeMask,
+        background: hasCustomColor
+          ? undefined
+          : 'linear-gradient(90deg, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.58) 54%, rgba(0,0,0,0) 100%)',
       }}
     >
+      {/* Subtle non-glare traveling wave tint moving along the curved dot fan */}
+      {!isLight && (
+        <div
+          className="pointer-events-none absolute -inset-y-4 w-[58%] cr-anim-halftone-energy"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(239, 68, 68, 0.28) 0%, rgba(255, 255, 255, 0.14) 42%, transparent 72%)',
+          }}
+        />
+      )}
+
       <svg
         viewBox="0 0 120 100"
         preserveAspectRatio="none"
-        className={`w-full h-full ${compact ? '' : 'cr-anim-halftone-drift'}`}
-        style={{
-          transform: side === 'right' ? 'scaleX(-1)' : undefined,
-        }}
+        className="w-full h-full cr-anim-halftone-drift"
       >
-        {HALFTONE_RAYS.map((dot, idx) => (
-          <circle
-            key={idx}
-            cx={dot.cx}
-            cy={dot.cy}
-            r={dot.r}
-            fill={dotColor}
-            className={compact ? undefined : 'cr-anim-halftone-dot'}
-            style={
-              compact
-                ? { opacity: 0.5 }
-                : { animationDelay: `${dot.delaySec}s` }
-            }
-          />
-        ))}
+        {HALFTONE_RAYS.map((dot, idx) => {
+          const useAccent = !isLight && dot.isAccent;
+          return (
+            <g key={idx} transform={`rotate(${dot.rot} ${dot.cx} ${dot.cy})`}>
+              <ellipse
+                cx={dot.cx}
+                cy={dot.cy}
+                rx={dot.rx}
+                ry={dot.ry}
+                fill={dotColor}
+                className={useAccent ? 'cr-anim-halftone-dot-accent' : 'cr-anim-halftone-dot'}
+                style={{ '--ht-delay': `${dot.delaySec}s` } as CSSProperties}
+              />
+            </g>
+          );
+        })}
       </svg>
     </div>
   );
@@ -1373,8 +1397,8 @@ function CarbonRedScoreboardBarInner({
           )}
 
           {/* Animated Curved Halftone Dot-Ray Patterns on Left & Right Edges */}
-          <HalftoneWavePattern side="left" isLight={batIsLight} compact={compact} />
-          <HalftoneWavePattern side="right" isLight={bowlIsLight} compact={compact} />
+          <HalftoneWavePattern side="left" isLight={batIsLight} hasCustomColor={hasBatColor} />
+          <HalftoneWavePattern side="right" isLight={bowlIsLight} hasCustomColor={hasBowlColor} />
 
           {/* 1. LEFT HALFTONE CIRCLE (Batting Team Emblem directly above left accent bar) */}
           <div
