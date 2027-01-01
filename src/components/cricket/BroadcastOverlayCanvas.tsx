@@ -125,6 +125,7 @@ interface BroadcastOverlayCanvasProps {
   lightningUnlocked?: boolean;
   isplUnlocked?: boolean;
   starPulseUnlocked?: boolean;
+  cplUnlocked?: boolean;
 }
 
 const SUMMARY_STAGE_WIDTH = 1280;
@@ -240,6 +241,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   lightningUnlocked,
   isplUnlocked,
   starPulseUnlocked,
+  cplUnlocked,
 }: BroadcastOverlayCanvasProps) {
   const overlayRootRef = useRef<HTMLDivElement | null>(null);
   const [visibleTransitionId, setVisibleTransitionId] = useState<number | null>(null);
@@ -438,6 +440,8 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
     requestedThemeId === 'ispl-pro' && isplUnlocked === false;
   const isRequestedStarPulseLocked =
     requestedThemeId === 'star-pulse-pro' && starPulseUnlocked === false;
+  const isRequestedCplLocked =
+    requestedThemeId === 'cpl-pro' && cplUnlocked === false;
 
   const effectiveThemeId = isRequestedCarbonLocked
     ? lightningUnlocked === false
@@ -447,7 +451,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       ? carbonRedUnlocked === true
         ? 'carbon-red-pro'
         : 'locked'
-      : isRequestedIsplLocked || isRequestedStarPulseLocked
+      : isRequestedIsplLocked || isRequestedStarPulseLocked || isRequestedCplLocked
         ? lightningUnlocked === false
           ? carbonRedUnlocked === true
             ? 'carbon-red-pro'
@@ -3143,6 +3147,27 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON TOSS (${(match.tossDecision || 'BAT').toUpperCase()})`
         : undefined;
 
+      let cplAtThisStageText: string | undefined;
+      if (inningsNumber === 2 && inn1 && activeInn.legalBalls > 0) {
+        const targetBalls = activeInn.legalBalls;
+        let legalSeen = 0;
+        let stageRuns = 0;
+        let stageWkts = 0;
+        for (const b of Array.isArray(inn1.balls) ? inn1.balls : []) {
+          stageRuns += Number(b.totalRuns) || 0;
+          if (b.isWicket) stageWkts += 1;
+          if (b.isLegal) {
+            legalSeen += 1;
+            if (legalSeen >= targetBalls) break;
+          }
+        }
+        const inn1Code = (inn1BatTeam?.shortName || inn1BatTeam?.name || 'T1')
+          .trim()
+          .toUpperCase()
+          .slice(0, 4);
+        cplAtThisStageText = `AT THIS STAGE ${inn1Code} ${stageRuns}-${stageWkts}`;
+      }
+
       return (
         <div className="absolute bottom-3 inset-x-0 pointer-events-none">
           <CplScoreboardBar
@@ -3157,12 +3182,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             wickets={activeInn.wickets}
             oversText={formatOvers(activeInn.legalBalls)}
             maxOvers={activeInn.maxOvers}
+            inningsNumber={inningsNumber}
             isPowerplay={isPowerplay}
             crr={crr}
             rrr={inningsNumber === 2 ? rrr : undefined}
             target={inningsNumber === 2 ? target : null}
             needRuns={needRuns}
             needBalls={remBalls}
+            atThisStageText={cplAtThisStageText}
             batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
             batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
             batter1Balls={displayBatter1 ? displayBatter1.balls : 0}

@@ -85,6 +85,11 @@ export function hasAdminFreeAccess(userId: string | null | undefined): boolean {
   return ADMIN_ACCESS_IDS.has(normalizeThemeUnlockUserId(userId));
 }
 
+export const CPL_THEME_ID = 'cpl-pro' as const;
+export function hasCplThemeAccess(userId: string | null | undefined): boolean {
+  return hasAdminFreeAccess(userId);
+}
+
 export const CUSTOM_THEME_FIXED_PRICE_BY_USER: Readonly<
   Record<string, Readonly<Partial<Record<UnlockItemId, number>>>>
 > = {};

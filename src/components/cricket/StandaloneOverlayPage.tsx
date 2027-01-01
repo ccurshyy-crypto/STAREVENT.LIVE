@@ -3,6 +3,7 @@ import { useCricketOverlayListener } from '../../hooks/useCricketSuiteStore';
 import {
   getCustomThemeFixedPriceInr,
   hasCarbonRedEarlyAccess,
+  hasCplThemeAccess,
   hasIsplThemeAccess,
   hasStarPulseThemeAccess,
   useThemeQrUnlocks,
@@ -83,6 +84,7 @@ export function StandaloneOverlayPage({
       : isThemeActive('lightning-pro');
   const isplUnlocked = hasIsplThemeAccess(overlayUserId);
   const starPulseUnlocked = hasStarPulseThemeAccess(overlayUserId);
+  const cplUnlocked = hasCplThemeAccess(overlayUserId);
 
   const [viewport, setViewport] = useState<{ w: number; h: number }>(() => {
     if (typeof window === 'undefined') {
@@ -178,6 +180,7 @@ export function StandaloneOverlayPage({
           lightningUnlocked={lightningUnlocked}
           isplUnlocked={isplUnlocked}
           starPulseUnlocked={starPulseUnlocked}
+          cplUnlocked={cplUnlocked}
         />
       </div>
       <SyncDebugHud

@@ -24,12 +24,14 @@ export interface CplScoreboardBarProps {
   wickets: number;
   oversText: string;
   maxOvers?: number;
+  inningsNumber?: 1 | 2;
   isPowerplay?: boolean;
   crr: string;
   rrr?: string;
   target?: number | null;
   needRuns?: number | null;
   needBalls?: number | null;
+  atThisStageText?: string;
   batter1Name: string;
   batter1Runs: number;
   batter1Balls: number;
@@ -64,8 +66,8 @@ export interface CplScoreboardBarProps {
 
 const BASE_W = 1920;
 const BAR_H = 88;
-const STAGE_H = 126; // extra vertical headroom so oversized team logos pop above & below bar cleanly
-const BAR_TOP = 19; // centers 88px bar inside 126px stage
+const STAGE_H = 140; // generous headroom so large borderless team logos pop cleanly above & below bar
+const BAR_TOP = 26;
 
 const CPL_FONT =
   "'Roboto Condensed', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
@@ -78,86 +80,34 @@ function cleanOversLabel(oversText: string): string {
   return s;
 }
 
-function getTeamMonogram(code: string, name: string): string {
-  const c = (code || name || 'TM').trim().toUpperCase();
-  return c.slice(0, 4);
-}
-
 function isIndicText(text: string): boolean {
   return /[\u0900-\u0DFF]/.test(text);
 }
 
-function CplCrestBadge({
+/**
+ * Pure uploaded logo only — NO shield template, NO border/stroke, NO background plate.
+ * Renders null when no logo URL is available.
+ */
+function CplPureLogo({
   logoUrl,
-  code,
-  name,
-  side,
+  alt,
 }: {
   logoUrl?: string;
-  code: string;
-  name: string;
-  side: 'left' | 'right';
+  alt: string;
 }) {
-  const isLeft = side === 'left';
-  if (logoUrl) {
-    return (
-      <div
-        className="flex items-center justify-center shrink-0 pointer-events-none select-none"
-        style={{
-          width: 118,
-          height: 118,
-          filter: 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.58))',
-        }}
-      >
-        <img
-          src={logoUrl}
-          alt={code || name}
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-contain block"
-        />
-      </div>
-    );
-  }
-
+  if (!logoUrl || !logoUrl.trim()) return null;
   return (
-    <div
-      className="flex flex-col items-center justify-center shrink-0 pointer-events-none select-none"
+    <img
+      src={logoUrl}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      className="object-contain block pointer-events-none select-none"
       style={{
-        width: 96,
-        height: 108,
-        clipPath: 'polygon(50% 0%, 96% 16%, 90% 72%, 50% 100%, 10% 72%, 4% 16%)',
-        background: isLeft
-          ? 'linear-gradient(160deg, #111827 0%, #05070B 55%, #1E293B 100%)'
-          : 'linear-gradient(160deg, #1E1B24 0%, #050507 55%, #2D1014 100%)',
-        border: isLeft ? '3px solid #F6D32D' : '3px solid #00D4FF',
-        boxShadow: '0 8px 20px rgba(0,0,0,0.6)',
-        filter: 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.58))',
+        width: 136,
+        height: 136,
+        filter: 'drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45))',
       }}
-    >
-      <span
-        style={{
-          fontSize: 13,
-          fontWeight: 900,
-          color: isLeft ? '#F6D32D' : '#00D4FF',
-          letterSpacing: '0.08em',
-          lineHeight: 1,
-          marginBottom: 4,
-        }}
-      >
-        {isLeft ? 'BAT' : 'BWL'}
-      </span>
-      <span
-        style={{
-          fontSize: 28,
-          fontWeight: 900,
-          color: '#FFFFFF',
-          letterSpacing: '0.03em',
-          lineHeight: 1,
-        }}
-      >
-        {getTeamMonogram(code, name)}
-      </span>
-    </div>
+    />
   );
 }
 
@@ -271,7 +221,10 @@ function CplBallPill({ ball, index }: { ball: CplBallEvent; index: number }) {
           } as React.CSSProperties
         }
       >
-        <span className="tabular-nums" style={{ fontSize: raw.length > 2 ? 14 : 18, fontWeight: 900, color: '#09090B', lineHeight: 1 }}>
+        <span
+          className="tabular-nums"
+          style={{ fontSize: raw.length > 2 ? 14 : 18, fontWeight: 900, color: '#09090B', lineHeight: 1 }}
+        >
           {raw || 'W'}
         </span>
       </div>
@@ -310,9 +263,6 @@ function CplBallPill({ ball, index }: { ball: CplBallEvent; index: number }) {
   );
 }
 
-/**
- * Triple crisp white forward chevron striker marker (>>>) matching the CPL screenshot.
- */
 function StrikerChevrons() {
   return (
     <svg
@@ -330,6 +280,158 @@ function StrikerChevrons() {
   );
 }
 
+function CplFluidSwirlLeft({ isRed }: { isRed: boolean }) {
+  if (isRed) {
+    return (
+      <svg
+        viewBox="0 0 716 88"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      >
+        <path
+          d="M170 -10 C230 22, 265 56, 330 98 L430 98 C350 48, 305 18, 255 -10 Z"
+          fill="rgba(120, 0, 0, 0.28)"
+        />
+        <path
+          d="M360 -10 C425 28, 490 50, 560 98 L650 98 C575 45, 510 15, 445 -10 Z"
+          fill="rgba(255, 80, 80, 0.16)"
+        />
+        <path
+          d="M475 88 C520 52, 575 34, 640 -10 L690 -10 C625 40, 580 58, 535 88 Z"
+          fill="rgba(110, 0, 0, 0.22)"
+        />
+        {/* Electric cyan dynamic left-edge ribbons matching 2nd-innings CPL screenshot */}
+        <path
+          d="M0 4 C32 4, 52 24, 90 52 C110 66, 128 78, 152 88 L112 88 C86 72, 60 52, 28 32 C16 25, 8 22, 0 22 Z"
+          fill="#00D4FF"
+        />
+        <path
+          d="M0 36 C26 36, 48 56, 86 88 L56 88 C32 68, 16 56, 0 56 Z"
+          fill="#00B8E6"
+        />
+        <path
+          d="M22 -4 C54 12, 74 28, 114 54 L132 54 C96 28, 72 8, 44 -4 Z"
+          fill="#38E8FF"
+          opacity="0.92"
+        />
+        <path
+          d="M0 68 C16 68, 28 76, 42 88 L0 88 Z"
+          fill="#67E8F9"
+          opacity="0.9"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 716 88"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full"
+    >
+      <path
+        d="M170 -10 C230 22, 265 56, 330 98 L430 98 C350 48, 305 18, 255 -10 Z"
+        fill="rgba(0, 65, 0, 0.24)"
+      />
+      <path
+        d="M360 -10 C425 28, 490 50, 560 98 L650 98 C575 45, 510 15, 445 -10 Z"
+        fill="rgba(0, 210, 40, 0.14)"
+      />
+      <path
+        d="M475 88 C520 52, 575 34, 640 -10 L690 -10 C625 40, 580 58, 535 88 Z"
+        fill="rgba(0, 55, 0, 0.22)"
+      />
+      {/* Bright yellow/gold dynamic left-edge ribbons matching 1st-innings CPL screenshot */}
+      <path
+        d="M0 4 C32 4, 52 24, 90 52 C110 66, 128 78, 152 88 L112 88 C86 72, 60 52, 28 32 C16 25, 8 22, 0 22 Z"
+        fill="#F5E600"
+      />
+      <path
+        d="M0 36 C26 36, 48 56, 86 88 L56 88 C32 68, 16 56, 0 56 Z"
+        fill="#E3C800"
+      />
+      <path
+        d="M22 -4 C54 12, 74 28, 114 54 L132 54 C96 28, 72 8, 44 -4 Z"
+        fill="#FFEE33"
+        opacity="0.9"
+      />
+      <path
+        d="M0 68 C16 68, 28 76, 42 88 L0 88 Z"
+        fill="#FFF466"
+        opacity="0.9"
+      />
+    </svg>
+  );
+}
+
+function CplFluidSwirlRight({ isGreen }: { isGreen: boolean }) {
+  if (isGreen) {
+    return (
+      <svg
+        viewBox="0 0 716 88"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 w-full h-full"
+      >
+        <path
+          d="M120 -10 C190 26, 250 54, 315 98 L405 98 C330 48, 275 18, 210 -10 Z"
+          fill="rgba(0, 65, 0, 0.24)"
+        />
+        <path
+          d="M320 98 C385 45, 455 24, 525 -10 L600 -10 C525 32, 465 56, 400 98 Z"
+          fill="rgba(0, 210, 40, 0.14)"
+        />
+        {/* Bright gold/yellow far-right ribbons matching 2nd-innings CPL screenshot */}
+        <path
+          d="M716 4 C682 14, 662 34, 636 68 C624 80, 616 86, 608 88 L636 88 C652 72, 672 48, 696 32 C704 26, 710 24, 716 24 Z"
+          fill="#F5E600"
+        />
+        <path
+          d="M668 -4 C644 12, 622 30, 594 58 L612 58 C638 34, 658 16, 686 -4 Z"
+          fill="#FFEE33"
+          opacity="0.92"
+        />
+        <path
+          d="M716 44 C692 50, 672 68, 654 88 L684 88 C696 74, 706 66, 716 64 Z"
+          fill="#E3C800"
+        />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 716 88"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 w-full h-full"
+    >
+      <path
+        d="M120 -10 C190 26, 250 54, 315 98 L405 98 C330 48, 275 18, 210 -10 Z"
+        fill="rgba(120, 0, 0, 0.25)"
+      />
+      <path
+        d="M320 98 C385 45, 455 24, 525 -10 L600 -10 C525 32, 465 56, 400 98 Z"
+        fill="rgba(255, 80, 80, 0.14)"
+      />
+      {/* Electric cyan far-right ribbons matching 1st-innings CPL screenshot */}
+      <path
+        d="M716 4 C682 14, 662 34, 636 68 C624 80, 616 86, 608 88 L636 88 C652 72, 672 48, 696 32 C704 26, 710 24, 716 24 Z"
+        fill="#00D4FF"
+      />
+      <path
+        d="M668 -4 C644 12, 622 30, 594 58 L612 58 C638 34, 658 16, 686 -4 Z"
+        fill="#29E2FF"
+        opacity="0.92"
+      />
+      <path
+        d="M716 44 C692 50, 672 68, 654 88 L684 88 C696 74, 706 66, 716 64 Z"
+        fill="#00B8E6"
+      />
+    </svg>
+  );
+}
+
 export const CplScoreboardBar = memo(function CplScoreboardBar({
   batTeamName,
   batTeamCode,
@@ -341,12 +443,14 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   runs,
   wickets,
   oversText,
+  inningsNumber = 1,
   isPowerplay = false,
   crr,
   rrr,
   target,
   needRuns,
   needBalls,
+  atThisStageText,
   batter1Name,
   batter1Runs,
   batter1Balls,
@@ -373,8 +477,13 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(compact ? 0.45 : 1);
   const [subIdx, setSubIdx] = useState(0);
+  const [showStageLine, setShowStageLine] = useState(false);
   const [scorePulse, setScorePulse] = useState(false);
   const prevScoreRef = useRef(`${runs}-${wickets}`);
+
+  const isSecondInn = inningsNumber === 2;
+  const hasLeftLogo = Boolean(showTeamLogo && batTeamLogo && batTeamLogo.trim());
+  const hasRightLogo = Boolean(showTeamLogo && bowlTeamLogo && bowlTeamLogo.trim());
 
   useLayoutEffect(() => {
     const el = hostRef.current;
@@ -400,19 +509,26 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
     }
   }, [runs, wickets]);
 
-  // Build crisp bottom-center cycling lines
+  // Center bottom ticker line (prioritizes TO WIN X OFF Y during chase — exact CPL copy!)
   const subLines: string[] = [];
   if (winnerInfo?.headline) {
     subLines.push(winnerInfo.headline.toUpperCase());
   } else if (bottomNeed) {
     subLines.push(
-      `NEED ${bottomNeed.runsValue} ${bottomNeed.middleTop} ${bottomNeed.middleBottom} ${bottomNeed.ballsValue} ${bottomNeed.rightLabel}`.toUpperCase()
+      `TO WIN ${bottomNeed.runsValue} OFF ${bottomNeed.ballsValue}`.toUpperCase()
     );
+  } else if (
+    isSecondInn &&
+    needRuns !== null &&
+    needRuns !== undefined &&
+    needRuns > 0 &&
+    needBalls !== null &&
+    needBalls !== undefined
+  ) {
+    subLines.push(`TO WIN ${needRuns} OFF ${needBalls}`);
+    subLines.push(`RUN RATE ${crr}${rrr ? ` · RRR ${rrr}` : ''}`);
   } else {
     subLines.push(`RUN RATE ${crr}`);
-    if (needRuns !== null && needRuns !== undefined && needRuns > 0 && needBalls !== null && needBalls !== undefined) {
-      subLines.push(`NEED ${needRuns} OFF ${needBalls} BALLS`);
-    }
     if (target && target > 0) {
       subLines.push(`TARGET ${target}${rrr ? ` · RRR ${rrr}` : ''}`);
     } else if (tossText && !compact) {
@@ -432,13 +548,36 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
     return () => window.clearInterval(id);
   }, [compact, subLines.length]);
 
+  useEffect(() => {
+    if (compact || !atThisStageText) {
+      setShowStageLine(false);
+      return;
+    }
+    if (balls.length === 0) {
+      setShowStageLine(true);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setShowStageLine((prev) => !prev);
+    }, 5200);
+    return () => window.clearInterval(id);
+  }, [compact, atThisStageText, balls.length]);
+
   const bCode = (batTeamCode || batTeamName || 'T1').trim().toUpperCase().slice(0, 4);
   const wCode = (bowlTeamCode || bowlTeamName || 'T2').trim().toUpperCase().slice(0, 4);
   const displayOvers = cleanOversLabel(oversText);
   const displayBowlerOvers = cleanOversLabel(bowlerOvers);
   const visibleBalls = balls.slice(-7);
 
-  // Event flash palette
+  const leftPanelBg = isSecondInn
+    ? 'linear-gradient(100deg, #B80000 0%, #DC0000 45%, #C20000 100%)'
+    : 'linear-gradient(100deg, #007A00 0%, #009900 45%, #008200 100%)';
+  const rightPanelBg = isSecondInn
+    ? 'linear-gradient(260deg, #007A00 0%, #009900 50%, #008200 100%)'
+    : 'linear-gradient(260deg, #B80000 0%, #DC0000 50%, #C20000 100%)';
+  const leftWaveMidColor = isSecondInn ? '#C40000' : '#008A00';
+  const rightWaveMidColor = isSecondInn ? '#008A00' : '#C40000';
+
   const evType = (activeEvent?.type || '').toUpperCase();
   const evLabel = (activeEvent?.label || evType || '').toUpperCase();
   const evBg =
@@ -455,6 +594,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   const bwIndic = isIndicText(bowlerName);
 
   const showPatiHeadline = Boolean(patiBanner && !activeEvent);
+  const renderAtThisStage = Boolean(atThisStageText && (showStageLine || visibleBalls.length === 0));
 
   return (
     <div
@@ -472,525 +612,428 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
         }}
       >
         <div className="cpl-anim-rise relative w-full h-full">
-        {/* Main Full-Width CPL Bar (88px tall, vertically centered inside 126px stage so logos pop out!) */}
-        <div
-          className="absolute inset-x-0 flex items-stretch overflow-hidden"
-          style={{
-            top: BAR_TOP,
-            height: BAR_H,
-            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.48)',
-            background: '#FFFFFF',
-          }}
-        >
-          {/* ================= LEFT BATTING PANEL (CPL EMERALD GREEN) ================= */}
+          {/* Main Full-Width CPL Bar */}
           <div
-            className="relative flex items-center shrink-0 overflow-hidden"
+            className="absolute inset-x-0 flex items-stretch overflow-hidden"
             style={{
-              width: 716,
-              background: 'linear-gradient(100deg, #007A00 0%, #009900 45%, #008200 100%)',
+              top: BAR_TOP,
+              height: BAR_H,
+              boxShadow: '0 8px 28px rgba(0, 0, 0, 0.48)',
+              background: '#FFFFFF',
             }}
           >
-            {/* Organic Fluid Swirl SVG Texture + Left Yellow/Gold Ribbons */}
-            <svg
-              viewBox="0 0 716 88"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full"
+            {/* ================= LEFT BATTING PANEL ================= */}
+            <div
+              className="relative flex items-center shrink-0 overflow-hidden"
+              style={{
+                width: 720,
+                background: leftPanelBg,
+              }}
             >
-              {/* Soft tonal dark-green fluid shapes */}
-              <path
-                d="M170 -10 C230 22, 265 56, 330 98 L430 98 C350 48, 305 18, 255 -10 Z"
-                fill="rgba(0, 65, 0, 0.24)"
-              />
-              <path
-                d="M360 -10 C425 28, 490 50, 560 98 L650 98 C575 45, 510 15, 445 -10 Z"
-                fill="rgba(0, 210, 40, 0.14)"
-              />
-              <path
-                d="M475 88 C520 52, 575 34, 640 -10 L690 -10 C625 40, 580 58, 535 88 Z"
-                fill="rgba(0, 55, 0, 0.22)"
-              />
-              {/* Far-left bright gold/yellow CPL dynamic ribbons */}
-              <path
-                d="M0 4 C32 4, 52 24, 90 52 C110 66, 128 78, 152 88 L112 88 C86 72, 60 52, 28 32 C16 25, 8 22, 0 22 Z"
-                fill="#F5E600"
-              />
-              <path
-                d="M0 36 C26 36, 48 56, 86 88 L56 88 C32 68, 16 56, 0 56 Z"
-                fill="#E3C800"
-              />
-              <path
-                d="M22 -4 C54 12, 74 28, 114 54 L132 54 C96 28, 72 8, 44 -4 Z"
-                fill="#FFEE33"
-                opacity="0.9"
-              />
-              <path
-                d="M0 68 C16 68, 28 76, 42 88 L0 88 Z"
-                fill="#FFF466"
-                opacity="0.9"
-              />
-            </svg>
+              <CplFluidSwirlLeft isRed={isSecondInn} />
 
-            {/* Space reserved for popping team logo on far left */}
-            <div style={{ width: showTeamLogo ? 222 : 76 }} className="shrink-0" />
+              {/* Left spacer: larger only when an actual uploaded logo is shown */}
+              <div style={{ width: hasLeftLogo ? 228 : 114 }} className="shrink-0" />
 
-            {/* Two-Row Batter Stack */}
-            <div className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pr-12 gap-[2px]">
-              {/* Batter 1 */}
-              <div
-                className="flex items-center justify-between gap-3"
-                style={{
-                  height: 36,
-                  opacity: batter1Dimmed ? 0.56 : 1,
-                }}
-              >
-                <span
-                  data-indic-text={b1Indic ? 'true' : undefined}
-                  className="truncate uppercase"
-                  style={{
-                    fontSize: b1Indic ? 24 : 29,
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                    letterSpacing: b1Indic ? 0 : '0.02em',
-                    lineHeight: 1.05,
-                    textShadow: '0 2px 6px rgba(0,0,0,0.28)',
-                  }}
+              {/* Two-Row Batter Stack — generous right padding so balls NEVER overlap curved wave SVG */}
+              <div className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pr-[104px] gap-[2px]">
+                {/* Batter 1 */}
+                <div
+                  className="flex items-center justify-between gap-3"
+                  style={{ height: 36, opacity: batter1Dimmed ? 0.56 : 1 }}
                 >
-                  {batter1Name || 'BATTER 1'}
-                </span>
-                <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                  {strikerIndex === 1 && !batter1Dimmed && <StrikerChevrons />}
                   <span
+                    data-indic-text={b1Indic ? 'true' : undefined}
+                    className="truncate uppercase"
                     style={{
-                      fontSize: 33,
+                      fontSize: b1Indic ? 24 : 29,
                       fontWeight: 900,
                       color: '#FFFFFF',
-                      lineHeight: 1,
-                      minWidth: 42,
-                      textAlign: 'right',
+                      letterSpacing: b1Indic ? 0 : '0.02em',
+                      lineHeight: 1.05,
                       textShadow: '0 2px 6px rgba(0,0,0,0.28)',
                     }}
                   >
-                    {batter1Runs}
+                    {batter1Name || 'BATTER 1'}
                   </span>
-                  <span
-                    style={{
-                      fontSize: 22,
-                      fontWeight: 700,
-                      color: 'rgba(255,255,255,0.94)',
-                      lineHeight: 1,
-                      minWidth: 28,
-                      textAlign: 'right',
-                    }}
-                  >
-                    {batter1Balls}
-                  </span>
+                  <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                    {strikerIndex === 1 && !batter1Dimmed && <StrikerChevrons />}
+                    <span
+                      style={{
+                        fontSize: 33,
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        lineHeight: 1,
+                        minWidth: 42,
+                        textAlign: 'right',
+                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                      }}
+                    >
+                      {batter1Runs}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 22,
+                        fontWeight: 800,
+                        color: 'rgba(255,255,255,0.96)',
+                        lineHeight: 1,
+                        minWidth: 28,
+                        textAlign: 'right',
+                      }}
+                    >
+                      {batter1Balls}
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              {/* Batter 2 */}
-              <div
-                className="flex items-center justify-between gap-3"
-                style={{
-                  height: 36,
-                  opacity: batter2Dimmed ? 0.56 : 1,
-                }}
-              >
-                <span
-                  data-indic-text={b2Indic ? 'true' : undefined}
-                  className="truncate uppercase"
-                  style={{
-                    fontSize: b2Indic ? 24 : 29,
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                    letterSpacing: b2Indic ? 0 : '0.02em',
-                    lineHeight: 1.05,
-                    textShadow: '0 2px 6px rgba(0,0,0,0.28)',
-                  }}
+                {/* Batter 2 */}
+                <div
+                  className="flex items-center justify-between gap-3"
+                  style={{ height: 36, opacity: batter2Dimmed ? 0.56 : 1 }}
                 >
-                  {batter2Name || 'BATTER 2'}
-                </span>
-                <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                  {strikerIndex === 2 && !batter2Dimmed && <StrikerChevrons />}
                   <span
+                    data-indic-text={b2Indic ? 'true' : undefined}
+                    className="truncate uppercase"
                     style={{
-                      fontSize: 33,
+                      fontSize: b2Indic ? 24 : 29,
                       fontWeight: 900,
                       color: '#FFFFFF',
-                      lineHeight: 1,
-                      minWidth: 42,
-                      textAlign: 'right',
+                      letterSpacing: b2Indic ? 0 : '0.02em',
+                      lineHeight: 1.05,
                       textShadow: '0 2px 6px rgba(0,0,0,0.28)',
                     }}
                   >
-                    {batter2Runs}
+                    {batter2Name || 'BATTER 2'}
                   </span>
-                  <span
-                    style={{
-                      fontSize: 22,
-                      fontWeight: 700,
-                      color: 'rgba(255,255,255,0.94)',
-                      lineHeight: 1,
-                      minWidth: 28,
-                      textAlign: 'right',
-                    }}
-                  >
-                    {batter2Balls}
-                  </span>
+                  <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                    {strikerIndex === 2 && !batter2Dimmed && <StrikerChevrons />}
+                    <span
+                      style={{
+                        fontSize: 33,
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        lineHeight: 1,
+                        minWidth: 42,
+                        textAlign: 'right',
+                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                      }}
+                    >
+                      {batter2Runs}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 22,
+                        fontWeight: 800,
+                        color: 'rgba(255,255,255,0.96)',
+                        lineHeight: 1,
+                        minWidth: 28,
+                        textAlign: 'right',
+                      }}
+                    >
+                      {batter2Balls}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              {/* Left Curved Triple Wave Divider */}
+              <svg
+                viewBox="0 0 88 88"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 top-0 h-full"
+                style={{ width: 88, zIndex: 4 }}
+              >
+                <path d="M52 0 C12 22, 18 56, 88 88 L88 0 Z" fill="#FFFFFF" />
+                <path d="M40 0 C4 26, 12 60, 74 88 L62 88 C6 60, -2 26, 32 0 Z" fill="#FFFFFF" />
+                <path d="M28 0 C-6 26, 4 62, 56 88 L46 88 C-2 60, -10 26, 22 0 Z" fill={leftWaveMidColor} />
+                <path d="M16 0 C-14 26, -6 62, 36 88 L26 88 C-10 60, -18 26, 10 0 Z" fill="#FFFFFF" />
+              </svg>
             </div>
 
-            {/* Iconic Left Curved White/Green Triple Wave Divider */}
-            <svg
-              viewBox="0 0 88 88"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute right-0 top-0 h-full"
-              style={{ width: 88, zIndex: 4 }}
-            >
-              <path d="M52 0 C12 22, 18 56, 88 88 L88 0 Z" fill="#FFFFFF" />
-              <path
-                d="M40 0 C4 26, 12 60, 74 88 L62 88 C6 60, -2 26, 32 0 Z"
-                fill="#FFFFFF"
-              />
-              <path
-                d="M28 0 C-6 26, 4 62, 56 88 L46 88 C-2 60, -10 26, 22 0 Z"
-                fill="#008A00"
-              />
-              <path
-                d="M16 0 C-14 26, -6 62, 36 88 L26 88 C-10 60, -18 26, 10 0 Z"
-                fill="#FFFFFF"
-              />
-            </svg>
-          </div>
-
-          {/* ================= CENTER PURE WHITE SCORE BLOCK ================= */}
-          <div
-            className="relative flex-1 min-w-0 flex flex-col items-center justify-center px-3 overflow-hidden"
-            style={{
-              background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 62%, #EEF2F6 100%)',
-              zIndex: 5,
-            }}
-          >
-            {/* Subtle glossy diagonal sheen sweep */}
+            {/* ================= CENTER PURE WHITE SCORE BLOCK ================= */}
             <div
-              aria-hidden="true"
-              className="cpl-anim-sheen pointer-events-none absolute inset-y-0 left-0 w-36"
+              className="relative flex-1 min-w-0 flex flex-col items-center justify-center px-2 overflow-hidden"
               style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.85) 50%, transparent 100%)',
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 62%, #EEF2F6 100%)',
+                zIndex: 5,
               }}
-            />
-
-            {showPatiHeadline && patiBanner ? (
+            >
               <div
-                key={`cpl-pati-${patiBanner.kind}-${patiBanner.headline}`}
-                className="cpl-anim-cycle flex flex-col items-center justify-center w-full text-center px-2"
-              >
-                <span
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 900,
-                    color: '#0033FF',
-                    letterSpacing: '0.09em',
-                    textTransform: 'uppercase',
-                    lineHeight: 1.05,
-                  }}
+                aria-hidden="true"
+                className="cpl-anim-sheen pointer-events-none absolute inset-y-0 left-0 w-36"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.85) 50%, transparent 100%)',
+                }}
+              />
+
+              {showPatiHeadline && patiBanner ? (
+                <div
+                  key={`cpl-pati-${patiBanner.kind}-${patiBanner.headline}`}
+                  className="cpl-anim-cycle flex flex-col items-center justify-center w-full text-center px-2"
                 >
-                  {patiBanner.badge || patiBanner.kind}
-                </span>
-                <span
-                  className="truncate max-w-full uppercase"
-                  style={{
-                    fontSize: patiBanner.headline.length > 26 ? 22 : 28,
-                    fontWeight: 900,
-                    color: '#0A0A0C',
-                    lineHeight: 1.15,
-                    letterSpacing: '0.01em',
-                  }}
-                >
-                  {patiBanner.headline}
-                </span>
-              </div>
-            ) : (
-              <>
-                {/* Top Score Row: JK v ABF  46-2  5 OVERS [P] */}
-                <div className="flex items-center justify-center gap-4 w-full">
                   <span
-                    className="uppercase shrink-0"
                     style={{
-                      fontSize: 27,
+                      fontSize: 16,
                       fontWeight: 900,
                       color: '#0033FF',
-                      letterSpacing: '0.01em',
-                      lineHeight: 1,
+                      letterSpacing: '0.09em',
+                      textTransform: 'uppercase',
+                      lineHeight: 1.05,
                     }}
                   >
-                    {bCode}
-                    <span style={{ textTransform: 'lowercase', fontWeight: 800, margin: '0 4px' }}>v</span>
-                    {wCode}
+                    {patiBanner.badge || patiBanner.kind}
                   </span>
-
                   <span
-                    className={`tabular-nums shrink-0 ${scorePulse ? 'cpl-anim-score-pop' : ''}`}
+                    className="truncate max-w-full uppercase"
                     style={{
-                      fontSize: 50,
+                      fontSize: patiBanner.headline.length > 26 ? 22 : 28,
                       fontWeight: 900,
-                      color: '#09090B',
-                      letterSpacing: '-0.025em',
-                      lineHeight: 0.9,
+                      color: '#0A0A0C',
+                      lineHeight: 1.15,
+                      letterSpacing: '0.01em',
                     }}
                   >
-                    {`${runs}-${wickets}`}
+                    {patiBanner.headline}
                   </span>
-
-                  <div className="flex items-center gap-2 shrink-0">
+                </div>
+              ) : (
+                <>
+                  {/* Top Score Row */}
+                  <div className="flex items-center justify-center gap-4 w-full">
                     <span
-                      className="tabular-nums uppercase"
+                      className="uppercase shrink-0"
                       style={{
-                        fontSize: 24,
+                        fontSize: 27,
                         fontWeight: 900,
                         color: '#0033FF',
                         letterSpacing: '0.01em',
                         lineHeight: 1,
-                        whiteSpace: 'nowrap',
                       }}
                     >
-                      {`${displayOvers} ${displayOvers === '1' ? 'OVER' : 'OVERS'}`}
+                      {bCode}
+                      <span style={{ textTransform: 'lowercase', fontWeight: 800, margin: '0 4px' }}>v</span>
+                      {wCode}
                     </span>
-                    {isPowerplay && (
+
+                    <span
+                      className={`tabular-nums shrink-0 ${scorePulse ? 'cpl-anim-score-pop' : ''}`}
+                      style={{
+                        fontSize: 50,
+                        fontWeight: 900,
+                        color: '#09090B',
+                        letterSpacing: '-0.025em',
+                        lineHeight: 0.9,
+                      }}
+                    >
+                      {`${runs}-${wickets}`}
+                    </span>
+
+                    <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className="flex items-center justify-center shrink-0"
+                        className="tabular-nums uppercase"
                         style={{
-                          width: 28,
-                          height: 28,
-                          borderRadius: 3,
-                          background: '#09090B',
-                          color: '#FFFFFF',
-                          fontSize: 19,
+                          fontSize: 24,
                           fontWeight: 900,
+                          color: '#0033FF',
+                          letterSpacing: '0.01em',
                           lineHeight: 1,
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        P
+                        {`${displayOvers} ${displayOvers === '1' ? 'OVER' : 'OVERS'}`}
                       </span>
-                    )}
+                      {isPowerplay && (
+                        <span
+                          className="flex items-center justify-center shrink-0"
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: 3,
+                            background: '#09090B',
+                            color: '#FFFFFF',
+                            fontSize: 19,
+                            fontWeight: 900,
+                            lineHeight: 1,
+                          }}
+                        >
+                          P
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Bottom Animated Ticker Line: RUN RATE 9.20 / NEED X / TARGET X */}
-                <div
-                  className="w-full flex items-center justify-center overflow-hidden"
-                  style={{ height: 24, marginTop: 2 }}
-                >
-                  <span
-                    key={`cpl-sub-${activeSubLine}`}
-                    className="cpl-anim-cycle tabular-nums uppercase truncate max-w-full"
-                    style={{
-                      fontSize: activeSubLine.length > 32 ? 17 : 21,
-                      fontWeight: 900,
-                      color: '#0A0A0C',
-                      letterSpacing: '0.03em',
-                      lineHeight: 1.05,
-                    }}
+                  {/* Bottom Animated Ticker Line */}
+                  <div
+                    className="w-full flex items-center justify-center overflow-hidden"
+                    style={{ height: 24, marginTop: 2 }}
                   >
-                    {activeSubLine || tickerTitle || `RUN RATE ${crr}`}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
+                    <span
+                      key={`cpl-sub-${activeSubLine}`}
+                      className="cpl-anim-cycle tabular-nums uppercase truncate max-w-full"
+                      style={{
+                        fontSize: activeSubLine.length > 32 ? 17 : 21,
+                        fontWeight: 900,
+                        color: '#0A0A0C',
+                        letterSpacing: '0.03em',
+                        lineHeight: 1.05,
+                      }}
+                    >
+                      {activeSubLine || tickerTitle || `RUN RATE ${crr}`}
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
 
-          {/* ================= RIGHT BOWLING PANEL (CPL CRIMSON RED) ================= */}
-          <div
-            className="relative flex items-center shrink-0 overflow-hidden"
-            style={{
-              width: 716,
-              background: 'linear-gradient(260deg, #B80000 0%, #DC0000 50%, #C20000 100%)',
-            }}
-          >
-            {/* Iconic Right Curved White/Red Triple Wave Divider */}
-            <svg
-              viewBox="0 0 88 88"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-0 h-full"
-              style={{ width: 88, zIndex: 4 }}
-            >
-              <path d="M36 0 C76 22, 70 56, 0 88 L0 0 Z" fill="#FFFFFF" />
-              <path
-                d="M48 0 C84 26, 76 60, 14 88 L26 88 C82 60, 90 26, 56 0 Z"
-                fill="#FFFFFF"
-              />
-              <path
-                d="M60 0 C94 26, 84 62, 32 88 L42 88 C90 60, 98 26, 66 0 Z"
-                fill="#C40000"
-              />
-              <path
-                d="M72 0 C102 26, 94 62, 52 88 L62 88 C98 60, 106 26, 78 0 Z"
-                fill="#FFFFFF"
-              />
-            </svg>
-
-            {/* Organic Fluid Swirl SVG Texture + Far-Right Electric Cyan Ribbons */}
-            <svg
-              viewBox="0 0 716 88"
-              preserveAspectRatio="none"
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full"
-            >
-              <path
-                d="M120 -10 C190 26, 250 54, 315 98 L405 98 C330 48, 275 18, 210 -10 Z"
-                fill="rgba(120, 0, 0, 0.25)"
-              />
-              <path
-                d="M320 98 C385 45, 455 24, 525 -10 L600 -10 C525 32, 465 56, 400 98 Z"
-                fill="rgba(255, 80, 80, 0.14)"
-              />
-              {/* Far-right electric cyan CPL dynamic ribbons */}
-              <path
-                d="M716 4 C682 14, 662 34, 636 68 C624 80, 616 86, 608 88 L636 88 C652 72, 672 48, 696 32 C704 26, 710 24, 716 24 Z"
-                fill="#00D4FF"
-              />
-              <path
-                d="M668 -4 C644 12, 622 30, 594 58 L612 58 C638 34, 658 16, 686 -4 Z"
-                fill="#29E2FF"
-                opacity="0.92"
-              />
-              <path
-                d="M716 44 C692 50, 672 68, 654 88 L684 88 C696 74, 706 66, 716 64 Z"
-                fill="#00B8E6"
-              />
-            </svg>
-
-            {/* Bowler Stats + Ball Pills */}
+            {/* ================= RIGHT BOWLING PANEL ================= */}
             <div
-              className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pl-24 pr-4 gap-1.5"
-              style={{ opacity: overCompletedDimmed ? 0.6 : 1 }}
+              className="relative flex items-center shrink-0 overflow-hidden"
+              style={{
+                width: 720,
+                background: rightPanelBg,
+              }}
             >
-              {/* Top Row: Bowler Name | Figures | Overs */}
-              <div className="flex items-center justify-between gap-3" style={{ height: 34 }}>
-                <span
-                  data-indic-text={bwIndic ? 'true' : undefined}
-                  className="truncate uppercase"
-                  style={{
-                    fontSize: bwIndic ? 24 : 30,
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                    letterSpacing: bwIndic ? 0 : '0.02em',
-                    lineHeight: 1.05,
-                    textShadow: '0 2px 6px rgba(0,0,0,0.32)',
-                  }}
-                >
-                  {bowlerName || 'BOWLER'}
-                </span>
-                <div className="flex items-baseline gap-4 shrink-0 tabular-nums">
+              {/* Right Curved Triple Wave Divider */}
+              <svg
+                viewBox="0 0 88 88"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 h-full"
+                style={{ width: 88, zIndex: 4 }}
+              >
+                <path d="M36 0 C76 22, 70 56, 0 88 L0 0 Z" fill="#FFFFFF" />
+                <path d="M48 0 C84 26, 76 60, 14 88 L26 88 C82 60, 90 26, 56 0 Z" fill="#FFFFFF" />
+                <path d="M60 0 C94 26, 84 62, 32 88 L42 88 C90 60, 98 26, 66 0 Z" fill={rightWaveMidColor} />
+                <path d="M72 0 C102 26, 94 62, 52 88 L62 88 C98 60, 106 26, 78 0 Z" fill="#FFFFFF" />
+              </svg>
+
+              <CplFluidSwirlRight isGreen={isSecondInn} />
+
+              {/* Bowler Stats + Over Balls / AT THIS STAGE */}
+              <div
+                className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pl-[106px] pr-4 gap-1.5"
+                style={{ opacity: overCompletedDimmed ? 0.6 : 1 }}
+              >
+                <div className="flex items-center justify-between gap-3" style={{ height: 34 }}>
                   <span
+                    data-indic-text={bwIndic ? 'true' : undefined}
+                    className="truncate uppercase"
                     style={{
-                      fontSize: 34,
+                      fontSize: bwIndic ? 24 : 30,
                       fontWeight: 900,
                       color: '#FFFFFF',
-                      lineHeight: 1,
+                      letterSpacing: bwIndic ? 0 : '0.02em',
+                      lineHeight: 1.05,
                       textShadow: '0 2px 6px rgba(0,0,0,0.32)',
                     }}
                   >
-                    {bowlerFigs || '0-0'}
+                    {bowlerName || 'BOWLER'}
                   </span>
-                  <span
-                    style={{
-                      fontSize: 23,
-                      fontWeight: 800,
-                      color: 'rgba(255,255,255,0.95)',
-                      lineHeight: 1,
-                      minWidth: 26,
-                      textAlign: 'right',
-                    }}
-                  >
-                    {displayBowlerOvers}
-                  </span>
+                  <div className="flex items-baseline gap-4 shrink-0 tabular-nums">
+                    <span
+                      style={{
+                        fontSize: 34,
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        lineHeight: 1,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                      }}
+                    >
+                      {bowlerFigs || '0-0'}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: 23,
+                        fontWeight: 800,
+                        color: 'rgba(255,255,255,0.95)',
+                        lineHeight: 1,
+                        minWidth: 26,
+                        textAlign: 'right',
+                      }}
+                    >
+                      {displayBowlerOvers}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Bottom Row: Cycles between AT THIS STAGE (2nd inn comparison) and Live Over Ball Pills */}
+                <div className="flex items-center overflow-hidden" style={{ height: 34 }}>
+                  {renderAtThisStage && atThisStageText ? (
+                    <span
+                      key={`cpl-stage-${atThisStageText}`}
+                      className="cpl-anim-cycle truncate uppercase tabular-nums"
+                      style={{
+                        fontSize: 24,
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        letterSpacing: '0.025em',
+                        lineHeight: 1,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                      }}
+                    >
+                      {atThisStageText}
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-2 overflow-hidden">
+                      {visibleBalls.map((b, i) => (
+                        <CplBallPill key={b.id || `cpl-b-${i}`} ball={b} index={i} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Bottom Row: CPL Over Ball Pills */}
-              <div className="flex items-center gap-2 overflow-hidden" style={{ height: 34 }}>
-                {visibleBalls.map((b, i) => (
-                  <CplBallPill key={b.id || `cpl-b-${i}`} ball={b} index={i} />
-                ))}
-              </div>
+              {/* Right spacer: larger only when an actual uploaded logo is shown */}
+              <div style={{ width: hasRightLogo ? 220 : 108 }} className="shrink-0" />
             </div>
 
-            {/* Space reserved for popping bowling team logo on far right */}
-            <div style={{ width: showTeamLogo ? 210 : 72 }} className="shrink-0" />
-          </div>
-
-          {/* Live Event Flash Banner (FOUR / SIX / WICKET / FREE HIT / NO BALL / WIDE) */}
-          {activeEvent && (
-            <div
-              key={`cpl-ev-${activeEvent.id}`}
-              className="cpl-anim-event absolute inset-0 flex items-center justify-center overflow-hidden"
-              style={{
-                background: evBg,
-                zIndex: 30,
-                boxShadow: 'inset 0 0 0 3px #FFFFFF',
-              }}
-            >
-              <span
-                className="uppercase"
+            {/* Live Event Flash Banner */}
+            {activeEvent && (
+              <div
+                key={`cpl-ev-${activeEvent.id}`}
+                className="cpl-anim-event absolute inset-0 flex items-center justify-center overflow-hidden"
                 style={{
-                  fontSize: 54,
-                  fontWeight: 900,
-                  color: '#FFFFFF',
-                  letterSpacing: '0.12em',
-                  textShadow: '0 4px 16px rgba(0,0,0,0.55)',
+                  background: evBg,
+                  zIndex: 30,
+                  boxShadow: 'inset 0 0 0 3px #FFFFFF',
                 }}
               >
-                {evLabel}
-              </span>
+                <span
+                  className="uppercase"
+                  style={{
+                    fontSize: 54,
+                    fontWeight: 900,
+                    color: '#FFFFFF',
+                    letterSpacing: '0.12em',
+                    textShadow: '0 4px 16px rgba(0,0,0,0.55)',
+                  }}
+                >
+                  {evLabel}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Pure Uploaded Team Logos (BIG, ZERO border/stroke, ZERO placeholder template!) */}
+          {hasLeftLogo && (
+            <div
+              className="absolute flex items-center justify-center pointer-events-none"
+              style={{ left: 74, top: 2, width: 138, height: 136, zIndex: 18 }}
+            >
+              <CplPureLogo logoUrl={batTeamLogo} alt={bCode} />
             </div>
           )}
-        </div>
 
-        {/* Floating Oversized Team Logos (break cleanly above & below the bar just like CPL screenshot!) */}
-        {showTeamLogo && (
-          <>
+          {hasRightLogo && (
             <div
               className="absolute flex items-center justify-center pointer-events-none"
-              style={{
-                left: 84,
-                top: 4,
-                width: 120,
-                height: 118,
-                zIndex: 18,
-              }}
+              style={{ right: 74, top: 2, width: 138, height: 136, zIndex: 18 }}
             >
-              <CplCrestBadge
-                logoUrl={batTeamLogo}
-                code={bCode}
-                name={batTeamName}
-                side="left"
-              />
+              <CplPureLogo logoUrl={bowlTeamLogo} alt={wCode} />
             </div>
-
-            <div
-              className="absolute flex items-center justify-center pointer-events-none"
-              style={{
-                right: 84,
-                top: 4,
-                width: 120,
-                height: 118,
-                zIndex: 18,
-              }}
-            >
-              <CplCrestBadge
-                logoUrl={bowlTeamLogo}
-                code={wCode}
-                name={bowlTeamName}
-                side="right"
-              />
-            </div>
-          </>
-        )}
+          )}
         </div>
       </div>
     </div>
@@ -999,7 +1042,6 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
 
 /**
  * CPL Versus / Versus With Logo Lower-Third Strip
- * Matches the Green | White | Red curved-wave visual language.
  */
 export const CplVersusStrip = memo(function CplVersusStrip({
   team1,
@@ -1033,7 +1075,8 @@ export const CplVersusStrip = memo(function CplVersusStrip({
 
   const t1Name = (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase();
   const t2Name = (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase();
-  const totalH = showTeamLogo ? 198 : 138;
+  const hasAnyLogo = showTeamLogo && Boolean(team1?.logoUrl || team2?.logoUrl);
+  const totalH = hasAnyLogo ? 228 : 138;
   const subText = [tournamentName, venueText ? `LIVE FROM ${venueText}` : '']
     .filter(Boolean)
     .join(' · ')
@@ -1062,94 +1105,94 @@ export const CplVersusStrip = memo(function CplVersusStrip({
             justifyContent: 'flex-end',
           }}
         >
-        {showTeamLogo && (
-          <div className="flex items-end justify-around px-36 -mb-4 relative z-20">
-            <div
-              className="flex items-center justify-center rounded-full bg-white p-2 shadow-2xl"
-              style={{ width: 108, height: 108, border: '4px solid #009900' }}
-            >
-              <img
-                src={team1?.logoUrl || STAR_EVENT_LIVE_LOGO}
-                alt={t1Name}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain block"
-              />
+          {hasAnyLogo && (
+            <div className="flex items-end justify-around px-36 -mb-3 relative z-20">
+              <div className="flex items-center justify-center" style={{ width: 136, height: 136 }}>
+                {(team1?.logoUrl || STAR_EVENT_LIVE_LOGO) && (
+                  <img
+                    src={team1?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                    alt={t1Name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain block"
+                    style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.5))' }}
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-center" style={{ width: 136, height: 136 }}>
+                {(team2?.logoUrl || STAR_EVENT_LIVE_LOGO) && (
+                  <img
+                    src={team2?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                    alt={t2Name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-contain block"
+                    style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.5))' }}
+                  />
+                )}
+              </div>
             </div>
-            <div
-              className="flex items-center justify-center rounded-full bg-white p-2 shadow-2xl"
-              style={{ width: 108, height: 108, border: '4px solid #DC0000' }}
-            >
-              <img
-                src={team2?.logoUrl || STAR_EVENT_LIVE_LOGO}
-                alt={t2Name}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain block"
-              />
-            </div>
-          </div>
-        )}
+          )}
 
-        <div
-          className="relative flex items-stretch overflow-hidden"
-          style={{
-            height: 82,
-            boxShadow: '0 -8px 26px rgba(0,0,0,0.45)',
-            borderTop: '3px solid #FFFFFF',
-          }}
-        >
           <div
-            className="flex-1 flex items-center justify-center px-14"
-            style={{ background: 'linear-gradient(100deg, #007A00 0%, #009900 100%)' }}
-          >
-            <span
-              className="truncate uppercase"
-              style={{ fontSize: t1Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
-            >
-              {t1Name}
-            </span>
-          </div>
-          <div
-            className="flex items-center justify-center shrink-0"
+            className="relative flex items-stretch overflow-hidden"
             style={{
-              width: 150,
-              background: '#FFFFFF',
-              borderLeft: '6px solid #007A00',
-              borderRight: '6px solid #B80000',
+              height: 82,
+              boxShadow: '0 -8px 26px rgba(0,0,0,0.45)',
+              borderTop: '3px solid #FFFFFF',
             }}
           >
-            <span style={{ fontSize: 38, fontWeight: 900, color: '#0033FF', letterSpacing: '0.04em' }}>
-              VS
-            </span>
+            <div
+              className="flex-1 flex items-center justify-center px-14"
+              style={{ background: 'linear-gradient(100deg, #007A00 0%, #009900 100%)' }}
+            >
+              <span
+                className="truncate uppercase"
+                style={{ fontSize: t1Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
+              >
+                {t1Name}
+              </span>
+            </div>
+            <div
+              className="flex items-center justify-center shrink-0"
+              style={{
+                width: 150,
+                background: '#FFFFFF',
+                borderLeft: '6px solid #007A00',
+                borderRight: '6px solid #B80000',
+              }}
+            >
+              <span style={{ fontSize: 38, fontWeight: 900, color: '#0033FF', letterSpacing: '0.04em' }}>
+                VS
+              </span>
+            </div>
+            <div
+              className="flex-1 flex items-center justify-center px-14"
+              style={{ background: 'linear-gradient(260deg, #B80000 0%, #DC0000 100%)' }}
+            >
+              <span
+                className="truncate uppercase"
+                style={{ fontSize: t2Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
+              >
+                {t2Name}
+              </span>
+            </div>
           </div>
+
           <div
-            className="flex-1 flex items-center justify-center px-14"
-            style={{ background: 'linear-gradient(260deg, #B80000 0%, #DC0000 100%)' }}
+            className="flex items-center justify-center px-10"
+            style={{
+              height: 44,
+              background: '#FFFFFF',
+              borderTop: '2px solid #0033FF',
+              borderBottom: '3px solid #0A0A0C',
+            }}
           >
             <span
               className="truncate uppercase"
-              style={{ fontSize: t2Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
+              style={{ fontSize: 22, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.04em' }}
             >
-              {t2Name}
+              {subText || 'CARIBBEAN PREMIER LEAGUE'}
             </span>
           </div>
-        </div>
-
-        <div
-          className="flex items-center justify-center px-10"
-          style={{
-            height: 44,
-            background: '#FFFFFF',
-            borderTop: '2px solid #0033FF',
-            borderBottom: '3px solid #0A0A0C',
-          }}
-        >
-          <span
-            className="truncate uppercase"
-            style={{ fontSize: 22, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.04em' }}
-          >
-            {subText || 'CARIBBEAN PREMIER LEAGUE'}
-          </span>
-        </div>
         </div>
       </div>
     </div>
@@ -1212,38 +1255,38 @@ export const CplTossStrip = memo(function CplTossStrip({
             boxShadow: '0 8px 26px rgba(0,0,0,0.45)',
           }}
         >
-        <div
-          className="flex items-center justify-center px-16"
-          style={{
-            height: 60,
-            background: 'linear-gradient(90deg, #008A00 0%, #FFFFFF 22%, #FFFFFF 78%, #CC0000 100%)',
-            borderTop: '3px solid #FFFFFF',
-          }}
-        >
-          <span
-            className="truncate uppercase"
-            style={{ fontSize: 32, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.02em' }}
+          <div
+            className="flex items-center justify-center px-16"
+            style={{
+              height: 60,
+              background: 'linear-gradient(90deg, #008A00 0%, #FFFFFF 22%, #FFFFFF 78%, #CC0000 100%)',
+              borderTop: '3px solid #FFFFFF',
+            }}
           >
-            {`${(team1?.name || team1?.shortName || 'TEAM 1').toUpperCase()}   `}
-            <span style={{ color: '#0033FF' }}>VS</span>
-            {`   ${(team2?.name || team2?.shortName || 'TEAM 2').toUpperCase()}`}
-          </span>
-        </div>
-        <div
-          className="flex items-center justify-center px-10"
-          style={{
-            height: 52,
-            background: 'linear-gradient(90deg, #007A00 0%, #0033FF 50%, #B80000 100%)',
-            borderTop: '2px solid #FFFFFF',
-          }}
-        >
-          <span
-            className="truncate uppercase"
-            style={{ fontSize: tossLine.length > 52 ? 22 : 26, fontWeight: 900, color: '#FFFFFF', letterSpacing: '0.04em' }}
+            <span
+              className="truncate uppercase"
+              style={{ fontSize: 32, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.02em' }}
+            >
+              {`${(team1?.name || team1?.shortName || 'TEAM 1').toUpperCase()}   `}
+              <span style={{ color: '#0033FF' }}>VS</span>
+              {`   ${(team2?.name || team2?.shortName || 'TEAM 2').toUpperCase()}`}
+            </span>
+          </div>
+          <div
+            className="flex items-center justify-center px-10"
+            style={{
+              height: 52,
+              background: 'linear-gradient(90deg, #007A00 0%, #0033FF 50%, #B80000 100%)',
+              borderTop: '2px solid #FFFFFF',
+            }}
           >
-            {tossLine}
-          </span>
-        </div>
+            <span
+              className="truncate uppercase"
+              style={{ fontSize: tossLine.length > 52 ? 22 : 26, fontWeight: 900, color: '#FFFFFF', letterSpacing: '0.04em' }}
+            >
+              {tossLine}
+            </span>
+          </div>
         </div>
       </div>
     </div>

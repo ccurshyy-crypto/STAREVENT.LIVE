@@ -42,7 +42,6 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
-import { CplScoreboardBar } from './CplScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -51,6 +50,7 @@ import {
 import {
   hasAdminFreeAccess,
   hasCarbonRedEarlyAccess,
+  hasCplThemeAccess,
   hasIsplThemeAccess,
   type ThemeUnlockRecord,
   type UnlockItemId,
@@ -957,10 +957,15 @@ export function SidebarToolsViews({
       hasIsplThemeAccess(themeUnlockUserId) ||
       hasIsplThemeAccess(roomUserId) ||
       hasIsplThemeAccess(state.uid);
+    const hasCplAccess =
+      hasCplThemeAccess(themeUnlockUserId) ||
+      hasCplThemeAccess(roomUserId) ||
+      hasCplThemeAccess(state.uid);
     const hasStarPulseAccess = true;
     const effectiveActiveThemeId: OverlayThemeId =
       (state.user.userTheme === 'carbon-red-pro' && !isCarbonRedUnlocked) ||
       (state.user.userTheme === 'ispl-pro' && !hasIsplAccess) ||
+      (state.user.userTheme === 'cpl-pro' && !hasCplAccess) ||
       (state.user.userTheme === 'star-pulse-pro' && !hasStarPulseAccess)
         ? isLightningUnlocked
           ? 'lightning-pro'
@@ -974,16 +979,18 @@ export function SidebarToolsViews({
           ? isLightningUnlocked
           : effectiveActiveThemeId === 'star-pulse-pro'
             ? hasStarPulseAccess
-            : effectiveActiveThemeId === 'wc-16x9-pro' || effectiveActiveThemeId === 'cpl-pro'
+            : effectiveActiveThemeId === 'wc-16x9-pro'
               ? true
-              : hasIsplAccess;
+              : effectiveActiveThemeId === 'cpl-pro'
+                ? hasCplAccess
+                : hasIsplAccess;
     const unlockedCount = BROADCAST_THEMES.filter((t) => {
       if (t.id === 'carbon-red-pro') return isCarbonRedUnlocked;
       if (t.id === 'lightning-pro') return isLightningUnlocked;
       if (t.id === 'ispl-pro') return hasIsplAccess;
       if (t.id === 'star-pulse-pro') return hasStarPulseAccess;
       if (t.id === 'wc-16x9-pro') return true;
-      if (t.id === 'cpl-pro') return true;
+      if (t.id === 'cpl-pro') return hasCplAccess;
       return true;
     }).length;
     const safeRefreshUnlocks =
@@ -992,6 +999,10 @@ export function SidebarToolsViews({
     const applyThemeNow = (themeId: OverlayThemeId, themeName: string) => {
       if (themeId === 'ispl-pro' && !hasIsplAccess) {
         onToast('ISPL Theme is Coming Soon (Early Access only).');
+        return;
+      }
+      if (themeId === 'cpl-pro' && !hasCplAccess) {
+        onToast('CPL Theme is Coming Soon (Admin Access only).');
         return;
       }
       updateState((prev) => ({
@@ -1055,7 +1066,11 @@ export function SidebarToolsViews({
                         : 'Free Early Access'
                       : 'Coming Soon'}
                   </span>
-                  {hasCarbonEarlyAccess && !hasIsplAccess ? '' : ''}.
+                  {' · '}
+                  <span className="text-emerald-300 font-bold">CPL</span> is{' '}
+                  <span className="text-amber-300 font-bold">
+                    {hasCplAccess ? 'Admin Access' : 'Coming Soon'}
+                  </span>.
                 </p>
               </div>
             </div>
@@ -1094,6 +1109,7 @@ export function SidebarToolsViews({
               (isCarbonRedPro && !isCarbonRedUnlocked) ||
               (isLightningPro && !isLightningUnlocked) ||
               (isIsplPro && !hasIsplAccess) ||
+              (isCplPro && !hasCplAccess) ||
               (isStarPulsePro && !hasStarPulseAccess);
             const isAppliedLive = !isLocked && effectiveActiveThemeId === theme.id;
 
@@ -1209,7 +1225,11 @@ export function SidebarToolsViews({
                     {isLocked ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-zinc-300">
                         <Lock className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                        {themeUnlockLoading && (isCarbonRedPro || isLightningPro) ? 'Checking...' : 'Locked'}
+                        {isCplPro
+                          ? 'Coming Soon'
+                          : themeUnlockLoading && (isCarbonRedPro || isLightningPro)
+                            ? 'Checking...'
+                            : 'Locked'}
                       </span>
                     ) : isAdminFreeUser ? (
                       <span className="inline-flex items-center gap-1.5 font-bold text-[#fde047]">
@@ -1237,7 +1257,7 @@ export function SidebarToolsViews({
                   className="p-3.5 sm:p-4"
                   style={{
                     background: isCplPro
-                      ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F172A 100%)'
+                      ? '#FFFFFF'
                       : isWc16x9Pro
                       ? 'linear-gradient(135deg, #0D102C 0%, #1C0A4A 55%, #090C24 100%)'
                       : isStarPulsePro
@@ -1250,38 +1270,16 @@ export function SidebarToolsViews({
                   }}
                 >
                   {isCplPro ? (
-                    <CplScoreboardBar
-                      batTeamName="JAMAICA KINGSMEN"
-                      batTeamCode="JK"
-                      bowlTeamName="ANTIGUA FALCONS"
-                      bowlTeamCode="ABF"
-                      runs={46}
-                      wickets={2}
-                      oversText="5.0"
-                      maxOvers={20}
-                      isPowerplay
-                      crr="9.20"
-                      batter1Name="SADAQAT"
-                      batter1Runs={27}
-                      batter1Balls={12}
-                      batter2Name="AYUB"
-                      batter2Runs={6}
-                      batter2Balls={6}
-                      strikerIndex={2}
-                      bowlerName="CORNWALL"
-                      bowlerFigs="0-15"
-                      bowlerOvers="1.0"
-                      balls={[
-                        { id: 'cpl-p1', label: '0' },
-                        { id: 'cpl-p2', label: '2WD', isExtra: true },
-                        { id: 'cpl-p3', label: '1' },
-                        { id: 'cpl-p4', label: '6', isBoundary6: true },
-                        { id: 'cpl-p5', label: '1' },
-                        { id: 'cpl-p6', label: '1' },
-                        { id: 'cpl-p7', label: '4', isBoundary4: true },
-                      ]}
-                      compact
-                    />
+                    <div
+                      className="w-full overflow-hidden rounded-md bg-white flex items-end justify-center"
+                      style={{ aspectRatio: '1920 / 260' }}
+                    >
+                      <img
+                        src="/assets/aistudio/image_7575a4c4.png"
+                        alt="CPL Scoreboard Design"
+                        className="w-full h-auto block select-none pointer-events-none"
+                      />
+                    </div>
                   ) : isWc16x9Pro ? (
                     <Wc16x9ScoreboardBar
                       batTeamName="INDIA"
@@ -1442,7 +1440,7 @@ export function SidebarToolsViews({
                 >
                   <div className="flex flex-wrap items-center justify-end gap-3">
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {isIsplPro && !hasIsplAccess ? (
+                      {(isIsplPro && !hasIsplAccess) || (isCplPro && !hasCplAccess) ? (
                         <button
                           type="button"
                           disabled
