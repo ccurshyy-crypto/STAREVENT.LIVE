@@ -16,9 +16,11 @@ export interface CplScoreboardBarProps {
   batTeamName: string;
   batTeamCode: string;
   batTeamLogo?: string;
+  batTeamColor?: string;
   bowlTeamName: string;
   bowlTeamCode: string;
   bowlTeamLogo?: string;
+  bowlTeamColor?: string;
   showTeamLogo?: boolean;
   runs: number;
   wickets: number;
@@ -82,6 +84,72 @@ function cleanOversLabel(oversText: string): string {
 
 function isIndicText(text: string): boolean {
   return /[\u0900-\u0DFF]/.test(text);
+}
+
+export function normalizeCplHex(hex: string | undefined, fallback: string): string {
+  const raw = String(hex || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
+  if (/^#[0-9a-fA-F]{3}$/.test(raw)) {
+    const [, r, g, b] = raw;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  return fallback;
+}
+
+function cplHexToRgb(hex: string): [number, number, number] {
+  const clean = normalizeCplHex(hex, '#008A00').slice(1);
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+export function shadeCplHex(hex: string, pct: number): string {
+  const [r, g, b] = cplHexToRgb(hex);
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  const adjust = (c: number) => (pct >= 0 ? c + (255 - c) * (pct / 100) : c * (1 + pct / 100));
+  const toHex = (n: number) => clamp(adjust(n)).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+}
+
+export function getCplRelativeLuminance(hex: string): number {
+  const [r, g, b] = cplHexToRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/**
+ * Automatic opposite contrast text color for CPL team-colored surfaces:
+ * Light/white/yellow backgrounds -> crisp black (#0A0A0C)
+ * Dark/red/green/blue/black backgrounds -> crisp white (#FFFFFF)
+ */
+export function getCplContrastTextColor(hex: string): '#0A0A0C' | '#FFFFFF' {
+  return getCplRelativeLuminance(hex) > 0.36 ? '#0A0A0C' : '#FFFFFF';
+}
+
+export function buildCplPanelGradient(hex: string, side: 'left' | 'right'): string {
+  const base = normalizeCplHex(hex, '#008A00');
+  const lum = getCplRelativeLuminance(base);
+  const darkStop = lum > 0.85 ? shadeCplHex(base, -8) : shadeCplHex(base, -18);
+  const brightStop = lum < 0.06 ? shadeCplHex(base, 14) : shadeCplHex(base, 8);
+  const angle = side === 'left' ? 100 : 260;
+  return `linear-gradient(${angle}deg, ${darkStop} 0%, ${brightStop} 46%, ${shadeCplHex(base, lum > 0.85 ? -4 : -10)} 100%)`;
+}
+
+export function getCplRibbonAccents(hex: string, fallbackSet: 'gold' | 'cyan'): [string, string, string, string] {
+  const base = normalizeCplHex(hex, '#008A00');
+  const lum = getCplRelativeLuminance(base);
+  if (lum > 0.72) {
+    // Very light/white team panel -> rich dark-slate/indigo accents stay bold
+    return ['#4F46E5', '#3730A3', '#6366F1', '#818CF8'];
+  }
+  if (fallbackSet === 'gold') {
+    return ['#F5E600', '#E3C800', '#FFEE33', '#FFF466'];
+  }
+  return ['#00D4FF', '#00B8E6', '#38E8FF', '#67E8F9'];
 }
 
 /**
@@ -263,7 +331,7 @@ function CplBallPill({ ball, index }: { ball: CplBallEvent; index: number }) {
   );
 }
 
-function StrikerChevrons() {
+function StrikerChevrons({ color = '#FFFFFF' }: { color?: string }) {
   return (
     <svg
       width="24"
@@ -273,9 +341,9 @@ function StrikerChevrons() {
       aria-hidden="true"
       className="cpl-anim-chevron shrink-0"
     >
-      <path d="M2 2.5L7.5 8L2 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M9.5 2.5L15 8L9.5 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M17 2.5L22.5 8L17 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M2 2.5L7.5 8L2 13.5" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M9.5 2.5L15 8L9.5 13.5" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M17 2.5L22.5 8L17 13.5" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -307,49 +375,13 @@ function CplCenterEventChevrons({ side }: { side: 'left' | 'right' }) {
   );
 }
 
-function CplFluidSwirlLeft({ isRed }: { isRed: boolean }) {
-  if (isRed) {
-    return (
-      <svg
-        viewBox="0 0 716 88"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      >
-        <path
-          d="M170 -10 C230 22, 265 56, 330 98 L430 98 C350 48, 305 18, 255 -10 Z"
-          fill="rgba(120, 0, 0, 0.28)"
-        />
-        <path
-          d="M360 -10 C425 28, 490 50, 560 98 L650 98 C575 45, 510 15, 445 -10 Z"
-          fill="rgba(255, 80, 80, 0.16)"
-        />
-        <path
-          d="M475 88 C520 52, 575 34, 640 -10 L690 -10 C625 40, 580 58, 535 88 Z"
-          fill="rgba(110, 0, 0, 0.22)"
-        />
-        {/* Electric cyan dynamic left-edge ribbons matching 2nd-innings CPL screenshot */}
-        <path
-          d="M0 4 C32 4, 52 24, 90 52 C110 66, 128 78, 152 88 L112 88 C86 72, 60 52, 28 32 C16 25, 8 22, 0 22 Z"
-          fill="#00D4FF"
-        />
-        <path
-          d="M0 36 C26 36, 48 56, 86 88 L56 88 C32 68, 16 56, 0 56 Z"
-          fill="#00B8E6"
-        />
-        <path
-          d="M22 -4 C54 12, 74 28, 114 54 L132 54 C96 28, 72 8, 44 -4 Z"
-          fill="#38E8FF"
-          opacity="0.92"
-        />
-        <path
-          d="M0 68 C16 68, 28 76, 42 88 L0 88 Z"
-          fill="#67E8F9"
-          opacity="0.9"
-        />
-      </svg>
-    );
-  }
+function CplFluidSwirlLeft({ isRed, baseColor }: { isRed: boolean; baseColor: string }) {
+  const isDarkText = getCplContrastTextColor(baseColor) === '#0A0A0C';
+  const [r1, r2, r3, r4] = getCplRibbonAccents(baseColor, isRed ? 'cyan' : 'gold');
+  const shadeA = isDarkText ? 'rgba(0, 0, 0, 0.08)' : shadeCplHex(baseColor, -34) + '55';
+  const shadeB = isDarkText ? 'rgba(0, 0, 0, 0.05)' : shadeCplHex(baseColor, 34) + '32';
+  const shadeC = isDarkText ? 'rgba(0, 0, 0, 0.09)' : shadeCplHex(baseColor, -40) + '44';
+
   return (
     <svg
       viewBox="0 0 716 88"
@@ -359,73 +391,44 @@ function CplFluidSwirlLeft({ isRed }: { isRed: boolean }) {
     >
       <path
         d="M170 -10 C230 22, 265 56, 330 98 L430 98 C350 48, 305 18, 255 -10 Z"
-        fill="rgba(0, 65, 0, 0.24)"
+        fill={shadeA}
       />
       <path
         d="M360 -10 C425 28, 490 50, 560 98 L650 98 C575 45, 510 15, 445 -10 Z"
-        fill="rgba(0, 210, 40, 0.14)"
+        fill={shadeB}
       />
       <path
         d="M475 88 C520 52, 575 34, 640 -10 L690 -10 C625 40, 580 58, 535 88 Z"
-        fill="rgba(0, 55, 0, 0.22)"
+        fill={shadeC}
       />
-      {/* Bright yellow/gold dynamic left-edge ribbons matching 1st-innings CPL screenshot */}
       <path
         d="M0 4 C32 4, 52 24, 90 52 C110 66, 128 78, 152 88 L112 88 C86 72, 60 52, 28 32 C16 25, 8 22, 0 22 Z"
-        fill="#F5E600"
+        fill={r1}
       />
       <path
         d="M0 36 C26 36, 48 56, 86 88 L56 88 C32 68, 16 56, 0 56 Z"
-        fill="#E3C800"
+        fill={r2}
       />
       <path
         d="M22 -4 C54 12, 74 28, 114 54 L132 54 C96 28, 72 8, 44 -4 Z"
-        fill="#FFEE33"
-        opacity="0.9"
+        fill={r3}
+        opacity="0.92"
       />
       <path
         d="M0 68 C16 68, 28 76, 42 88 L0 88 Z"
-        fill="#FFF466"
+        fill={r4}
         opacity="0.9"
       />
     </svg>
   );
 }
 
-function CplFluidSwirlRight({ isGreen }: { isGreen: boolean }) {
-  if (isGreen) {
-    return (
-      <svg
-        viewBox="0 0 716 88"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 w-full h-full"
-      >
-        <path
-          d="M120 -10 C190 26, 250 54, 315 98 L405 98 C330 48, 275 18, 210 -10 Z"
-          fill="rgba(0, 65, 0, 0.24)"
-        />
-        <path
-          d="M320 98 C385 45, 455 24, 525 -10 L600 -10 C525 32, 465 56, 400 98 Z"
-          fill="rgba(0, 210, 40, 0.14)"
-        />
-        {/* Bright gold/yellow far-right ribbons matching 2nd-innings CPL screenshot */}
-        <path
-          d="M716 4 C682 14, 662 34, 636 68 C624 80, 616 86, 608 88 L636 88 C652 72, 672 48, 696 32 C704 26, 710 24, 716 24 Z"
-          fill="#F5E600"
-        />
-        <path
-          d="M668 -4 C644 12, 622 30, 594 58 L612 58 C638 34, 658 16, 686 -4 Z"
-          fill="#FFEE33"
-          opacity="0.92"
-        />
-        <path
-          d="M716 44 C692 50, 672 68, 654 88 L684 88 C696 74, 706 66, 716 64 Z"
-          fill="#E3C800"
-        />
-      </svg>
-    );
-  }
+function CplFluidSwirlRight({ isGreen, baseColor }: { isGreen: boolean; baseColor: string }) {
+  const isDarkText = getCplContrastTextColor(baseColor) === '#0A0A0C';
+  const [r1, r2, r3] = getCplRibbonAccents(baseColor, isGreen ? 'gold' : 'cyan');
+  const shadeA = isDarkText ? 'rgba(0, 0, 0, 0.08)' : shadeCplHex(baseColor, -34) + '55';
+  const shadeB = isDarkText ? 'rgba(0, 0, 0, 0.05)' : shadeCplHex(baseColor, 34) + '32';
+
   return (
     <svg
       viewBox="0 0 716 88"
@@ -435,25 +438,24 @@ function CplFluidSwirlRight({ isGreen }: { isGreen: boolean }) {
     >
       <path
         d="M120 -10 C190 26, 250 54, 315 98 L405 98 C330 48, 275 18, 210 -10 Z"
-        fill="rgba(120, 0, 0, 0.25)"
+        fill={shadeA}
       />
       <path
         d="M320 98 C385 45, 455 24, 525 -10 L600 -10 C525 32, 465 56, 400 98 Z"
-        fill="rgba(255, 80, 80, 0.14)"
+        fill={shadeB}
       />
-      {/* Electric cyan far-right ribbons matching 1st-innings CPL screenshot */}
       <path
         d="M716 4 C682 14, 662 34, 636 68 C624 80, 616 86, 608 88 L636 88 C652 72, 672 48, 696 32 C704 26, 710 24, 716 24 Z"
-        fill="#00D4FF"
+        fill={r1}
       />
       <path
         d="M668 -4 C644 12, 622 30, 594 58 L612 58 C638 34, 658 16, 686 -4 Z"
-        fill="#29E2FF"
+        fill={r3}
         opacity="0.92"
       />
       <path
         d="M716 44 C692 50, 672 68, 654 88 L684 88 C696 74, 706 66, 716 64 Z"
-        fill="#00B8E6"
+        fill={r2}
       />
     </svg>
   );
@@ -463,9 +465,11 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   batTeamName,
   batTeamCode,
   batTeamLogo,
+  batTeamColor,
   bowlTeamName,
   bowlTeamCode,
   bowlTeamLogo,
+  bowlTeamColor,
   showTeamLogo = true,
   runs,
   wickets,
@@ -594,14 +598,26 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   const displayBowlerOvers = cleanOversLabel(bowlerOvers);
   const visibleBalls = balls.slice(-7);
 
-  const leftPanelBg = isSecondInn
-    ? 'linear-gradient(100deg, #B80000 0%, #DC0000 45%, #C20000 100%)'
-    : 'linear-gradient(100deg, #007A00 0%, #009900 45%, #008200 100%)';
-  const rightPanelBg = isSecondInn
-    ? 'linear-gradient(260deg, #007A00 0%, #009900 50%, #008200 100%)'
-    : 'linear-gradient(260deg, #B80000 0%, #DC0000 50%, #C20000 100%)';
-  const leftWaveMidColor = isSecondInn ? '#C40000' : '#008A00';
-  const rightWaveMidColor = isSecondInn ? '#008A00' : '#C40000';
+  const leftDefaultHex = isSecondInn ? '#C40000' : '#008A00';
+  const rightDefaultHex = isSecondInn ? '#008A00' : '#C40000';
+  const leftBaseHex = batTeamColor ? normalizeCplHex(batTeamColor, leftDefaultHex) : leftDefaultHex;
+  const rightBaseHex = bowlTeamColor ? normalizeCplHex(bowlTeamColor, rightDefaultHex) : rightDefaultHex;
+  const leftTextColor = getCplContrastTextColor(leftBaseHex);
+  const rightTextColor = getCplContrastTextColor(rightBaseHex);
+  const leftIsDarkText = leftTextColor === '#0A0A0C';
+  const rightIsDarkText = rightTextColor === '#0A0A0C';
+  const leftSubTextColor = leftIsDarkText ? 'rgba(10,10,12,0.88)' : 'rgba(255,255,255,0.96)';
+  const rightSubTextColor = rightIsDarkText ? 'rgba(10,10,12,0.88)' : 'rgba(255,255,255,0.96)';
+  const leftTextShadow = leftIsDarkText ? 'none' : '0 2px 6px rgba(0,0,0,0.32)';
+  const rightTextShadow = rightIsDarkText ? 'none' : '0 2px 6px rgba(0,0,0,0.32)';
+  const rightDividerColor = rightIsDarkText ? 'rgba(10,10,12,0.62)' : 'rgba(255,255,255,0.88)';
+
+  const leftPanelBg = buildCplPanelGradient(leftBaseHex, 'left');
+  const rightPanelBg = buildCplPanelGradient(rightBaseHex, 'right');
+  const leftWaveMidColor =
+    getCplRelativeLuminance(leftBaseHex) > 0.85 ? shadeCplHex(leftBaseHex, -35) : leftBaseHex;
+  const rightWaveMidColor =
+    getCplRelativeLuminance(rightBaseHex) > 0.85 ? shadeCplHex(rightBaseHex, -35) : rightBaseHex;
 
   const evType = (activeEvent?.type || '').toUpperCase();
   const evDisplayText = (() => {
@@ -664,7 +680,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                 background: leftPanelBg,
               }}
             >
-              <CplFluidSwirlLeft isRed={isSecondInn} />
+              <CplFluidSwirlLeft isRed={isSecondInn} baseColor={leftBaseHex} />
 
               {/* Left spacer: larger only when an actual uploaded logo is shown */}
               <div style={{ width: hasLeftLogo ? 228 : 114 }} className="shrink-0" />
@@ -682,25 +698,25 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                     style={{
                       fontSize: b1Indic ? 24 : 29,
                       fontWeight: 900,
-                      color: '#FFFFFF',
+                      color: leftTextColor,
                       letterSpacing: b1Indic ? 0 : '0.02em',
                       lineHeight: 1.05,
-                      textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                      textShadow: leftTextShadow,
                     }}
                   >
                     {batter1Name || 'BATTER 1'}
                   </span>
                   <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                    {strikerIndex === 1 && !batter1Dimmed && <StrikerChevrons />}
+                    {strikerIndex === 1 && !batter1Dimmed && <StrikerChevrons color={leftTextColor} />}
                     <span
                       style={{
                         fontSize: 33,
                         fontWeight: 900,
-                        color: '#FFFFFF',
+                        color: leftTextColor,
                         lineHeight: 1,
                         minWidth: 42,
                         textAlign: 'right',
-                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                        textShadow: leftTextShadow,
                       }}
                     >
                       {batter1Runs}
@@ -709,7 +725,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 22,
                         fontWeight: 800,
-                        color: 'rgba(255,255,255,0.96)',
+                        color: leftSubTextColor,
                         lineHeight: 1,
                         minWidth: 28,
                         textAlign: 'right',
@@ -731,25 +747,25 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                     style={{
                       fontSize: b2Indic ? 24 : 29,
                       fontWeight: 900,
-                      color: '#FFFFFF',
+                      color: leftTextColor,
                       letterSpacing: b2Indic ? 0 : '0.02em',
                       lineHeight: 1.05,
-                      textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                      textShadow: leftTextShadow,
                     }}
                   >
                     {batter2Name || 'BATTER 2'}
                   </span>
                   <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                    {strikerIndex === 2 && !batter2Dimmed && <StrikerChevrons />}
+                    {strikerIndex === 2 && !batter2Dimmed && <StrikerChevrons color={leftTextColor} />}
                     <span
                       style={{
                         fontSize: 33,
                         fontWeight: 900,
-                        color: '#FFFFFF',
+                        color: leftTextColor,
                         lineHeight: 1,
                         minWidth: 42,
                         textAlign: 'right',
-                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                        textShadow: leftTextShadow,
                       }}
                     >
                       {batter2Runs}
@@ -758,7 +774,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 22,
                         fontWeight: 800,
-                        color: 'rgba(255,255,255,0.96)',
+                        color: leftSubTextColor,
                         lineHeight: 1,
                         minWidth: 28,
                         textAlign: 'right',
@@ -978,7 +994,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                 <path d="M72 0 C102 26, 94 62, 52 88 L62 88 C98 60, 106 26, 78 0 Z" fill="#FFFFFF" />
               </svg>
 
-              <CplFluidSwirlRight isGreen={isSecondInn} />
+              <CplFluidSwirlRight isGreen={isSecondInn} baseColor={rightBaseHex} />
 
               {bottomNeed ? (
                 /* Image-matched CPL Bottom Need Right Panel: TO WIN  12  |  BALLS  24 */
@@ -989,10 +1005,10 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 23,
                         fontWeight: 800,
-                        color: 'rgba(255,255,255,0.96)',
+                        color: rightSubTextColor,
                         letterSpacing: '0.03em',
                         lineHeight: 1.05,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                        textShadow: rightTextShadow,
                       }}
                     >
                       {bottomNeed.rightLabel === 'CRR' ? 'BALLS LEFT' : 'TO WIN'}
@@ -1002,22 +1018,22 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 34,
                         fontWeight: 900,
-                        color: '#FFFFFF',
+                        color: rightTextColor,
                         lineHeight: 1.02,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                        textShadow: rightTextShadow,
                       }}
                     >
                       {bottomNeed.runsValue}
                     </span>
                   </div>
 
-                  {/* Crisp vertical white divider matching `image_bd06eb3b.png` */}
+                  {/* Crisp vertical divider matching `image_bd06eb3b.png` (auto-contrast) */}
                   <div
                     aria-hidden="true"
                     style={{
                       width: 2.5,
                       height: 54,
-                      background: 'rgba(255,255,255,0.88)',
+                      background: rightDividerColor,
                       borderRadius: 999,
                       flexShrink: 0,
                     }}
@@ -1029,10 +1045,10 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 23,
                         fontWeight: 800,
-                        color: 'rgba(255,255,255,0.96)',
+                        color: rightSubTextColor,
                         letterSpacing: '0.03em',
                         lineHeight: 1.05,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                        textShadow: rightTextShadow,
                       }}
                     >
                       {bottomNeed.rightLabel === 'CRR' ? 'CRR' : 'BALLS'}
@@ -1042,9 +1058,9 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: 34,
                         fontWeight: 900,
-                        color: '#FFFFFF',
+                        color: rightTextColor,
                         lineHeight: 1.02,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                        textShadow: rightTextShadow,
                       }}
                     >
                       {bottomNeed.ballsValue}
@@ -1064,10 +1080,10 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                       style={{
                         fontSize: bwIndic ? 24 : 30,
                         fontWeight: 900,
-                        color: '#FFFFFF',
+                        color: rightTextColor,
                         letterSpacing: bwIndic ? 0 : '0.02em',
                         lineHeight: 1.05,
-                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                        textShadow: rightTextShadow,
                       }}
                     >
                       {bowlerName || 'BOWLER'}
@@ -1077,9 +1093,9 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                         style={{
                           fontSize: 34,
                           fontWeight: 900,
-                          color: '#FFFFFF',
+                          color: rightTextColor,
                           lineHeight: 1,
-                          textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                          textShadow: rightTextShadow,
                         }}
                       >
                         {bowlerFigs || '0-0'}
@@ -1088,7 +1104,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                         style={{
                           fontSize: 23,
                           fontWeight: 800,
-                          color: 'rgba(255,255,255,0.95)',
+                          color: rightSubTextColor,
                           lineHeight: 1,
                           minWidth: 26,
                           textAlign: 'right',
@@ -1108,10 +1124,10 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                         style={{
                           fontSize: 24,
                           fontWeight: 900,
-                          color: '#FFFFFF',
+                          color: rightTextColor,
                           letterSpacing: '0.025em',
                           lineHeight: 1,
-                          textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                          textShadow: rightTextShadow,
                         }}
                       >
                         {atThisStageText}
@@ -1162,12 +1178,16 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
 export const CplVersusStrip = memo(function CplVersusStrip({
   team1,
   team2,
+  team1Color,
+  team2Color,
   tournamentName,
   venueText,
   showTeamLogo = false,
 }: {
   team1?: Team;
   team2?: Team;
+  team1Color?: string;
+  team2Color?: string;
   tournamentName?: string;
   venueText?: string;
   showTeamLogo?: boolean;
@@ -1197,6 +1217,11 @@ export const CplVersusStrip = memo(function CplVersusStrip({
     .filter(Boolean)
     .join(' · ')
     .toUpperCase();
+
+  const v1Hex = team1Color ? normalizeCplHex(team1Color, '#008A00') : '#008A00';
+  const v2Hex = team2Color ? normalizeCplHex(team2Color, '#CC0000') : '#CC0000';
+  const v1Text = getCplContrastTextColor(v1Hex);
+  const v2Text = getCplContrastTextColor(v2Hex);
 
   return (
     <div
@@ -1258,11 +1283,11 @@ export const CplVersusStrip = memo(function CplVersusStrip({
           >
             <div
               className="flex-1 flex items-center justify-center px-14"
-              style={{ background: 'linear-gradient(100deg, #007A00 0%, #009900 100%)' }}
+              style={{ background: buildCplPanelGradient(v1Hex, 'left') }}
             >
               <span
                 className="truncate uppercase"
-                style={{ fontSize: t1Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
+                style={{ fontSize: t1Name.length > 22 ? 32 : 40, fontWeight: 900, color: v1Text }}
               >
                 {t1Name}
               </span>
@@ -1272,8 +1297,8 @@ export const CplVersusStrip = memo(function CplVersusStrip({
               style={{
                 width: 150,
                 background: '#FFFFFF',
-                borderLeft: '6px solid #007A00',
-                borderRight: '6px solid #B80000',
+                borderLeft: `6px solid ${shadeCplHex(v1Hex, getCplRelativeLuminance(v1Hex) > 0.85 ? -35 : -12)}`,
+                borderRight: `6px solid ${shadeCplHex(v2Hex, getCplRelativeLuminance(v2Hex) > 0.85 ? -35 : -12)}`,
               }}
             >
               <span style={{ fontSize: 38, fontWeight: 900, color: '#0033FF', letterSpacing: '0.04em' }}>
@@ -1282,11 +1307,11 @@ export const CplVersusStrip = memo(function CplVersusStrip({
             </div>
             <div
               className="flex-1 flex items-center justify-center px-14"
-              style={{ background: 'linear-gradient(260deg, #B80000 0%, #DC0000 100%)' }}
+              style={{ background: buildCplPanelGradient(v2Hex, 'right') }}
             >
               <span
                 className="truncate uppercase"
-                style={{ fontSize: t2Name.length > 22 ? 32 : 40, fontWeight: 900, color: '#FFFFFF' }}
+                style={{ fontSize: t2Name.length > 22 ? 32 : 40, fontWeight: 900, color: v2Text }}
               >
                 {t2Name}
               </span>

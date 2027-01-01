@@ -48,6 +48,7 @@ import {
   CplTournamentBar,
   CplVersusStrip,
 } from './CplScoreboardBar';
+import { CplMatchSummaryOverlay } from './CplMatchSummaryOverlay';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
 import {
@@ -1486,6 +1487,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       }
 
       if (mMode === 'Match Summary') {
+        if (useCplProPatti) {
+          return (
+            <CplMatchSummaryOverlay
+              match={match}
+              teamMap={teamMap}
+              tournament={activeMatchTournament ?? tournament}
+              channelTitle={safeUser?.channelTitle || 'STAR EVENT LIVE'}
+              showTeamLogo={overlay.showTeamLogo}
+            />
+          );
+        }
         if (useWc16x9ProPatti) {
           return (
             <Wc16x9MatchSummaryOverlay
@@ -3080,10 +3092,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         !showTransition &&
         (mode === 'Versus' || mode === 'Versus With Logo')
       ) {
+        const cplV1Team = team1 ?? batTeam;
+        const cplV2Team = team2 ?? bowlTeam;
         return (
           <CplVersusStrip
-            team1={team1 ?? batTeam}
-            team2={team2 ?? bowlTeam}
+            team1={cplV1Team}
+            team2={cplV2Team}
+            team1Color={getCustomTeamColorHex(cplV1Team)}
+            team2Color={getCustomTeamColorHex(cplV2Team)}
             tournamentName={cplTournamentName}
             venueText={match.venue || activeMatchTournament?.location || tournament?.location}
             showTeamLogo={mode === 'Versus With Logo'}
@@ -3174,9 +3190,11 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
             batTeamLogo={displayLeftTeam?.logoUrl}
+            batTeamColor={getCustomTeamColorHex(displayLeftTeam)}
             bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
             bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
             bowlTeamLogo={displayRightTeam?.logoUrl}
+            bowlTeamColor={getCustomTeamColorHex(displayRightTeam)}
             showTeamLogo={displayShowLogo}
             runs={activeInn.runs}
             wickets={activeInn.wickets}
