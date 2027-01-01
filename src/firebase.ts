@@ -98,8 +98,8 @@ const rtdbApp = isRtdbProjectMismatch
 function initFirestoreSafe(): Firestore {
   const dbId = resolvedFirestoreDatabaseId || undefined;
   const settings = {
-    experimentalForceLongPolling: true,
-    experimentalLongPollingOptions: { timeoutSeconds: 25 },
+    experimentalAutoDetectLongPolling: true,
+    ignoreUndefinedProperties: true,
   };
   try {
     return dbId
@@ -238,6 +238,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void enableNetwork(db).catch(() => {});
   });
+  // Run connection check after initial load tick so it doesn't stall boot hydration
+  window.setTimeout(() => {
+    void testConnection();
+  }, 500);
 }
-
-void testConnection();

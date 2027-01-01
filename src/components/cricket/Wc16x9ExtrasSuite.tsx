@@ -550,48 +550,252 @@ export const Wc16x9TournamentBoundaryBadge = memo(function Wc16x9TournamentBound
 });
 
 /* ============================================================================
- * 4. TOURNAMENT NAME FULL-WIDTH ROYAL BLUE RIBBON (video 00:59-01:09)
+ * 4. TOURNAMENT NAME CURVED-ARC STADIUM FRAME (IPL theme colors, name only)
  * ============================================================================ */
 export const Wc16x9TournamentNameBar = memo(function Wc16x9TournamentNameBar({
   tournamentName,
 }: {
   tournamentName: string;
 }) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth || STAGE_W;
+      setScale(Math.max(0.15, w / STAGE_W));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const BAR_H = 112;
+  const cleanName = (tournamentName || 'TOURNAMENT').trim().toUpperCase();
+  const len = cleanName.length;
+  const fontSize =
+    len > 44 ? 28 : len > 36 ? 33 : len > 28 ? 38 : len > 20 ? 44 : 50;
+
   return (
     <div
-      className="wcv-anim-ribbon-wipe absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden flex items-center justify-center"
-      style={{
-        height: 66,
-        background: 'linear-gradient(90deg, #030A4E 0%, #091BFF 36%, #0D2DFF 50%, #091BFF 64%, #030A4E 100%)',
-        borderTop: '3px solid rgba(255,255,255,0.88)',
-        borderBottom: '3px solid rgba(255,255,255,0.88)',
-        boxShadow: '0 -6px 26px rgba(0,0,0,0.65)',
-        fontFamily: WCV_FONT,
-      }}
+      ref={hostRef}
+      className="w-full absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden"
+      style={{ height: BAR_H * scale, fontFamily: WCV_FONT }}
     >
       <div
-        aria-hidden="true"
-        className="wcv-anim-shimmer pointer-events-none absolute top-0 bottom-0 left-0 w-[260px]"
+        className="wcv-anim-ribbon-wipe"
         style={{
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.34) 50%, transparent 100%)',
-        }}
-      />
-      <span
-        className="relative z-10 px-8 text-center uppercase"
-        style={{
-          fontSize: 32,
-          fontWeight: 900,
-          color: '#FFFFFF',
-          letterSpacing: '0.04em',
-          textShadow: '0 2px 10px rgba(0,0,0,0.65)',
-          whiteSpace: 'nowrap',
+          width: STAGE_W,
+          height: BAR_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          position: 'relative',
           overflow: 'hidden',
-          textOverflow: 'ellipsis',
+          background:
+            'linear-gradient(90deg, #180312 0%, #520636 6%, #040942 17%, #091BFF 50%, #040942 83%, #520636 94%, #180312 100%)',
+          boxShadow: '0 -8px 28px rgba(0, 0, 0, 0.72)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
-        {(tournamentName || 'STAR EVENT LIVE').toUpperCase()}
-      </span>
+        {/* Top animated IPL specular border line */}
+        <div
+          aria-hidden="true"
+          className="wcv-anim-border-flow pointer-events-none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 3,
+            zIndex: 6,
+            backgroundImage:
+              'linear-gradient(90deg, #EC1582 0%, #FFFFFF 22%, #091BFF 42%, #F5EC14 64%, #FFFFFF 82%, #EC1582 100%)',
+          }}
+        />
+
+        {/* Subtle radial inner depth glow */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'radial-gradient(ellipse 68% 120% at 50% 50%, rgba(9,27,255,0.45) 0%, rgba(0,0,0,0.42) 100%)',
+            pointerEvents: 'none',
+          }}
+        />
+
+        {/* Subtle periodic glossy sheen sweep across frame */}
+        <div
+          aria-hidden="true"
+          className="wcv-anim-bar-sheen pointer-events-none"
+          style={{
+            position: 'absolute',
+            top: -16,
+            bottom: -16,
+            left: 0,
+            width: 240,
+            zIndex: 5,
+            background:
+              'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.22) 50%, transparent 100%)',
+          }}
+        />
+
+        {/* Reference-matched Curved Crescent Arcs + Rounded Metallic Stadium Pill SVG */}
+        <svg
+          viewBox="0 0 1920 112"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full"
+          style={{ zIndex: 3 }}
+        >
+          <defs>
+            {/* Inner stadium pill metallic border (Hot Pink / Chrome specular -> Electric Yellow) */}
+            <linearGradient id="wcvTourPillStroke" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#EC1582" stopOpacity="0.95" />
+              <stop offset="12%" stopColor="#FFFFFF" stopOpacity="0.95" />
+              <stop offset="28%" stopColor="#94A3B8" stopOpacity="0.65" />
+              <stop offset="46%" stopColor="#FFFFFF" stopOpacity="1" />
+              <stop offset="68%" stopColor="#F5EC14" stopOpacity="0.9" />
+              <stop offset="86%" stopColor="#FFE800" stopOpacity="1" />
+              <stop offset="100%" stopColor="#F5EC14" stopOpacity="0.95" />
+            </linearGradient>
+
+            {/* Inner dark blue/chrome stadium pill fill */}
+            <linearGradient id="wcvTourPillFill" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#05081A" stopOpacity="0.92" />
+              <stop offset="48%" stopColor="#07125E" stopOpacity="0.88" />
+              <stop offset="100%" stopColor="#040716" stopOpacity="0.94" />
+            </linearGradient>
+
+            {/* Sweeping crescent arc gradient (bright IPL Yellow) */}
+            <linearGradient id="wcvTourArcYellow" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FFF75C" />
+              <stop offset="50%" stopColor="#F5EC14" />
+              <stop offset="100%" stopColor="#D99B00" />
+            </linearGradient>
+
+            <filter id="wcvTourArcGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {/* Left triple sweeping crescent arcs (mirrors reference PNG) */}
+          <g className="wcv-anim-glow-pulse" filter="url(#wcvTourArcGlow)">
+            <path
+              d="M222 10 C172 34, 172 78, 222 102 C188 78, 188 34, 222 10 Z"
+              fill="url(#wcvTourArcYellow)"
+            />
+            <path
+              d="M204 14 C162 38, 162 74, 204 98 C178 74, 178 38, 204 14 Z"
+              fill="url(#wcvTourArcYellow)"
+              opacity="0.9"
+            />
+            <path
+              d="M186 20 C152 42, 152 70, 186 92 C166 70, 166 42, 186 20 Z"
+              fill="#EC1582"
+              opacity="0.95"
+            />
+          </g>
+
+          {/* Right triple sweeping crescent arcs (mirrored cleanly) */}
+          <g className="wcv-anim-glow-pulse" filter="url(#wcvTourArcGlow)">
+            <path
+              d="M1698 10 C1748 34, 1748 78, 1698 102 C1732 78, 1732 34, 1698 10 Z"
+              fill="url(#wcvTourArcYellow)"
+            />
+            <path
+              d="M1716 14 C1758 38, 1758 74, 1716 98 C1742 74, 1742 38, 1716 14 Z"
+              fill="url(#wcvTourArcYellow)"
+              opacity="0.9"
+            />
+            <path
+              d="M1734 20 C1768 42, 1768 70, 1734 92 C1754 70, 1754 42, 1734 20 Z"
+              fill="#EC1582"
+              opacity="0.95"
+            />
+          </g>
+
+          {/* Rounded stadium-pill inner frame fill + double chrome/yellow rim */}
+          <rect
+            x="224"
+            y="14"
+            width="1472"
+            height="84"
+            rx="24"
+            ry="24"
+            fill="url(#wcvTourPillFill)"
+            stroke="url(#wcvTourPillStroke)"
+            strokeWidth="3.2"
+          />
+          {/* Subtle inner specular rim */}
+          <rect
+            x="228"
+            y="18"
+            width="1464"
+            height="76"
+            rx="21"
+            ry="21"
+            fill="none"
+            stroke="rgba(255,255,255,0.22)"
+            strokeWidth="1.2"
+          />
+        </svg>
+
+        {/* Bottom crisp accent line */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: 0,
+            right: 0,
+            height: 2,
+            background:
+              'linear-gradient(90deg, #EC1582 0%, rgba(255,255,255,0.75) 50%, #F5EC14 100%)',
+            zIndex: 6,
+          }}
+        />
+
+        {/* Tournament Name ONLY — centered cleanly inside the stadium pill */}
+        <div
+          className="relative flex items-center justify-center overflow-hidden"
+          style={{
+            width: 1410,
+            height: 76,
+            padding: '0 32px',
+            zIndex: 4,
+          }}
+        >
+          <span
+            className="wcv-anim-slot text-center uppercase"
+            style={{
+              fontSize,
+              fontWeight: 900,
+              color: '#FFFFFF',
+              letterSpacing: len > 32 ? '0.03em' : '0.055em',
+              lineHeight: 1.08,
+              textShadow: '0 3px 14px rgba(0,0,0,0.85), 0 0 18px rgba(9,27,255,0.55)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              maxWidth: '100%',
+            }}
+          >
+            {cleanName}
+          </span>
+        </div>
+      </div>
     </div>
   );
 });
