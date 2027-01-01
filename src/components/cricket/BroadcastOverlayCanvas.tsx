@@ -488,8 +488,14 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useCplProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'cpl-pro' || Boolean(theme.barStyle?.isCplPro));
+  const isWideOrNoBallTransition = Boolean(
+    activeTransition &&
+      (activeTransition.type === 'Wide' || activeTransition.type === 'Noball')
+  );
   const showTransition =
-    activeTransition !== null && visibleTransitionId === activeTransition.id;
+    activeTransition !== null &&
+    visibleTransitionId === activeTransition.id &&
+    (!isWideOrNoBallTransition || Boolean(overlay.fullScreenEventOverlay));
   const isMatchSummaryActive = Boolean(
     match &&
       overlay.mainCard.kind === 'MATCH_STATS' &&
