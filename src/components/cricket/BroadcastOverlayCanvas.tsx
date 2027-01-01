@@ -3409,6 +3409,20 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             maxOvers={activeInn.maxOvers}
             crr={crr}
             rrr={isSecondInningsChase ? rrr : undefined}
+            needRuns={
+              needRuns !== null
+                ? needRuns
+                : bottomNeedInfo
+                  ? Number(bottomNeedInfo.runsValue) || 0
+                  : undefined
+            }
+            needBalls={
+              isSecondInningsChase
+                ? remBalls
+                : bottomNeedInfo
+                  ? Number(bottomNeedInfo.ballsValue) || 0
+                  : undefined
+            }
             tossWinnerLabel={
               tossWinnerTeam
                 ? (tossWinnerTeam.name || tossWinnerTeam.shortName || '').toUpperCase()

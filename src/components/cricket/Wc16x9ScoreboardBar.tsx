@@ -38,6 +38,8 @@ export interface Wc16x9ScoreboardBarProps {
   maxOvers?: number;
   crr?: string;
   rrr?: string;
+  needRuns?: number;
+  needBalls?: number;
   tossWinnerLabel?: string;
   tournamentName?: string;
   centerTopLabel?: string;
@@ -325,6 +327,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
   maxOvers = 20,
   crr,
   rrr,
+  needRuns,
+  needBalls,
   tossWinnerLabel,
   tournamentName,
   centerTopLabel,
@@ -1159,7 +1163,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                     );
                   })()}
 
-                  {/* Solid Hot-Pink Right Block (CURRENT/REQUIRED OR Bowler + 6 Balls OR TIMELINE) */}
+                  {/* Solid Hot-Pink Right Block (NEED RUNS / BALLS OR Bowler + 6 Balls OR TIMELINE) */}
                   {resolvedMode === 'RATES' ? (
                     <div
                       className="flex-1 min-w-0 flex items-stretch wcv-anim-flip-x"
@@ -1170,15 +1174,22 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                       }}
                     >
                       <div className="flex-1 flex flex-col items-center justify-center px-4">
-                        <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.04em' }}>CURRENT</span>
-                        <span className="tabular-nums" style={{ fontSize: 36, fontWeight: 900, lineHeight: 1 }}>
-                          {displayCrr}
+                        <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: '0.05em' }}>
+                          NEED RUNS
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{ fontSize: 38, fontWeight: 900, lineHeight: 1, color: '#FFE800' }}
+                        >
+                          {Math.max(0, needRuns ?? 0)}
                         </span>
                       </div>
                       <div className="flex-1 flex flex-col items-center justify-center px-4 border-l border-white/25">
-                        <span style={{ fontSize: 22, fontWeight: 800, letterSpacing: '0.04em' }}>REQUIRED</span>
-                        <span className="tabular-nums" style={{ fontSize: 36, fontWeight: 900, lineHeight: 1 }}>
-                          {displayRrr}
+                        <span style={{ fontSize: 20, fontWeight: 800, letterSpacing: '0.05em' }}>
+                          BALLS
+                        </span>
+                        <span className="tabular-nums" style={{ fontSize: 38, fontWeight: 900, lineHeight: 1 }}>
+                          {Math.max(0, needBalls ?? 0)}
                         </span>
                       </div>
                     </div>
