@@ -214,16 +214,16 @@ function CplBallPill({ ball, index }: { ball: CplBallEvent; index: number }) {
             minWidth: 31,
             height: 31,
             padding: raw.length > 1 ? '0 7px' : 0,
-            background: 'linear-gradient(180deg, #FFF033 0%, #FACC15 100%)',
-            border: '2px solid #09090B',
-            boxShadow: '0 0 0 1.5px #FFFFFF, 0 2px 8px rgba(0,0,0,0.45)',
+            background: 'linear-gradient(180deg, #991B1B 0%, #580606 100%)',
+            border: '2.5px solid #FFFFFF',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.45)',
             animationDelay: `${Math.min(index * 28, 220)}ms`,
           } as React.CSSProperties
         }
       >
         <span
           className="tabular-nums"
-          style={{ fontSize: raw.length > 2 ? 14 : 18, fontWeight: 900, color: '#09090B', lineHeight: 1 }}
+          style={{ fontSize: raw.length > 2 ? 14 : 18, fontWeight: 900, color: '#FFFFFF', lineHeight: 1 }}
         >
           {raw || 'W'}
         </span>
@@ -276,6 +276,33 @@ function StrikerChevrons() {
       <path d="M2 2.5L7.5 8L2 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M9.5 2.5L15 8L9.5 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M17 2.5L22.5 8L17 13.5" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * Video-exact CPL Center Event Chevrons (<<<  WICKET / SIX / FOUR  >>>)
+ * Matches `20270101-1746-44.7367424_858fbfec.mp4` frames 00:04–00:12.
+ */
+function CplCenterEventChevrons({ side }: { side: 'left' | 'right' }) {
+  const isLeft = side === 'left';
+  return (
+    <svg
+      width="68"
+      height="60"
+      viewBox="0 0 68 60"
+      fill="none"
+      aria-hidden="true"
+      className={isLeft ? 'cpl-anim-ev-chev-l shrink-0' : 'cpl-anim-ev-chev-r shrink-0'}
+      style={{
+        transform: isLeft ? undefined : 'scaleX(-1)',
+      }}
+    >
+      {/* 4 sleek layered indigo/violet-blue chevron blades matching the CPL broadcast */}
+      <path d="M20 4 L4 30 L20 56 L13 56 L-1 30 L13 4 Z" fill="#4F46E5" opacity="0.55" />
+      <path d="M34 4 L17 30 L34 56 L26 56 L10 30 L26 4 Z" fill="#5548E2" opacity="0.78" />
+      <path d="M49 4 L31 30 L49 56 L40 56 L23 30 L40 4 Z" fill="#5B4AE3" opacity="0.95" />
+      <path d="M64 4 L46 30 L64 56 L54 56 L36 30 L54 4 Z" fill="#3B36C8" />
     </svg>
   );
 }
@@ -509,14 +536,12 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
     }
   }, [runs, wickets]);
 
-  // Center bottom ticker line (prioritizes TO WIN X OFF Y during chase — exact CPL copy!)
+  // Center bottom ticker line (in Bottom Need mode, right panel shows TO WIN | BALLS so center shows tournament name!)
   const subLines: string[] = [];
   if (winnerInfo?.headline) {
     subLines.push(winnerInfo.headline.toUpperCase());
   } else if (bottomNeed) {
-    subLines.push(
-      `TO WIN ${bottomNeed.runsValue} OFF ${bottomNeed.ballsValue}`.toUpperCase()
-    );
+    subLines.push((tournamentName || tickerTitle || `RUN RATE ${crr}`).toUpperCase());
   } else if (
     isSecondInn &&
     needRuns !== null &&
@@ -579,15 +604,24 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
   const rightWaveMidColor = isSecondInn ? '#008A00' : '#C40000';
 
   const evType = (activeEvent?.type || '').toUpperCase();
-  const evLabel = (activeEvent?.label || evType || '').toUpperCase();
-  const evBg =
-    evType.includes('WICKET') || evType === 'W'
-      ? 'linear-gradient(90deg, #B91C1C 0%, #EF4444 45%, #FACC15 100%)'
-      : evType.includes('SIX') || evType === '6'
-        ? 'linear-gradient(90deg, #0038FF 0%, #09090B 50%, #DC0000 100%)'
-        : evType.includes('FOUR') || evType === '4'
-          ? 'linear-gradient(90deg, #009900 0%, #0038FF 52%, #00D4FF 100%)'
-          : 'linear-gradient(90deg, #009900 0%, #FACC15 50%, #DC0000 100%)';
+  const evDisplayText = (() => {
+    const rawLbl = (activeEvent?.label || evType || '').trim().toUpperCase();
+    if (rawLbl === '4' || rawLbl.includes('FOUR')) return 'FOUR';
+    if (rawLbl === '6' || rawLbl.includes('SIX')) return 'SIX';
+    if (rawLbl === 'W' || rawLbl.includes('WICKET') || rawLbl.includes('OUT')) return 'WICKET';
+    if (rawLbl.includes('FREE')) return 'FREE HIT';
+    if (rawLbl.includes('NO')) return 'NO BALL';
+    if (rawLbl.includes('WIDE')) return 'WIDE';
+    return rawLbl || 'EVENT';
+  })();
+  const evTextColor =
+    evDisplayText === 'WICKET'
+      ? '#4F46E5'
+      : evDisplayText === 'SIX'
+        ? '#5548E2'
+        : evDisplayText === 'FOUR'
+          ? '#4338CA'
+          : '#4F46E5';
 
   const b1Indic = isIndicText(batter1Name);
   const b2Indic = isIndicText(batter2Name);
@@ -885,9 +919,44 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                   </div>
                 </>
               )}
+
+              {/* Video-exact CPL Center-Only Event Overlay (<<< WICKET / SIX / FOUR >>> on pure white) */}
+              {activeEvent && (
+                <div
+                  key={`cpl-ev-${activeEvent.id}`}
+                  className="cpl-anim-event-bg absolute inset-0 flex items-center justify-center overflow-hidden px-1"
+                  style={{
+                    background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 62%, #EEF2F6 100%)',
+                    zIndex: 25,
+                  }}
+                >
+                  <div className="flex items-center justify-center gap-3 w-full">
+                    <CplCenterEventChevrons side="left" />
+                    <span
+                      className="cpl-anim-ev-word uppercase text-center shrink-0"
+                      style={{
+                        fontSize:
+                          evDisplayText.length >= 7
+                            ? 44
+                            : evDisplayText.length >= 6
+                              ? 48
+                              : 54,
+                        fontWeight: 900,
+                        color: evTextColor,
+                        lineHeight: 1,
+                        letterSpacing: '0.06em',
+                        textShadow: '0 2px 0 rgba(255,255,255,0.9)',
+                      }}
+                    >
+                      {evDisplayText}
+                    </span>
+                    <CplCenterEventChevrons side="right" />
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* ================= RIGHT BOWLING PANEL ================= */}
+            {/* ================= RIGHT BOWLING / BOTTOM NEED PANEL ================= */}
             <div
               className="relative flex items-center shrink-0 overflow-hidden"
               style={{
@@ -911,109 +980,156 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
 
               <CplFluidSwirlRight isGreen={isSecondInn} />
 
-              {/* Bowler Stats + Over Balls / AT THIS STAGE */}
-              <div
-                className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pl-[106px] pr-4 gap-1.5"
-                style={{ opacity: overCompletedDimmed ? 0.6 : 1 }}
-              >
-                <div className="flex items-center justify-between gap-3" style={{ height: 34 }}>
-                  <span
-                    data-indic-text={bwIndic ? 'true' : undefined}
-                    className="truncate uppercase"
-                    style={{
-                      fontSize: bwIndic ? 24 : 30,
-                      fontWeight: 900,
-                      color: '#FFFFFF',
-                      letterSpacing: bwIndic ? 0 : '0.02em',
-                      lineHeight: 1.05,
-                      textShadow: '0 2px 6px rgba(0,0,0,0.32)',
-                    }}
-                  >
-                    {bowlerName || 'BOWLER'}
-                  </span>
-                  <div className="flex items-baseline gap-4 shrink-0 tabular-nums">
+              {bottomNeed ? (
+                /* Image-matched CPL Bottom Need Right Panel: TO WIN  12  |  BALLS  24 */
+                <div className="relative z-10 flex-1 min-w-0 flex items-center justify-center pl-[98px] pr-6 h-full">
+                  <div className="flex-1 flex flex-col items-center justify-center">
                     <span
+                      className="uppercase"
+                      style={{
+                        fontSize: 23,
+                        fontWeight: 800,
+                        color: 'rgba(255,255,255,0.96)',
+                        letterSpacing: '0.03em',
+                        lineHeight: 1.05,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
+                      }}
+                    >
+                      {bottomNeed.rightLabel === 'CRR' ? 'BALLS LEFT' : 'TO WIN'}
+                    </span>
+                    <span
+                      className="tabular-nums"
                       style={{
                         fontSize: 34,
                         fontWeight: 900,
                         color: '#FFFFFF',
-                        lineHeight: 1,
+                        lineHeight: 1.02,
                         textShadow: '0 2px 6px rgba(0,0,0,0.32)',
                       }}
                     >
-                      {bowlerFigs || '0-0'}
+                      {bottomNeed.runsValue}
                     </span>
+                  </div>
+
+                  {/* Crisp vertical white divider matching `image_bd06eb3b.png` */}
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      width: 2.5,
+                      height: 54,
+                      background: 'rgba(255,255,255,0.88)',
+                      borderRadius: 999,
+                      flexShrink: 0,
+                    }}
+                  />
+
+                  <div className="flex-1 flex flex-col items-center justify-center">
                     <span
+                      className="uppercase"
                       style={{
                         fontSize: 23,
                         fontWeight: 800,
-                        color: 'rgba(255,255,255,0.95)',
-                        lineHeight: 1,
-                        minWidth: 26,
-                        textAlign: 'right',
+                        color: 'rgba(255,255,255,0.96)',
+                        letterSpacing: '0.03em',
+                        lineHeight: 1.05,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.28)',
                       }}
                     >
-                      {displayBowlerOvers}
+                      {bottomNeed.rightLabel === 'CRR' ? 'CRR' : 'BALLS'}
                     </span>
-                  </div>
-                </div>
-
-                {/* Bottom Row: Cycles between AT THIS STAGE (2nd inn comparison) and Live Over Ball Pills */}
-                <div className="flex items-center overflow-hidden" style={{ height: 34 }}>
-                  {renderAtThisStage && atThisStageText ? (
                     <span
-                      key={`cpl-stage-${atThisStageText}`}
-                      className="cpl-anim-cycle truncate uppercase tabular-nums"
+                      className="tabular-nums"
                       style={{
-                        fontSize: 24,
+                        fontSize: 34,
                         fontWeight: 900,
                         color: '#FFFFFF',
-                        letterSpacing: '0.025em',
-                        lineHeight: 1,
+                        lineHeight: 1.02,
                         textShadow: '0 2px 6px rgba(0,0,0,0.32)',
                       }}
                     >
-                      {atThisStageText}
+                      {bottomNeed.ballsValue}
                     </span>
-                  ) : (
-                    <div className="flex items-center gap-2 overflow-hidden">
-                      {visibleBalls.map((b, i) => (
-                        <CplBallPill key={b.id || `cpl-b-${i}`} ball={b} index={i} />
-                      ))}
-                    </div>
-                  )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                /* Bowler Stats + Over Balls / AT THIS STAGE */
+                <div
+                  className="relative z-10 flex-1 min-w-0 flex flex-col justify-center pl-[106px] pr-4 gap-1.5"
+                  style={{ opacity: overCompletedDimmed ? 0.6 : 1 }}
+                >
+                  <div className="flex items-center justify-between gap-3" style={{ height: 34 }}>
+                    <span
+                      data-indic-text={bwIndic ? 'true' : undefined}
+                      className="truncate uppercase"
+                      style={{
+                        fontSize: bwIndic ? 24 : 30,
+                        fontWeight: 900,
+                        color: '#FFFFFF',
+                        letterSpacing: bwIndic ? 0 : '0.02em',
+                        lineHeight: 1.05,
+                        textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                      }}
+                    >
+                      {bowlerName || 'BOWLER'}
+                    </span>
+                    <div className="flex items-baseline gap-4 shrink-0 tabular-nums">
+                      <span
+                        style={{
+                          fontSize: 34,
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                          lineHeight: 1,
+                          textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                        }}
+                      >
+                        {bowlerFigs || '0-0'}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: 23,
+                          fontWeight: 800,
+                          color: 'rgba(255,255,255,0.95)',
+                          lineHeight: 1,
+                          minWidth: 26,
+                          textAlign: 'right',
+                        }}
+                      >
+                        {displayBowlerOvers}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bottom Row: Cycles between AT THIS STAGE (2nd inn comparison) and Live Over Ball Pills */}
+                  <div className="flex items-center overflow-hidden" style={{ height: 34 }}>
+                    {renderAtThisStage && atThisStageText ? (
+                      <span
+                        key={`cpl-stage-${atThisStageText}`}
+                        className="cpl-anim-cycle truncate uppercase tabular-nums"
+                        style={{
+                          fontSize: 24,
+                          fontWeight: 900,
+                          color: '#FFFFFF',
+                          letterSpacing: '0.025em',
+                          lineHeight: 1,
+                          textShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                        }}
+                      >
+                        {atThisStageText}
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2 overflow-hidden">
+                        {visibleBalls.map((b, i) => (
+                          <CplBallPill key={b.id || `cpl-b-${i}`} ball={b} index={i} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Right spacer: larger only when an actual uploaded logo is shown */}
               <div style={{ width: hasRightLogo ? 220 : 108 }} className="shrink-0" />
             </div>
-
-            {/* Live Event Flash Banner */}
-            {activeEvent && (
-              <div
-                key={`cpl-ev-${activeEvent.id}`}
-                className="cpl-anim-event absolute inset-0 flex items-center justify-center overflow-hidden"
-                style={{
-                  background: evBg,
-                  zIndex: 30,
-                  boxShadow: 'inset 0 0 0 3px #FFFFFF',
-                }}
-              >
-                <span
-                  className="uppercase"
-                  style={{
-                    fontSize: 54,
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                    letterSpacing: '0.12em',
-                    textShadow: '0 4px 16px rgba(0,0,0,0.55)',
-                  }}
-                >
-                  {evLabel}
-                </span>
-              </div>
-            )}
           </div>
 
           {/* Pure Uploaded Team Logos (BIG, ZERO border/stroke, ZERO placeholder template!) */}

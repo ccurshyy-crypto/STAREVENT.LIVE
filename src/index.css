@@ -7612,10 +7612,31 @@ main:has(.scoring-dashboard-light) {
   100% { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes cplEventWipe {
-  0% { opacity: 0; clip-path: inset(0 50% 0 50%); }
-  16%, 84% { opacity: 1; clip-path: inset(0 0% 0 0%); }
-  100% { opacity: 0; clip-path: inset(0 0% 0 0%); }
+@keyframes cplCenterEventBg {
+  0% { opacity: 0; }
+  8%, 88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes cplChevronLeftOut {
+  0% { opacity: 0; transform: translate3d(42px, 0, 0) scaleX(0.4); }
+  18% { opacity: 1; transform: translate3d(-4px, 0, 0) scaleX(1.06); }
+  28%, 84% { opacity: 1; transform: translate3d(0, 0, 0) scaleX(1); }
+  100% { opacity: 0; transform: translate3d(-26px, 0, 0) scaleX(0.75); }
+}
+
+@keyframes cplChevronRightOut {
+  0% { opacity: 0; transform: translate3d(-42px, 0, 0) scaleX(0.4); }
+  18% { opacity: 1; transform: translate3d(4px, 0, 0) scaleX(1.06); }
+  28%, 84% { opacity: 1; transform: translate3d(0, 0, 0) scaleX(1); }
+  100% { opacity: 0; transform: translate3d(26px, 0, 0) scaleX(0.75); }
+}
+
+@keyframes cplEventWordReveal {
+  0% { opacity: 0; transform: scale(0.72); letter-spacing: 0.24em; }
+  20% { opacity: 1; transform: scale(1.05); letter-spacing: 0.06em; }
+  30%, 84% { opacity: 1; transform: scale(1); letter-spacing: 0.07em; }
+  100% { opacity: 0; transform: scale(0.92); letter-spacing: 0.14em; }
 }
 
 .cpl-anim-rise,
@@ -7651,8 +7672,26 @@ main:has(.scoring-dashboard-light) {
   animation: cplCycleFade 360ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
 }
 
-.cpl-anim-event,
-.overlay-instant-render .cpl-anim-event {
-  animation: cplEventWipe 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  will-change: clip-path, opacity;
+.cpl-anim-event-bg,
+.overlay-instant-render .cpl-anim-event-bg {
+  animation: cplCenterEventBg 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: opacity;
+}
+
+.cpl-anim-ev-chev-l,
+.overlay-instant-render .cpl-anim-ev-chev-l {
+  animation: cplChevronLeftOut 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-ev-chev-r,
+.overlay-instant-render .cpl-anim-ev-chev-r {
+  animation: cplChevronRightOut 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-ev-word,
+.overlay-instant-render .cpl-anim-ev-word {
+  animation: cplEventWordReveal 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
 }
