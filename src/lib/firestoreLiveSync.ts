@@ -146,7 +146,8 @@ function resolveThemeId(raw: unknown): OverlayThemeId {
     raw === 'carbon-red-pro' ||
     raw === 'ispl-pro' ||
     raw === 'star-pulse-pro' ||
-    raw === 'wc-16x9-pro'
+    raw === 'wc-16x9-pro' ||
+    raw === 'cpl-pro'
   ) {
     return raw;
   }

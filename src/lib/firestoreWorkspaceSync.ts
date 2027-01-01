@@ -496,7 +496,8 @@ export async function loadWorkspaceFromFirestore(
       rawUser.userTheme === 'carbon-red-pro' ||
       rawUser.userTheme === 'ispl-pro' ||
       rawUser.userTheme === 'star-pulse-pro' ||
-      rawUser.userTheme === 'wc-16x9-pro'
+      rawUser.userTheme === 'wc-16x9-pro' ||
+      rawUser.userTheme === 'cpl-pro'
         ? rawUser.userTheme
         : 'lightning-pro';
 

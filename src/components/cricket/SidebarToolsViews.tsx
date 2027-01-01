@@ -42,6 +42,7 @@ import { LightningProScoreboardBar } from './LightningProScoreboardBar';
 import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
+import { CplScoreboardBar } from './CplScoreboardBar';
 import {
   type AccountSectionTab,
   UserAccountBillingView,
@@ -973,7 +974,7 @@ export function SidebarToolsViews({
           ? isLightningUnlocked
           : effectiveActiveThemeId === 'star-pulse-pro'
             ? hasStarPulseAccess
-            : effectiveActiveThemeId === 'wc-16x9-pro'
+            : effectiveActiveThemeId === 'wc-16x9-pro' || effectiveActiveThemeId === 'cpl-pro'
               ? true
               : hasIsplAccess;
     const unlockedCount = BROADCAST_THEMES.filter((t) => {
@@ -982,6 +983,7 @@ export function SidebarToolsViews({
       if (t.id === 'ispl-pro') return hasIsplAccess;
       if (t.id === 'star-pulse-pro') return hasStarPulseAccess;
       if (t.id === 'wc-16x9-pro') return true;
+      if (t.id === 'cpl-pro') return true;
       return true;
     }).length;
     const safeRefreshUnlocks =
@@ -1087,6 +1089,7 @@ export function SidebarToolsViews({
             const isIsplPro = theme.id === 'ispl-pro';
             const isStarPulsePro = theme.id === 'star-pulse-pro';
             const isWc16x9Pro = theme.id === 'wc-16x9-pro';
+            const isCplPro = theme.id === 'cpl-pro';
             const isLocked =
               (isCarbonRedPro && !isCarbonRedUnlocked) ||
               (isLightningPro && !isLightningUnlocked) ||
@@ -1098,7 +1101,11 @@ export function SidebarToolsViews({
               <div
                 key={theme.id}
                 className={`rounded-xl border overflow-hidden flex flex-col transition-all ${
-                  isWc16x9Pro
+                  isCplPro
+                    ? isAppliedLive
+                      ? 'bg-[#071A0E] border-[#00D4FF] shadow-[0_0_28px_rgba(0,153,0,0.38)]'
+                      : 'bg-[#071A0E] border-[#009900]/65 hover:border-[#00D4FF]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
+                    : isWc16x9Pro
                     ? isAppliedLive
                       ? 'bg-[#0C0724] border-[#FF008E] shadow-[0_0_28px_rgba(255,0,142,0.34)]'
                       : 'bg-[#0C0724] border-[#470673]/80 hover:border-[#FF008E]/80 shadow-[0_12px_36px_rgba(0,0,0,0.65)]'
@@ -1152,6 +1159,15 @@ export function SidebarToolsViews({
                     style={{
                       background:
                         'linear-gradient(90deg, #001B63 0%, #FF008E 50%, #F6D03B 100%)',
+                    }}
+                  />
+                )}
+                {isCplPro && (
+                  <div
+                    className="h-1 w-full"
+                    style={{
+                      background:
+                        'linear-gradient(90deg, #F5E600 0%, #009900 28%, #FFFFFF 50%, #DC0000 72%, #00D4FF 100%)',
                     }}
                   />
                 )}
@@ -1220,7 +1236,9 @@ export function SidebarToolsViews({
                   data-scoreboard-preview="true"
                   className="p-3.5 sm:p-4"
                   style={{
-                    background: isWc16x9Pro
+                    background: isCplPro
+                      ? 'linear-gradient(135deg, #0F172A 0%, #1E293B 50%, #0F172A 100%)'
+                      : isWc16x9Pro
                       ? 'linear-gradient(135deg, #0D102C 0%, #1C0A4A 55%, #090C24 100%)'
                       : isStarPulsePro
                         ? 'linear-gradient(135deg, #17100B 0%, #241811 55%, #0D0F17 100%)'
@@ -1231,7 +1249,40 @@ export function SidebarToolsViews({
                           : 'linear-gradient(135deg, #09090D 0%, #16161D 55%, #060609 100%)',
                   }}
                 >
-                  {isWc16x9Pro ? (
+                  {isCplPro ? (
+                    <CplScoreboardBar
+                      batTeamName="JAMAICA KINGSMEN"
+                      batTeamCode="JK"
+                      bowlTeamName="ANTIGUA FALCONS"
+                      bowlTeamCode="ABF"
+                      runs={46}
+                      wickets={2}
+                      oversText="5.0"
+                      maxOvers={20}
+                      isPowerplay
+                      crr="9.20"
+                      batter1Name="SADAQAT"
+                      batter1Runs={27}
+                      batter1Balls={12}
+                      batter2Name="AYUB"
+                      batter2Runs={6}
+                      batter2Balls={6}
+                      strikerIndex={2}
+                      bowlerName="CORNWALL"
+                      bowlerFigs="0-15"
+                      bowlerOvers="1.0"
+                      balls={[
+                        { id: 'cpl-p1', label: '0' },
+                        { id: 'cpl-p2', label: '2WD', isExtra: true },
+                        { id: 'cpl-p3', label: '1' },
+                        { id: 'cpl-p4', label: '6', isBoundary6: true },
+                        { id: 'cpl-p5', label: '1' },
+                        { id: 'cpl-p6', label: '1' },
+                        { id: 'cpl-p7', label: '4', isBoundary4: true },
+                      ]}
+                      compact
+                    />
+                  ) : isWc16x9Pro ? (
                     <Wc16x9ScoreboardBar
                       batTeamName="INDIA"
                       batTeamCode="IND"

@@ -741,6 +741,7 @@ export interface ScoreboardBarStyle {
   isIsplPro?: boolean;
   isStarPulsePro?: boolean;
   isWc16x9Pro?: boolean;
+  isCplPro?: boolean;
 }
 
 export interface BroadcastThemeConfig {
@@ -912,6 +913,37 @@ const ALL_BROADCAST_THEMES: BroadcastThemeConfig[] = [
       isWc16x9Pro: true,
     },
   },
+  // ================= CPL (EMERALD GREEN, PURE WHITE, ELECTRIC BLUE & CRIMSON RED · 1920x1080) =================
+  {
+    id: 'cpl-pro',
+    name: 'CPL',
+    subtitle: 'CPL · Fluid Wave Broadcast · Emerald Green, Pure White, Electric Blue & Crimson Red',
+    primary: '#009900',
+    secondary: '#DC0000',
+    accent: '#0033FF',
+    surface: '#FFFFFF',
+    textOnPrimary: '#FFFFFF',
+    category: 'pro-scoreboard',
+    barStyle: {
+      number: 9,
+      outerBorder: '#FFFFFF',
+      outerGlow: 'rgba(0, 153, 0, 0.28)',
+      leftBadgeBg: 'linear-gradient(100deg, #007A00 0%, #009900 100%)',
+      leftBadgeText: '#FFFFFF',
+      batterPanelBg: 'linear-gradient(100deg, #007A00 0%, #009900 100%)',
+      batterPanelText: '#FFFFFF',
+      scorePillBg: 'linear-gradient(180deg, #FFFFFF 0%, #EEF2F6 100%)',
+      scorePillText: '#09090B',
+      scorePillBorder: '#0033FF',
+      bowlerPanelBg: 'linear-gradient(260deg, #B80000 0%, #DC0000 100%)',
+      bowlerPanelText: '#FFFFFF',
+      rightBadgeBg: 'linear-gradient(260deg, #B80000 0%, #DC0000 100%)',
+      rightBadgeText: '#FFFFFF',
+      ballMode: 'colored',
+      isWidescreen: true,
+      isCplPro: true,
+    },
+  },
 ];
 
 export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
@@ -920,6 +952,7 @@ export const BROADCAST_THEMES: BroadcastThemeConfig[] = [
   ALL_BROADCAST_THEMES.find((t) => t.id === 'ispl-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'star-pulse-pro')!,
   ALL_BROADCAST_THEMES.find((t) => t.id === 'wc-16x9-pro')!,
+  ALL_BROADCAST_THEMES.find((t) => t.id === 'cpl-pro')!,
 ];
 
 export function getThemePalette(

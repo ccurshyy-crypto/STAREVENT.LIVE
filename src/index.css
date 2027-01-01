@@ -7577,3 +7577,82 @@ main:has(.scoring-dashboard-light) {
   align-items: center;
 }
 
+/* ================= CPL THEME (cpl-pro) BROADCAST ANIMATIONS ================= */
+@keyframes cplRiseIn {
+  0% { opacity: 0; transform: translate3d(0, 42px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes cplBallPop {
+  0% { opacity: 0; transform: scale(0.3); }
+  68% { opacity: 1; transform: scale(1.16); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes cplChevronNudge {
+  0%, 100% { transform: translateX(0); opacity: 0.92; }
+  50% { transform: translateX(4px); opacity: 1; }
+}
+
+@keyframes cplSheenSweep {
+  0% { transform: translateX(-160%) skewX(-22deg); opacity: 0; }
+  12% { opacity: 0.72; }
+  36% { transform: translateX(520%) skewX(-22deg); opacity: 0; }
+  100% { transform: translateX(520%) skewX(-22deg); opacity: 0; }
+}
+
+@keyframes cplScorePop {
+  0% { transform: scale(1.18); color: #0033FF; }
+  55% { transform: scale(0.96); }
+  100% { transform: scale(1); color: #09090B; }
+}
+
+@keyframes cplCycleFade {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cplEventWipe {
+  0% { opacity: 0; clip-path: inset(0 50% 0 50%); }
+  16%, 84% { opacity: 1; clip-path: inset(0 0% 0 0%); }
+  100% { opacity: 0; clip-path: inset(0 0% 0 0%); }
+}
+
+.cpl-anim-rise,
+.overlay-instant-render .cpl-anim-rise {
+  animation: cplRiseIn 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-ball,
+.overlay-instant-render .cpl-anim-ball {
+  animation: cplBallPop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-chevron,
+.overlay-instant-render .cpl-anim-chevron {
+  animation: cplChevronNudge 1.4s ease-in-out infinite !important;
+}
+
+.cpl-anim-sheen,
+.overlay-instant-render .cpl-anim-sheen {
+  animation: cplSheenSweep 5.2s ease-in-out infinite !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-score-pop,
+.overlay-instant-render .cpl-anim-score-pop {
+  animation: cplScorePop 620ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.cpl-anim-cycle,
+.overlay-instant-render .cpl-anim-cycle {
+  animation: cplCycleFade 360ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.cpl-anim-event,
+.overlay-instant-render .cpl-anim-event {
+  animation: cplEventWipe 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: clip-path, opacity;
+}

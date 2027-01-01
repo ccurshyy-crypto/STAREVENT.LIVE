@@ -42,6 +42,12 @@ import { CarbonRedScoreboardBar } from './CarbonRedScoreboardBar';
 import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
+import {
+  CplScoreboardBar,
+  CplTossStrip,
+  CplTournamentBar,
+  CplVersusStrip,
+} from './CplScoreboardBar';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
 import {
@@ -474,6 +480,9 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const useWc16x9ProPatti =
     !safeUser?.customThemeColors?.enabled &&
     (theme.id === 'wc-16x9-pro' || Boolean(theme.barStyle?.isWc16x9Pro));
+  const useCplProPatti =
+    !safeUser?.customThemeColors?.enabled &&
+    (theme.id === 'cpl-pro' || Boolean(theme.barStyle?.isCplPro));
   const showTransition =
     activeTransition !== null && visibleTransitionId === activeTransition.id;
   const isMatchSummaryActive = Boolean(
@@ -506,6 +515,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const isCarbonRedVersusWithLogoActive = Boolean(
     !useStarPulseProPatti &&
       !useWc16x9ProPatti &&
+      !useCplProPatti &&
       !useLightningProPatti &&
       overlay.bottomScoreMode === 'Versus With Logo' &&
       overlay.mainCard.kind === 'NONE' &&
@@ -520,6 +530,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
   const isCarbonRedNeedCardActive = Boolean(
     !useStarPulseProPatti &&
       !useWc16x9ProPatti &&
+      !useCplProPatti &&
       !useLightningProPatti &&
       match &&
       overlay.bottomScoreMode === 'Need' &&
@@ -2374,7 +2385,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         );
       }
-      if (mode === 'Tournament Name' && !useWc16x9ProPatti) {
+      if (mode === 'Tournament Name' && !useWc16x9ProPatti && !useCplProPatti) {
         if (useLightningProPatti) {
           return (
             <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
@@ -2402,7 +2413,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         );
       }
-      if (mode === 'Versus' && !useWc16x9ProPatti) {
+      if (mode === 'Versus' && !useWc16x9ProPatti && !useCplProPatti) {
         const venueLabel = (
           match.venue ||
           activeMatchTournament?.location ||
@@ -3046,6 +3057,133 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             patiBanner={patiBanner}
             bottomNeed={bottomNeedInfo}
             activeEvent={liveActiveEvent}
+          />
+        </div>
+      );
+    }
+
+    if (useCplProPatti) {
+      const cplTournamentName = (
+        activeMatchTournament?.name ||
+        tournament?.name ||
+        tournament?.shortName ||
+        safeUser?.channelTitle ||
+        'STAR EVENT LIVE'
+      ).toUpperCase();
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        (mode === 'Versus' || mode === 'Versus With Logo')
+      ) {
+        return (
+          <CplVersusStrip
+            team1={team1 ?? batTeam}
+            team2={team2 ?? bowlTeam}
+            tournamentName={cplTournamentName}
+            venueText={match.venue || activeMatchTournament?.location || tournament?.location}
+            showTeamLogo={mode === 'Versus With Logo'}
+          />
+        );
+      }
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Toss'
+      ) {
+        return (
+          <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+            <CplTossStrip
+              tossWinnerName={tossWinnerTeam?.name || displayLeftTeam?.name || 'TEAM'}
+              decision={match.tossDecision || 'BAT'}
+              team1={team1 ?? batTeam}
+              team2={team2 ?? bowlTeam}
+            />
+          </div>
+        );
+      }
+
+      if (
+        overlay.mainCard.kind === 'NONE' &&
+        !showTransition &&
+        mode === 'Tournament Name'
+      ) {
+        return <CplTournamentBar tournamentName={cplTournamentName} />;
+      }
+
+      const isOverCompletedWaitingBowler = Boolean(
+        mode !== 'Last 15 Balls' &&
+          thisOverBalls.length === 0 &&
+          activeInn.legalBalls > 0 &&
+          activeInn.legalBalls % 6 === 0 &&
+          (activeInn.pendingBowlerChange || activeInn.completed)
+      );
+      const cplSourceBalls =
+        mode === 'Last 15 Balls'
+          ? last15Balls
+          : isOverCompletedWaitingBowler
+            ? activeInn.balls.filter((b) => b.over === currentOverIdx - 1)
+            : thisOverBalls;
+
+      const cplBallList = cplSourceBalls.map((b) => ({
+        id: b.id,
+        label: getBallPillLabel(b),
+        isBoundary4: !b.isWicket && (b.isBoundary4 || b.runsOffBat === 4),
+        isBoundary6: !b.isWicket && (b.isBoundary6 || b.runsOffBat === 6),
+        isWicket: Boolean(b.isWicket),
+        isExtra: b.extraType !== 'none',
+      }));
+
+      const isPowerplay =
+        activeInn.maxOvers >= 6 &&
+        activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
+      const inningsNumber: 1 | 2 = match.currentInningsIndex === 1 ? 2 : 1;
+      const cplTossText = tossWinnerTeam
+        ? `${(tossWinnerTeam.shortName || tossWinnerTeam.name).toUpperCase()} WON TOSS (${(match.tossDecision || 'BAT').toUpperCase()})`
+        : undefined;
+
+      return (
+        <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+          <CplScoreboardBar
+            batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
+            batTeamCode={displayLeftTeam?.shortName || 'BAT'}
+            batTeamLogo={displayLeftTeam?.logoUrl}
+            bowlTeamName={displayRightTeam?.name || displayRightTeam?.shortName || 'BOWLING'}
+            bowlTeamCode={displayRightTeam?.shortName || 'BOWL'}
+            bowlTeamLogo={displayRightTeam?.logoUrl}
+            showTeamLogo={displayShowLogo}
+            runs={activeInn.runs}
+            wickets={activeInn.wickets}
+            oversText={formatOvers(activeInn.legalBalls)}
+            maxOvers={activeInn.maxOvers}
+            isPowerplay={isPowerplay}
+            crr={crr}
+            rrr={inningsNumber === 2 ? rrr : undefined}
+            target={inningsNumber === 2 ? target : null}
+            needRuns={needRuns}
+            needBalls={remBalls}
+            batter1Name={displayBatter1?.playerName || 'NEXT BATTER'}
+            batter1Runs={displayBatter1 ? displayBatter1.runs : 0}
+            batter1Balls={displayBatter1 ? displayBatter1.balls : 0}
+            batter1Dimmed={batter1Dimmed}
+            batter2Name={displayBatter2?.playerName || 'NEXT BATTER'}
+            batter2Runs={displayBatter2 ? displayBatter2.runs : 0}
+            batter2Balls={displayBatter2 ? displayBatter2.balls : 0}
+            batter2Dimmed={batter2Dimmed}
+            strikerIndex={1}
+            bowlerName={bowler?.playerName || 'BOWLER'}
+            bowlerFigs={`${bowler?.wickets ?? 0}-${bowler?.runs ?? 0}`}
+            bowlerOvers={bowler?.overs ?? '0.0'}
+            overCompletedDimmed={isOverCompletedWaitingBowler}
+            balls={cplBallList}
+            tossText={cplTossText}
+            tournamentName={cplTournamentName}
+            tickerTitle={mode === 'Score' ? cplTournamentName : infoStrip}
+            winnerInfo={winnerInfo}
+            patiBanner={patiBanner}
+            bottomNeed={bottomNeedInfo}
+            activeEvent={overlay.fullScreenEventOverlay ? null : liveActiveEvent}
           />
         </div>
       );
