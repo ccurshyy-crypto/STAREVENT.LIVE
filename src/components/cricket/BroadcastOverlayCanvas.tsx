@@ -2374,7 +2374,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         );
       }
-      if (mode === 'Tournament Name') {
+      if (mode === 'Tournament Name' && !useWc16x9ProPatti) {
         if (useLightningProPatti) {
           return (
             <div className="absolute bottom-5 inset-x-4 sm:inset-x-6 pointer-events-none">
@@ -2402,7 +2402,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         );
       }
-      if (mode === 'Versus') {
+      if (mode === 'Versus' && !useWc16x9ProPatti) {
         const venueLabel = (
           match.venue ||
           activeMatchTournament?.location ||
@@ -3072,7 +3072,7 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
             stageBadge={match.stageBadge}
             matchLabel={match.matchLabel}
             venueText={match.venue || activeMatchTournament?.location || tournament?.location}
-            showTeamLogo={mode === 'Versus With Logo' ? true : overlay.showTeamLogo}
+            showTeamLogo={mode === 'Versus With Logo'}
           />
         );
       }

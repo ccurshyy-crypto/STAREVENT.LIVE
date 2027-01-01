@@ -57,7 +57,14 @@ export const Wc16x9NeedCardOverlay = memo(function Wc16x9NeedCardOverlay({
           fontFamily: WCV_FONT,
         }}
       >
-        <div className="relative flex items-center justify-center" style={{ width: 1240, height: 540 }}>
+        <div
+          className="flex items-center justify-center shrink-0"
+          style={{
+            transform: 'scale(0.68)',
+            transformOrigin: 'center center',
+          }}
+        >
+          <div className="relative flex items-center justify-center" style={{ width: 1240, height: 540 }}>
           {/* Left Frosted Silver Wing: NEED {runs} RUNS */}
           <div
             className="wcv-anim-slide-l flex flex-col items-center justify-center relative"
@@ -257,6 +264,7 @@ export const Wc16x9NeedCardOverlay = memo(function Wc16x9NeedCardOverlay({
             >
               BALLS
             </span>
+          </div>
           </div>
         </div>
       </div>
@@ -610,7 +618,7 @@ export const Wc16x9TournamentNameBar = memo(function Wc16x9TournamentNameBar({
           width: STAGE_W,
           height: BAR_H,
           transform: `scale(${scale})`,
-          transformOrigin: 'left bottom',
+          transformOrigin: 'top left',
           position: 'relative',
         }}
       >
@@ -866,7 +874,7 @@ export const Wc16x9BottomTickerBar = memo(function Wc16x9BottomTickerBar({
           width: STAGE_W,
           height: BAR_H,
           transform: `scale(${scale})`,
-          transformOrigin: 'left bottom',
+          transformOrigin: 'top left',
           display: 'flex',
           alignItems: 'flex-start',
           justifyContent: 'center',

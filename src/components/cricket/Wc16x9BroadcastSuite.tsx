@@ -79,7 +79,7 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
   return (
     <div
       ref={ref}
-      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 pointer-events-none select-none flex items-end justify-start overflow-hidden"
       style={{ zIndex: 26 }}
     >
       <div
@@ -225,7 +225,7 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
   return (
     <div
       ref={ref}
-      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 pointer-events-none select-none flex items-end justify-start overflow-hidden"
       style={{ zIndex: 26 }}
     >
       <div
@@ -540,7 +540,7 @@ export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
           width: STAGE_W,
           height: 126,
           transform: `scale(${scale})`,
-          transformOrigin: 'left bottom',
+          transformOrigin: 'top left',
         }}
       >
         <div
@@ -559,7 +559,7 @@ export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
             style={{
               height: 74,
               background: 'linear-gradient(180deg, #323947 0%, #0D1017 55%, #040507 100%)',
-              borderTop: '2px solid rgba(255,255,255,0.65)',
+              borderTop: '3px solid #F5EC14',
             }}
           >
             <div className="flex-1 flex items-center justify-center min-w-0 px-4">
@@ -609,9 +609,9 @@ export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
             className="flex items-center justify-center px-10 overflow-hidden"
             style={{
               height: 52,
-              background: 'linear-gradient(180deg, #1E2430 0%, #07090D 100%)',
-              borderTop: '1px solid rgba(255,255,255,0.35)',
-              borderBottom: '2px solid rgba(255,255,255,0.45)',
+              background: 'linear-gradient(90deg, #040B4D 0%, #091BFF 50%, #040B4D 100%)',
+              borderTop: '1px solid rgba(255,255,255,0.45)',
+              borderBottom: '2px solid #EC1582',
             }}
           >
             <span

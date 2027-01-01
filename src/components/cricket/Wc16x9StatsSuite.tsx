@@ -157,7 +157,7 @@ export const Wc16x9MiniBattingCard = memo(function Wc16x9MiniBattingCard({
   return (
     <div
       ref={ref}
-      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 pointer-events-none select-none flex items-end justify-start overflow-hidden"
       style={{ zIndex: 25 }}
     >
       <div
@@ -401,7 +401,7 @@ export const Wc16x9MiniBowlingCard = memo(function Wc16x9MiniBowlingCard({
   return (
     <div
       ref={ref}
-      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      className="absolute inset-0 pointer-events-none select-none flex items-end justify-end overflow-hidden"
       style={{ zIndex: 25 }}
     >
       <div
