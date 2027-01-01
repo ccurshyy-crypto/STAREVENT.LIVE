@@ -156,10 +156,10 @@ function resolveLightningEventPreset(
 }
 
 function formatTwoDigit(val: number | string | undefined): string {
-  if (val === undefined || val === '') return '00';
+  if (val === undefined || val === '') return '0';
   const num = Number(val);
-  if (Number.isFinite(num) && num >= 0 && num < 10) {
-    return `0${Math.floor(num)}`;
+  if (Number.isFinite(num) && num >= 0) {
+    return String(Math.floor(num));
   }
   return String(val);
 }
