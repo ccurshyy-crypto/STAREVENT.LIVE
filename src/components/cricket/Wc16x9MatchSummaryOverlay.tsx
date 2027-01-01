@@ -216,7 +216,7 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
       className="absolute inset-0 pointer-events-none select-none flex items-center justify-center overflow-hidden"
     >
       <div
-        className="wcv-anim-card-zoom shrink-0 relative flex flex-col items-center justify-center"
+        className="shrink-0 relative flex flex-col items-center justify-center"
         style={{
           width: STAGE_W,
           height: STAGE_H,
@@ -226,7 +226,7 @@ export const Wc16x9MatchSummaryOverlay = memo(function Wc16x9MatchSummaryOverlay
         }}
       >
         <div
-          className="relative flex flex-col gap-5 shadow-2xl overflow-hidden"
+          className="wcv-anim-card-zoom relative flex flex-col gap-5 shadow-2xl overflow-hidden"
           style={{
             width: 1460,
             padding: '28px 46px 32px',

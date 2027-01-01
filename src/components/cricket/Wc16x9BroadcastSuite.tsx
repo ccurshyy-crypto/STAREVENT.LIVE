@@ -71,24 +71,39 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
   sixes,
   strikeRate,
 }: Wc16x9LastWicketCardProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const scale = useStageScale(ref);
   const computedSr =
     strikeRate || (balls > 0 ? ((runs / balls) * 100).toFixed(2) : '0.00');
 
   return (
     <div
-      className="wcv-anim-slide-l pointer-events-none select-none absolute overflow-hidden shadow-2xl flex items-stretch"
-      style={{
-        left: '4.2%',
-        bottom: '13%',
-        width: 'min(760px, 68%)',
-        height: 122,
-        background: 'linear-gradient(180deg, #373E4A 0%, #141820 52%, #05070B 100%)',
-        border: '2px solid rgba(255,255,255,0.68)',
-        borderRadius: 2,
-        fontFamily: WCV_FONT,
-        zIndex: 26,
-      }}
+      ref={ref}
+      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      style={{ zIndex: 26 }}
     >
+      <div
+        className="relative shrink-0"
+        style={{
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          fontFamily: WCV_FONT,
+        }}
+      >
+        <div
+          className="wcv-anim-slide-l absolute overflow-hidden shadow-2xl flex items-stretch"
+          style={{
+            left: 48,
+            bottom: 122,
+            width: 780,
+            height: 126,
+            background: 'linear-gradient(180deg, #373E4A 0%, #141820 52%, #05070B 100%)',
+            border: '2px solid rgba(255,255,255,0.68)',
+            borderRadius: 2,
+          }}
+        >
       {/* Left Info Block */}
       <div className="flex-1 min-w-0 flex flex-col justify-center px-6 py-2">
         <div
@@ -153,6 +168,8 @@ export const Wc16x9LastWicketCard = memo(function Wc16x9LastWicketCard({
           {`BALLS  ${balls}`}
         </span>
       </div>
+        </div>
+      </div>
     </div>
   );
 });
@@ -202,19 +219,35 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
     { label: 'ECONOMY', val: computedEcon },
   ];
 
+  const ref = useRef<HTMLDivElement | null>(null);
+  const scale = useStageScale(ref);
+
   return (
     <div
-      className="wcv-anim-slide-l pointer-events-none select-none absolute overflow-hidden shadow-2xl"
-      style={{
-        left: '4.2%',
-        bottom: '13%',
-        width: 'min(780px, 70%)',
-        border: '2px solid rgba(255,255,255,0.68)',
-        borderRadius: 2,
-        fontFamily: WCV_FONT,
-        zIndex: 26,
-      }}
+      ref={ref}
+      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      style={{ zIndex: 26 }}
     >
+      <div
+        className="relative shrink-0"
+        style={{
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          fontFamily: WCV_FONT,
+        }}
+      >
+        <div
+          className="wcv-anim-slide-l absolute overflow-hidden shadow-2xl"
+          style={{
+            left: 48,
+            bottom: 122,
+            width: 820,
+            border: '2px solid rgba(255,255,255,0.68)',
+            borderRadius: 2,
+          }}
+        >
       {/* Top Dark Chrome Bowler Header */}
       <div
         className="flex items-center justify-between px-6 py-2.5"
@@ -286,6 +319,8 @@ export const Wc16x9LastBowlerCard = memo(function Wc16x9LastBowlerCard({
           </div>
         ))}
       </div>
+        </div>
+      </div>
     </div>
   );
 });
@@ -330,7 +365,7 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
       className="absolute inset-0 pointer-events-none select-none flex items-center justify-center overflow-hidden"
     >
       <div
-        className="wcv-anim-card-zoom shrink-0 relative flex flex-col items-center justify-center"
+        className="shrink-0 relative flex flex-col items-center justify-center"
         style={{
           width: STAGE_W,
           height: STAGE_H,
@@ -340,7 +375,7 @@ export const Wc16x9BattingCardOverlay = memo(function Wc16x9BattingCardOverlay({
         }}
       >
         <div
-          className="relative flex flex-col overflow-hidden shadow-2xl"
+          className="wcv-anim-card-zoom relative flex flex-col overflow-hidden shadow-2xl"
           style={{
             width: 1460,
             padding: '28px 46px 32px',
@@ -491,79 +526,109 @@ export const Wc16x9TossStrip = memo(function Wc16x9TossStrip({
   const winName = (tossWinnerTeam?.name || tossWinnerTeam?.shortName || 'TEAM 1').toUpperCase();
   const oppName = (opponentTeam?.name || opponentTeam?.shortName || 'TEAM 2').toUpperCase();
   const decWord = decision.toUpperCase().includes('BOWL') || decision.toUpperCase().includes('FIELD') ? 'BOWL' : 'BAT';
+  const tossLine = `${winName} WON THE TOSS AND CHOSE TO ${decWord}`;
+  const tossLineSize = tossLine.length > 58 ? 21 : tossLine.length > 46 ? 24 : 27;
 
   return (
     <div
       ref={hostRef}
       className="w-full overflow-hidden pointer-events-none select-none"
-      style={{ height: 122 * scale, fontFamily: WCV_FONT }}
+      style={{ height: 126 * scale, fontFamily: WCV_FONT }}
     >
       <div
-        className="wcv-anim-rise"
         style={{
           width: STAGE_W,
-          height: 122,
+          height: 126,
           transform: `scale(${scale})`,
-          transformOrigin: 'top left',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 10px 30px rgba(0,0,0,0.8)',
+          transformOrigin: 'left bottom',
         }}
       >
-        {/* Top Chrome Teams Bar */}
         <div
-          className="flex items-center px-16"
+          className="wcv-anim-rise"
           style={{
-            height: 70,
-            background: 'linear-gradient(180deg, #323947 0%, #0D1017 55%, #040507 100%)',
-            borderTop: '2px solid rgba(255,255,255,0.65)',
+            width: STAGE_W,
+            height: 126,
+            display: 'flex',
+            flexDirection: 'column',
+            boxShadow: '0 10px 30px rgba(0,0,0,0.8)',
           }}
         >
-          <div className="flex-1 flex items-center justify-center min-w-0">
-            <span style={{ fontSize: 34, fontWeight: 900, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {winName}
-            </span>
-          </div>
+          {/* Top Chrome Teams Bar */}
           <div
-            className="wcv-anim-card-zoom flex items-center justify-center rounded-full shrink-0 mx-8"
+            className="flex items-center px-16"
             style={{
-              width: 68,
-              height: 68,
-              background: 'radial-gradient(circle at 35% 30%, #FFFFFF 0%, #CBD5E1 100%)',
-              border: '3px solid #090C12',
-              boxShadow: '0 0 0 2px rgba(255,255,255,0.75)',
+              height: 74,
+              background: 'linear-gradient(180deg, #323947 0%, #0D1017 55%, #040507 100%)',
+              borderTop: '2px solid rgba(255,255,255,0.65)',
             }}
           >
-            <span style={{ fontSize: 28, fontWeight: 900, color: '#090C12' }}>VS</span>
+            <div className="flex-1 flex items-center justify-center min-w-0 px-4">
+              <span
+                style={{
+                  fontSize: winName.length > 22 ? 28 : 34,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {winName}
+              </span>
+            </div>
+            <div
+              className="wcv-anim-card-zoom flex items-center justify-center rounded-full shrink-0 mx-6"
+              style={{
+                width: 64,
+                height: 64,
+                background: 'radial-gradient(circle at 35% 30%, #FFFFFF 0%, #CBD5E1 100%)',
+                border: '3px solid #090C12',
+                boxShadow: '0 0 0 2px rgba(255,255,255,0.75)',
+              }}
+            >
+              <span style={{ fontSize: 26, fontWeight: 900, color: '#090C12' }}>VS</span>
+            </div>
+            <div className="flex-1 flex items-center justify-center min-w-0 px-4">
+              <span
+                style={{
+                  fontSize: oppName.length > 22 ? 28 : 34,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {oppName}
+              </span>
+            </div>
           </div>
-          <div className="flex-1 flex items-center justify-center min-w-0">
-            <span style={{ fontSize: 34, fontWeight: 900, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {oppName}
+
+          {/* Bottom Toss Result Strip */}
+          <div
+            className="flex items-center justify-center px-10 overflow-hidden"
+            style={{
+              height: 52,
+              background: 'linear-gradient(180deg, #1E2430 0%, #07090D 100%)',
+              borderTop: '1px solid rgba(255,255,255,0.35)',
+              borderBottom: '2px solid rgba(255,255,255,0.45)',
+            }}
+          >
+            <span
+              style={{
+                fontSize: tossLineSize,
+                fontWeight: 900,
+                color: '#FFE800',
+                letterSpacing: '0.04em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                maxWidth: '94%',
+              }}
+            >
+              {tossLine}
             </span>
           </div>
-        </div>
-
-        {/* Bottom Toss Result Strip */}
-        <div
-          className="flex items-center justify-center px-10"
-          style={{
-            height: 52,
-            background: 'linear-gradient(180deg, #1E2430 0%, #07090D 100%)',
-            borderTop: '1px solid rgba(255,255,255,0.35)',
-            borderBottom: '2px solid rgba(255,255,255,0.45)',
-          }}
-        >
-          <span
-            style={{
-              fontSize: 27,
-              fontWeight: 900,
-              color: '#FFFFFF',
-              letterSpacing: '0.04em',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {`${winName} WON THE TOSS AND CHOSE TO ${decWord}`}
-          </span>
         </div>
       </div>
     </div>

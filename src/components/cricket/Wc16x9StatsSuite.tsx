@@ -70,7 +70,7 @@ function WcvGlassFrame({
       className="absolute inset-0 pointer-events-none select-none flex items-center justify-center overflow-hidden"
     >
       <div
-        className="wcv-anim-card-zoom shrink-0 relative flex flex-col items-center justify-center"
+        className="shrink-0 relative flex flex-col items-center justify-center"
         style={{
           width: STAGE_W,
           height: STAGE_H,
@@ -80,7 +80,7 @@ function WcvGlassFrame({
         }}
       >
         <div
-          className="relative flex flex-col overflow-hidden shadow-2xl"
+          className="wcv-anim-card-zoom relative flex flex-col overflow-hidden shadow-2xl"
           style={{
             width,
             padding: '28px 46px 32px',
@@ -148,25 +148,40 @@ export const Wc16x9MiniBattingCard = memo(function Wc16x9MiniBattingCard({
   innings,
   teamMap,
 }: Wc16x9MiniBattingCardProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const scale = useStageScale(ref);
   const batTeam = teamMap.get(innings.battingTeamId) ?? teamMap.get(match.team1Id);
   const rows = computeBattingCard(innings, batTeam).slice(0, 8);
   const extrasTotal = getExtrasTotal(innings);
 
   return (
     <div
-      className="wcv-anim-slide-l pointer-events-none select-none absolute overflow-hidden shadow-2xl"
-      style={{
-        left: '2.4%',
-        bottom: '12%',
-        width: 'min(480px, 42%)',
-        padding: '10px',
-        background: 'rgba(226, 232, 240, 0.28)',
-        border: '2px solid rgba(255,255,255,0.6)',
-        backdropFilter: 'blur(6px)',
-        fontFamily: WCV_FONT,
-        zIndex: 25,
-      }}
+      ref={ref}
+      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      style={{ zIndex: 25 }}
     >
+      <div
+        className="relative shrink-0"
+        style={{
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          fontFamily: WCV_FONT,
+        }}
+      >
+        <div
+          className="wcv-anim-slide-l absolute overflow-hidden shadow-2xl"
+          style={{
+            left: 46,
+            bottom: 122,
+            width: 540,
+            padding: '12px',
+            background: 'rgba(226, 232, 240, 0.28)',
+            border: '2px solid rgba(255,255,255,0.6)',
+            backdropFilter: 'blur(6px)',
+          }}
+        >
       <div
         className="flex items-center justify-center py-2 px-4 mb-1.5"
         style={{
@@ -214,6 +229,8 @@ export const Wc16x9MiniBattingCard = memo(function Wc16x9MiniBattingCard({
           style={{ background: '#091BFF', color: '#FFFFFF' }}
         >
           <span className="tabular-nums text-[22px] font-black">{`${innings.runs}-${innings.wickets}`}</span>
+        </div>
+      </div>
         </div>
       </div>
     </div>
@@ -373,6 +390,8 @@ export const Wc16x9MiniBowlingCard = memo(function Wc16x9MiniBowlingCard({
   innings,
   teamMap,
 }: Wc16x9BowlingCardOverlayProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const scale = useStageScale(ref);
   const bowlTeam =
     teamMap.get(innings.bowlingTeamId) ??
     teamMap.get(innings.battingTeamId === match.team1Id ? match.team2Id : match.team1Id);
@@ -381,19 +400,32 @@ export const Wc16x9MiniBowlingCard = memo(function Wc16x9MiniBowlingCard({
 
   return (
     <div
-      className="wcv-anim-slide-r pointer-events-none select-none absolute overflow-hidden shadow-2xl"
-      style={{
-        right: '2.4%',
-        bottom: '12%',
-        width: 'min(480px, 42%)',
-        padding: '10px',
-        background: 'rgba(226, 232, 240, 0.28)',
-        border: '2px solid rgba(255,255,255,0.6)',
-        backdropFilter: 'blur(6px)',
-        fontFamily: WCV_FONT,
-        zIndex: 25,
-      }}
+      ref={ref}
+      className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      style={{ zIndex: 25 }}
     >
+      <div
+        className="relative shrink-0"
+        style={{
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'right bottom',
+          fontFamily: WCV_FONT,
+        }}
+      >
+        <div
+          className="wcv-anim-slide-r absolute overflow-hidden shadow-2xl"
+          style={{
+            right: 46,
+            bottom: 122,
+            width: 540,
+            padding: '12px',
+            background: 'rgba(226, 232, 240, 0.28)',
+            border: '2px solid rgba(255,255,255,0.6)',
+            backdropFilter: 'blur(6px)',
+          }}
+        >
       <div
         className="flex items-center justify-center py-2 px-4 mb-1.5"
         style={{
@@ -452,6 +484,8 @@ export const Wc16x9MiniBowlingCard = memo(function Wc16x9MiniBowlingCard({
           style={{ background: '#091BFF', color: '#FFFFFF' }}
         >
           <span className="tabular-nums text-[22px] font-black">{`${innings.runs}-${innings.wickets}`}</span>
+        </div>
+      </div>
         </div>
       </div>
     </div>

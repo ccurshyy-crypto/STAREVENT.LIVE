@@ -509,41 +509,60 @@ export const Wc16x9TournamentBoundaryBadge = memo(function Wc16x9TournamentBound
   kind: 'SIXES' | 'FOURS';
   total: number;
 }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const scale = useStageScale(ref);
+
   return (
     <div
-      className="wcv-anim-slide-l fixed pointer-events-none select-none flex items-stretch shadow-2xl"
-      style={{
-        left: '3.2%',
-        bottom: '13%',
-        zIndex: 28,
-        fontFamily: WCV_FONT,
-        border: '2px solid rgba(255,255,255,0.6)',
-        borderRadius: 2,
-        overflow: 'hidden',
-      }}
+      ref={ref}
+      className="absolute inset-0 pointer-events-none select-none flex items-end justify-start overflow-hidden"
+      style={{ zIndex: 28 }}
     >
       <div
-        className="flex items-center px-6 py-3"
+        className="relative shrink-0"
         style={{
-          background: 'linear-gradient(180deg, #272E3B 0%, #090C12 100%)',
-          color: '#FFFFFF',
+          width: STAGE_W,
+          height: STAGE_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          fontFamily: WCV_FONT,
         }}
       >
-        <span style={{ fontSize: 28, fontWeight: 900, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
-          {`TOURNAMENT ${kind}`}
-        </span>
-      </div>
-      <div
-        className="flex items-center justify-center px-6 py-3 min-w-[92px]"
-        style={{
-          background: 'linear-gradient(180deg, #FFF033 0%, #E5C808 100%)',
-          color: '#0A0E17',
-          borderLeft: '2px solid rgba(255,255,255,0.45)',
-        }}
-      >
-        <span className="tabular-nums" style={{ fontSize: 34, fontWeight: 900, lineHeight: 1 }}>
-          {total}
-        </span>
+        <div
+          className="wcv-anim-slide-l absolute flex items-stretch shadow-2xl"
+          style={{
+            left: 34,
+            bottom: 34,
+            border: '2px solid rgba(255,255,255,0.68)',
+            borderRadius: 2,
+            overflow: 'hidden',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.72)',
+          }}
+        >
+          <div
+            className="flex items-center px-5 py-2.5"
+            style={{
+              background: 'linear-gradient(180deg, #272E3B 0%, #090C12 100%)',
+              color: '#FFFFFF',
+            }}
+          >
+            <span style={{ fontSize: 24, fontWeight: 900, letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
+              {`TOURNAMENT ${kind}`}
+            </span>
+          </div>
+          <div
+            className="flex items-center justify-center px-5 py-2.5 min-w-[76px]"
+            style={{
+              background: 'linear-gradient(180deg, #FFF033 0%, #E5C808 100%)',
+              color: '#0A0E17',
+              borderLeft: '2px solid rgba(255,255,255,0.5)',
+            }}
+          >
+            <span className="tabular-nums" style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>
+              {total}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -587,22 +606,29 @@ export const Wc16x9TournamentNameBar = memo(function Wc16x9TournamentNameBar({
       style={{ height: BAR_H * scale, fontFamily: WCV_FONT }}
     >
       <div
-        className="wcv-anim-ribbon-wipe"
         style={{
           width: STAGE_W,
           height: BAR_H,
           transform: `scale(${scale})`,
           transformOrigin: 'left bottom',
           position: 'relative',
-          overflow: 'hidden',
-          background:
-            'linear-gradient(90deg, #180312 0%, #520636 6%, #040942 17%, #091BFF 50%, #040942 83%, #520636 94%, #180312 100%)',
-          boxShadow: '0 -8px 28px rgba(0, 0, 0, 0.72)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
         }}
       >
+        <div
+          className="wcv-anim-ribbon-wipe"
+          style={{
+            width: '100%',
+            height: '100%',
+            position: 'relative',
+            overflow: 'hidden',
+            background:
+              'linear-gradient(90deg, #180312 0%, #520636 6%, #040942 17%, #091BFF 50%, #040942 83%, #520636 94%, #180312 100%)',
+            boxShadow: '0 -8px 28px rgba(0, 0, 0, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
         {/* Top animated IPL specular border line */}
         <div
           aria-hidden="true"
@@ -795,6 +821,7 @@ export const Wc16x9TournamentNameBar = memo(function Wc16x9TournamentNameBar({
             {cleanName}
           </span>
         </div>
+        </div>
       </div>
     </div>
   );
@@ -810,55 +837,89 @@ export const Wc16x9BottomTickerBar = memo(function Wc16x9BottomTickerBar({
   text: string;
   badgeLabel: string;
 }) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const measure = () => {
+      const w = el.clientWidth || STAGE_W;
+      setScale(Math.max(0.15, w / STAGE_W));
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const BAR_H = 88;
   return (
     <div
-      className="wcv-anim-rise absolute bottom-4 left-1/2 -translate-x-1/2 pointer-events-none select-none flex items-stretch overflow-hidden shadow-2xl"
-      style={{
-        width: 'min(1380px, 92%)',
-        height: 64,
-        border: '2px solid rgba(255,255,255,0.52)',
-        background: 'linear-gradient(180deg, #272E3B 0%, #090C12 100%)',
-        fontFamily: WCV_FONT,
-        zIndex: 30,
-      }}
+      ref={hostRef}
+      className="w-full absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden"
+      style={{ height: BAR_H * scale, zIndex: 30, fontFamily: WCV_FONT }}
     >
-      <div className="flex-1 min-w-0 flex items-center justify-center px-8">
-        <span
-          style={{
-            fontSize: text.length > 52 ? 22 : 28,
-            fontWeight: 800,
-            color: '#FFFFFF',
-            letterSpacing: '0.03em',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {text}
-        </span>
-      </div>
-      {badgeLabel && (
+      <div
+        style={{
+          width: STAGE_W,
+          height: BAR_H,
+          transform: `scale(${scale})`,
+          transformOrigin: 'left bottom',
+          display: 'flex',
+          alignItems: 'flex-start',
+          justifyContent: 'center',
+        }}
+      >
         <div
-          className="shrink-0 flex items-center justify-center px-8"
+          className="wcv-anim-rise flex items-stretch overflow-hidden shadow-2xl"
           style={{
-            background: 'linear-gradient(180deg, #FFF033 0%, #E5C808 100%)',
-            color: '#0A0E17',
-            borderLeft: '2px solid rgba(255,255,255,0.55)',
+            width: 1520,
+            height: 68,
+            border: '2px solid rgba(255,255,255,0.58)',
+            background: 'linear-gradient(180deg, #272E3B 0%, #090C12 100%)',
           }}
         >
-          <span
-            style={{
-              fontSize: 25,
-              fontWeight: 900,
-              letterSpacing: '0.05em',
-              whiteSpace: 'nowrap',
-              textTransform: 'uppercase',
-            }}
-          >
-            {badgeLabel}
-          </span>
+          <div className="flex-1 min-w-0 flex items-center justify-center px-8">
+            <span
+              style={{
+                fontSize: text.length > 52 ? 24 : 30,
+                fontWeight: 800,
+                color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {text}
+            </span>
+          </div>
+          {badgeLabel && (
+            <div
+              className="shrink-0 flex items-center justify-center px-8"
+              style={{
+                background: 'linear-gradient(180deg, #FFF033 0%, #E5C808 100%)',
+                color: '#0A0E17',
+                borderLeft: '2px solid rgba(255,255,255,0.55)',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: 26,
+                  fontWeight: 900,
+                  letterSpacing: '0.05em',
+                  whiteSpace: 'nowrap',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {badgeLabel}
+              </span>
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 });

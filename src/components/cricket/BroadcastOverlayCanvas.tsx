@@ -3385,14 +3385,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           infoStrip
       );
 
+      if (isBoundaryBadgeMode) {
+        return (
+          <Wc16x9TournamentBoundaryBadge
+            kind={mode === "6's" ? 'SIXES' : 'FOURS'}
+            total={wcBoundaryTotal}
+          />
+        );
+      }
+
       return (
         <div className="absolute bottom-4 inset-x-0 pointer-events-none">
-          {isBoundaryBadgeMode && (
-            <Wc16x9TournamentBoundaryBadge
-              kind={mode === "6's" ? 'SIXES' : 'FOURS'}
-              total={wcBoundaryTotal}
-            />
-          )}
           <Wc16x9ScoreboardBar
             batTeamName={displayLeftTeam?.name || displayLeftTeam?.shortName || 'BATTING'}
             batTeamCode={displayLeftTeam?.shortName || 'BAT'}
