@@ -203,6 +203,48 @@ export function deriveMatchEndTime(match: CricketMatch, useNowFallback = false):
 }
 
 export function ensureMatchInningsIntegrity(match: CricketMatch): CricketMatch {
+  // Zero-allocation fast path for already-normalized matches (avoids cloning on every ball tap / render)
+  if (
+    Array.isArray(match.innings) &&
+    match.innings.length === 2 &&
+    (match.currentInningsIndex === 0 || match.currentInningsIndex === 1) &&
+    Array.isArray(match.playingXI1) &&
+    Array.isArray(match.playingXI2) &&
+    Array.isArray(match.undoStack)
+  ) {
+    const i0 = match.innings[0];
+    const i1 = match.innings[1];
+    if (
+      i0 &&
+      i1 &&
+      typeof i0.battingTeamId === 'string' &&
+      typeof i0.bowlingTeamId === 'string' &&
+      typeof i1.battingTeamId === 'string' &&
+      typeof i1.bowlingTeamId === 'string' &&
+      typeof i0.runs === 'number' &&
+      typeof i0.wickets === 'number' &&
+      typeof i0.legalBalls === 'number' &&
+      typeof i0.maxOvers === 'number' &&
+      i0.maxOvers >= 1 &&
+      typeof i1.runs === 'number' &&
+      typeof i1.wickets === 'number' &&
+      typeof i1.legalBalls === 'number' &&
+      typeof i1.maxOvers === 'number' &&
+      i1.maxOvers >= 1 &&
+      i0.extras &&
+      typeof i0.extras === 'object' &&
+      i1.extras &&
+      typeof i1.extras === 'object' &&
+      Array.isArray(i0.battingOrder) &&
+      Array.isArray(i0.balls) &&
+      Array.isArray(i0.fallOfWickets) &&
+      Array.isArray(i1.battingOrder) &&
+      Array.isArray(i1.balls) &&
+      Array.isArray(i1.fallOfWickets)
+    ) {
+      return match;
+    }
+  }
   const defaultExtras = { wd: 0, nb: 0, bye: 0, lb: 0, penalty: 0 };
   const makeSafeInnings = (
     raw: Partial<InningsState> | undefined,

@@ -839,7 +839,7 @@ export function ScoringDashboardView({
   const recordDelivery = (input: DeliveryInput, label?: string) => {
     if (isSecondInningEnded) return;
     const nowTs = performance.now();
-    if (nowTs - lastScoringActionTsRef.current < 80) {
+    if (nowTs - lastScoringActionTsRef.current < 50) {
       return;
     }
     lastScoringActionTsRef.current = nowTs;
