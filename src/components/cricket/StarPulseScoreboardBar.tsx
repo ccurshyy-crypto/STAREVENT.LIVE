@@ -575,20 +575,20 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
   // Responsive box metrics so 6, 7, 8, 9, 10+ deliveries always fit cleanly inside the bowler panel
   const firstInnSlotCount = Math.max(6, visibleBallSlots.length);
-  const firstInnGap = firstInnSlotCount <= 7 ? 8 : firstInnSlotCount <= 9 ? 6 : 4;
+  const firstInnGap = firstInnSlotCount <= 7 ? 7 : firstInnSlotCount <= 9 ? 5 : 4;
   const firstInnBoxW = Math.max(
-    22,
-    Math.min(44, Math.floor((412 - firstInnGap * (firstInnSlotCount - 1)) / firstInnSlotCount))
+    24,
+    Math.min(52, Math.floor((420 - firstInnGap * (firstInnSlotCount - 1)) / firstInnSlotCount))
   );
-  const firstInnBoxH = firstInnSlotCount <= 8 ? 42 : firstInnSlotCount <= 10 ? 38 : 34;
+  const firstInnBoxH = firstInnSlotCount <= 8 ? 50 : firstInnSlotCount <= 10 ? 44 : 38;
 
   const secondInnSlotCount = Math.max(6, visibleBallSlots.length);
-  const secondInnGap = secondInnSlotCount <= 7 ? 9 : secondInnSlotCount <= 9 ? 6 : 4;
+  const secondInnGap = secondInnSlotCount <= 7 ? 8 : secondInnSlotCount <= 9 ? 5 : 4;
   const secondInnBoxW = Math.max(
-    22,
-    Math.min(40, Math.floor((438 - secondInnGap * (secondInnSlotCount - 1)) / secondInnSlotCount))
+    24,
+    Math.min(50, Math.floor((452 - secondInnGap * (secondInnSlotCount - 1)) / secondInnSlotCount))
   );
-  const secondInnBoxH = secondInnSlotCount <= 9 ? 36 : 32;
+  const secondInnBoxH = secondInnSlotCount <= 9 ? 46 : 40;
 
   const eventSpec = useMemo(() => {
     if (!activeEvent?.type) return null;
@@ -1497,6 +1497,10 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxBorder = '1.5px solid #CA8A04';
                         boxText = '#0A0A0A';
                         displayText = '4';
+                      } else if (isDot) {
+                        boxBg = 'rgba(10, 22, 94, 0.9)';
+                        boxBorder = '1.5px solid rgba(255, 255, 255, 0.85)';
+                        boxText = '#FFFFFF';
                       }
 
                       const baseFont =
@@ -1505,13 +1509,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           : displayText.length === 2
                             ? 20
                             : isWicket
-                              ? 24
-                              : 26;
+                              ? 25
+                              : 28;
                       const scaledFont = Math.max(
-                        11,
-                        Math.round((baseFont * firstInnBoxW) / 44)
+                        12,
+                        Math.round((baseFont * firstInnBoxW) / 52)
                       );
-                      const dotSize = Math.max(12, Math.round((22 * firstInnBoxW) / 44));
+                      const dotSize = Math.max(15, Math.round((28 * firstInnBoxW) / 52));
 
                       return (
                         <div
@@ -1541,7 +1545,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                                 width: dotSize,
                                 height: dotSize,
                                 borderRadius: '50%',
-                                background: '#0F172A',
+                                background: '#FFFFFF',
+                                boxShadow: '0 0 0 1px rgba(0,0,0,0.2)',
                                 display: 'block',
                               }}
                             />
@@ -2224,14 +2229,20 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxBg = '#FACC15';
                         boxBorder = '#CA8A04';
                         boxText = '#0A0A0A';
+                      } else if (isDot) {
+                        boxBg = colors.isRightLight
+                          ? 'rgba(15, 23, 42, 0.88)'
+                          : 'rgba(10, 22, 94, 0.72)';
+                        boxBorder = 'rgba(255, 255, 255, 0.85)';
+                        boxText = '#FFFFFF';
                       }
 
-                      const baseFont2 = upper.length > 2 ? 15 : upper.length === 2 ? 19 : 25;
+                      const baseFont2 = upper.length > 2 ? 15 : upper.length === 2 ? 20 : 27;
                       const scaledFont2 = Math.max(
-                        11,
-                        Math.round((baseFont2 * secondInnBoxW) / 40)
+                        12,
+                        Math.round((baseFont2 * secondInnBoxW) / 50)
                       );
-                      const dotSize2 = Math.max(11, Math.round((20 * secondInnBoxW) / 40));
+                      const dotSize2 = Math.max(14, Math.round((26 * secondInnBoxW) / 50));
 
                       return (
                         <div
@@ -2261,7 +2272,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                                 width: dotSize2,
                                 height: dotSize2,
                                 borderRadius: '50%',
-                                background: boxText,
+                                background: '#FFFFFF',
+                                boxShadow: '0 0 0 1px rgba(0,0,0,0.2)',
                                 display: 'block',
                               }}
                             />
