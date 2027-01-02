@@ -1098,23 +1098,17 @@ export function CricketSuiteApp({
         )}
       </AnimatePresence>
 
-      {/* Animated Floating Toast Notification */}
-      <AnimatePresence>
-        {toastMessage && (
-          <motion.div
-            key={toSafeText(toastMessage, 'toast')}
-            initial={{ opacity: 0, y: 20, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 14, scale: 0.95 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-            role="status"
-            aria-live="polite"
-            className="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl bg-white border-2 border-[#FF8C00] text-slate-900 shadow-2xl text-xs sm:text-sm font-bold"
-          >
-            {toSafeText(toastMessage, '')}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Instant Toast Notification — zero spring animation overhead during rapid scoring */}
+      {toastMessage && (
+        <div
+          key={toSafeText(toastMessage, 'toast')}
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-xl bg-white border-2 border-[#FF8C00] text-slate-900 shadow-2xl text-xs sm:text-sm font-bold"
+        >
+          {toSafeText(toastMessage, '')}
+        </div>
+      )}
     </div>
     </FirebaseErrorBoundary>
   );

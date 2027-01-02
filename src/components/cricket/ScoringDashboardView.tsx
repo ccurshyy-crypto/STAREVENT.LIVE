@@ -674,7 +674,10 @@ export function ScoringDashboardView({
     });
   };
 
-  const oversBreakdown = useMemo(() => computeOversBreakdown(activeInn), [activeInn]);
+  const oversBreakdown = useMemo(
+    () => (activeTab === 'overs' ? computeOversBreakdown(activeInn) : []),
+    [activeTab, activeInn]
+  );
   const currentOverNumber = Math.floor(activeInn.legalBalls / 6);
   const safeActiveBalls = useMemo(
     () => (Array.isArray(activeInn.balls) ? activeInn.balls : []),
@@ -2630,30 +2633,24 @@ export function ScoringDashboardView({
               { id: 'overs', label: 'OVERS', mobileLabel: 'OVERS' },
             ] as const
           ).map((tab) => (
-            <motion.button
+            <button
               key={tab.id}
               type="button"
-              whileTap={{ scale: 0.98 }}
               onClick={() => setActiveTab(tab.id)}
-              className={`py-2.5 sm:py-3 px-1 text-[11px] sm:text-xs font-extrabold tracking-wide transition-all text-center truncate cursor-pointer ${
+              className={`py-2.5 sm:py-3 px-1 text-[11px] sm:text-xs font-extrabold tracking-wide text-center truncate cursor-pointer touch-manipulation ${
                 activeTab === tab.id ? 'desk-tab-active' : 'desk-tab-inactive'
               }`}
             >
               <span className="sm:hidden">{tab.mobileLabel}</span>
               <span className="hidden sm:inline">{tab.label}</span>
-            </motion.button>
+            </button>
           ))}
         </div>
       </div>
 
       {/* ================= TAB 1: SCORING PANEL ================= */}
       {activeTab === 'scoring' && (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2 }}
-          className="space-y-2.5 sm:space-y-3"
-        >
+        <div className="space-y-2.5 sm:space-y-3">
           {/* Hidden Quick Team Logo Upload Input */}
           <input
             ref={quickTeamLogoInputRef}
@@ -2734,17 +2731,13 @@ export function ScoringDashboardView({
                           {idx === 0 ? '1st Inning' : '2nd Inning'}
                         </span>
                         <div className="mt-0.5 flex items-baseline justify-center">
-                          <motion.span
-                            key={`dash-inn-${idx}-${inn.runs}-${inn.wickets}-${inn.legalBalls}`}
-                            initial={{ scale: 1.06 }}
-                            animate={{ scale: 1 }}
-                            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
+                          <span
                             className={`font-display font-black text-lg sm:text-2xl tracking-tight tabular-nums leading-none ${
                               isCurrent && !inn.completed ? 'text-slate-950' : 'text-slate-900'
                             }`}
                           >
                             {inn.runs}-{inn.wickets} ({formatOvers(inn.legalBalls)})
-                          </motion.span>
+                          </span>
                           <sup className="text-[10px] sm:text-xs font-bold text-slate-600 ml-0.5 tabular-nums">
                             {inn.maxOvers}
                           </sup>
@@ -3192,294 +3185,235 @@ export function ScoringDashboardView({
             </div>
           </div>
 
-          {/* Colorful Classic Desktop Scoring Keypad + Inline Sub-Panels */}
+          {/* Colorful Classic Desktop Scoring Keypad + Inline Sub-Panels (zero animation overhead for 0ms taps) */}
           <div className="rounded-sm sm:rounded-md desk-panel-card text-slate-900 p-2.5 sm:p-3.5">
-            <AnimatePresence mode="wait">
               {keypadPanel === 'main' && (
-                <motion.div
-                  key="keypad-main"
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-2 sm:space-y-2.5"
-                >
-                  {/* Main Keypad: Mobile compact 7-col grid / Desktop wrapped colorful buttons matching screenshot */}
+                <div className="space-y-2 sm:space-y-2.5">
+                  {/* Main Keypad: Mobile compact grid / Desktop wrapped colorful buttons */}
                   <div className="flex flex-wrap gap-1.5 sm:gap-2 items-center">
                     {/* 0 */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 0 })}
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       0
-                    </motion.button>
+                    </button>
 
                     {/* DCL */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isScoringLocked) return;
                         setKeypadPanel('DCL');
                       }}
-                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer"
+                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer touch-manipulation active:scale-95"
                     >
                       DCL
-                    </motion.button>
+                    </button>
 
                     {/* 1, 2, 3 */}
                     {[1, 2, 3].map((r) => (
-                      <motion.button
+                      <button
                         key={`run-${r}`}
                         type="button"
                         disabled={isScoringLocked}
                         aria-disabled={isScoringLocked ? 'true' : undefined}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => recordDelivery({ runsOffBat: r })}
-                        className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
+                        className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                       >
                         {r}
-                      </motion.button>
+                      </button>
                     ))}
 
                     {/* 4 (Boundary - Yellow -> triggers FOUR overlay) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 4 (Triggers FOUR Overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
                         recordDelivery(
                           { runsOffBat: 4, isBoundary4: true, isBoundary6: false },
                           'FOUR +4 Runs'
                         )
                       }
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       4
-                    </motion.button>
+                    </button>
 
                     {/* 6 (Boundary - Yellow -> triggers SIXER overlay) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="Boundary 6 (Triggers SIXER Overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
                         recordDelivery(
                           { runsOffBat: 6, isBoundary4: false, isBoundary6: true },
                           'SIX +6 Runs'
                         )
                       }
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-yellow disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       6
-                    </motion.button>
+                    </button>
 
                     {/* 4 (Running / Non-boundary) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="4 Runs (Counted in runs only — no boundary overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
                         recordDelivery(
                           { runsOffBat: 4, isBoundary4: false, isBoundary6: false },
                           '+4 Runs'
                         )
                       }
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       4
-                    </motion.button>
+                    </button>
 
                     {/* 5 */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => recordDelivery({ runsOffBat: 5 }, '+5 Runs')}
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       5
-                    </motion.button>
+                    </button>
 
                     {/* 6 (Running / Non-boundary) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
                       title="6 Runs (Counted in runs only — no boundary overlay)"
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() =>
                         recordDelivery(
                           { runsOffBat: 6, isBoundary4: false, isBoundary6: false },
                           '+6 Runs'
                         )
                       }
-                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer"
+                      className="min-w-[42px] h-[38px] sm:min-w-[44px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-xs sm:text-sm cursor-pointer touch-manipulation active:scale-95"
                     >
                       6
-                    </motion.button>
+                    </button>
 
                     {/* NB, WD, LB, BYE (Green) */}
                     {(['NB', 'WD', 'LB', 'BYE'] as const).map((ex) => (
-                      <motion.button
+                      <button
                         key={ex}
                         type="button"
                         disabled={isScoringLocked}
                         aria-disabled={isScoringLocked ? 'true' : undefined}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => {
                           if (isScoringLocked) return;
                           setKeypadPanel(ex);
                         }}
-                        className="min-w-[44px] h-[38px] sm:min-w-[46px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-green disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer"
+                        className="min-w-[44px] h-[38px] sm:min-w-[46px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-green disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs tracking-wide cursor-pointer touch-manipulation active:scale-95"
                       >
                         {ex}
-                      </motion.button>
+                      </button>
                     ))}
 
                     {/* OUT (Alert Red) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={openWicketModal}
-                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-[11px] sm:text-xs tracking-wide cursor-pointer"
+                      className="min-w-[46px] h-[38px] sm:min-w-[48px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-black text-[11px] sm:text-xs tracking-wide cursor-pointer touch-manipulation active:scale-95"
                     >
                       OUT
-                    </motion.button>
+                    </button>
 
                     {/* More (Teal) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.93 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setKeypadPanel('MORE');
                       }}
-                      className="min-w-[48px] h-[38px] sm:min-w-[50px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-teal disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs cursor-pointer"
+                      className="min-w-[48px] h-[38px] sm:min-w-[50px] sm:h-[40px] px-2.5 rounded-[9px] desk-key-teal disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-extrabold text-[11px] sm:text-xs cursor-pointer touch-manipulation active:scale-95"
                     >
                       More
-                    </motion.button>
+                    </button>
 
                     {/* 7 8 9 10.. (Blue) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => {
                         if (isScoringLocked) return;
                         setKeypadPanel('MORE_RUNS');
                       }}
-                      className="h-[38px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-[11px] sm:text-xs tracking-wide whitespace-nowrap cursor-pointer"
+                      className="h-[38px] sm:h-[40px] px-3 rounded-[9px] desk-key-blue disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-[11px] sm:text-xs tracking-wide whitespace-nowrap cursor-pointer touch-manipulation active:scale-95"
                     >
                       7 8 9 10..
-                    </motion.button>
+                    </button>
 
                     {/* Edit Score (Orange Pencil) */}
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
                       title="Edit Score"
                       aria-label="Edit Score"
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => openEditScoreModal(innIdx)}
-                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer touch-manipulation active:scale-95"
                     >
                       <Pencil className="w-4 h-4 fill-current" aria-hidden="true" />
-                    </motion.button>
+                    </button>
 
                     {/* Undo Last Ball (Orange) */}
-                    <motion.button
+                    <button
                       type="button"
                       title="Undo Last Ball"
                       aria-label="Undo Last Ball"
                       disabled={!canUndoBall}
                       aria-disabled={!canUndoBall ? 'true' : undefined}
-                      whileHover={!canUndoBall ? undefined : { scale: 1.05, y: -1 }}
-                      whileTap={!canUndoBall ? undefined : { scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={handleUndo}
-                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+                      className="w-[44px] h-[38px] sm:w-[46px] sm:h-[40px] rounded-[9px] desk-key-orange disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer touch-manipulation active:scale-95"
                     >
                       <Undo2 className="w-4 h-4 stroke-[2.6]" aria-hidden="true" />
-                    </motion.button>
+                    </button>
 
-                    {/* Mobile-only Quick Overlay Sheet button (on desktop all overlay controls are shown right below!) */}
-                    <motion.button
+                    {/* Mobile-only Quick Overlay Sheet button */}
+                    <button
                       type="button"
                       title="Open Quick Overlay Controls"
                       aria-label="Open Quick Overlay Controls"
-                      whileTap={{ scale: 0.94 }}
-                      transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                       onClick={() => setQuickOverlaySheetOpen(true)}
-                      className="lg:hidden h-[38px] px-3.5 rounded-[9px] desk-key-teal font-display font-extrabold text-xs tracking-wide whitespace-nowrap cursor-pointer"
+                      className="lg:hidden h-[38px] px-3.5 rounded-[9px] desk-key-teal font-display font-extrabold text-xs tracking-wide whitespace-nowrap cursor-pointer touch-manipulation active:scale-95"
                     >
                       overlay
-                    </motion.button>
+                    </button>
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: NO BALL === */}
               {keypadPanel === 'NB' && (
-                <motion.div
-                  key="keypad-nb"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close No Ball panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3489,12 +3423,10 @@ export function ScoringDashboardView({
                   {/* Row 1: NB, NB +1 .. NB +5 */}
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                     {[0, 1, 2, 3, 4, 5].map((r) => (
-                      <motion.button
+                      <button
                         key={`nb-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                         onClick={() => {
                           recordDelivery(
                             {
@@ -3508,20 +3440,18 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[10px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-sm sm:text-base"
+                        className="h-12 rounded-[10px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-sm sm:text-base touch-manipulation active:scale-95"
                       >
                         {r === 0 ? 'NB' : `NB +${r}`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
 
                   {/* Row 2: NB +6, Leg Byes, Bye */}
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                       onClick={() => {
                         recordDelivery(
                           {
@@ -3534,52 +3464,41 @@ export function ScoringDashboardView({
                         );
                         setKeypadPanel('main');
                       }}
-                      className="h-12 rounded-[10px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       NB +6
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                       onClick={() => setKeypadPanel('NB_LB')}
-                      className="sm:col-span-2 h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base"
+                      className="sm:col-span-2 h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Leg Byes
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                       onClick={() => setKeypadPanel('NB_BYE')}
-                      className="sm:col-span-2 h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base"
+                      className="sm:col-span-2 h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Bye
-                    </motion.button>
+                    </button>
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: NO BALL + LEG BYES / BYES === */}
               {(keypadPanel === 'NB_LB' || keypadPanel === 'NB_BYE') && (
-                <motion.div
-                  key={`keypad-${keypadPanel}`}
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('NB')}
                       aria-label="Back to No Ball"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3590,12 +3509,10 @@ export function ScoringDashboardView({
 
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                     {[1, 2, 3, 4, 5, 6].map((r) => (
-                      <motion.button
+                      <button
                         key={`nb-extra-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                         onClick={() => {
                           const tag = keypadPanel === 'NB_LB' ? 'LB' : 'B';
                           recordDelivery(
@@ -3608,31 +3525,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base"
+                        className="h-12 rounded-[10px] wo-btn-primary disabled:opacity-45 text-white font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                       >
                         {keypadPanel === 'NB_LB' ? `NB +${r} LB` : `NB +${r} B`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: WIDE === */}
               {keypadPanel === 'WD' && (
-                <motion.div
-                  key="keypad-wd"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close Wide panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3642,12 +3552,10 @@ export function ScoringDashboardView({
                   {/* Row 1: Wd, Wd +1, Wd +2, Wd +3 */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[0, 1, 2, 3].map((r) => (
-                      <motion.button
+                      <button
                         key={`wd-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'WD', extraRuns: 1 + r },
@@ -3655,22 +3563,20 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {r === 0 ? 'Wd' : `Wd +${r}`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
 
                   {/* Row 2 (Centered): Wd +4, Wd +5, Wd +6 */}
                   <div className="grid grid-cols-3 gap-3 max-w-[76%] mx-auto">
                     {[4, 5, 6].map((r) => (
-                      <motion.button
+                      <button
                         key={`wd-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'WD', extraRuns: 1 + r },
@@ -3678,31 +3584,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {`Wd +${r}`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: BYES === */}
               {keypadPanel === 'BYE' && (
-                <motion.div
-                  key="keypad-bye"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close Byes panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3712,12 +3611,10 @@ export function ScoringDashboardView({
                   {/* Row 1: 1 B, 2 B, 3 B, 4 B */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[1, 2, 3, 4].map((r) => (
-                      <motion.button
+                      <button
                         key={`bye-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'BYE', extraRuns: r },
@@ -3725,22 +3622,20 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {`${r} B`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
 
                   {/* Row 2 (Centered): 5 B, 6 B, 7 B */}
                   <div className="grid grid-cols-3 gap-3 max-w-[76%] mx-auto">
                     {[5, 6, 7].map((r) => (
-                      <motion.button
+                      <button
                         key={`bye-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'BYE', extraRuns: r },
@@ -3748,31 +3643,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {`${r} B`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: LEG BYES === */}
               {keypadPanel === 'LB' && (
-                <motion.div
-                  key="keypad-lb"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close Leg Byes panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3782,12 +3670,10 @@ export function ScoringDashboardView({
                   {/* Row 1: 1 LB, 2 LB, 3 LB, 4 LB */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[1, 2, 3, 4].map((r) => (
-                      <motion.button
+                      <button
                         key={`lb-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'LB', extraRuns: r },
@@ -3795,22 +3681,20 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {`${r} LB`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
 
                   {/* Row 2 (Centered): 5 LB, 6 LB, 7 LB */}
                   <div className="grid grid-cols-3 gap-3 max-w-[76%] mx-auto">
                     {[5, 6, 7].map((r) => (
-                      <motion.button
+                      <button
                         key={`lb-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: 0, extraType: 'LB', extraRuns: r },
@@ -3818,31 +3702,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base"
+                        className="h-12 rounded-[12px] wo-trans-btn disabled:opacity-45 font-display font-extrabold text-base touch-manipulation active:scale-95"
                       >
                         {`${r} LB`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: DECLARED RUNS (DCL) === */}
               {keypadPanel === 'DCL' && (
-                <motion.div
-                  key="keypad-dcl"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close Declared panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3851,12 +3728,10 @@ export function ScoringDashboardView({
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {[0, 1, 2, 3].map((r) => (
-                      <motion.button
+                      <button
                         key={`dcl-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             { runsOffBat: r, extraType: 'none', isDcl: true },
@@ -3864,21 +3739,19 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-btn-primary disabled:opacity-45 text-white font-display font-black text-base"
+                        className="h-12 rounded-[12px] wo-btn-primary disabled:opacity-45 text-white font-display font-black text-base touch-manipulation active:scale-95"
                       >
                         {`${r} D`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
 
                   <div className="grid grid-cols-3 gap-3 max-w-[76%] mx-auto">
                     {[4, 5, 6].map((r) => (
-                      <motion.button
+                      <button
                         key={`dcl-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                         onClick={() => {
                           recordDelivery(
                             {
@@ -3892,31 +3765,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[12px] wo-btn-primary disabled:opacity-45 text-white font-display font-black text-base"
+                        className="h-12 rounded-[12px] wo-btn-primary disabled:opacity-45 text-white font-display font-black text-base touch-manipulation active:scale-95"
                       >
                         {`${r} D`}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: MORE === */}
               {keypadPanel === 'MORE' && (
-                <motion.div
-                  key="keypad-more"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close More panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -3925,24 +3791,20 @@ export function ScoringDashboardView({
 
                   {/* Row 1: Complete, Change Target, Change Over, Penalty */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={handleCompleteInningsOrMatch}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       {innIdx === 0 ? 'End 1st Inning' : 'Complete Match'}
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setQuickTargetValue(
@@ -3954,109 +3816,92 @@ export function ScoringDashboardView({
                         );
                         setChangeTargetModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Change Target
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setQuickOverValue(String(activeInn.maxOvers || match.oversPerInnings));
                         setChangeOverModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Change Over
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isScoringLocked}
                       aria-disabled={isScoringLocked ? 'true' : undefined}
-                      whileHover={isScoringLocked ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isScoringLocked ? undefined : { scale: 0.95 }}
                       onClick={() => {
                         if (isScoringLocked) return;
                         setKeypadPanel('PENALTY');
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Penalty
-                    </motion.button>
+                    </button>
                   </div>
 
                   {/* Row 2: Setting, Walk Over, Direct Complete Match */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setMatchSettingModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base"
+                      className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Setting
-                    </motion.button>
+                    </button>
 
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setWalkOverWinnerId(match.team1Id);
                         setWalkOverModalOpen(true);
                       }}
-                      className="h-12 rounded-[10px] bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base transition-colors"
+                      className="h-12 rounded-[10px] bg-[#DC2626] hover:bg-[#B91C1C] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                     >
                       Walk Over
-                    </motion.button>
+                    </button>
 
                     {innIdx === 0 && (
-                      <motion.button
+                      <button
                         type="button"
                         disabled={isSecondInningEnded}
                         aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                        whileHover={isSecondInningEnded ? undefined : { scale: 1.03, y: -1 }}
-                        whileTap={isSecondInningEnded ? undefined : { scale: 0.95 }}
                         onClick={handleForceCompleteMatch}
-                        className="h-12 rounded-[10px] bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base transition-colors"
+                        className="h-12 rounded-[10px] bg-[#16A34A] hover:bg-[#15803D] disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed shadow-sm text-white font-display font-bold text-sm sm:text-base touch-manipulation active:scale-95"
                       >
                         Complete Match
-                      </motion.button>
+                      </button>
                     )}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: PENALTY RUNS === */}
               {keypadPanel === 'PENALTY' && (
-                <motion.div
-                  key="keypad-penalty"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('MORE')}
                       aria-label="Back to More"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -4067,12 +3912,10 @@ export function ScoringDashboardView({
 
                   <div className="grid grid-cols-5 gap-3">
                     {[1, 2, 3, 4, 5].map((r) => (
-                      <motion.button
+                      <button
                         key={`pen-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.04, y: -1 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.94 }}
                         onClick={() => {
                           recordDelivery(
                             { extraType: 'PENALTY', extraRuns: r },
@@ -4080,31 +3923,24 @@ export function ScoringDashboardView({
                           );
                           setKeypadPanel('main');
                         }}
-                        className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-base"
+                        className="h-12 rounded-[10px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-base touch-manipulation active:scale-95"
                       >
                         +{r}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* === INLINE PANEL: MORE RUNS (7, 8, 9, 10, 11, 12, 13) === */}
               {keypadPanel === 'MORE_RUNS' && (
-                <motion.div
-                  key="keypad-more-runs"
-                  initial={{ opacity: 0, scale: 0.98 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.98 }}
-                  transition={{ duration: 0.14 }}
-                  className="space-y-3.5"
-                >
+                <div className="space-y-3.5">
                   <div className="flex items-center gap-4">
                     <button
                       type="button"
                       onClick={() => setKeypadPanel('main')}
                       aria-label="Close More Runs panel"
-                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00]"
+                      className="p-1.5 rounded-lg wo-btn-secondary text-[#FF8C00] touch-manipulation"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -4113,26 +3949,22 @@ export function ScoringDashboardView({
 
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     {[7, 8, 9, 10, 11, 12, 13].map((r) => (
-                      <motion.button
+                      <button
                         key={`more-run-${r}`}
                         type="button"
                         disabled={isScoringLocked}
-                        whileHover={isScoringLocked ? undefined : { scale: 1.06, y: -2 }}
-                        whileTap={isScoringLocked ? undefined : { scale: 0.92 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => {
                           recordDelivery({ runsOffBat: r }, `+${r} Runs`);
                           setKeypadPanel('main');
                         }}
-                        className="w-[54px] h-[48px] sm:w-[58px] sm:h-[50px] rounded-[12px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-base"
+                        className="w-[54px] h-[48px] sm:w-[58px] sm:h-[50px] rounded-[12px] wo-btn-secondary disabled:opacity-45 font-display font-bold text-base touch-manipulation active:scale-95"
                       >
                         {r}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
-                </motion.div>
+                </div>
               )}
-            </AnimatePresence>
           </div>
           </div>
 
@@ -4514,7 +4346,7 @@ export function ScoringDashboardView({
               </div>
             );
           })()}
-        </motion.div>
+        </div>
       )}
 
       {/* ================= TAB 2: SCORECARD ================= */}
@@ -6462,28 +6294,15 @@ export function ScoringDashboardView({
         )}
       </AnimatePresence>
 
-      {/* ================= MODAL: END INNING (1ST INNINGS COMPLETED) ================= */}
-      <AnimatePresence>
-        {inningsSwitchModalOpen && innIdx === 0 && (
-          <motion.div
-            key="innings-switch-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="innings-switch-title"
-          >
-            <motion.div
-              key="innings-switch-card"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            >
+      {/* ================= MODAL: END INNING (1ST INNINGS COMPLETED — instant render, zero animation lag) ================= */}
+      {inningsSwitchModalOpen && innIdx === 0 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="innings-switch-title"
+        >
+          <div className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden">
               {/* Centered Orange Header */}
               <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
                 <h3
@@ -6496,7 +6315,7 @@ export function ScoringDashboardView({
                   type="button"
                   onClick={() => setInningsSwitchModalOpen(false)}
                   aria-label="Close end inning popup"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded text-white/90 hover:text-white touch-manipulation"
                 >
                   <X className="w-5 h-5" aria-hidden="true" />
                 </button>
@@ -6517,7 +6336,7 @@ export function ScoringDashboardView({
                       setQuickOverValue(String(inn1.maxOvers));
                       setChangeOverModalOpen(true);
                     }}
-                    className="text-xs sm:text-sm font-medium text-[#FF8C00] hover:text-[#E87500] hover:underline cursor-pointer"
+                    className="text-xs sm:text-sm font-medium text-[#FF8C00] hover:text-[#E87500] hover:underline cursor-pointer touch-manipulation"
                   >
                     For Increase Over click here
                   </button>
@@ -6538,23 +6357,22 @@ export function ScoringDashboardView({
                   <button
                     type="button"
                     onClick={() => handleStartSecondInnings(endInningAllOut)}
-                    className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                    className="px-5 py-2 rounded bg-[#10B981] hover:bg-[#059669] text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs touch-manipulation"
                   >
                     YES
                   </button>
                   <button
                     type="button"
                     onClick={() => setInningsSwitchModalOpen(false)}
-                    className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs transition-colors"
+                    className="px-5 py-2 rounded wo-btn-primary text-white font-display font-bold text-xs sm:text-sm tracking-wider uppercase shadow-xs touch-manipulation"
                   >
                     NO
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
 
       {/* ================= MODAL: 2ND INNINGS SETUP — SELECT / ADD BATTERS & BOWLER ================= */}
       <AnimatePresence>

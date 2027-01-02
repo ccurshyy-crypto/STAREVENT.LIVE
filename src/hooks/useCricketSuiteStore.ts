@@ -2346,6 +2346,15 @@ export function useCricketSuiteStore(
   const dirtyTeamIdsRef = useRef<Set<string>>(new Set());
   const dirtyMatchIdsRef = useRef<Set<string>>(new Set());
   const targetedRtdbTimerRef = useRef<number | null>(null);
+  const postCommitSyncTimerRef = useRef<number | null>(null);
+  const postCommitBaselineRef = useRef<CricketSuiteState | null>(null);
+  const postCommitMetaRef = useRef<{
+    actionId: string;
+    baseRev: number;
+    seq: number;
+    isUndoOrBallDecrease: boolean;
+    forceImmediate: boolean;
+  } | null>(null);
 
   // Adaptive retry backoff counters for slow 2G/3G networks (reset immediately on success/online)
   const sseRetryDelayRef = useRef(450);
@@ -5254,6 +5263,10 @@ export function useCricketSuiteStore(
         globalThis.clearTimeout(hydrateRetryTimerRef.current);
         hydrateRetryTimerRef.current = null;
       }
+      if (postCommitSyncTimerRef.current !== null) {
+        window.clearTimeout(postCommitSyncTimerRef.current);
+        postCommitSyncTimerRef.current = null;
+      }
       unsubscribeSupabaseWorkspace();
       unsubscribeServerWorkspace();
       unsubscribeWorkspace();
@@ -5280,7 +5293,8 @@ export function useCricketSuiteStore(
     enqueueLiveCommit,
   ]);
 
-  // Optimistic UI update + instant zero-debounce cloud DB save & real-time broadcast
+  // Optimistic UI update: paints React state IMMEDIATELY (<1ms) on the very next frame,
+  // then coalesces all backup, BroadcastChannel, and Firebase writes asynchronously in the background.
   const updateState = useCallback(
     (
       updater: (prev: CricketSuiteState) => CricketSuiteState,
@@ -5288,10 +5302,9 @@ export function useCricketSuiteStore(
     ) => {
       if (!uid || !cloudUserKey || !isHydratedRef.current) return;
 
-      const prev = ensureSuiteStateIntegrity(stateRef.current);
+      const prev = stateRef.current;
       const nextRaw = updater(prev);
       if (nextRaw === prev) return;
-      const safeNextRaw = ensureSuiteStateIntegrity(nextRaw);
 
       const nowMs = Date.now();
       const themeChanged =
@@ -5311,139 +5324,28 @@ export function useCricketSuiteStore(
       const baseRev = Math.max(remoteRevisionRef.current, getRevision(prev));
       const actionId = options?.actionId || generateActionId('upd');
       const nextRevision = baseRev + 1;
-      const next: CricketSuiteState = ensureSuiteStateIntegrity(
-        compactStateForPersistence({
-          ...safeNextRaw,
-          version: 2,
-          uid,
-          revision: nextRevision,
-          updatedAt: nowMs,
-          lastModifiedByDevice: CLIENT_DEVICE_ID,
-          user: {
-            ...safeNextRaw.user,
-            userThemeUpdatedAt: nextThemeUpdatedAt || undefined,
-          },
-          overlay: {
-            ...safeNextRaw.overlay,
-            themeUpdatedAt: nextThemeUpdatedAt || undefined,
-          },
-        })
-      );
-
-      if (themeChanged && nextThemeUpdatedAt > 0) {
-        saveLockedTheme(uid, next.user.userTheme, nextThemeUpdatedAt);
-      }
-
-      const matchCompletionChanged = next.matches.some((nm) => {
-        const pm = prev.matches.find((m) => m.id === nm.id);
-        if (!pm) return true;
-        return (
-          nm.status !== pm.status ||
-          Boolean(nm.matchCompletedConfirmed) !== Boolean(pm.matchCompletedConfirmed) ||
-          Boolean(nm.innings[0]?.completed) !== Boolean(pm.innings[0]?.completed) ||
-          Boolean(nm.innings[1]?.completed) !== Boolean(pm.innings[1]?.completed)
-        );
-      });
-
-      const tournamentsChanged =
-        next.tournaments.length !== prev.tournaments.length ||
-        next.activeTournamentId !== prev.activeTournamentId ||
-        buildTournamentsSignature(next) !== buildTournamentsSignature(prev);
-
-      const explicitDeletion =
-        next.tournaments.length < prev.tournaments.length ||
-        next.teams.length < prev.teams.length ||
-        next.matches.length < prev.matches.length;
-
-      const teamsOrLineupChanged =
-        buildTeamsSignature(next) !== buildTeamsSignature(prev) ||
-        buildActiveLineupSignature(next) !== buildActiveLineupSignature(prev);
-
-      const isImmediateFlush =
-        themeChanged ||
-        tournamentsChanged ||
-        teamsOrLineupChanged ||
-        explicitDeletion ||
-        next.matches.length !== prev.matches.length ||
-        next.teams.length !== prev.teams.length ||
-        next.activeMatchId !== prev.activeMatchId ||
-        matchCompletionChanged;
-
-      // Track explicitly deleted vs newly created tournament IDs so refreshes never resurrect deleted ones
-      const nextTourIds = new Set(next.tournaments.map((t) => t.id));
-      const prevTourIds = new Set(prev.tournaments.map((t) => t.id));
-      const removedTourIds = prev.tournaments
-        .filter((t) => !nextTourIds.has(t.id))
-        .map((t) => t.id);
-      const addedTourIds = next.tournaments
-        .filter((t) => !prevTourIds.has(t.id))
-        .map((t) => t.id);
-      if (removedTourIds.length > 0 || addedTourIds.length > 0) {
-        updateDeletedTournamentIds(cloudUserKey, uid, removedTourIds, addedTourIds);
-      }
-
-      // Track explicitly deleted vs newly created match IDs so lagging cloud snapshots never drop or resurrect matches
-      const nextMatchIds = new Set(next.matches.map((m) => m.id));
-      const prevMatchIds = new Set(prev.matches.map((m) => m.id));
-      const removedMatchIds = prev.matches
-        .filter((m) => m?.id && !nextMatchIds.has(m.id))
-        .map((m) => m.id);
-      const addedMatchIds = next.matches
-        .filter((m) => m?.id && !prevMatchIds.has(m.id))
-        .map((m) => m.id);
-      if (removedMatchIds.length > 0 || addedMatchIds.length > 0) {
-        updateDeletedMatchIds(cloudUserKey, uid, removedMatchIds, addedMatchIds);
-      }
-      if (removedMatchIds.length > 0) {
-        const removedSet = new Set(removedMatchIds);
-        for (const mid of removedMatchIds) {
-          dirtyMatchIdsRef.current.delete(mid);
-        }
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid, removedSet);
-        if (!next.activeMatchId || removedSet.has(prev.activeMatchId)) {
-          if (next.activeMatchId) {
-            saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
-          } else {
-            clearLocalActiveMatchId(cloudUserKey, uid);
-          }
-        }
-        for (const mid of removedMatchIds) {
-          void deleteMatchFromRtdb({
-            userKey: cloudUserKey,
-            roomId: uid,
-            matchId: mid,
-            nextActiveMatchId: next.activeMatchId || '',
-            revision: next.revision,
-            deviceId: CLIENT_DEVICE_ID,
-          });
-        }
-      }
-
-      // Track explicitly deleted vs newly created team IDs so unioning teams across backends never resurrects deleted ones
-      const nextTeamIds = new Set(next.teams.map((t) => t.id));
-      const prevTeamIds = new Set(prev.teams.map((t) => t.id));
-      const removedTeamIds = prev.teams
-        .filter((t) => t?.id && !nextTeamIds.has(t.id))
-        .map((t) => t.id);
-      const addedTeamIds = next.teams
-        .filter((t) => t?.id && !prevTeamIds.has(t.id))
-        .map((t) => t.id);
-      if (removedTeamIds.length > 0 || addedTeamIds.length > 0) {
-        updateDeletedTeamIds(cloudUserKey, uid, removedTeamIds, addedTeamIds);
-      }
-
-      // Detect undo (ball count decreased) so Undo always broadcasts a full compact snapshot
-      const prevActiveMatch = prev.matches.find((m) => m.id === prev.activeMatchId) ?? prev.matches[0];
-      const nextActiveMatch = next.matches.find((m) => m.id === next.activeMatchId) ?? next.matches[0];
-      const prevBallsCount = prevActiveMatch
-        ? (Array.isArray(prevActiveMatch.innings?.[0]?.balls) ? prevActiveMatch.innings[0].balls.length : 0) +
-          (Array.isArray(prevActiveMatch.innings?.[1]?.balls) ? prevActiveMatch.innings[1].balls.length : 0)
-        : 0;
-      const nextBallsCount = nextActiveMatch
-        ? (Array.isArray(nextActiveMatch.innings?.[0]?.balls) ? nextActiveMatch.innings[0].balls.length : 0) +
-          (Array.isArray(nextActiveMatch.innings?.[1]?.balls) ? nextActiveMatch.innings[1].balls.length : 0)
-        : 0;
-      const isUndoOrBallDecrease = nextBallsCount < prevBallsCount;
+      const next: CricketSuiteState = {
+        ...nextRaw,
+        version: 2,
+        uid,
+        revision: nextRevision,
+        updatedAt: nowMs,
+        lastModifiedByDevice: CLIENT_DEVICE_ID,
+        user:
+          nextRaw.user.userThemeUpdatedAt === nextThemeUpdatedAt
+            ? nextRaw.user
+            : {
+                ...nextRaw.user,
+                userThemeUpdatedAt: nextThemeUpdatedAt || undefined,
+              },
+        overlay:
+          nextRaw.overlay.themeUpdatedAt === nextThemeUpdatedAt
+            ? nextRaw.overlay
+            : {
+                ...nextRaw.overlay,
+                themeUpdatedAt: nextThemeUpdatedAt || undefined,
+              },
+      };
 
       const nextSeq = readNextLiveSeq(
         uid,
@@ -5451,155 +5353,321 @@ export function useCricketSuiteStore(
       );
       lastLiveSeqRef.current = nextSeq;
 
-      // Update React state IMMEDIATELY (0ms UI latency) + clear stale cache on match/tournament switch or completion
+      // 1. UPDATE UI STATE FIRST (0ms perceived latency — ZERO blocking I/O, cloning, or JSON.stringify!)
       lastLocalMutationAtRef.current = nowMs;
       stateRef.current = next;
       setState(next);
 
-      const switchedMatchOrTournament =
-        prev.activeMatchId !== next.activeMatchId ||
-        prev.activeTournamentId !== next.activeTournamentId;
-      const newlyCompletedMatches = next.matches.filter((nm) => {
-        const pm = prev.matches.find((m) => m.id === nm.id);
-        return isMatchMarkedCompleted(nm) && (!pm || !isMatchMarkedCompleted(pm));
-      });
-      if (switchedMatchOrTournament) {
-        clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
-      }
-      if (newlyCompletedMatches.length > 0) {
-        clearLocalLiveMatchScoreBackup(
-          cloudUserKey,
-          uid,
-          new Set(newlyCompletedMatches.map((m) => m.id))
-        );
-        for (const cm of newlyCompletedMatches) {
-          void updateMatchStatusAtomicallyInRtdb({
-            roomId: uid,
-            userKey: cloudUserKey,
-            matchId: cm.id,
-            status: 'completed',
-            resultText: cm.resultText,
-            endsAt: cm.endsAt,
-            matchCompletedConfirmed: true,
-            updateActiveRoomPointer: cm.id === next.activeMatchId,
-          });
-        }
+      // Capture the baseline `prev` from the start of a rapid tap burst so diffs stay exact
+      if (!postCommitBaselineRef.current) {
+        postCommitBaselineRef.current = prev;
       }
 
-      if (!nextActiveMatch || !isMatchMarkedCompleted(nextActiveMatch)) {
-        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, false);
-      }
+      const prevMatch =
+        prev.matches.find((m) => m.id === prev.activeMatchId) ?? prev.matches[0];
+      const nextMatch =
+        next.matches.find((m) => m.id === next.activeMatchId) ?? next.matches[0];
+      const prevBallsCount = prevMatch
+        ? (Array.isArray(prevMatch.innings?.[0]?.balls) ? prevMatch.innings[0].balls.length : 0) +
+          (Array.isArray(prevMatch.innings?.[1]?.balls) ? prevMatch.innings[1].balls.length : 0)
+        : 0;
+      const nextBallsCount = nextMatch
+        ? (Array.isArray(nextMatch.innings?.[0]?.balls) ? nextMatch.innings[0].balls.length : 0) +
+          (Array.isArray(nextMatch.innings?.[1]?.balls) ? nextMatch.innings[1].balls.length : 0)
+        : 0;
+      const isUndoOrBallDecrease = nextBallsCount < prevBallsCount;
+      const structuralHint =
+        themeChanged ||
+        next.tournaments.length !== prev.tournaments.length ||
+        next.teams.length !== prev.teams.length ||
+        next.matches.length !== prev.matches.length ||
+        next.activeMatchId !== prev.activeMatchId ||
+        next.activeTournamentId !== prev.activeTournamentId;
 
-      if (isImmediateFlush) {
-        if (localBackupTimerRef.current) {
-          window.clearTimeout(localBackupTimerRef.current);
-          localBackupTimerRef.current = null;
-        }
-        saveLocalWorkspaceBackup(cloudUserKey, uid, next, explicitDeletion);
-      } else {
-        // Cancel any queued background hydration retry once user starts scoring live
-        if (hydrateRetryTimerRef.current !== null) {
-          globalThis.clearTimeout(hydrateRetryTimerRef.current);
-          hydrateRetryTimerRef.current = null;
-        }
-        if (localBackupTimerRef.current) {
-          window.clearTimeout(localBackupTimerRef.current);
-        }
-        localBackupTimerRef.current = window.setTimeout(() => {
-          localBackupTimerRef.current = null;
-          saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
-        }, 1200);
-      }
-
-      // 1. Emit live overlay updates FIRST (0ms delay: ~1 KB delta on ball taps, full snapshot on structural/undo)
-      try {
-        channelRef.current?.postMessage(next);
-      } catch {
-        // Ignore closed channel
-      }
-      enqueueLiveCommit(next, actionId, false, {
+      postCommitMetaRef.current = {
+        actionId,
+        baseRev: postCommitMetaRef.current?.baseRev ?? baseRev,
         seq: nextSeq,
-        forceFullSnapshot: isImmediateFlush || isUndoOrBallDecrease,
-      });
+        isUndoOrBallDecrease:
+          Boolean(postCommitMetaRef.current?.isUndoOrBallDecrease) || isUndoOrBallDecrease,
+        forceImmediate: Boolean(postCommitMetaRef.current?.forceImmediate) || structuralHint,
+      };
 
-      // Detect exact changed teams & matches so we can PATCH ONLY ~1–8 KB directly
-      // to Firebase RTDB `users/{key}/teams`, `players`, `matches`, and `workspace`
-      // immediately (never stuck behind a 1+ MB full-workspace upload!).
-      const prevTeamMap = new Map(prev.teams.map((t) => [t.id, t]));
-      const changedTeamIds: string[] = [];
-      for (const nt of next.teams) {
-        if (!nt?.id) continue;
-        const pt = prevTeamMap.get(nt.id);
-        if (!pt || pt !== nt) {
-          if (
-            !pt ||
-            pt.name !== nt.name ||
-            pt.shortName !== nt.shortName ||
-            pt.logoUrl !== nt.logoUrl ||
-            pt.customColor !== nt.customColor ||
-            pt.textColor !== nt.textColor ||
-            (pt.players !== nt.players &&
-              ((pt.players || []).length !== (nt.players || []).length ||
-                JSON.stringify(pt.players || []) !== JSON.stringify(nt.players || [])))
-          ) {
-            changedTeamIds.push(nt.id);
+      // 2. Coalesce all heavy work (localStorage backup, BroadcastChannel, Firebase sync) off the click path.
+      //    Rapid multi-taps within 28ms automatically merge into ONE background write + broadcast.
+      if (postCommitSyncTimerRef.current !== null) {
+        window.clearTimeout(postCommitSyncTimerRef.current);
+      }
+      const flushDelay = structuralHint ? 0 : 28;
+      postCommitSyncTimerRef.current = window.setTimeout(() => {
+        postCommitSyncTimerRef.current = null;
+        const base = postCommitBaselineRef.current;
+        const meta = postCommitMetaRef.current;
+        postCommitBaselineRef.current = null;
+        postCommitMetaRef.current = null;
+        const latest = stateRef.current;
+        if (!base || !meta) return;
+
+        const latestThemeChanged =
+          latest.user.userTheme !== base.user.userTheme ||
+          Boolean(latest.user.customThemeColors?.enabled) !==
+            Boolean(base.user.customThemeColors?.enabled);
+        if (latestThemeChanged && (latest.user.userThemeUpdatedAt || 0) > 0) {
+          saveLockedTheme(uid, latest.user.userTheme, latest.user.userThemeUpdatedAt || Date.now());
+        }
+
+        const matchCompletionChanged = latest.matches.some((nm) => {
+          const pm = base.matches.find((m) => m.id === nm.id);
+          if (!pm) return true;
+          return (
+            nm.status !== pm.status ||
+            Boolean(nm.matchCompletedConfirmed) !== Boolean(pm.matchCompletedConfirmed) ||
+            Boolean(nm.innings[0]?.completed) !== Boolean(pm.innings[0]?.completed) ||
+            Boolean(nm.innings[1]?.completed) !== Boolean(pm.innings[1]?.completed)
+          );
+        });
+
+        const tournamentsChanged =
+          latest.tournaments.length !== base.tournaments.length ||
+          latest.activeTournamentId !== base.activeTournamentId ||
+          buildTournamentsSignature(latest) !== buildTournamentsSignature(base);
+
+        const explicitDeletion =
+          latest.tournaments.length < base.tournaments.length ||
+          latest.teams.length < base.teams.length ||
+          latest.matches.length < base.matches.length;
+
+        const teamsOrLineupChanged =
+          buildTeamsSignature(latest) !== buildTeamsSignature(base) ||
+          buildActiveLineupSignature(latest) !== buildActiveLineupSignature(base);
+
+        const isImmediateFlush =
+          meta.forceImmediate ||
+          latestThemeChanged ||
+          tournamentsChanged ||
+          teamsOrLineupChanged ||
+          explicitDeletion ||
+          matchCompletionChanged;
+
+        // Track explicitly deleted vs newly created IDs only when list lengths actually changed
+        if (
+          latest.tournaments !== base.tournaments ||
+          latest.tournaments.length !== base.tournaments.length
+        ) {
+          const nextTourIds = new Set(latest.tournaments.map((t) => t.id));
+          const prevTourIds = new Set(base.tournaments.map((t) => t.id));
+          const removedTourIds = base.tournaments
+            .filter((t) => !nextTourIds.has(t.id))
+            .map((t) => t.id);
+          const addedTourIds = latest.tournaments
+            .filter((t) => !prevTourIds.has(t.id))
+            .map((t) => t.id);
+          if (removedTourIds.length > 0 || addedTourIds.length > 0) {
+            updateDeletedTournamentIds(cloudUserKey, uid, removedTourIds, addedTourIds);
           }
         }
-      }
-      const prevMatchMap = new Map(prev.matches.map((m) => [m.id, m]));
-      const changedMatchIds: string[] = [];
-      for (const nm of next.matches) {
-        if (!nm?.id) continue;
-        const pm = prevMatchMap.get(nm.id);
-        if (!pm || pm !== nm) {
-          changedMatchIds.push(nm.id);
-        }
-      }
-      if (next.activeMatchId) {
-        saveLocalActiveMatchId(cloudUserKey, uid, next.activeMatchId);
-      } else {
-        clearLocalActiveMatchId(cloudUserKey, uid);
-      }
-      for (const tid of changedTeamIds) dirtyTeamIdsRef.current.add(tid);
-      for (const mid of changedMatchIds) dirtyMatchIdsRef.current.add(mid);
 
-      if (!explicitDeletion && (changedTeamIds.length > 0 || changedMatchIds.length > 0 || next.activeMatchId !== prev.activeMatchId)) {
-        const dispatchTargetedPatch = () => {
-          const teamIdsToSend = Array.from(dirtyTeamIdsRef.current);
-          const matchIdsToSend = Array.from(dirtyMatchIdsRef.current);
-          const latestSnap = stateRef.current;
-          void saveTargetedChangesToRtdb({
-            userKey: cloudUserKey,
-            state: latestSnap,
-            deviceId: CLIENT_DEVICE_ID,
-            changedTeamIds: teamIdsToSend,
-            changedMatchIds: matchIdsToSend,
-            includeWorkspacePointers: true,
-          }).then((res) => {
-            if (res.ok) {
-              for (const tid of teamIdsToSend) dirtyTeamIdsRef.current.delete(tid);
-              for (const mid of matchIdsToSend) dirtyMatchIdsRef.current.delete(mid);
+        if (latest.matches.length !== base.matches.length) {
+          const nextMatchIds = new Set(latest.matches.map((m) => m.id));
+          const prevMatchIds = new Set(base.matches.map((m) => m.id));
+          const removedMatchIds = base.matches
+            .filter((m) => m?.id && !nextMatchIds.has(m.id))
+            .map((m) => m.id);
+          const addedMatchIds = latest.matches
+            .filter((m) => m?.id && !prevMatchIds.has(m.id))
+            .map((m) => m.id);
+          if (removedMatchIds.length > 0 || addedMatchIds.length > 0) {
+            updateDeletedMatchIds(cloudUserKey, uid, removedMatchIds, addedMatchIds);
+          }
+          if (removedMatchIds.length > 0) {
+            const removedSet = new Set(removedMatchIds);
+            for (const mid of removedMatchIds) {
+              dirtyMatchIdsRef.current.delete(mid);
             }
-          });
-        };
-        if (targetedRtdbTimerRef.current) {
-          window.clearTimeout(targetedRtdbTimerRef.current);
+            clearLocalLiveMatchScoreBackup(cloudUserKey, uid, removedSet);
+            if (!latest.activeMatchId || removedSet.has(base.activeMatchId)) {
+              if (latest.activeMatchId) {
+                saveLocalActiveMatchId(cloudUserKey, uid, latest.activeMatchId);
+              } else {
+                clearLocalActiveMatchId(cloudUserKey, uid);
+              }
+            }
+            for (const mid of removedMatchIds) {
+              void deleteMatchFromRtdb({
+                userKey: cloudUserKey,
+                roomId: uid,
+                matchId: mid,
+                nextActiveMatchId: latest.activeMatchId || '',
+                revision: latest.revision,
+                deviceId: CLIENT_DEVICE_ID,
+              });
+            }
+          }
         }
-        targetedRtdbTimerRef.current = window.setTimeout(() => {
-          targetedRtdbTimerRef.current = null;
-          dispatchTargetedPatch();
-        }, 120);
-      }
 
-      // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 350ms for rapid balls)
-      scheduleCloudPush(
-        next,
-        baseRev,
-        false,
-        isImmediateFlush,
-        explicitDeletion,
-        tournamentsChanged
-      );
+        if (latest.teams.length !== base.teams.length) {
+          const nextTeamIds = new Set(latest.teams.map((t) => t.id));
+          const prevTeamIds = new Set(base.teams.map((t) => t.id));
+          const removedTeamIds = base.teams
+            .filter((t) => t?.id && !nextTeamIds.has(t.id))
+            .map((t) => t.id);
+          const addedTeamIds = latest.teams
+            .filter((t) => t?.id && !prevTeamIds.has(t.id))
+            .map((t) => t.id);
+          if (removedTeamIds.length > 0 || addedTeamIds.length > 0) {
+            updateDeletedTeamIds(cloudUserKey, uid, removedTeamIds, addedTeamIds);
+          }
+        }
+
+        const switchedMatchOrTournament =
+          base.activeMatchId !== latest.activeMatchId ||
+          base.activeTournamentId !== latest.activeTournamentId;
+        const newlyCompletedMatches = latest.matches.filter((nm) => {
+          const pm = base.matches.find((m) => m.id === nm.id);
+          return isMatchMarkedCompleted(nm) && (!pm || !isMatchMarkedCompleted(pm));
+        });
+        if (switchedMatchOrTournament) {
+          clearLocalLiveMatchScoreBackup(cloudUserKey, uid);
+        }
+        if (newlyCompletedMatches.length > 0) {
+          clearLocalLiveMatchScoreBackup(
+            cloudUserKey,
+            uid,
+            new Set(newlyCompletedMatches.map((m) => m.id))
+          );
+          for (const cm of newlyCompletedMatches) {
+            void updateMatchStatusAtomicallyInRtdb({
+              roomId: uid,
+              userKey: cloudUserKey,
+              matchId: cm.id,
+              status: 'completed',
+              resultText: cm.resultText,
+              endsAt: cm.endsAt,
+              matchCompletedConfirmed: true,
+              updateActiveRoomPointer: cm.id === latest.activeMatchId,
+            });
+          }
+        }
+
+        const latestActiveMatch =
+          latest.matches.find((m) => m.id === latest.activeMatchId) ?? latest.matches[0];
+        if (!latestActiveMatch || !isMatchMarkedCompleted(latestActiveMatch)) {
+          saveLocalLiveMatchScoreBackup(cloudUserKey, uid, latest, meta.seq, false);
+        }
+
+        if (isImmediateFlush && explicitDeletion) {
+          if (localBackupTimerRef.current) {
+            window.clearTimeout(localBackupTimerRef.current);
+            localBackupTimerRef.current = null;
+          }
+          saveLocalWorkspaceBackup(cloudUserKey, uid, latest, true);
+        } else {
+          if (hydrateRetryTimerRef.current !== null) {
+            globalThis.clearTimeout(hydrateRetryTimerRef.current);
+            hydrateRetryTimerRef.current = null;
+          }
+          if (localBackupTimerRef.current) {
+            window.clearTimeout(localBackupTimerRef.current);
+          }
+          localBackupTimerRef.current = window.setTimeout(() => {
+            localBackupTimerRef.current = null;
+            saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+          }, 700);
+        }
+
+        // Compact only for outbound broadcast/persistence (never mutating UI critical path)
+        const outbound = compactStateForPersistence(latest);
+
+        try {
+          channelRef.current?.postMessage(outbound);
+        } catch {
+          // Ignore closed channel
+        }
+        enqueueLiveCommit(outbound, meta.actionId, false, {
+          seq: meta.seq,
+          forceFullSnapshot: isImmediateFlush || meta.isUndoOrBallDecrease,
+        });
+
+        const prevTeamMap = new Map(base.teams.map((t) => [t.id, t]));
+        const changedTeamIds: string[] = [];
+        for (const nt of outbound.teams) {
+          if (!nt?.id) continue;
+          const pt = prevTeamMap.get(nt.id);
+          if (!pt || pt !== nt) {
+            if (
+              !pt ||
+              pt.name !== nt.name ||
+              pt.shortName !== nt.shortName ||
+              pt.logoUrl !== nt.logoUrl ||
+              pt.customColor !== nt.customColor ||
+              pt.textColor !== nt.textColor ||
+              (pt.players !== nt.players &&
+                ((pt.players || []).length !== (nt.players || []).length ||
+                  JSON.stringify(pt.players || []) !== JSON.stringify(nt.players || [])))
+            ) {
+              changedTeamIds.push(nt.id);
+            }
+          }
+        }
+        const prevMatchMap = new Map(base.matches.map((m) => [m.id, m]));
+        const changedMatchIds: string[] = [];
+        for (const nm of outbound.matches) {
+          if (!nm?.id) continue;
+          const pm = prevMatchMap.get(nm.id);
+          if (!pm || pm !== nm) {
+            changedMatchIds.push(nm.id);
+          }
+        }
+        if (outbound.activeMatchId) {
+          saveLocalActiveMatchId(cloudUserKey, uid, outbound.activeMatchId);
+        } else {
+          clearLocalActiveMatchId(cloudUserKey, uid);
+        }
+        for (const tid of changedTeamIds) dirtyTeamIdsRef.current.add(tid);
+        for (const mid of changedMatchIds) dirtyMatchIdsRef.current.add(mid);
+
+        if (
+          !explicitDeletion &&
+          (changedTeamIds.length > 0 ||
+            changedMatchIds.length > 0 ||
+            outbound.activeMatchId !== base.activeMatchId)
+        ) {
+          const dispatchTargetedPatch = () => {
+            const teamIdsToSend = Array.from(dirtyTeamIdsRef.current);
+            const matchIdsToSend = Array.from(dirtyMatchIdsRef.current);
+            const latestSnap = compactStateForPersistence(stateRef.current);
+            void saveTargetedChangesToRtdb({
+              userKey: cloudUserKey,
+              state: latestSnap,
+              deviceId: CLIENT_DEVICE_ID,
+              changedTeamIds: teamIdsToSend,
+              changedMatchIds: matchIdsToSend,
+              includeWorkspacePointers: true,
+            }).then((res) => {
+              if (res.ok) {
+                for (const tid of teamIdsToSend) dirtyTeamIdsRef.current.delete(tid);
+                for (const mid of matchIdsToSend) dirtyMatchIdsRef.current.delete(mid);
+              }
+            });
+          };
+          if (targetedRtdbTimerRef.current) {
+            window.clearTimeout(targetedRtdbTimerRef.current);
+          }
+          targetedRtdbTimerRef.current = window.setTimeout(() => {
+            targetedRtdbTimerRef.current = null;
+            dispatchTargetedPatch();
+          }, 90);
+        }
+
+        scheduleCloudPush(
+          outbound,
+          meta.baseRev,
+          false,
+          isImmediateFlush,
+          explicitDeletion,
+          tournamentsChanged
+        );
+      }, flushDelay);
     },
     [uid, cloudUserKey, enqueueLiveCommit, scheduleCloudPush]
   );

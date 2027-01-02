@@ -1403,24 +1403,33 @@ export function applyDeliveryToMatch(
     return match;
   }
 
+  const activeIdx = match.currentInningsIndex;
+  const inactiveIdx = activeIdx === 0 ? 1 : 0;
+  const activeSnapshot = structuredClone(match.innings[activeIdx]);
+  const activeClone = structuredClone(match.innings[activeIdx]);
+
+  const snapshotInnings = [
+    activeIdx === 0 ? activeSnapshot : match.innings[0],
+    activeIdx === 1 ? activeSnapshot : match.innings[1],
+  ] as [InningsState, InningsState];
+
   const snapshot = {
-    currentInningsIndex: match.currentInningsIndex,
-    innings: [
-      structuredClone(match.innings[0]),
-      structuredClone(match.innings[1]),
-    ] as [InningsState, InningsState],
+    currentInningsIndex: activeIdx,
+    innings: snapshotInnings,
     status: match.status,
     resultText: match.resultText,
   };
 
+  const nextInnings = [
+    activeIdx === 0 ? activeClone : match.innings[inactiveIdx],
+    activeIdx === 1 ? activeClone : match.innings[inactiveIdx],
+  ] as [InningsState, InningsState];
+
   const nextMatch: CricketMatch = {
     ...match,
     status: 'live',
-    innings: [
-      structuredClone(match.innings[0]),
-      structuredClone(match.innings[1]),
-    ] as [InningsState, InningsState],
-    undoStack: [...match.undoStack.slice(-14), snapshot],
+    innings: nextInnings,
+    undoStack: [...(Array.isArray(match.undoStack) ? match.undoStack : []).slice(-4), snapshot],
   };
 
   const inn = nextMatch.innings[nextMatch.currentInningsIndex];
@@ -1582,7 +1591,7 @@ export function applyDeliveryToMatch(
   if (nextMatch.currentInningsIndex === 0) {
     if (inn.legalBalls >= maxBalls || inn.wickets >= maxWickets) {
       inn.completed = true;
-      nextMatch.innings[1].target = inn.runs + 1;
+      nextMatch.innings[1] = { ...nextMatch.innings[1], target: inn.runs + 1 };
       nextMatch.status = 'innings_break';
       nextMatch.resultText = `Innings Break · Target ${inn.runs + 1} Runs`;
     } else {
