@@ -16,6 +16,8 @@ const CARBON_RED_TOSS_BAR_IMAGE =
   '/assets/aistudio/toss_png_by_crushyy_4539e08f.png';
 const CARBON_RED_WINNER_BAR_IMAGE =
   '/assets/aistudio/WINNER_BOTTEM_71cf5f04.png';
+const CARBON_RED_TOURNAMENT_BAR_IMAGE =
+  '/assets/aistudio/Purple_and_Green_Modern_Cricket_Best_Moment_Video_f90cd9b7.png';
 
 export interface CarbonRedScoreboardBarProps {
   batTeamName: string;
@@ -681,6 +683,7 @@ function CarbonRedScoreboardBarInner({
 
   const isCustomTossBanner = activeBanner?.kind === 'TOSS';
   const isCustomWinnerBanner = activeBanner?.kind === 'WINNER';
+  const isCustomTournamentBanner = activeBanner?.kind === 'TOURNAMENT';
 
   // Exact proportions from the 1920x1080 toss graphic where strip spans y=976..1064 (89px)
   const TOSS_STRIP_HEIGHT = Math.round(((89 / 1920) * BASE_WIDTH) * 100) / 100; // 59.33px
@@ -691,6 +694,28 @@ function CarbonRedScoreboardBarInner({
   const WINNER_IMG_FULL_HEIGHT = (BASE_WIDTH * 3125) / 5556; // 719.94px
   const WINNER_STRIP_HEIGHT = Math.round(((309 / 3125) * WINNER_IMG_FULL_HEIGHT) * 100) / 100; // 71.19px
   const WINNER_IMG_TOP_OFFSET = -((2768 / 3125) * WINNER_IMG_FULL_HEIGHT); // -637.73px
+
+  // Exact crop from the 1920x1080 tournament graphic where pure strip spans y=954..1080 (126px, avoiding white edge above y=954)
+  const TOUR_STRIP_HEIGHT = BASE_HEIGHT; // 76px
+  const TOUR_IMG_FULL_HEIGHT = (TOUR_STRIP_HEIGHT * 1080) / 126;
+  const TOUR_IMG_TOP_OFFSET = -((954 / 1080) * TOUR_IMG_FULL_HEIGHT);
+
+  const tournamentHeadlineText = (
+    activeBanner?.headline ||
+    cleanTournamentName ||
+    'TOURNAMENT'
+  )
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const tournamentSublineText = (activeBanner?.subline || '')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
+  const tournamentBadgeText = (activeBanner?.badge || '')
+    .replace(/!+/g, '')
+    .trim()
+    .toUpperCase();
 
   const winnerCenterText = (activeBanner?.headline || winnerInfo?.headline || 'MATCH COMPLETED')
     .replace(/!+/g, '')
@@ -774,13 +799,13 @@ function CarbonRedScoreboardBarInner({
         height: BASE_HEIGHT,
         fontFamily: "'Plus Jakarta Sans', 'Oswald', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
         boxShadow:
-          isCustomTossBanner || isCustomWinnerBanner
+          isCustomTossBanner || isCustomWinnerBanner || isCustomTournamentBanner
             ? 'none'
             : '0 8px 26px rgba(0, 0, 0, 0.6)',
       }}
     >
-      {/* Exact Uploaded Broadcast PNG Graphic (hidden when custom Toss or Winner PNG strip is active) */}
-      {!isCustomTossBanner && !isCustomWinnerBanner && (
+      {/* Exact Uploaded Broadcast PNG Graphic (hidden when custom Toss, Winner, or Tournament PNG strip is active) */}
+      {!isCustomTossBanner && !isCustomWinnerBanner && !isCustomTournamentBanner && (
         <img
           src={CARBON_RED_BAR_IMAGE}
           alt="Carbon Red Pro Cricket Scoreboard Bar"
@@ -1209,8 +1234,105 @@ function CarbonRedScoreboardBarInner({
             </span>
           </div>
         </div>
+      ) : activeBanner && isCustomTournamentBanner ? (
+        /* ================= PURPLE & GOLD CUSTOM TOURNAMENT NAME PNG BANNER (CARBON RED PRO ONLY) ================= */
+        <div
+          key={`cr-tournament-png-${tournamentHeadlineText}`}
+          className={`absolute inset-x-0 bottom-0 z-20 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
+          style={{
+            height: TOUR_STRIP_HEIGHT,
+            boxShadow: '0 8px 26px rgba(0, 0, 0, 0.5)',
+          }}
+        >
+          {/* Broadcast Entrance Wipe Sheen (live scoreboard only) */}
+          {!compact && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-30 cr-anim-lw-wipe"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(255,220,160,0.65) 40%, rgba(255,255,255,0.85) 55%, transparent 100%)',
+              }}
+            />
+          )}
+          {/* Uploaded 1920x1080 Purple & Gold Tournament Graphic cropped cleanly to y=954..1080 */}
+          <img
+            src={CARBON_RED_TOURNAMENT_BAR_IMAGE}
+            alt="Tournament Name Banner"
+            referrerPolicy="no-referrer"
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute left-0 w-full max-w-none"
+            style={{
+              top: TOUR_IMG_TOP_OFFSET,
+              height: TOUR_IMG_FULL_HEIGHT,
+              objectFit: 'fill',
+            }}
+          />
+          {/* Subtle readability vignette only behind center text so left dots & right gold wedges stay vivid */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(40,16,56,0.08) 0%, rgba(40,16,56,0.28) 22%, rgba(36,12,50,0.34) 50%, rgba(40,16,56,0.22) 78%, rgba(40,16,56,0.06) 100%)',
+            }}
+          />
+          {/* Centered Tournament Title & Optional Matchup/Venue Subline */}
+          <div className="relative z-10 w-full h-full flex flex-col items-center justify-center text-center px-16">
+            <div className="flex items-center justify-center gap-3 max-w-full min-w-0">
+              {tournamentBadgeText && (
+                <span
+                  className="px-2.5 py-[3px] rounded font-black uppercase tracking-[0.12em] shrink-0 leading-none"
+                  style={{
+                    fontSize: 11,
+                    background: 'rgba(34, 14, 48, 0.85)',
+                    color: '#FDE68A',
+                    border: '1px solid rgba(253, 230, 138, 0.45)',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.32)',
+                  }}
+                >
+                  {tournamentBadgeText}
+                </span>
+              )}
+              <span
+                className="font-black uppercase truncate leading-none"
+                style={{
+                  color: '#FFFFFF',
+                  fontFamily:
+                    "'Montserrat', 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
+                  fontSize:
+                    tournamentHeadlineText.length > 42
+                      ? 20
+                      : tournamentHeadlineText.length > 32
+                        ? 24
+                        : tournamentHeadlineText.length > 24
+                          ? 28
+                          : 33,
+                  letterSpacing: '0.04em',
+                  textShadow:
+                    '0 2px 10px rgba(24, 8, 36, 0.72), 0 1px 2px rgba(0, 0, 0, 0.65)',
+                }}
+              >
+                {tournamentHeadlineText}
+              </span>
+            </div>
+            {tournamentSublineText && (
+              <p
+                className="font-extrabold uppercase truncate max-w-full leading-none mt-1.5"
+                style={{
+                  color: '#FEF3C7',
+                  fontSize: 13.5,
+                  letterSpacing: '0.08em',
+                  textShadow: '0 1px 6px rgba(20, 6, 30, 0.82)',
+                }}
+              >
+                {tournamentSublineText}
+              </p>
+            )}
+          </div>
+        </div>
       ) : activeBanner ? (
-        /* ================= FULL-BAR PATI BANNER (VERSUS / TOURNAMENT / MESSAGE) ================= */
+        /* ================= FULL-BAR PATI BANNER (VERSUS / MESSAGE) ================= */
         <div
           key={`cr-banner-${activeBanner.kind}-${activeBanner.headline}`}
           className={`absolute inset-0 z-20 flex items-center justify-between px-8 overflow-hidden ${compact ? '' : 'cr-anim-lw-card'}`}
@@ -1866,7 +1988,11 @@ function CarbonRedScoreboardBarInner({
       )}
 
       {/* Subtle Carbon Red Structural Design Motion (gliding edge rails & breathing side crimson ticks — zero glare over text) */}
-      {!compact && !eventPreset && !isCustomTossBanner && !isCustomWinnerBanner && (
+      {!compact &&
+        !eventPreset &&
+        !isCustomTossBanner &&
+        !isCustomWinnerBanner &&
+        !isCustomTournamentBanner && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-[15] overflow-hidden"
