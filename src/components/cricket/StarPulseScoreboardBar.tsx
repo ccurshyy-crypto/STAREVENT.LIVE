@@ -1511,7 +1511,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         11,
                         Math.round((baseFont * firstInnBoxW) / 44)
                       );
-                      const dotSize = Math.max(6, Math.round((10 * firstInnBoxW) / 44));
+                      const dotSize = Math.max(12, Math.round((22 * firstInnBoxW) / 44));
 
                       return (
                         <div
@@ -1541,7 +1541,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                                 width: dotSize,
                                 height: dotSize,
                                 borderRadius: '50%',
-                                background: '#596170',
+                                background: '#0F172A',
                                 display: 'block',
                               }}
                             />
@@ -2191,7 +2191,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         );
                       }
 
-                      const upper = ball.label.toUpperCase();
+                      const upper = ball.label.trim().toUpperCase();
+                      const isDot = upper === '0' || upper === '•' || upper === '.';
                       const isWicket =
                         Boolean(ball.isWicket) ||
                         upper === 'W' ||
@@ -2230,6 +2231,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         11,
                         Math.round((baseFont2 * secondInnBoxW) / 40)
                       );
+                      const dotSize2 = Math.max(11, Math.round((20 * secondInnBoxW) / 40));
 
                       return (
                         <div
@@ -2253,7 +2255,19 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                             transition: 'width 180ms ease, height 180ms ease',
                           }}
                         >
-                          {upper}
+                          {isDot ? (
+                            <span
+                              style={{
+                                width: dotSize2,
+                                height: dotSize2,
+                                borderRadius: '50%',
+                                background: boxText,
+                                display: 'block',
+                              }}
+                            />
+                          ) : (
+                            upper
+                          )}
                         </div>
                       );
                     })}

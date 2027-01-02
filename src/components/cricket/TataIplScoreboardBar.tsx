@@ -488,15 +488,26 @@ function TataIplScoreboardBarInner({
                     {visibleBalls.length > 0 && (
                       <div className="ipl-over-balls-strip">
                         {visibleBalls.map((b) => {
-                          const up = String(b.label || '').toUpperCase();
+                          const up = String(b.label || '').trim().toUpperCase();
+                          const isDot =
+                            !b.isWicket &&
+                            !b.isBoundary4 &&
+                            !b.isBoundary6 &&
+                            (up === '0' || up === '•' || up === '.');
                           const cls = b.isWicket || up === 'W'
                             ? 'ipl-ball-dot wicket'
                             : b.isBoundary4 || b.isBoundary6
                               ? 'ipl-ball-dot boundary'
-                              : 'ipl-ball-dot';
+                              : isDot
+                                ? 'ipl-ball-dot is-dot'
+                                : 'ipl-ball-dot';
                           return (
-                            <span key={b.id} className={cls}>
-                              {b.label === '•' ? '0' : b.label}
+                            <span key={b.id} className={cls} aria-label={isDot ? 'Dot ball' : b.label}>
+                              {isDot ? (
+                                <span className="ipl-dot-circle" aria-hidden="true" />
+                              ) : (
+                                b.label
+                              )}
                             </span>
                           );
                         })}

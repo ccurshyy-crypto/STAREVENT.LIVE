@@ -3393,6 +3393,25 @@ html.overlay-chroma-blue *::-webkit-scrollbar {
   border-color: #ffccd5;
 }
 
+.ipl-ball-dot.is-dot {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.72);
+}
+
+.ipl-dot-circle {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(8, 16, 36, 0.25);
+}
+
+.ipl-patti-wrapper.is-compact .ipl-dot-circle {
+  width: 7px;
+  height: 7px;
+}
+
 .ipl-bowler-figures-box {
   display: flex;
   align-items: baseline;
