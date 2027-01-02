@@ -70,7 +70,7 @@ export interface StarPulseScoreboardBarProps {
 }
 
 const BASE_WIDTH = 1920;
-const BAR_HEIGHT = 114;
+const BAR_HEIGHT = 116;
 
 function isValidHex(value?: string): value is string {
   return typeof value === 'string' && /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/.test(value.trim());
@@ -140,10 +140,11 @@ function resolveIpl25Colors(leftTeamColor?: string, rightTeamColor?: string) {
     sixBallBg: isRightLight ? '#1665DA' : '#FACC15',
     sixBallBorder: isRightLight ? '#0C3C80' : '#713F12',
     sixBallText: isRightLight ? '#FFFFFF' : '#0A0A0A',
-    // Live mode gradient (Left Team Color -> Pure Black Center -> Right Team Color)
-    barGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 51%, ${leftMidFade} 52.8%, ${leftDarkEdge} 54.6%, #000000 55.6%, #000000 62%, ${rightMidFade1} 64.2%, ${rightMidFade2} 65.5%, ${rightMidFade3} 66.8%, ${rightMain} 68%, ${rightMain} 100%)`,
+    // Exact blueprint proportions from ipl2025_5190d555.png:
+    // Left (0%..54.43% = 1045px) -> Pure Black (54.43%..64.38% = 191px) -> Right (64.38%..100% = 684px)
+    barGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 54.42%, #000000 54.43%, #000000 64.37%, ${rightMain} 64.38%, ${rightMain} 100%)`,
     // Winner mode gradient (Left Team Color stays through batters, Pure Black spans wider right-center for headline, Right Team Color frames far right)
-    winnerBarGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 50%, ${leftMidFade} 52%, #000000 56%, #000000 84%, ${rightMidFade1} 88%, ${rightMain} 91%, ${rightMain} 100%)`,
+    winnerBarGradient: `linear-gradient(90deg, ${leftMain} 0%, ${leftMain} 54.42%, #000000 54.43%, #000000 84%, ${rightMidFade1} 88%, ${rightMain} 91%, ${rightMain} 100%)`,
     topBevelGradient: `linear-gradient(90deg, ${leftTopRim} 0%, ${leftTopRim} 55%, #000000 58%, ${rightTopRim} 66%, ${rightTopRim} 100%)`,
     topInnerHighlight: `linear-gradient(90deg, ${leftTopHighlight} 0%, ${leftTopHighlight} 55%, transparent 58%, ${rightTopHighlight} 67%, ${rightTopHighlight} 100%)`,
     botBevelGradient: `linear-gradient(90deg, ${leftBotRim} 0%, ${leftBotRim} 55%, #000000 58%, ${rightBotRim} 66%, ${rightBotRim} 100%)`,
@@ -834,9 +835,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
       : 'rgba(255, 255, 255, 0.9)';
 
     const firstInnBgGradient =
-      hasCustomLeft || hasCustomRight
-        ? `linear-gradient(90deg, ${shadeHex(firstLeftMain, -0.1)} 0%, ${firstLeftMain} 9%, ${firstLeftMain} 51%, ${shadeHex(firstLeftMain, -0.14)} 54%, ${shadeHex(firstLeftMain, -0.68)} 56.4%, #000000 57.6%, #000000 63.5%, ${shadeHex(firstRightMain, -0.62)} 66.2%, ${firstRightMain} 69%, ${firstRightMain} 86%, ${shadeHex(firstRightMain, -0.14)} 100%)`
-        : 'linear-gradient(90deg, #F5DC2B 0%, #FFE838 9%, #FFF246 51%, #FFEC3D 54%, #5A540E 56.4%, #000000 57.6%, #000000 63.5%, #050966 66.2%, #0D1EFF 69%, #1430FF 86%, #1825E8 100%)';
+      `linear-gradient(90deg, ${firstLeftMain} 0%, ${firstLeftMain} 54.42%, #000000 54.43%, #000000 64.37%, ${firstRightMain} 64.38%, ${firstRightMain} 100%)`;
 
     return (
       <div
@@ -924,7 +923,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               <div
                 style={{
                   position: 'relative',
-                  width: 176,
+                  width: 166,
                   height: '100%',
                   flexShrink: 0,
                   display: 'flex',
@@ -945,7 +944,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               {/* ZONE 1: Team Name + Big Score + Stacked Overs + Rotating Subtitle */}
               <div
                 style={{
-                  width: 472,
+                  width: 452,
                   height: '100%',
                   flexShrink: 0,
                   display: 'flex',
@@ -1080,7 +1079,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               {/* ZONE 2: Two Batters with Cricket Bat Striker Icon */}
               <div
                 style={{
-                  width: 446,
+                  width: 425,
                   height: '100%',
                   flexShrink: 0,
                   display: 'flex',
@@ -1192,7 +1191,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               {/* ZONE 3: Center Pure-Black Rotating Stat Box (Inning 1st -> Projected -> CRR) */}
               <div
                 style={{
-                  width: 192,
+                  width: 191,
                   height: '100%',
                   flexShrink: 0,
                   display: 'flex',
@@ -1684,7 +1683,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             {/* ZONE 0: Far-Left Team Logo / Stacked Name (MUMBAI INDIANS) */}
             <div
               style={{
-                width: 158,
+                width: 160,
                 height: '100%',
                 display: 'flex',
                 alignItems: 'center',
@@ -1706,7 +1705,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             {/* ZONE 1: Short Code + "v OPP" */}
             <div
               style={{
-                width: 98,
+                width: 106,
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1746,7 +1745,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             {/* ZONE 2: Big Score + Overs/Max + Bottom Target / 1ST INNINGS */}
             <div
               style={{
-                width: 286,
+                width: 316,
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
@@ -1827,14 +1826,14 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
             {/* ZONE 3: Two Batters with Wedge Striker Arrow `▸` */}
             <div
               style={{
-                width: 446,
+                width: 459,
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
                 gap: 6,
                 paddingLeft: 16,
-                paddingRight: 104,
+                paddingRight: 24,
                 flexShrink: 0,
               }}
             >
@@ -1989,17 +1988,17 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               </div>
             ) : (
               <>
-                {/* ZONE 4: Center Pure Black Band */}
+                {/* ZONE 4: Center Pure Black Band (191px exact blueprint) */}
                 <div
                   style={{
-                    width: 278,
+                    width: 191,
                     height: '100%',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    paddingLeft: 14,
-                    paddingRight: 14,
+                    paddingLeft: 10,
+                    paddingRight: 10,
                     flexShrink: 0,
                   }}
                 >
@@ -2024,13 +2023,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         style={{
                           fontFamily: SP_FONT_DISPLAY,
                           fontWeight: 600,
-                          fontSize: 22,
+                          fontSize: 21,
                           lineHeight: 1.08,
                           color: '#FFFFFF',
                           textTransform: 'uppercase',
                           textAlign: 'center',
                           marginTop: 2,
-                          maxWidth: 250,
+                          maxWidth: 168,
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           whiteSpace: 'nowrap',
