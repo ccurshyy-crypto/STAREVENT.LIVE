@@ -5496,7 +5496,7 @@ export function useCricketSuiteStore(
       if (postCommitSyncTimerRef.current !== null) {
         window.clearTimeout(postCommitSyncTimerRef.current);
       }
-      const flushDelay = structuralHint ? 0 : 28;
+      const flushDelay = structuralHint ? 16 : 28;
       postCommitSyncTimerRef.current = window.setTimeout(() => {
         postCommitSyncTimerRef.current = null;
         const base = postCommitBaselineRef.current;

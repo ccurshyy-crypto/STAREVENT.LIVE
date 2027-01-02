@@ -1,5 +1,4 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -937,7 +936,7 @@ export function ScoringDashboardView({
       return;
     }
     const nowTs = performance.now();
-    if (nowTs - lastUndoActionTsRef.current < 80) {
+    if (nowTs - lastUndoActionTsRef.current < 50) {
       return;
     }
     lastUndoActionTsRef.current = nowTs;
@@ -2772,16 +2771,10 @@ export function ScoringDashboardView({
           </div>
 
           {/* Animated Bowler Confirmed Toast Banner (above 2-col grid so player card + keypad stay side by side) */}
-          <AnimatePresence mode="wait">
-            {!isPendingBowlerChange && bowlerConfirmedBanner && (
-              <motion.div
+                      {!isPendingBowlerChange && bowlerConfirmedBanner && (
+              <div
                 key={`bowler-confirmed-${bowlerConfirmedBanner.bowlerName}-${bowlerConfirmedBanner.overNumber}`}
-                initial={{ opacity: 0, y: -10, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                className="rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 shadow-xs flex items-center justify-between gap-3"
-              >
+                className="rounded-xl bg-emerald-50 border border-emerald-300 px-4 py-3 shadow-xs flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   {bowlerConfirmedBanner.photoUrl ? (
                     <img
@@ -2814,10 +2807,9 @@ export function ScoringDashboardView({
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
-
+          
           {/* Desktop 2-Column Row: Left (Striker/Non-Striker/Bowler/Overs) + Right (Colorful Keypad) */}
           <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-[1.42fr_1fr] lg:gap-3 lg:items-start">
           {/* Unified Compact Player Card: Striker | Swap | Non-Striker + Bowler + THIS OVER / PREV OVER */}
@@ -2892,21 +2884,19 @@ export function ScoringDashboardView({
                     )}
 
                     {needsStriker ? (
-                      <motion.button
+                      <button
                         type="button"
                         disabled={isSecondInningEnded}
                         aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                        whileTap={isSecondInningEnded ? undefined : { scale: 0.98 }}
                         onClick={() => {
                           if (isSecondInningEnded) return;
                           setQuickPlayerName('');
                           setInlineEditPlayerId(null);
                           setPlayerPickerSlot('striker');
                         }}
-                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer"
-                      >
+                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer touch-manipulation">
                         Select Batsman
-                      </motion.button>
+                      </button>
                     ) : (
                       <div className="px-1.5 py-1.5 sm:px-3 sm:py-2.5 min-h-[64px] sm:min-h-[76px] flex flex-col items-center justify-center text-center">
                         <p className="font-display font-black text-xs sm:text-sm text-slate-900 uppercase truncate max-w-full">
@@ -3010,21 +3000,19 @@ export function ScoringDashboardView({
                     )}
 
                     {needsNonStriker ? (
-                      <motion.button
+                      <button
                         type="button"
                         disabled={isSecondInningEnded}
                         aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                        whileTap={isSecondInningEnded ? undefined : { scale: 0.98 }}
                         onClick={() => {
                           if (isSecondInningEnded) return;
                           setQuickPlayerName('');
                           setInlineEditPlayerId(null);
                           setPlayerPickerSlot('nonStriker');
                         }}
-                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer"
-                      >
+                        className="w-full min-h-[64px] sm:min-h-[76px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-base tracking-wide flex items-center justify-center transition-colors cursor-pointer touch-manipulation">
                         Select Batsman
-                      </motion.button>
+                      </button>
                     ) : (
                       <div className="px-1.5 py-1.5 sm:px-3 sm:py-2.5 min-h-[64px] sm:min-h-[76px] flex flex-col items-center justify-center text-center">
                         <p className="font-display font-black text-xs sm:text-sm text-slate-900 uppercase truncate max-w-full">
@@ -3133,21 +3121,19 @@ export function ScoringDashboardView({
                   )}
 
                   {showSelectBowlerButton ? (
-                    <motion.button
+                    <button
                       type="button"
                       disabled={isSecondInningEnded}
                       aria-disabled={isSecondInningEnded ? 'true' : undefined}
-                      whileTap={isSecondInningEnded ? undefined : { scale: 0.99 }}
                       onClick={() => {
                         if (isSecondInningEnded) return;
                         setQuickPlayerName('');
                         setInlineEditPlayerId(null);
                         setPlayerPickerSlot('bowler');
                       }}
-                      className="w-full min-h-[38px] sm:min-h-[40px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center transition-colors cursor-pointer"
-                    >
+                      className="w-full min-h-[38px] sm:min-h-[40px] rounded-b-[3px] desk-select-red disabled:opacity-45 disabled:pointer-events-none disabled:cursor-not-allowed text-white font-display font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center transition-colors cursor-pointer touch-manipulation">
                       Select Bowler
-                    </motion.button>
+                    </button>
                   ) : (
                     <div className="grid grid-cols-[44%_1fr] sm:grid-cols-[40%_1fr] items-center min-h-[38px] sm:min-h-[44px] py-1">
                       <p className="font-display font-black text-xs sm:text-sm text-slate-900 uppercase truncate px-2 sm:px-3">
@@ -4717,14 +4703,9 @@ export function ScoringDashboardView({
       })()}
 
       {/* ================= MODAL: WICKET / OUT (EXACT 4-ROW DIRECT RED BUTTONS) ================= */}
-      <AnimatePresence>
-        {wicketModalOpen && (
-          <motion.div
+              {wicketModalOpen && (
+          <div
             key="wicket-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
@@ -4732,17 +4713,11 @@ export function ScoringDashboardView({
             onClick={() => {
               setWicketModalOpen(false);
               setWicketStep('types');
-            }}
-          >
-            <motion.div
+            }}>
+            <div
               key="wicket-modal-card"
-              initial={{ opacity: 0, scale: 0.92, y: 18 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 12 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 26 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            >
+              className="w-full max-w-xl rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden">
               {/* Clean White Header: × on left + Wicket title */}
               <div className="px-4 sm:px-5 pt-4 pb-3 flex items-center gap-3">
                 <button
@@ -4784,17 +4759,13 @@ export function ScoringDashboardView({
                         { label: 'Hit Ball Twice', span: 'col-span-2' },
                       ] as Array<{ label: WicketType; span: string }>
                     ).map((item) => (
-                      <motion.button
+                      <button
                         key={item.label}
                         type="button"
-                        whileHover={{ scale: 1.03, y: -1.5 }}
-                        whileTap={{ scale: 0.94 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 22 }}
                         onClick={() => handleDirectWicketTap(item.label)}
-                        className={`${item.span} min-h-[46px] sm:min-h-[50px] px-2 sm:px-3 py-2.5 rounded-xl bg-[#F44336] hover:bg-[#E53935] text-white font-semibold text-xs sm:text-[15px] text-center leading-tight shadow-[0_3px_10px_rgba(244,67,54,0.35)] flex items-center justify-center`}
-                      >
+                        className={`${item.span} min-h-[46px] sm:min-h-[50px] px-2 sm:px-3 py-2.5 rounded-xl bg-[#F44336] hover:bg-[#E53935] text-white font-semibold text-xs sm:text-[15px] text-center leading-tight shadow-[0_3px_10px_rgba(244,67,54,0.35)] flex items-center justify-center`}>
                         {item.label}
-                      </motion.button>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -4807,17 +4778,14 @@ export function ScoringDashboardView({
                     </p>
                     <div className="grid grid-cols-2 gap-2.5">
                       {activeInn.strikerId && (
-                        <motion.button
+                        <button
                           type="button"
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.95 }}
                           onClick={() => setWicketDismissedId(activeInn.strikerId)}
                           className={`px-3.5 py-3 rounded-xl border text-left transition-colors ${
                             wicketDismissedId === activeInn.strikerId
                               ? 'bg-[#F44336] text-white border-[#D32F2F] shadow-[0_3px_10px_rgba(244,67,54,0.35)]'
                               : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-red-50'
-                          }`}
-                        >
+                          }`}>
                           <span
                             className={`block text-[10px] font-bold uppercase ${
                               wicketDismissedId === activeInn.strikerId
@@ -4830,20 +4798,17 @@ export function ScoringDashboardView({
                           <span className="block text-sm font-bold truncate">
                             {strikerStats?.playerName || 'Striker'}
                           </span>
-                        </motion.button>
+                        </button>
                       )}
                       {activeInn.nonStrikerId && (
-                        <motion.button
+                        <button
                           type="button"
-                          whileHover={{ scale: 1.02 }}
-                          whileTap={{ scale: 0.95 }}
                           onClick={() => setWicketDismissedId(activeInn.nonStrikerId)}
                           className={`px-3.5 py-3 rounded-xl border text-left transition-colors ${
                             wicketDismissedId === activeInn.nonStrikerId
                               ? 'bg-[#F44336] text-white border-[#D32F2F] shadow-[0_3px_10px_rgba(244,67,54,0.35)]'
                               : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-red-50'
-                          }`}
-                        >
+                          }`}>
                           <span
                             className={`block text-[10px] font-bold uppercase ${
                               wicketDismissedId === activeInn.nonStrikerId
@@ -4856,7 +4821,7 @@ export function ScoringDashboardView({
                           <span className="block text-sm font-bold truncate">
                             {nonStrikerStats?.playerName || 'Non-Striker'}
                           </span>
-                        </motion.button>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -4874,11 +4839,9 @@ export function ScoringDashboardView({
                           { id: 'NB', label: 'No Ball (NB)' },
                         ] as const
                       ).map((opt) => (
-                        <motion.button
+                        <button
                           key={opt.id}
                           type="button"
-                          whileHover={{ scale: 1.03 }}
-                          whileTap={{ scale: 0.94 }}
                           onClick={() => setRunOutExtraType(opt.id)}
                           className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-black border transition-colors ${
                             runOutExtraType === opt.id
@@ -4888,10 +4851,9 @@ export function ScoringDashboardView({
                                   ? 'bg-orange-600 text-white border-orange-700 shadow-[0_3px_10px_rgba(234,88,12,0.35)]'
                                   : 'bg-[#F44336] text-white border-[#D32F2F] shadow-[0_3px_10px_rgba(244,67,54,0.35)]'
                               : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
+                          }`}>
                           {opt.label}
-                        </motion.button>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -4903,74 +4865,53 @@ export function ScoringDashboardView({
                     </p>
                     <div className="grid grid-cols-5 gap-2">
                       {[0, 1, 2, 3, 4].map((r) => (
-                        <motion.button
+                        <button
                           key={r}
                           type="button"
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.92 }}
                           onClick={() => setWicketRunsCompleted(r)}
                           className={`py-2.5 rounded-xl text-sm font-black border transition-colors ${
                             wicketRunsCompleted === r
                               ? 'bg-[#F44336] text-white border-[#D32F2F] shadow-[0_3px_10px_rgba(244,67,54,0.35)]'
                               : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-red-50'
-                          }`}
-                        >
+                          }`}>
                           {r}
-                        </motion.button>
+                        </button>
                       ))}
                     </div>
                   </div>
 
                   {/* Action Buttons */}
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <motion.button
+                    <button
                       type="button"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.95 }}
                       onClick={() => setWicketStep('types')}
-                      className="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm"
-                    >
+                      className="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm touch-manipulation">
                       Back
-                    </motion.button>
-                    <motion.button
+                    </button>
+                    <button
                       type="button"
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.95 }}
                       onClick={submitRunOutWicket}
-                      className="py-3 rounded-xl bg-[#F44336] hover:bg-[#E53935] text-white font-bold text-sm shadow-[0_3px_10px_rgba(244,67,54,0.35)]"
-                    >
+                      className="py-3 rounded-xl bg-[#F44336] hover:bg-[#E53935] text-white font-bold text-sm shadow-[0_3px_10px_rgba(244,67,54,0.35)] touch-manipulation">
                       Confirm Run Out
-                    </motion.button>
+                    </button>
                   </div>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: TABLE-STYLE PICK / REPLACE STRIKER, NON-STRIKER, BOWLER ================= */}
-      <AnimatePresence>
-        {playerPickerSlot && (
-          <motion.div
+              {playerPickerSlot && (
+          <div
             key="player-picker-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="player-picker-modal-title"
-          >
-            <motion.div
+            aria-labelledby="player-picker-modal-title">
+            <div
               key="player-picker-card"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="w-full max-w-md rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[86vh] flex flex-col"
-            >
+              className="w-full max-w-md rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[86vh] flex flex-col">
               {/* Centered Orange Header */}
               <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
                 <h3
@@ -5256,30 +5197,19 @@ export function ScoringDashboardView({
                   );
                 })()}
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: EDIT 1ST / 2ND INN SCORE ================= */}
-      <AnimatePresence>
-        {editScoreModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {editScoreModalOpen && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 overflow-y-auto"
             role="dialog"
-            aria-modal="true"
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            aria-modal="true">
+            <form
               onSubmit={submitEditScoreModal}
-              className="w-full max-w-[700px] rounded-[4px] bg-white overflow-hidden shadow-2xl my-auto"
-            >
+              className="w-full max-w-[700px] rounded-[4px] bg-white overflow-hidden shadow-2xl my-auto">
               {/* White & Orange Header */}
               <div className="relative px-5 py-3.5 wo-header flex items-center justify-center">
                 <h3 className="font-display font-black text-xl tracking-wide text-white uppercase text-center">
@@ -5422,39 +5352,26 @@ export function ScoringDashboardView({
 
                 {/* Centered CHANGE Button */}
                 <div className="pt-2 flex justify-center">
-                  <motion.button
+                  <button
                     type="submit"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.96 }}
-                    className="px-7 py-2.5 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-                  >
+                    className="px-7 py-2.5 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer touch-manipulation">
                     CHANGE
-                  </motion.button>
+                  </button>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
+            </form>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: CHANGE TARGET ================= */}
-      <AnimatePresence>
-        {changeTargetModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {changeTargetModalOpen && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
-            aria-modal="true"
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+            aria-modal="true">
+            <form
               onSubmit={handleSaveQuickTarget}
-              className="w-full max-w-md rounded-[4px] bg-white overflow-hidden shadow-2xl"
-            >
+              className="w-full max-w-md rounded-[4px] bg-white overflow-hidden shadow-2xl">
               <div className="relative px-5 py-3.5 wo-header flex items-center justify-center">
                 <h3 className="font-display font-black text-lg tracking-wide text-white uppercase">
                   CHANGE TARGET
@@ -5491,29 +5408,19 @@ export function ScoringDashboardView({
                   </button>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
+            </form>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: CHANGE OVER ================= */}
-      <AnimatePresence>
-        {changeOverModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {changeOverModalOpen && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
-            aria-modal="true"
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+            aria-modal="true">
+            <form
               onSubmit={handleSaveQuickOver}
-              className="w-full max-w-md rounded-xl bg-white overflow-hidden shadow-2xl"
-            >
+              className="w-full max-w-md rounded-xl bg-white overflow-hidden shadow-2xl">
               <div className="relative px-5 py-3.5 wo-header flex items-center justify-center">
                 <h3 className="font-display font-black text-lg tracking-wide text-white uppercase">
                   CHANGE MATCH OVERS
@@ -5551,28 +5458,18 @@ export function ScoringDashboardView({
                   </button>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
+            </form>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: MATCH SETTING ================= */}
-      <AnimatePresence>
-        {matchSettingModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {matchSettingModalOpen && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
-            aria-modal="true"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-xl wo-card overflow-hidden shadow-2xl"
-            >
+            aria-modal="true">
+            <div
+              className="w-full max-w-md rounded-xl wo-card overflow-hidden shadow-2xl">
               <div className="relative px-5 py-3.5 wo-header flex items-center justify-center">
                 <h3 className="font-display font-black text-lg tracking-wide text-white uppercase">
                   MATCH SETTINGS
@@ -5632,29 +5529,19 @@ export function ScoringDashboardView({
                   Player of the Match
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: WALK OVER ================= */}
-      <AnimatePresence>
-        {walkOverModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {walkOverModalOpen && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
-            aria-modal="true"
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
+            aria-modal="true">
+            <form
               onSubmit={handleConfirmWalkOver}
-              className="w-full max-w-md rounded-[4px] bg-white overflow-hidden shadow-2xl"
-            >
+              className="w-full max-w-md rounded-[4px] bg-white overflow-hidden shadow-2xl">
               <div className="relative px-5 py-3.5 bg-[#F44336] flex items-center justify-center">
                 <h3 className="font-display font-bold text-lg tracking-wide text-white uppercase">
                   WALK OVER
@@ -5700,11 +5587,10 @@ export function ScoringDashboardView({
                   </button>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
+            </form>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: TOSS SETUP ================= */}
       {tossModalOpen && (
         <div
@@ -5840,38 +5726,24 @@ export function ScoringDashboardView({
       )}
 
       {/* ================= MODAL: OVER COMPLETED — SELECT NEXT BOWLER ================= */}
-      <AnimatePresence>
-        {overCompleteModalOpen && isPendingBowlerChange && (
-          <motion.div
+              {overCompleteModalOpen && isPendingBowlerChange && (
+          <div
             key="over-complete-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="over-completed-title"
-          >
-            <motion.div
+            aria-labelledby="over-completed-title">
+            <div
               key="over-complete-card"
-              initial={{ opacity: 0, scale: 0.9, y: 24 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 16 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
-            >
+              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
               {/* Animated Notification Header */}
               <div className="wo-header text-white px-5 py-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <motion.div
-                      animate={{ rotate: [0, -16, 16, -12, 12, 0], scale: [1, 1.1, 1] }}
-                      transition={{ duration: 0.95, repeat: Infinity, repeatDelay: 1.4 }}
-                      className="w-12 h-12 rounded-xl bg-white/20 border border-white/35 flex items-center justify-center shrink-0 shadow-inner"
-                    >
+                    <div
+                      className="w-12 h-12 rounded-xl bg-white/20 border border-white/35 flex items-center justify-center shrink-0 shadow-inner">
                       <BellRing className="w-6 h-6 text-white" aria-hidden="true" />
-                    </motion.div>
+                    </div>
                     <div>
                       <h3
                         id="over-completed-title"
@@ -6081,33 +5953,21 @@ export function ScoringDashboardView({
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: WICKET FALLEN — SELECT / ADD NEXT BATTER ================= */}
-      <AnimatePresence>
-        {newBatterModalOpen && isPendingNewBatter && (
-          <motion.div
+              {newBatterModalOpen && isPendingNewBatter && (
+          <div
             key="new-batter-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="new-batter-title"
-          >
-            <motion.div
+            aria-labelledby="new-batter-title">
+            <div
               key="new-batter-card"
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 14 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
-            >
+              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
               {/* Header */}
               <div className="wo-header text-white px-5 py-4 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -6289,11 +6149,10 @@ export function ScoringDashboardView({
                   <span>SELECT BATTER</span>
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: END INNING (1ST INNINGS COMPLETED — instant render, zero animation lag) ================= */}
       {inningsSwitchModalOpen && innIdx === 0 && (
         <div
@@ -6375,27 +6234,16 @@ export function ScoringDashboardView({
       )}
 
       {/* ================= MODAL: 2ND INNINGS SETUP — SELECT / ADD BATTERS & BOWLER ================= */}
-      <AnimatePresence>
-        {secondInningsSetupModalOpen && innIdx === 1 && !activeInn.completed && (
-          <motion.div
+              {secondInningsSetupModalOpen && innIdx === 1 && !activeInn.completed && (
+          <div
             key="inn2-setup-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="inn2-setup-title"
-          >
-            <motion.div
+            aria-labelledby="inn2-setup-title">
+            <div
               key="inn2-setup-card"
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.94, y: 14 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 26 }}
-              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
-            >
+              className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
               {/* Header */}
               <div className="wo-header text-white px-5 py-4 flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -6680,33 +6528,21 @@ export function ScoringDashboardView({
                   <span>CONFIRM &amp; START 2ND INNINGS</span>
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: ARE YOU SURE! (MATCH COMPLETED) ================= */}
-      <AnimatePresence>
-        {matchCompleteModalOpen && match.status === 'completed' && !match.matchCompletedConfirmed && (
-          <motion.div
+              {matchCompleteModalOpen && match.status === 'completed' && !match.matchCompletedConfirmed && (
+          <div
             key="match-complete-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="match-complete-title"
-          >
-            <motion.div
+            aria-labelledby="match-complete-title">
+            <div
               key="match-complete-card"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-              className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden"
-            >
+              className="w-full max-w-sm rounded-md bg-white border border-slate-200 shadow-2xl overflow-hidden">
               {/* Centered Orange Header */}
               <div className="relative wo-header text-white px-4 py-3 flex items-center justify-center">
                 <h3
@@ -6792,31 +6628,20 @@ export function ScoringDashboardView({
                   </div>
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       {/* ================= MODAL: EDIT STRIKER / NON-STRIKER / BOWLER ================= */}
-      <AnimatePresence>
-        {editPlayerModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+              {editPlayerModal && (
+          <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/75 overflow-y-auto"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="edit-player-modal-title"
-          >
-            <motion.form
-              initial={{ opacity: 0, scale: 0.95, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 8 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            aria-labelledby="edit-player-modal-title">
+            <form
               onSubmit={handleSaveEditPlayer}
-              className="w-full max-w-[700px] rounded-[4px] bg-white overflow-hidden shadow-2xl my-auto"
-            >
+              className="w-full max-w-[700px] rounded-[4px] bg-white overflow-hidden shadow-2xl my-auto">
               {/* White & Orange Header */}
               <div className="relative px-5 py-3.5 wo-header flex items-center justify-center">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-white flex items-center">
@@ -7009,22 +6834,18 @@ export function ScoringDashboardView({
 
                 {/* Centered UPDATE Button */}
                 <div className="pt-2 flex justify-center">
-                  <motion.button
+                  <button
                     type="submit"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.96 }}
-                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer"
-                  >
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg wo-btn-primary text-white text-xs font-extrabold uppercase tracking-wider cursor-pointer touch-manipulation">
                     <span>UPDATE</span>
                     <Send className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                  </motion.button>
+                  </button>
                 </div>
               </div>
-            </motion.form>
-          </motion.div>
+            </form>
+          </div>
         )}
-      </AnimatePresence>
-
+      
       <WorldCupUnlockModal
         open={worldCupPayModalOpen}
         themeId={payModalThemeId}

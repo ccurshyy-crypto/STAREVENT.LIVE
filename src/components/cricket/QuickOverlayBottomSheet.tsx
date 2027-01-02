@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { EyeOff, X } from 'lucide-react';
 import {
   BATSMAN_STATS_MODES,
@@ -324,33 +323,23 @@ export function QuickOverlayBottomSheet({
         : 'bg-white hover:bg-[#FFF3E0] text-[#C25900] border-[#FF8C00]/55 hover:border-[#FF8C00] shadow-2xs'
     }`;
 
-  return (
-    <AnimatePresence>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Quick Live Overlay Controls"
-        >
-          {/* Dimmed backdrop — tap anywhere above to return straight to scoring */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={onClose}
-            className="fixed inset-0 bg-slate-950/50"
-          />
+  if (!open) return null;
 
-          {/* Bottom Sheet Container (Orange & White Theme) */}
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 380, damping: 34 }}
-            className="relative z-10 w-full max-w-2xl mx-auto bg-white border-t-2 border-x border-[#FF8C00] shadow-[0_-16px_45px_rgba(2,6,23,0.45)] overflow-hidden rounded-t-xl sm:rounded-t-2xl max-h-[82vh] flex flex-col"
-          >
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick Live Overlay Controls"
+    >
+      {/* Dimmed backdrop — tap anywhere above to return straight to scoring */}
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-slate-950/50"
+      />
+
+      {/* Bottom Sheet Container (Orange & White Theme) */}
+      <div className="relative z-10 w-full max-w-2xl mx-auto bg-white border-t-2 border-x border-[#FF8C00] shadow-[0_-16px_45px_rgba(2,6,23,0.45)] overflow-hidden rounded-t-xl sm:rounded-t-2xl max-h-[82vh] flex flex-col">
             {/* Orange & White 3-Tab Header */}
             <div className="wo-header flex items-stretch relative shrink-0">
               {(
@@ -730,9 +719,7 @@ export function QuickOverlayBottomSheet({
                 </div>
               )}
             </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+      </div>
+    </div>
   );
 }

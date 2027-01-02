@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   Check,
@@ -857,24 +856,20 @@ export function MatchSummaryFullscreenOverlay({
     }
   };
 
+  if (!open) return null;
+
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          ref={fsContainerRef}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-3 sm:p-8 overflow-y-auto"
-          style={{
-            background:
-              'radial-gradient(circle at 20% 15%, rgba(14, 165, 233, 0.28) 0%, transparent 45%), linear-gradient(155deg, #030C2E 0%, #071A58 55%, #030D31 100%)',
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Full-Screen Match Summary"
-        >
+    <div
+      ref={fsContainerRef}
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-3 sm:p-8 overflow-y-auto"
+      style={{
+        background:
+          'radial-gradient(circle at 20% 15%, rgba(14, 165, 233, 0.28) 0%, transparent 45%), linear-gradient(155deg, #030C2E 0%, #071A58 55%, #030D31 100%)',
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Full-Screen Match Summary"
+    >
           <div className="no-print w-full max-w-6xl flex items-center justify-between gap-3 mb-4">
             <p className="text-xs sm:text-sm font-bold text-sky-200 tracking-wide truncate">
               {summaryData.tournamentName} · {summaryData.matchLabel}
@@ -917,9 +912,7 @@ export function MatchSummaryFullscreenOverlay({
               channelTitle={channelTitle}
             />
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </div>
   );
 }
 
@@ -1014,18 +1007,12 @@ export function MatchSummaryModal({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-xs overflow-y-auto"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 overflow-y-auto"
         role="dialog"
         aria-modal="true"
         aria-label="Match Summary Viewer"
       >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.96, y: 12 }}
-          transition={{ duration: 0.22 }}
-          className="w-full max-w-6xl rounded-2xl bg-white border border-orange-200 shadow-2xl overflow-hidden my-auto"
-        >
+        <div className="w-full max-w-6xl rounded-2xl bg-white border border-orange-200 shadow-2xl overflow-hidden my-auto">
           {/* Modal Top Toolbar (Orange & White Header) */}
           <div className="no-print px-4 sm:px-5 py-3.5 wo-header text-white flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1081,7 +1068,7 @@ export function MatchSummaryModal({
               onSelectPlayerOfMatch={handleSelectPom}
             />
           </div>
-        </motion.div>
+        </div>
       </div>
 
       <MatchSummaryFullscreenOverlay

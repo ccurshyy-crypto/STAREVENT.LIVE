@@ -60,7 +60,11 @@
 
   button,
   a,
-  [role="button"] {
+  [role="button"],
+  input,
+  select,
+  textarea,
+  label {
     touch-action: manipulation;
   }
 

@@ -99,7 +99,7 @@ export function AuctionScoreboardStudioView({
 
       {fullscreenOpen && (
         <div
-          className="fixed inset-0 z-[100] bg-black/92 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+          className="fixed inset-0 z-[100] bg-black/92 flex items-center justify-center p-3 sm:p-6"
           onClick={() => setFullscreenOpen(false)}
           role="dialog"
           aria-modal="true"

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -843,14 +842,7 @@ export function CricketSuiteApp({
           }`}
         >
           <div className="max-w-7xl mx-auto">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeRoute}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.22, ease: 'easeOut' }}
-              >
+            <div key={activeRoute}>
                 {activeRoute === 'home' && (
                   <CricketHomeView
                     state={state}
@@ -999,104 +991,80 @@ export function CricketSuiteApp({
                     onToast={showToast}
                   />
                 )}
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Animated Mobile Slide-Out Left Drawer */}
-      <AnimatePresence>
-        {drawerOpen && (
+      {/* Instant Mobile Slide-Out Left Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Dashboard navigation drawer"
+        >
           <div
-            className="fixed inset-0 z-50 lg:hidden flex"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Dashboard navigation drawer"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 bg-black/70"
-              onClick={() => setDrawerOpen(false)}
-            />
-            <motion.div
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-              className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r border-slate-200 bg-white"
-            >
-              {renderSidebarContent(true)}
-            </motion.div>
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <div className="relative z-10 w-72 max-w-[85vw] h-full shadow-2xl border-r border-slate-200 bg-white">
+            {renderSidebarContent(true)}
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
-      {/* Animated Inline Logout Confirmation Modal */}
-      <AnimatePresence>
-        {showLogoutConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="logout-confirm-title"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 10 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 26 }}
-              className="w-full max-w-sm rounded-xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl"
-            >
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5 text-red-600" aria-hidden="true" />
-                </div>
-                <div className="space-y-1">
-                  <h2
-                    id="logout-confirm-title"
-                    className="font-display font-bold text-base text-slate-900"
-                  >
-                    Sign Out of Dashboard?
-                  </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    All tournaments, teams, matches, and scores for{' '}
-                    <span className="font-mono font-semibold text-slate-900">{uid}</span> remain saved.
-                  </p>
-                </div>
+      {/* Instant Inline Logout Confirmation Modal */}
+      {showLogoutConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-confirm-title"
+        >
+          <div className="w-full max-w-sm rounded-xl bg-white border border-slate-200 p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-lg bg-red-50 border border-red-200 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-red-600" aria-hidden="true" />
               </div>
+              <div className="space-y-1">
+                <h2
+                  id="logout-confirm-title"
+                  className="font-display font-bold text-base text-slate-900"
+                >
+                  Sign Out of Dashboard?
+                </h2>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  All tournaments, teams, matches, and scores for{' '}
+                  <span className="font-mono font-semibold text-slate-900">{uid}</span> remain saved.
+                </p>
+              </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowLogoutConfirm(false)}
-                  className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowLogoutConfirm(false);
-                    clearSavedDashboardRoutes();
-                    setActiveRoute('home');
-                    onLogout();
-                  }}
-                  className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white"
-                >
-                  Yes, Logout
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 touch-manipulation"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutConfirm(false);
+                  clearSavedDashboardRoutes();
+                  setActiveRoute('home');
+                  onLogout();
+                }}
+                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-xs font-semibold text-white touch-manipulation"
+              >
+                Yes, Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Instant Toast Notification — zero spring animation overhead during rapid scoring */}
       {toastMessage && (

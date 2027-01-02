@@ -1,5 +1,4 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   Camera,
   ChevronDown,
@@ -909,14 +908,11 @@ export function TeamManagerView({
       {/* Create / Edit Team Modal */}
       {teamModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/55 backdrop-blur-[2px] overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <motion.form
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+          <form
             onSubmit={handleSaveTeam}
             className="w-full max-w-[820px] rounded-xl bg-white overflow-hidden shadow-2xl my-auto border border-orange-200"
           >
@@ -1255,17 +1251,15 @@ export function TeamManagerView({
 
               {/* Centered Orange SUBMIT Button */}
               <div className="pt-3 flex justify-center">
-                <motion.button
+                <button
                   type="submit"
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.96 }}
-                  className="px-8 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+                  className="px-8 py-2.5 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider cursor-pointer touch-manipulation active:scale-95"
                 >
                   SUBMIT
-                </motion.button>
+                </button>
               </div>
             </div>
-          </motion.form>
+          </form>
         </div>
       )}
 

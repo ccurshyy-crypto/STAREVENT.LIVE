@@ -646,7 +646,7 @@ export function TvOverlayControllerView({
             {overlay.bottomScoreMode === 'EMPTY' &&
               overlay.mainCard.kind === 'NONE' &&
               !activeTransitionType && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-slate-950/55 backdrop-blur-[1px]">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center bg-slate-950/60">
                   <span className="px-3 py-1 rounded-full bg-white/15 border border-white/25 text-white text-xs font-bold uppercase tracking-wider">
                     Scoreboard Hidden (EMPTY)
                   </span>
