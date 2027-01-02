@@ -18,9 +18,6 @@ import {
   getFirestore,
   initializeFirestore,
   memoryLocalCache,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  persistentSingleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
@@ -99,41 +96,55 @@ const rtdbApp = isRtdbProjectMismatch
     )
   : app;
 
+/**
+ * Safely removes stale Firestore multi-tab coordination keys from localStorage
+ * before initializing Firestore so a full quota never triggers internal assertion b815.
+ */
+function cleanupStaleFirestoreLocalStorage(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const storage = window.localStorage;
+    if (!storage) return;
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (
+        key &&
+        (key.startsWith('firestore_clients_') || key.startsWith('firestore_targets_'))
+      ) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      try {
+        storage.removeItem(key);
+      } catch {
+        // Ignore individual removal failures if storage is blocked or restricted
+      }
+    }
+  } catch {
+    // Ignore storage access errors (private browsing / blocked storage / quota errors)
+  }
+}
+
 function initFirestoreSafe(): Firestore {
+  cleanupStaleFirestoreLocalStorage();
+
   const dbId = resolvedFirestoreDatabaseId || undefined;
-  const baseSettings = {
+  const settings = {
     experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
+    localCache: memoryLocalCache(),
   };
 
-  // Prefer multi-tab IndexedDB persistent cache so refreshes never lose synced data
-  const cacheAttempts = [
-    () =>
-      persistentLocalCache({
-        tabManager: persistentMultipleTabManager(),
-      }),
-    () =>
-      persistentLocalCache({
-        tabManager: persistentSingleTabManager({ forceOwnership: false }),
-      }),
-    () => memoryLocalCache(),
-  ];
-
-  for (const buildCache of cacheAttempts) {
-    try {
-      const settings = {
-        ...baseSettings,
-        localCache: buildCache(),
-      };
-      return dbId
-        ? initializeFirestore(app, settings, dbId)
-        : initializeFirestore(app, settings);
-    } catch {
-      // Try next cache strategy (e.g. restricted iframe or already-initialized HMR instance)
-    }
+  try {
+    return dbId
+      ? initializeFirestore(app, settings, dbId)
+      : initializeFirestore(app, settings);
+  } catch {
+    // Fallback if Firestore instance was already initialized (e.g. hot reload)
+    return dbId ? getFirestore(app, dbId) : getFirestore(app);
   }
-
-  return dbId ? getFirestore(app, dbId) : getFirestore(app);
 }
 
 export const db: Firestore = initFirestoreSafe();

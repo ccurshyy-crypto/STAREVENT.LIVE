@@ -2364,6 +2364,8 @@ export function useCricketSuiteStore(
   );
   const [hasPendingSync, setHasPendingSync] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const firebaseUserUid = firebaseUser?.uid || '';
+  const firebaseUserEmailVerified = Boolean(firebaseUser?.emailVerified);
   const [firestoreStatus, setFirestoreStatus] = useState<LiveSyncConnectionStatus>(() =>
     typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'reconnecting'
   );
@@ -5174,7 +5176,7 @@ export function useCricketSuiteStore(
     });
 
     // 3. Firebase `/cricketWorkspaces/{ROOM}` revision + tournaments subcollection real-time listeners
-    const unsubscribeWorkspace = firebaseUser?.emailVerified
+    const unsubscribeWorkspace = firebaseUserEmailVerified
       ? subscribeWorkspaceRevision({
           roomId: uid,
           onRemoteChange: ({ revision, deviceId, updatedAtMs }) => {
@@ -5191,7 +5193,7 @@ export function useCricketSuiteStore(
         })
       : () => {};
 
-    const unsubscribeFirestoreTournaments = firebaseUser?.emailVerified
+    const unsubscribeFirestoreTournaments = firebaseUserEmailVerified
       ? subscribeWorkspaceTournaments({
           roomId: uid,
           onTournaments: (remoteTournaments) => {
@@ -5504,7 +5506,8 @@ export function useCricketSuiteStore(
     uid,
     cloudUserKey,
     extraCloudFallbackKey,
-    firebaseUser,
+    firebaseUserUid,
+    firebaseUserEmailVerified,
     shouldAcceptRemoteUpdate,
     flushPendingToCloud,
     hydrateFromCloud,
