@@ -155,24 +155,69 @@ function getBackupStorageKeys(cloudUserKey: string, uid: string): string[] {
   return Array.from(keys);
 }
 
-function markPendingSync(cloudUserKey: string, uid: string, revision: number, updatedAt: number): void {
+const pendingSyncTimerMap = new Map<string, number>();
+const pendingSyncLatestMap = new Map<string, { keys: string[]; payload: string }>();
+
+function flushPendingSyncMarker(storageGroupKey: string): void {
   if (typeof window === 'undefined') return;
-  const payload = JSON.stringify({
-    revision: Math.max(1, revision || 1),
-    updatedAt: Math.max(Date.now(), updatedAt || 0),
-  });
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+  const timer = pendingSyncTimerMap.get(storageGroupKey);
+  if (timer !== undefined) {
+    window.clearTimeout(timer);
+    pendingSyncTimerMap.delete(storageGroupKey);
+  }
+  const entry = pendingSyncLatestMap.get(storageGroupKey);
+  if (!entry) return;
+  pendingSyncLatestMap.delete(storageGroupKey);
+  for (const key of entry.keys) {
     try {
-      window.localStorage.setItem(`${PENDING_SYNC_PREFIX}${key}`, payload);
+      window.localStorage.setItem(`${PENDING_SYNC_PREFIX}${key}`, entry.payload);
     } catch {
       // ignore storage errors
     }
   }
 }
 
+function markPendingSync(
+  cloudUserKey: string,
+  uid: string,
+  revision: number,
+  updatedAt: number,
+  immediate = false
+): void {
+  if (typeof window === 'undefined') return;
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  if (keys.length === 0) return;
+  const payload = JSON.stringify({
+    revision: Math.max(1, revision || 1),
+    updatedAt: Math.max(Date.now(), updatedAt || 0),
+  });
+  const groupKey = keys[0];
+  pendingSyncLatestMap.set(groupKey, { keys, payload });
+  if (immediate) {
+    flushPendingSyncMarker(groupKey);
+    return;
+  }
+  if (!pendingSyncTimerMap.has(groupKey)) {
+    const timerId = window.setTimeout(() => {
+      flushPendingSyncMarker(groupKey);
+    }, 600);
+    pendingSyncTimerMap.set(groupKey, timerId);
+  }
+}
+
 function clearPendingSync(cloudUserKey: string, uid: string): void {
   if (typeof window === 'undefined') return;
-  for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+  const keys = getBackupStorageKeys(cloudUserKey, uid);
+  if (keys.length > 0) {
+    const groupKey = keys[0];
+    const timer = pendingSyncTimerMap.get(groupKey);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      pendingSyncTimerMap.delete(groupKey);
+    }
+    pendingSyncLatestMap.delete(groupKey);
+  }
+  for (const key of keys) {
     try {
       window.localStorage.removeItem(`${PENDING_SYNC_PREFIX}${key}`);
     } catch {
@@ -195,9 +240,13 @@ function hasPendingSyncMarker(cloudUserKey: string, uid: string): boolean {
   return false;
 }
 
+const lastSavedActiveMatchIdCache = new Map<string, string>();
+
 function saveLocalActiveMatchId(cloudUserKey: string, uid: string, matchId: string): void {
   if (typeof window === 'undefined' || !matchId) return;
   for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    if (lastSavedActiveMatchIdCache.get(key) === matchId) continue;
+    lastSavedActiveMatchIdCache.set(key, matchId);
     try {
       window.localStorage.setItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`, matchId);
     } catch {
@@ -211,7 +260,11 @@ function loadLocalActiveMatchId(cloudUserKey: string, uid: string): string {
   for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
     try {
       const val = window.localStorage.getItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`);
-      if (val && val.trim()) return val.trim();
+      if (val && val.trim()) {
+        const trimmed = val.trim();
+        lastSavedActiveMatchIdCache.set(key, trimmed);
+        return trimmed;
+      }
     } catch {
       // ignore storage errors
     }
@@ -222,6 +275,7 @@ function loadLocalActiveMatchId(cloudUserKey: string, uid: string): string {
 function clearLocalActiveMatchId(cloudUserKey: string, uid: string): void {
   if (typeof window === 'undefined') return;
   for (const key of getBackupStorageKeys(cloudUserKey, uid)) {
+    lastSavedActiveMatchIdCache.delete(key);
     try {
       window.localStorage.removeItem(`${ACTIVE_MATCH_BACKUP_PREFIX}${key}`);
     } catch {
@@ -563,7 +617,7 @@ function readNextLiveSeq(roomId: string, minFloor = 0): number {
           // ignore storage quota
         }
       });
-    }, 150);
+    }, 600);
   }
   return next;
 }
@@ -643,7 +697,7 @@ function saveLocalLiveMatchScoreBackup(
   if (liveBackupWriteTimer === null) {
     liveBackupWriteTimer = window.setTimeout(() => {
       flushPendingLocalLiveBackups();
-    }, 80);
+    }, 600);
   }
 }
 
@@ -2231,8 +2285,8 @@ export function useCricketSuiteStore(
   // Cache-first: NEVER block the UI with a full-screen loading or error screen.
   const [loadStatus, setLoadStatus] = useState<WorkspaceLoadStatus>('ready');
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isBackgroundSyncing, setIsBackgroundSyncing] = useState<boolean>(true);
-  const [syncStatus, setSyncStatus] = useState<WorkspaceSyncStatus>('syncing');
+  const [isBackgroundSyncing, setIsBackgroundSyncing] = useState<boolean>(false);
+  const [syncStatus, setSyncStatus] = useState<WorkspaceSyncStatus>('synced');
   const [lastCloudError, setLastCloudError] = useState<string | null>(null);
   const [lastCloudSavedAt, setLastCloudSavedAt] = useState<number | null>(null);
   const [cloudTargets, setCloudTargets] = useState<{ server: boolean; firebase: boolean }>({
@@ -3012,7 +3066,7 @@ export function useCricketSuiteStore(
       setLoadError('Offline - Local Mode');
       isHydratingRef.current = false;
       scheduleSilentRetry();
-    }, 15_000);
+    }, 4_000);
 
     try {
       // Cache-first (stale-while-revalidate): render cached data immediately, then sync cloud silently
@@ -4452,9 +4506,15 @@ export function useCricketSuiteStore(
           stateRef.current = merged;
           remoteRevisionRef.current = Math.max(remoteRevisionRef.current, getRevision(merged));
           saveLocalLiveMatchScoreBackup(cloudUserKey, uid, merged, Math.max(docRev, getRevision(merged)));
-          saveLocalWorkspaceBackup(cloudUserKey, uid, merged, false);
           return merged;
         });
+        if (localBackupTimerRef.current) {
+          window.clearTimeout(localBackupTimerRef.current);
+        }
+        localBackupTimerRef.current = window.setTimeout(() => {
+          localBackupTimerRef.current = null;
+          saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+        }, 700);
         setLastSyncedAt(docUpdatedAt || Date.now());
         setLastSyncSource('firestore');
       },
@@ -4739,7 +4799,6 @@ export function useCricketSuiteStore(
           getRevision(withLocalMedia)
         );
         remoteHasDataRef.current = hasMeaningfulUserData(withLocalMedia);
-        saveLocalWorkspaceBackup(cloudUserKey, uid, withLocalMedia, explicitDeletion);
         try {
           channelRef.current?.postMessage(withLocalMedia);
         } catch {
@@ -4747,6 +4806,23 @@ export function useCricketSuiteStore(
         }
         return withLocalMedia;
       });
+      if (applied) {
+        if (explicitDeletion) {
+          if (localBackupTimerRef.current) {
+            window.clearTimeout(localBackupTimerRef.current);
+            localBackupTimerRef.current = null;
+          }
+          saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, true);
+        } else {
+          if (localBackupTimerRef.current) {
+            window.clearTimeout(localBackupTimerRef.current);
+          }
+          localBackupTimerRef.current = window.setTimeout(() => {
+            localBackupTimerRef.current = null;
+            saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+          }, 700);
+        }
+      }
       if (applied && !activePending) {
         setSyncStatus('synced');
         setLastCloudSavedAt(Date.now());
@@ -4879,9 +4955,9 @@ export function useCricketSuiteStore(
             if (!mounted || !isHydratedRef.current) return;
             if (deviceId === CLIENT_DEVICE_ID) return;
             if (
-              revision !== remoteRevisionRef.current ||
+              revision > remoteRevisionRef.current ||
               revision > getRevision(stateRef.current) ||
-              updatedAtMs > getUpdatedAt(stateRef.current)
+              updatedAtMs > getUpdatedAt(stateRef.current) + 500
             ) {
               void pullLatestFromCloud();
             }
@@ -4895,6 +4971,7 @@ export function useCricketSuiteStore(
           onTournaments: (remoteTournaments) => {
             if (!mounted || !isHydratedRef.current || remoteTournaments.length === 0) return;
             const deletedIds = loadDeletedTournamentIds(cloudUserKey, uid);
+            let tournamentsUpdated = false;
             setState((prev) => {
               const tourMap = new Map(prev.tournaments.map((t) => [t.id, t]));
               let changed = false;
@@ -4915,6 +4992,7 @@ export function useCricketSuiteStore(
                 }
               }
               if (!changed) return prev;
+              tournamentsUpdated = true;
               const reconciled = reconcileActiveTournamentList(
                 Array.from(tourMap.values()),
                 prev.activeTournamentId
@@ -4925,9 +5003,17 @@ export function useCricketSuiteStore(
                 activeTournamentId: reconciled.activeTournamentId,
               };
               stateRef.current = next;
-              saveLocalWorkspaceBackup(cloudUserKey, uid, next, false);
               return next;
             });
+            if (tournamentsUpdated) {
+              if (localBackupTimerRef.current) {
+                window.clearTimeout(localBackupTimerRef.current);
+              }
+              localBackupTimerRef.current = window.setTimeout(() => {
+                localBackupTimerRef.current = null;
+                saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
+              }, 700);
+            }
           },
         })
       : () => {};
@@ -5010,7 +5096,8 @@ export function useCricketSuiteStore(
           cloudUserKey,
           uid,
           Math.max(1, getRevision(latestState)),
-          getSafeUpdatedAt(latestState) || Date.now()
+          getSafeUpdatedAt(latestState) || Date.now(),
+          true
         );
         const activeMatchId = latestState.activeMatchId || latestState.matches[0]?.id || '';
         const activeMatchObj = latestState.matches.find((m) => m.id === activeMatchId);
@@ -5151,6 +5238,22 @@ export function useCricketSuiteStore(
     return () => {
       mounted = false;
       window.clearInterval(fallbackPollId);
+      if (localBackupTimerRef.current) {
+        window.clearTimeout(localBackupTimerRef.current);
+        localBackupTimerRef.current = null;
+      }
+      if (pushTimerRef.current) {
+        window.clearTimeout(pushTimerRef.current);
+        pushTimerRef.current = null;
+      }
+      if (targetedRtdbTimerRef.current) {
+        window.clearTimeout(targetedRtdbTimerRef.current);
+        targetedRtdbTimerRef.current = null;
+      }
+      if (hydrateRetryTimerRef.current !== null) {
+        globalThis.clearTimeout(hydrateRetryTimerRef.current);
+        hydrateRetryTimerRef.current = null;
+      }
       unsubscribeSupabaseWorkspace();
       unsubscribeServerWorkspace();
       unsubscribeWorkspace();
@@ -5384,7 +5487,7 @@ export function useCricketSuiteStore(
       }
 
       if (!nextActiveMatch || !isMatchMarkedCompleted(nextActiveMatch)) {
-        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, true);
+        saveLocalLiveMatchScoreBackup(cloudUserKey, uid, next, nextSeq, false);
       }
 
       if (isImmediateFlush) {
@@ -5481,9 +5584,11 @@ export function useCricketSuiteStore(
         };
         if (targetedRtdbTimerRef.current) {
           window.clearTimeout(targetedRtdbTimerRef.current);
-          targetedRtdbTimerRef.current = null;
         }
-        dispatchTargetedPatch();
+        targetedRtdbTimerRef.current = window.setTimeout(() => {
+          targetedRtdbTimerRef.current = null;
+          dispatchTargetedPatch();
+        }, 120);
       }
 
       // 2. Permanent cloud database save (immediate for structural/tournaments, coalesced 350ms for rapid balls)
@@ -5551,6 +5656,26 @@ export function useCricketSuiteStore(
     }
     return flushPendingToCloud();
   }, [flushPendingToCloud]);
+
+  // Safety cap: never allow any "syncing" status indicator to spin/stall indefinitely (>3.5s)
+  useEffect(() => {
+    if (syncStatus !== 'syncing' && rtdbStatus !== 'syncing' && !isBackgroundSyncing) return;
+    const timer = window.setTimeout(() => {
+      const online = typeof navigator === 'undefined' || navigator.onLine;
+      setIsBackgroundSyncing(false);
+      setSyncStatus((prev) => (prev === 'syncing' ? (online ? 'synced' : 'offline') : prev));
+      setRtdbStatus((prev) =>
+        prev === 'syncing'
+          ? online
+            ? getRtdbConnectionSnapshot().status === 'connected'
+              ? 'connected'
+              : 'reconnecting'
+            : 'offline'
+          : prev
+      );
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [syncStatus, rtdbStatus, isBackgroundSyncing]);
 
   // All tournaments are free and unlimited — no automatic expiration watcher needed.
 

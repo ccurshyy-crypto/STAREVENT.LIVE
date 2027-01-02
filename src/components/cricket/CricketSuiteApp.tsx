@@ -84,7 +84,6 @@ export function CricketSuiteApp({
     state,
     loadStatus,
     loadError,
-    isBackgroundSyncing,
     isOffline,
     syncStatus,
     firebaseUser,
