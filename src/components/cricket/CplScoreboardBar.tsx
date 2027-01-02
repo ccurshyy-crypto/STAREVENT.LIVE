@@ -349,29 +349,105 @@ function StrikerChevrons({ color = '#FFFFFF' }: { color?: string }) {
 }
 
 /**
- * Video-exact CPL Center Event Chevrons (<<<  WICKET / SIX / FOUR  >>>)
- * Matches `20270101-1746-44.7367424_858fbfec.mp4` frames 00:04–00:12.
+ * Single sleek concave crescent arrowhead matching CPL broadcast (`20270102-1726-41.3189032_fb4ea957.mp4`).
+ * Three stacked individually-animated crescents fly outward from the center and nest tightly on each side.
  */
-function CplCenterEventChevrons({ side }: { side: 'left' | 'right' }) {
-  const isLeft = side === 'left';
+function CplSingleCrescent({
+  gradId,
+  className,
+  left,
+  right,
+  zIndex,
+}: {
+  gradId: string;
+  className: string;
+  left?: number;
+  right?: number;
+  zIndex: number;
+}) {
   return (
     <svg
-      width="68"
-      height="60"
-      viewBox="0 0 68 60"
+      width="32"
+      height="66"
+      viewBox="0 0 32 66"
       fill="none"
       aria-hidden="true"
-      className={isLeft ? 'cpl-anim-ev-chev-l shrink-0' : 'cpl-anim-ev-chev-r shrink-0'}
+      className={className}
       style={{
-        transform: isLeft ? undefined : 'scaleX(-1)',
+        position: 'absolute',
+        top: '50%',
+        marginTop: -33,
+        left,
+        right,
+        zIndex,
+        pointerEvents: 'none',
+        filter: 'drop-shadow(0 1px 1.5px rgba(48, 28, 165, 0.28))',
       }}
     >
-      {/* 4 sleek layered indigo/violet-blue chevron blades matching the CPL broadcast */}
-      <path d="M20 4 L4 30 L20 56 L13 56 L-1 30 L13 4 Z" fill="#4F46E5" opacity="0.55" />
-      <path d="M34 4 L17 30 L34 56 L26 56 L10 30 L26 4 Z" fill="#5548E2" opacity="0.78" />
-      <path d="M49 4 L31 30 L49 56 L40 56 L23 30 L40 4 Z" fill="#5B4AE3" opacity="0.95" />
-      <path d="M64 4 L46 30 L64 56 L54 56 L36 30 L54 4 Z" fill="#3B36C8" />
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#7255FA" />
+          <stop offset="50%" stopColor="#5F42EE" />
+          <stop offset="100%" stopColor="#4B30CF" />
+        </linearGradient>
+      </defs>
+      {/* Sharp pointed crescent arrowhead: curved outer bevel + smooth concave inner horn arc */}
+      <path
+        d="M29 3 C19 15, 11 24, 2 33 C11 42, 19 51, 29 63 C20 49, 18 40, 18 33 C18 26, 20 17, 29 3 Z"
+        fill={`url(#${gradId})`}
+      />
+      {/* Subtle crisp top specular gloss edge */}
+      <path
+        d="M28 5 C19.5 16, 12 24.5, 4.2 33 C12 25.2, 18.8 18, 26.5 8 Z"
+        fill="rgba(255,255,255,0.22)"
+      />
     </svg>
+  );
+}
+
+function CplCenterEventCrescents({ eventKey }: { eventKey: string | number }) {
+  const safeId = String(eventKey).replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <>
+      {/* Left 3 concave crescent arrowheads pointing LEFT (◀◀◀) */}
+      <CplSingleCrescent
+        gradId={`cpl-cg-l1-${safeId}`}
+        className="cpl-anim-cresc-l1"
+        left={2}
+        zIndex={3}
+      />
+      <CplSingleCrescent
+        gradId={`cpl-cg-l2-${safeId}`}
+        className="cpl-anim-cresc-l2"
+        left={20}
+        zIndex={2}
+      />
+      <CplSingleCrescent
+        gradId={`cpl-cg-l3-${safeId}`}
+        className="cpl-anim-cresc-l3"
+        left={38}
+        zIndex={1}
+      />
+      {/* Right 3 concave crescent arrowheads pointing RIGHT (▶▶▶) */}
+      <CplSingleCrescent
+        gradId={`cpl-cg-r1-${safeId}`}
+        className="cpl-anim-cresc-r1"
+        right={2}
+        zIndex={3}
+      />
+      <CplSingleCrescent
+        gradId={`cpl-cg-r2-${safeId}`}
+        className="cpl-anim-cresc-r2"
+        right={20}
+        zIndex={2}
+      />
+      <CplSingleCrescent
+        gradId={`cpl-cg-r3-${safeId}`}
+        className="cpl-anim-cresc-r3"
+        right={38}
+        zIndex={1}
+      />
+    </>
   );
 }
 
@@ -630,14 +706,16 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
     if (rawLbl.includes('WIDE')) return 'WIDE';
     return rawLbl || 'EVENT';
   })();
-  const evTextColor =
-    evDisplayText === 'WICKET'
-      ? '#4F46E5'
-      : evDisplayText === 'SIX'
-        ? '#5548E2'
-        : evDisplayText === 'FOUR'
-          ? '#4338CA'
-          : '#4F46E5';
+  const evWordFontSize =
+    evDisplayText.length >= 7
+      ? 33
+      : evDisplayText.length >= 6
+        ? 40
+        : evDisplayText.length >= 4
+          ? 52
+          : 58;
+  const evDisplayFont =
+    "'Orbitron', 'Montserrat', 'Plus Jakarta Sans', system-ui, sans-serif";
 
   const b1Indic = isIndicText(batter1Name);
   const b2Indic = isIndicText(batter2Name);
@@ -936,37 +1014,75 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                 </>
               )}
 
-              {/* Video-exact CPL Center-Only Event Overlay (<<< WICKET / SIX / FOUR >>> on pure white) */}
+              {/* 100% Video-Exact CPL Center-Only Event Overlay (SIX / FOUR / WICKET) */}
               {activeEvent && (
                 <div
                   key={`cpl-ev-${activeEvent.id}`}
-                  className="cpl-anim-event-bg absolute inset-0 flex items-center justify-center overflow-hidden px-1"
+                  className="cpl-anim-event-bg absolute inset-0 flex items-center justify-center overflow-hidden"
                   style={{
-                    background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 62%, #EEF2F6 100%)',
+                    background: '#FFFFFF',
                     zIndex: 25,
                   }}
                 >
-                  <div className="flex items-center justify-center gap-3 w-full">
-                    <CplCenterEventChevrons side="left" />
+                  {/* 3 Left (◀◀◀) & 3 Right (▶▶▶) flying concave crescent arrowheads */}
+                  <CplCenterEventCrescents eventKey={activeEvent.id} />
+
+                  {/* Layered Double-Echo Futuristic Display Wordmark (exact CPL SIX / FOUR / WICKET look) */}
+                  <div className="relative z-10 flex items-center justify-center pointer-events-none select-none w-full h-full">
+                    {/* Left Ghost Outline/Echo Layer */}
                     <span
-                      className="cpl-anim-ev-word uppercase text-center shrink-0"
+                      aria-hidden="true"
+                      className="cpl-anim-ev-echo-l absolute uppercase whitespace-nowrap text-center"
                       style={{
-                        fontSize:
-                          evDisplayText.length >= 7
-                            ? 44
-                            : evDisplayText.length >= 6
-                              ? 48
-                              : 54,
-                        fontWeight: 900,
-                        color: evTextColor,
+                        fontFamily: evDisplayFont,
+                        fontSize: evWordFontSize,
+                        fontWeight: 800,
+                        letterSpacing: evDisplayText.length >= 6 ? '0.04em' : '0.06em',
                         lineHeight: 1,
-                        letterSpacing: '0.06em',
-                        textShadow: '0 2px 0 rgba(255,255,255,0.9)',
+                        color: 'rgba(210, 204, 244, 0.42)',
+                        WebkitTextStroke: '1.5px rgba(142, 128, 218, 0.56)',
                       }}
                     >
                       {evDisplayText}
                     </span>
-                    <CplCenterEventChevrons side="right" />
+
+                    {/* Right Ghost Outline/Echo Layer */}
+                    <span
+                      aria-hidden="true"
+                      className="cpl-anim-ev-echo-r absolute uppercase whitespace-nowrap text-center"
+                      style={{
+                        fontFamily: evDisplayFont,
+                        fontSize: evWordFontSize,
+                        fontWeight: 800,
+                        letterSpacing: evDisplayText.length >= 6 ? '0.04em' : '0.06em',
+                        lineHeight: 1,
+                        color: 'rgba(210, 204, 244, 0.42)',
+                        WebkitTextStroke: '1.5px rgba(142, 128, 218, 0.56)',
+                      }}
+                    >
+                      {evDisplayText}
+                    </span>
+
+                    {/* Primary Sharp Indigo-Violet Gradient Wordmark */}
+                    <span
+                      className="cpl-anim-ev-word relative uppercase whitespace-nowrap text-center"
+                      style={{
+                        fontFamily: evDisplayFont,
+                        fontSize: evWordFontSize,
+                        fontWeight: 800,
+                        letterSpacing: evDisplayText.length >= 6 ? '0.04em' : '0.06em',
+                        lineHeight: 1,
+                        backgroundImage:
+                          'linear-gradient(180deg, #7458FF 0%, #5F42EE 48%, #4A2FD0 100%)',
+                        WebkitBackgroundClip: 'text',
+                        backgroundClip: 'text',
+                        color: 'transparent',
+                        WebkitTextFillColor: 'transparent',
+                        filter: 'drop-shadow(0 1px 1px rgba(72, 48, 200, 0.28))',
+                      }}
+                    >
+                      {evDisplayText}
+                    </span>
                   </div>
                 </div>
               )}
