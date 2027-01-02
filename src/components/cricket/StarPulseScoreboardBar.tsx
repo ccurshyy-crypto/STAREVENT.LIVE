@@ -445,7 +445,10 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   projectedScore,
   inningsNumber = 1,
   crr,
+  rrr,
   target,
+  needRuns,
+  needBalls,
   batter1Name,
   batter1Runs = 0,
   batter1Balls = 0,
@@ -523,7 +526,17 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   const displayMaxOvers = maxOvers ?? 20;
 
   const isTargetChase = inningsNumber === 2 && typeof target === 'number' && target > 0;
-  const subStatusLabel = isTargetChase ? `TARGET - ${target}` : '1ST INNINGS';
+  const resolvedRrr = useMemo(() => {
+    const clean = String(rrr ?? '').trim();
+    if (clean && clean !== '-' && clean !== '0.00' && clean !== 'NaN') return clean;
+    if (typeof needRuns === 'number' && typeof needBalls === 'number' && needBalls > 0) {
+      return Math.max(0, (needRuns / needBalls) * 6).toFixed(2);
+    }
+    return clean && clean !== '-' && clean !== 'NaN' ? clean : '0.00';
+  }, [rrr, needRuns, needBalls]);
+  const subStatusLabel = isTargetChase
+    ? `TARGET ${target} · RR ${resolvedRrr}`
+    : '1ST INNINGS';
 
   // Center black band content
   const oversNum = Number(oversText);
@@ -1806,12 +1819,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 style={{
                   fontFamily: SP_FONT_CONDENSED,
                   fontWeight: 600,
-                  fontSize: 20,
+                  fontSize: isTargetChase ? 18 : 20,
                   lineHeight: 1,
                   color: colors.leftPrimaryText,
-                  letterSpacing: '0.05em',
+                  letterSpacing: '0.04em',
                   textTransform: 'uppercase',
                   marginTop: 3,
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {subStatusLabel}
@@ -2044,6 +2058,100 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         {patiBanner.headline}
                       </span>
                     </>
+                  ) : isTargetChase ? (
+                    <div
+                      style={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 14,
+                      }}
+                    >
+                      <div
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontFamily: SP_FONT_DISPLAY,
+                            fontWeight: 600,
+                            fontSize: 21,
+                            lineHeight: 1.05,
+                            color: 'rgba(255, 255, 255, 0.88)',
+                            letterSpacing: '0.04em',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          TARGET
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            fontFamily: SP_FONT_DISPLAY,
+                            fontWeight: 700,
+                            fontSize: 31,
+                            lineHeight: 1.02,
+                            color: '#FFFFFF',
+                            marginTop: 2,
+                          }}
+                        >
+                          {target}
+                        </span>
+                      </div>
+
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          width: 1.5,
+                          height: 48,
+                          background: 'rgba(255, 255, 255, 0.35)',
+                          flexShrink: 0,
+                        }}
+                      />
+
+                      <div
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontFamily: SP_FONT_DISPLAY,
+                            fontWeight: 600,
+                            fontSize: 21,
+                            lineHeight: 1.05,
+                            color: 'rgba(255, 255, 255, 0.88)',
+                            letterSpacing: '0.04em',
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          RR
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            fontFamily: SP_FONT_DISPLAY,
+                            fontWeight: 700,
+                            fontSize: 31,
+                            lineHeight: 1.02,
+                            color: '#FFE838',
+                            marginTop: 2,
+                          }}
+                        >
+                          {resolvedRrr}
+                        </span>
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <span
