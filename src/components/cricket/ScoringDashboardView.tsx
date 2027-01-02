@@ -241,6 +241,7 @@ export function ScoringDashboardView({
     teamId: string;
   } | null>(null);
   const [editPlayerName, setEditPlayerName] = useState('');
+  const [editPlayerNameError, setEditPlayerNameError] = useState('');
   const [editBatterScore, setEditBatterScore] = useState('0');
   const [editBatterBalls, setEditBatterBalls] = useState('0');
   const [editBatter4s, setEditBatter4s] = useState('0');
@@ -250,6 +251,7 @@ export function ScoringDashboardView({
   const [editBowlerRuns, setEditBowlerRuns] = useState('0');
   const [editBowlerWickets, setEditBowlerWickets] = useState('0');
   const [quickPlayerName, setQuickPlayerName] = useState('');
+  const [quickBatterNameError, setQuickBatterNameError] = useState('');
 
   const [editScoreModalOpen, setEditScoreModalOpen] = useState(false);
   const [editInningsIdx, setEditInningsIdx] = useState<0 | 1>(0);
@@ -1016,7 +1018,20 @@ export function ScoringDashboardView({
       return;
     }
     if (inn2StrikerId === inn2NonStrikerId) {
-      onToast('Striker and Non-Striker must be two different players.');
+      onToast('Already name taken');
+      return;
+    }
+    const inn2BatTeamObj = teamMap.get(match.innings[1].battingTeamId);
+    const inn2BatPlayers = Array.isArray(inn2BatTeamObj?.players) ? inn2BatTeamObj.players : [];
+    const inn2SName = (inn2BatPlayers.find((p) => p.id === inn2StrikerId)?.name || '')
+      .trim()
+      .toLowerCase();
+    const inn2NSName = (inn2BatPlayers.find((p) => p.id === inn2NonStrikerId)?.name || '')
+      .trim()
+      .toLowerCase();
+    if (inn2SName && inn2NSName && inn2SName === inn2NSName) {
+      setQuickBatterNameError('Already name taken');
+      onToast('Already name taken');
       return;
     }
     updateCurrentMatch((m) => {
@@ -1350,6 +1365,43 @@ export function ScoringDashboardView({
     setRunOutExtraType('none');
   };
 
+  const normalizePlayerName = (name?: string | null) => (name || '').trim().toLowerCase();
+
+  const isNameTakenForBatter = (
+    rawName: string,
+    params: {
+      team: Team | undefined;
+      excludePlayerId?: string;
+      checkInn?: CricketMatch['innings'][number];
+      extraBlockedIds?: string[];
+    }
+  ): boolean => {
+    const target = normalizePlayerName(rawName);
+    if (!target) return false;
+    const players = Array.isArray(params.team?.players) ? params.team.players : [];
+    if (params.extraBlockedIds) {
+      for (const bid of params.extraBlockedIds) {
+        if (!bid || bid === params.excludePlayerId) continue;
+        const p = players.find((pl) => pl.id === bid);
+        if (p && normalizePlayerName(p.name) === target) return true;
+      }
+    }
+    if (params.checkInn) {
+      const inn = params.checkInn;
+      const blocked = [
+        inn.strikerId,
+        inn.nonStrikerId,
+        ...(Array.isArray(inn.fallOfWickets) ? inn.fallOfWickets.map((f) => f.playerId) : []),
+      ];
+      for (const bid of blocked) {
+        if (!bid || bid === params.excludePlayerId) continue;
+        const p = players.find((pl) => pl.id === bid);
+        if (p && normalizePlayerName(p.name) === target) return true;
+      }
+    }
+    return false;
+  };
+
   const handleConfirmNextBatter = (batterId: string) => {
     if (!batterId) {
       onToast('Please select or add the next batter before continuing.');
@@ -1363,12 +1415,25 @@ export function ScoringDashboardView({
       return;
     }
     if (batterId === activeInn.strikerId || batterId === activeInn.nonStrikerId) {
-      onToast('This player is already at the crease. Please select a different batter.');
+      setQuickBatterNameError('Already name taken');
+      onToast('Already name taken');
       return;
     }
     const chosenPlayer = (Array.isArray(battingTeam?.players) ? battingTeam.players : []).find(
       (p) => p.id === batterId
     );
+    if (
+      chosenPlayer &&
+      isNameTakenForBatter(chosenPlayer.name, {
+        team: battingTeam,
+        excludePlayerId: batterId,
+        extraBlockedIds: [activeInn.strikerId, activeInn.nonStrikerId],
+      })
+    ) {
+      setQuickBatterNameError('Already name taken');
+      onToast('Already name taken');
+      return;
+    }
     updateCurrentMatch((m) => {
       const nextInnings = [
         structuredClone(m.innings[0]),
@@ -1437,6 +1502,23 @@ export function ScoringDashboardView({
       onToast('This player is already OUT and cannot bat again.');
       return;
     }
+    if (playerPickerSlot === 'striker' || playerPickerSlot === 'nonStriker') {
+      const otherCreaseId =
+        playerPickerSlot === 'striker' ? activeInn.nonStrikerId : activeInn.strikerId;
+      const batPlayers = Array.isArray(battingTeam?.players) ? battingTeam.players : [];
+      const chosenBat = batPlayers.find((p) => p.id === playerId);
+      const otherBat = otherCreaseId ? batPlayers.find((p) => p.id === otherCreaseId) : undefined;
+      if (
+        chosenBat &&
+        otherBat &&
+        chosenBat.id !== otherBat.id &&
+        normalizePlayerName(chosenBat.name) === normalizePlayerName(otherBat.name)
+      ) {
+        setQuickBatterNameError('Already name taken');
+        onToast('Already name taken');
+        return;
+      }
+    }
     if (
       playerPickerSlot === 'bowler' &&
       blockPreviousBowler &&
@@ -1500,6 +1582,7 @@ export function ScoringDashboardView({
   const openEditPlayerModal = (slot: 'striker' | 'nonStriker' | 'bowler') => {
     if (isSecondInningEnded) return;
     setSlotMenuOpen(null);
+    setEditPlayerNameError('');
     if (slot === 'striker') {
       if (!activeInn.strikerId || !battingTeam) return;
       setEditPlayerModal({
@@ -1550,6 +1633,19 @@ export function ScoringDashboardView({
     const { slot, playerId, teamId } = editPlayerModal;
 
     if (slot === 'striker' || slot === 'nonStriker') {
+      const teamForCheck = teamMap.get(teamId) || battingTeam;
+      if (
+        isNameTakenForBatter(cleanName, {
+          team: teamForCheck,
+          excludePlayerId: playerId,
+          checkInn: activeInn,
+        })
+      ) {
+        setEditPlayerNameError('Already name taken');
+        onToast('Already name taken');
+        return;
+      }
+      setEditPlayerNameError('');
       const desiredRuns = Math.max(0, Math.floor(Number(editBatterScore) || 0));
       const desiredBalls = Math.max(0, Math.floor(Number(editBatterBalls) || 0));
       const desired4s = Math.max(0, Math.floor(Number(editBatter4s) || 0));
@@ -1792,76 +1888,104 @@ export function ScoringDashboardView({
 
       if (isBatterSlot) {
         const alreadyOnCrease =
-          (assignToSlot === 'striker' && activeInn.nonStrikerId === existingPlayer.id) ||
-          (assignToSlot === 'nonStriker' && activeInn.strikerId === existingPlayer.id);
+          assignToSlot === 'inn2Bat'
+            ? existingPlayer.id === inn2StrikerId || existingPlayer.id === inn2NonStrikerId
+            : (assignToSlot === 'striker' && activeInn.nonStrikerId === existingPlayer.id) ||
+              (assignToSlot === 'nonStriker' && activeInn.strikerId === existingPlayer.id) ||
+              ((assignToSlot === 'newBatter' || assignToSlot === 'nextWicket') &&
+                (activeInn.strikerId === existingPlayer.id ||
+                  activeInn.nonStrikerId === existingPlayer.id));
         const alreadyDismissed =
           assignToSlot !== 'inn2Bat' &&
           (Array.isArray(activeInn.fallOfWickets) ? activeInn.fallOfWickets : []).some(
             (f) => f.playerId === existingPlayer.id
           );
 
-        if (!alreadyOnCrease && !alreadyDismissed) {
-          const nextRole: Player['role'] =
-            existingPlayer.role === 'Batsman' ? 'Batsman' : 'All-Rounder';
-
-          updateState((prev) => {
-            const updatedTeams = prev.teams.map((t) =>
-              t.id === targetTeamId
-                ? {
-                    ...t,
-                    players: (Array.isArray(t.players) ? t.players : []).map((p) =>
-                      p.id === existingPlayer.id ? { ...p, role: nextRole } : p
-                    ),
-                  }
-                : t
-            );
-            const updatedMatches =
-              assignToSlot === 'striker' || assignToSlot === 'nonStriker'
-                ? prev.matches.map((m) => {
-                    if (m.id !== match.id) return m;
-                    const nextInnings = [
-                      structuredClone(m.innings[0]),
-                      structuredClone(m.innings[1]),
-                    ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
-                    const cur = nextInnings[m.currentInningsIndex];
-                    if (assignToSlot === 'striker') {
-                      cur.strikerId = existingPlayer.id;
-                    } else {
-                      cur.nonStrikerId = existingPlayer.id;
-                    }
-                    if (!cur.battingOrder.includes(existingPlayer.id)) {
-                      cur.battingOrder.push(existingPlayer.id);
-                    }
-                    if (cur.strikerId && cur.nonStrikerId) {
-                      cur.pendingNewBatter = false;
-                      cur.pendingBatterSlot = undefined;
-                    }
-                    return { ...m, innings: nextInnings };
-                  })
-                : prev.matches;
-            return { ...prev, teams: updatedTeams, matches: updatedMatches };
-          });
-
-          if (assignToSlot === 'nextWicket') {
-            setWicketNextBatterId(existingPlayer.id);
-          } else if (assignToSlot === 'newBatter') {
-            setSelectedNextBatterId(existingPlayer.id);
-          } else if (assignToSlot === 'inn2Bat') {
-            if (!inn2StrikerId) {
-              setInn2StrikerId(existingPlayer.id);
-            } else if (!inn2NonStrikerId && inn2StrikerId !== existingPlayer.id) {
-              setInn2NonStrikerId(existingPlayer.id);
-            }
-          } else {
-            setPlayerPickerSlot(null);
-          }
-          setQuickPlayerName('');
-          onToast(`Batsman "${existingPlayer.name}" selected.`);
+        if (alreadyOnCrease || alreadyDismissed) {
+          setQuickBatterNameError('Already name taken');
+          onToast('Already name taken');
           return;
         }
+
+        const nextRole: Player['role'] =
+          existingPlayer.role === 'Batsman' ? 'Batsman' : 'All-Rounder';
+
+        updateState((prev) => {
+          const updatedTeams = prev.teams.map((t) =>
+            t.id === targetTeamId
+              ? {
+                  ...t,
+                  players: (Array.isArray(t.players) ? t.players : []).map((p) =>
+                    p.id === existingPlayer.id ? { ...p, role: nextRole } : p
+                  ),
+                }
+              : t
+          );
+          const updatedMatches =
+            assignToSlot === 'striker' || assignToSlot === 'nonStriker'
+              ? prev.matches.map((m) => {
+                  if (m.id !== match.id) return m;
+                  const nextInnings = [
+                    structuredClone(m.innings[0]),
+                    structuredClone(m.innings[1]),
+                  ] as [CricketMatch['innings'][0], CricketMatch['innings'][1]];
+                  const cur = nextInnings[m.currentInningsIndex];
+                  if (assignToSlot === 'striker') {
+                    cur.strikerId = existingPlayer.id;
+                  } else {
+                    cur.nonStrikerId = existingPlayer.id;
+                  }
+                  if (!cur.battingOrder.includes(existingPlayer.id)) {
+                    cur.battingOrder.push(existingPlayer.id);
+                  }
+                  if (cur.strikerId && cur.nonStrikerId) {
+                    cur.pendingNewBatter = false;
+                    cur.pendingBatterSlot = undefined;
+                  }
+                  return { ...m, innings: nextInnings };
+                })
+              : prev.matches;
+          return { ...prev, teams: updatedTeams, matches: updatedMatches };
+        });
+
+        if (assignToSlot === 'nextWicket') {
+          setWicketNextBatterId(existingPlayer.id);
+        } else if (assignToSlot === 'newBatter') {
+          setSelectedNextBatterId(existingPlayer.id);
+        } else if (assignToSlot === 'inn2Bat') {
+          if (!inn2StrikerId) {
+            setInn2StrikerId(existingPlayer.id);
+          } else if (!inn2NonStrikerId && inn2StrikerId !== existingPlayer.id) {
+            setInn2NonStrikerId(existingPlayer.id);
+          }
+        } else {
+          setPlayerPickerSlot(null);
+        }
+        setQuickPlayerName('');
+        setQuickBatterNameError('');
+        onToast(`Batsman "${existingPlayer.name}" selected.`);
+        return;
       }
-      // If the same-named player is already batting/out in this innings (e.g. two different
-      // teammates share the same first name), allow adding as a distinct player entry below.
+    }
+
+    // Extra safety guard for striker/non-striker: never allow duplicate names (bowler IS allowed)
+    if (isBatterSlot) {
+      const nameTaken =
+        assignToSlot === 'inn2Bat'
+          ? isNameTakenForBatter(clean, {
+              team: teamObj,
+              extraBlockedIds: [inn2StrikerId, inn2NonStrikerId],
+            })
+          : isNameTakenForBatter(clean, {
+              team: teamObj,
+              checkInn: activeInn,
+            });
+      if (nameTaken) {
+        setQuickBatterNameError('Already name taken');
+        onToast('Already name taken');
+        return;
+      }
+      setQuickBatterNameError('');
     }
 
     const newPlayer: Player = {
@@ -1963,6 +2087,20 @@ export function ScoringDashboardView({
     }
     const teamObj = teamMap.get(teamId);
     if (!teamObj) return;
+    const isRenamingBowler = playerPickerSlot === 'bowler';
+    if (
+      !isRenamingBowler &&
+      isNameTakenForBatter(clean, {
+        team: teamObj,
+        excludePlayerId: playerId,
+        checkInn: activeInn,
+      })
+    ) {
+      setQuickBatterNameError('Already name taken');
+      onToast('Already name taken');
+      return;
+    }
+    setQuickBatterNameError('');
     updateState((prev) => ({
       ...prev,
       teams: prev.teams.map((t) =>
@@ -5053,30 +5191,40 @@ export function ScoringDashboardView({
                     <>
                       {/* Single Search / Add Row */}
                       {targetTeam && (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            autoFocus
-                            value={quickPlayerName}
-                            onChange={(e) => setQuickPlayerName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault();
-                                handleQuickAddPlayer(targetTeam.id, playerPickerSlot);
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              autoFocus
+                              value={quickPlayerName}
+                              onChange={(e) => {
+                                setQuickPlayerName(e.target.value);
+                                if (quickBatterNameError) setQuickBatterNameError('');
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleQuickAddPlayer(targetTeam.id, playerPickerSlot);
+                                }
+                              }}
+                              placeholder="search or add player"
+                              className="flex-1 px-2.5 py-2 border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleQuickAddPlayer(targetTeam.id, playerPickerSlot)
                               }
-                            }}
-                            placeholder="search or add player"
-                            className="flex-1 px-2.5 py-2 border-0 border-b border-slate-300 focus:border-b-2 focus:border-[#FF8C00] text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none bg-transparent"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleQuickAddPlayer(targetTeam.id, playerPickerSlot)
-                            }
-                            className="px-3.5 py-2 rounded wo-btn-primary text-white text-xs sm:text-sm font-bold tracking-wide shrink-0 shadow-xs"
-                          >
-                            Add Player
-                          </button>
+                              className="px-3.5 py-2 rounded wo-btn-primary text-white text-xs sm:text-sm font-bold tracking-wide shrink-0 shadow-xs"
+                            >
+                              Add Player
+                            </button>
+                          </div>
+                          {playerPickerSlot !== 'bowler' && quickBatterNameError && (
+                            <p className="text-xs font-bold text-red-600" role="alert">
+                              {quickBatterNameError}
+                            </p>
+                          )}
                         </div>
                       )}
 
@@ -6245,7 +6393,10 @@ export function ScoringDashboardView({
                       <input
                         type="text"
                         value={quickPlayerName}
-                        onChange={(e) => setQuickPlayerName(e.target.value)}
+                        onChange={(e) => {
+                          setQuickPlayerName(e.target.value);
+                          if (quickBatterNameError) setQuickBatterNameError('');
+                        }}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter') {
                             e.preventDefault();
@@ -6263,6 +6414,11 @@ export function ScoringDashboardView({
                         + Add
                       </button>
                     </div>
+                    {quickBatterNameError && (
+                      <p className="text-xs font-bold text-red-600" role="alert">
+                        {quickBatterNameError}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -6522,23 +6678,39 @@ export function ScoringDashboardView({
                               Add at least 2 batters below.
                             </p>
                           ) : (
-                            secondBatPlayers.map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                disabled={p.id === inn2StrikerId}
-                                onClick={() => setInn2NonStrikerId(p.id)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                                  p.id === inn2StrikerId
-                                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
-                                    : inn2NonStrikerId === p.id
-                                      ? 'wo-btn-active'
-                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
-                                }`}
-                              >
-                                #{p.jerseyNo} {p.name}
-                              </button>
-                            ))
+                            secondBatPlayers.map((p) => {
+                              const strikerObj = secondBatPlayers.find((pl) => pl.id === inn2StrikerId);
+                              const isSameAsStriker =
+                                p.id === inn2StrikerId ||
+                                (Boolean(strikerObj) &&
+                                  normalizePlayerName(p.name) ===
+                                    normalizePlayerName(strikerObj?.name));
+                              return (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  disabled={isSameAsStriker}
+                                  onClick={() => {
+                                    if (isSameAsStriker) {
+                                      setQuickBatterNameError('Already name taken');
+                                      onToast('Already name taken');
+                                      return;
+                                    }
+                                    setQuickBatterNameError('');
+                                    setInn2NonStrikerId(p.id);
+                                  }}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                                    isSameAsStriker
+                                      ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-60'
+                                      : inn2NonStrikerId === p.id
+                                        ? 'wo-btn-active'
+                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-orange-50'
+                                  }`}
+                                >
+                                  #{p.jerseyNo} {p.name}
+                                </button>
+                              );
+                            })
                           );
                         })()}
                       </div>
@@ -6555,7 +6727,10 @@ export function ScoringDashboardView({
                           <input
                             type="text"
                             value={quickPlayerName}
-                            onChange={(e) => setQuickPlayerName(e.target.value)}
+                            onChange={(e) => {
+                              setQuickPlayerName(e.target.value);
+                              if (quickBatterNameError) setQuickBatterNameError('');
+                            }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') {
                                 e.preventDefault();
@@ -6573,6 +6748,11 @@ export function ScoringDashboardView({
                             + Add Batter
                           </button>
                         </div>
+                        {quickBatterNameError && (
+                          <p className="text-xs font-bold text-red-600" role="alert">
+                            {quickBatterNameError}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -6890,10 +7070,18 @@ export function ScoringDashboardView({
                     required
                     autoFocus
                     value={editPlayerName}
-                    onChange={(e) => setEditPlayerName(e.target.value)}
+                    onChange={(e) => {
+                      setEditPlayerName(e.target.value);
+                      if (editPlayerNameError) setEditPlayerNameError('');
+                    }}
                     placeholder="Enter player name"
                     className="w-full bg-transparent border-0 border-b border-slate-400 focus:border-b-2 focus:border-[#FF8C00] py-1.5 text-base font-medium text-slate-900 focus:outline-none transition-colors"
                   />
+                  {editPlayerModal.slot !== 'bowler' && editPlayerNameError && (
+                    <p className="text-xs font-bold text-red-600 mt-1.5" role="alert">
+                      {editPlayerNameError}
+                    </p>
+                  )}
                 </div>
 
                 {/* Stats Row */}
