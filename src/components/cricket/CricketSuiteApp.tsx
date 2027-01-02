@@ -84,6 +84,9 @@ export function CricketSuiteApp({
     state,
     loadStatus,
     loadError,
+    isBackgroundSyncing,
+    isOffline,
+    syncStatus,
     firebaseUser,
     firestoreStatus,
     rtdbStatus,
@@ -229,15 +232,7 @@ export function CricketSuiteApp({
     };
   }, []);
 
-  const [isSlowLoading, setIsSlowLoading] = useState(false);
-  useEffect(() => {
-    if (loadStatus !== 'loading') {
-      setIsSlowLoading(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setIsSlowLoading(true), 6000);
-    return () => window.clearTimeout(timer);
-  }, [loadStatus]);
+  // Non-blocking background sync status — UI renders immediately from cache without blocking!
 
   const activeTournament = useMemo(
     () => getActiveTournament(state.tournaments, state.activeTournamentId),
@@ -663,119 +658,6 @@ export function CricketSuiteApp({
     </div>
   );
 
-  // STEP 4: Wait until cloud data loading completes before showing or editing the dashboard
-  if (loadStatus === 'loading') {
-    return (
-      <div className="cricket-suite-animated min-h-screen bg-transparent text-white flex items-center justify-center px-4 py-12">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240] border border-[#3B82F6]/40 shadow-2xl p-7 text-center space-y-4"
-        >
-          <div className="w-12 h-12 mx-auto rounded-xl bg-[#0B1C59] border border-[#3B82F6]/40 flex items-center justify-center">
-            <Loader2 className="w-6 h-6 text-[#60A5FA] animate-spin" aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-[#60A5FA]">
-              Account: {uid}
-            </p>
-            <h2 className="font-display font-bold text-lg text-white">
-              Loading Your Tournament Data
-            </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85">
-              Fetching your saved tournaments, teams, players, live scores, and settings from the cloud database...
-            </p>
-          </div>
-          {isSlowLoading && (
-            <div className="pt-2 space-y-2.5 border-t border-[#3B82F6]/25">
-              <p className="text-[11px] text-amber-200/90">
-                {rtdbError
-                  ? toSafeErrorMessage(
-                      rtdbError,
-                      'Taking longer than expected. The database may be slow or blocked by your network.'
-                    )
-                  : 'Taking longer than expected. The database may be slow or blocked by your network.'}
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void retryLoad()}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg wo-btn-primary text-xs font-extrabold uppercase tracking-wider"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Retry</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onBackHome}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs font-semibold transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Website Home</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      </div>
-    );
-  }
-
-  // STEP 7: Never interpret a network failure as an empty database
-  if (loadStatus === 'error') {
-    const detailedError = [loadError, rtdbError && rtdbError !== loadError ? rtdbError : null]
-      .filter(Boolean)
-      .join(' · ');
-    return (
-      <div className="cricket-suite-animated min-h-screen bg-transparent text-white flex items-center justify-center px-4 py-12">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.94, y: 12 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          className="w-full max-w-md rounded-2xl bg-[#071240] border border-rose-400/45 shadow-2xl p-7 text-center space-y-5"
-        >
-          <div className="w-12 h-12 mx-auto rounded-xl bg-rose-500/15 border border-rose-400/40 flex items-center justify-center">
-            <WifiOff className="w-6 h-6 text-rose-400" aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <p className="font-mono text-xs font-bold uppercase tracking-widest text-rose-300">
-              Connection Required · {uid}
-            </p>
-            <h2 className="font-display font-bold text-lg text-white">
-              Could Not Load Saved Data
-            </h2>
-            <p className="text-xs sm:text-sm text-[#93C5FD]/85 break-words">
-              {detailedError
-                ? toSafeErrorMessage(
-                    detailedError,
-                    'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'
-                  )
-                : 'Unable to reach the cloud database right now. Your existing data is safe — please check your internet connection and try again.'}
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void retryLoad()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg wo-btn-primary text-xs sm:text-sm font-extrabold uppercase tracking-wider"
-            >
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
-              <span>Retry Connection</span>
-            </button>
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#0A1852] hover:bg-[#102575] border border-[#3B82F6]/35 text-[#BFDBFE] text-xs sm:text-sm font-semibold transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              <span>Website Home</span>
-            </button>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
-
   return (
     <FirebaseErrorBoundary>
     <div className="cricket-suite-animated min-h-screen bg-transparent text-white overflow-x-clip">
@@ -918,21 +800,47 @@ export function CricketSuiteApp({
             </button>
           </div>
         )}
-        {loadStatus === 'offline-cache' && loadError && (
-          <div className="mt-2 px-3 py-1.5 rounded-lg bg-amber-950/90 border border-amber-400/50 text-amber-100 text-[11px] font-semibold flex items-center justify-between gap-2">
-            <span className="truncate">
-              Showing saved local backup — {toSafeText(loadError, 'cloud database unreachable')}.
-            </span>
-            <button
-              type="button"
-              onClick={() => void retryLoad()}
-              className="shrink-0 px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-[#050E36] text-[10px] font-extrabold uppercase"
-            >
-              Retry
-            </button>
-          </div>
-        )}
       </header>
+
+      {/* Non-blocking corner sync badge (never blocks dashboard or overlays) */}
+      {(isBackgroundSyncing ||
+        syncStatus === 'syncing' ||
+        loadStatus === 'offline-cache' ||
+        isOffline) && (
+        <div
+          className="fixed bottom-3 right-3 z-40 pointer-events-auto"
+          role="status"
+          aria-live="polite"
+        >
+          <button
+            type="button"
+            onClick={() => void retryLoad()}
+            title={
+              loadError
+                ? `${toSafeErrorMessage(loadError, 'Offline - Local Mode')} · Click to sync`
+                : 'Click to sync now'
+            }
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold shadow-lg backdrop-blur-md transition-colors ${
+              isBackgroundSyncing || syncStatus === 'syncing'
+                ? 'bg-[#071447]/90 border-[#3B82F6]/45 text-[#BFDBFE] hover:bg-[#0D2166]'
+                : 'bg-amber-950/90 border-amber-400/50 text-amber-100 hover:bg-amber-900/90'
+            }`}
+          >
+            {isBackgroundSyncing || syncStatus === 'syncing' ? (
+              <>
+                <Loader2 className="w-3 h-3 animate-spin text-[#60A5FA]" aria-hidden="true" />
+                <span>Syncing...</span>
+              </>
+            ) : (
+              <>
+                <WifiOff className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                <span>Offline - Local Mode</span>
+                <RefreshCw className="w-2.5 h-2.5 opacity-80" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Main Content Layout: Deep Midnight Navy Sidebar + Unified Navy Stage */}
       <div className="flex min-h-[calc(100vh-56px)]">

@@ -321,7 +321,7 @@ export async function loadWorkspaceFromFirestore(
   let workspacePath = `${WORKSPACES_COLLECTION}/${activeDocRoomId}`;
   const workspaceRef = doc(db, WORKSPACES_COLLECTION, canonicalRoomId);
 
-  const withFirestoreTimeout = <T,>(promise: Promise<T>, label: string, ms = 6000): Promise<T> =>
+  const withFirestoreTimeout = <T,>(promise: Promise<T>, label: string, ms = 15_000): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const timer = globalThis.setTimeout(() => {
         const err = new Error(`Firestore read timed out (${label}) after ${ms}ms.`);
@@ -340,8 +340,29 @@ export async function loadWorkspaceFromFirestore(
       );
     });
 
+  const withSilentRetry = async <T,>(
+    fn: () => Promise<T>,
+    retries = 2,
+    baseDelayMs = 2000
+  ): Promise<T> => {
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastErr = err;
+        if (!isOfflineFirestoreError(err) || attempt >= retries) {
+          throw err;
+        }
+        const delay = baseDelayMs + attempt * 1000;
+        await new Promise<void>((res) => globalThis.setTimeout(res, delay));
+      }
+    }
+    throw lastErr;
+  };
+
   try {
-    let wsSnap = await withFirestoreTimeout(getDoc(workspaceRef), 'workspace');
+    let wsSnap = await withSilentRetry(() => withFirestoreTimeout(getDoc(workspaceRef), 'workspace'));
     let loadedFromLegacyCase = false;
 
     // One-time fallback for older workspaces previously written under mixed-case IDs
@@ -1052,4 +1073,217 @@ export function subscribeWorkspaceTournaments(params: {
       }
     }
   );
+}
+
+/**
+ * Lightweight lazy loader for initial `/overlays` boot:
+ * Fetches ONLY the workspace metadata, tournament list metadata, and the single
+ * currently active match document (skips every historical match/team/player doc).
+ */
+export async function loadWorkspaceMetadataFromFirestore(
+  rawRoomId: string,
+  userLabel?: string
+): Promise<LoadWorkspaceResult> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified) {
+    return {
+      ok: false,
+      authRequired: true,
+      state: null,
+      error: 'Sign in with Google to load and save match data in Firebase.',
+    };
+  }
+
+  const canonicalRoomId = sanitizeWorkspaceRoomId(rawRoomId);
+  const workspaceRef = doc(db, WORKSPACES_COLLECTION, canonicalRoomId);
+  const withTimeout = <T,>(p: Promise<T>, ms = 15_000): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const timer = globalThis.setTimeout(() => {
+        const err = new Error(`Firestore metadata read timed out after ${ms}ms.`);
+        (err as { code?: string }).code = 'unavailable';
+        reject(err);
+      }, ms);
+      p.then(
+        (v) => {
+          globalThis.clearTimeout(timer);
+          resolve(v);
+        },
+        (e) => {
+          globalThis.clearTimeout(timer);
+          reject(e);
+        }
+      );
+    });
+
+  try {
+    const wsSnap = await withTimeout(getDoc(workspaceRef));
+    if (!wsSnap.exists()) {
+      return { ok: true, exists: false, state: null };
+    }
+
+    const wsData = unwrapFirestoreValues(wsSnap.data() as Record<string, unknown>);
+    const docOwnerUid = typeof wsData.ownerUid === 'string' ? wsData.ownerUid : currentUser.uid;
+    const activeMatchId =
+      typeof wsData.activeMatchId === 'string' ? wsData.activeMatchId.trim() : '';
+
+    const [tournamentsSnap, activeMatchSnap] = await Promise.all([
+      withTimeout(
+        getDocs(
+          query(
+            collection(db, WORKSPACES_COLLECTION, canonicalRoomId, TOURNAMENTS_SUBCOLLECTION),
+            where('ownerUid', '==', docOwnerUid),
+            limit(50)
+          )
+        )
+      ),
+      activeMatchId
+        ? withTimeout(
+            getDoc(
+              doc(
+                db,
+                WORKSPACES_COLLECTION,
+                canonicalRoomId,
+                MATCHES_SUBCOLLECTION,
+                sanitizeWorkspaceDocId(activeMatchId, 'mtc')
+              )
+            )
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const tournaments: CricketTournament[] = [];
+    tournamentsSnap.forEach((docSnap) => {
+      const data = unwrapFirestoreValues(
+        docSnap.data() as { tournamentData?: CricketTournament }
+      );
+      if (data?.tournamentData && typeof data.tournamentData === 'object') {
+        tournaments.push(data.tournamentData);
+      }
+    });
+
+    const matches: CricketMatch[] = [];
+    if (activeMatchSnap && activeMatchSnap.exists()) {
+      const mData = unwrapFirestoreValues(
+        activeMatchSnap.data() as { matchData?: CricketMatch }
+      );
+      if (mData?.matchData && typeof mData.matchData === 'object') {
+        matches.push(mData.matchData);
+      }
+    }
+
+    const base = createInitialCricketSuiteState(canonicalRoomId, userLabel);
+    const rawUser = (wsData.userSettings && typeof wsData.userSettings === 'object'
+      ? wsData.userSettings
+      : {}) as Partial<CricketSuiteState['user']>;
+    const rawOverlay = (wsData.overlay && typeof wsData.overlay === 'object'
+      ? wsData.overlay
+      : {}) as Partial<CricketSuiteState['overlay']>;
+
+    const state: CricketSuiteState = {
+      ...base,
+      version: 2,
+      uid: canonicalRoomId,
+      revision: clampInt(wsData.revision, 1, 100_000_000, 1),
+      updatedAt: clampInt(wsData.updatedAtMs, 0, 9_999_999_999_999, Date.now()),
+      activeTournamentId:
+        typeof wsData.activeTournamentId === 'string' && wsData.activeTournamentId.trim()
+          ? wsData.activeTournamentId
+          : tournaments.find((t) => t.isActive && t.status !== 'expired')?.id ||
+            tournaments[0]?.id ||
+            '',
+      activeMatchId,
+      user: {
+        ...base.user,
+        ...rawUser,
+      },
+      overlay: {
+        ...base.overlay,
+        ...rawOverlay,
+      },
+      tournaments,
+      matches,
+      teams: [],
+    };
+
+    return { ok: true, exists: true, state };
+  } catch (err) {
+    if (isOfflineFirestoreError(err)) {
+      return {
+        ok: false,
+        offline: true,
+        state: null,
+        error: 'Offline - Local Mode',
+      };
+    }
+    return {
+      ok: false,
+      state: null,
+      error: toSafeErrorMessage(err, 'Could not refresh tournament metadata.'),
+    };
+  }
+}
+
+/**
+ * Lazy-loads full team/player lists and matches for a specific tournament when opened.
+ */
+export async function loadTournamentEntitiesFromFirestore(
+  rawRoomId: string,
+  tournamentId: string
+): Promise<{
+  ok: boolean;
+  teams: CricketTeam[];
+  matches: CricketMatch[];
+  offline?: boolean;
+}> {
+  const currentUser = auth.currentUser;
+  if (!currentUser || !currentUser.emailVerified || !tournamentId) {
+    return { ok: false, teams: [], matches: [] };
+  }
+
+  const canonicalRoomId = sanitizeWorkspaceRoomId(rawRoomId);
+  const ownerUid = currentUser.uid;
+  try {
+    const [teamsSnap, matchesSnap] = await Promise.all([
+      getDocs(
+        query(
+          collection(db, WORKSPACES_COLLECTION, canonicalRoomId, TEAMS_SUBCOLLECTION),
+          where('ownerUid', '==', ownerUid),
+          limit(200)
+        )
+      ),
+      getDocs(
+        query(
+          collection(db, WORKSPACES_COLLECTION, canonicalRoomId, MATCHES_SUBCOLLECTION),
+          where('ownerUid', '==', ownerUid),
+          where('tournamentId', '==', clampString(tournamentId, 128)),
+          limit(150)
+        )
+      ),
+    ]);
+
+    const teams: CricketTeam[] = [];
+    teamsSnap.forEach((docSnap) => {
+      const data = unwrapFirestoreValues(docSnap.data() as { teamData?: CricketTeam });
+      if (data?.teamData && typeof data.teamData === 'object') {
+        teams.push(data.teamData);
+      }
+    });
+
+    const matches: CricketMatch[] = [];
+    matchesSnap.forEach((docSnap) => {
+      const data = unwrapFirestoreValues(docSnap.data() as { matchData?: CricketMatch });
+      if (data?.matchData && typeof data.matchData === 'object') {
+        matches.push(data.matchData);
+      }
+    });
+
+    return { ok: true, teams, matches };
+  } catch (err) {
+    return {
+      ok: false,
+      teams: [],
+      matches: [],
+      offline: isOfflineFirestoreError(err),
+    };
+  }
 }

@@ -17,6 +17,10 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  persistentSingleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseAppletConfig from '../firebase-applet-config.json';
@@ -97,17 +101,39 @@ const rtdbApp = isRtdbProjectMismatch
 
 function initFirestoreSafe(): Firestore {
   const dbId = resolvedFirestoreDatabaseId || undefined;
-  const settings = {
+  const baseSettings = {
     experimentalAutoDetectLongPolling: true,
     ignoreUndefinedProperties: true,
   };
-  try {
-    return dbId
-      ? initializeFirestore(app, settings, dbId)
-      : initializeFirestore(app, settings);
-  } catch {
-    return dbId ? getFirestore(app, dbId) : getFirestore(app);
+
+  // Prefer multi-tab IndexedDB persistent cache so refreshes never lose synced data
+  const cacheAttempts = [
+    () =>
+      persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    () =>
+      persistentLocalCache({
+        tabManager: persistentSingleTabManager({ forceOwnership: false }),
+      }),
+    () => memoryLocalCache(),
+  ];
+
+  for (const buildCache of cacheAttempts) {
+    try {
+      const settings = {
+        ...baseSettings,
+        localCache: buildCache(),
+      };
+      return dbId
+        ? initializeFirestore(app, settings, dbId)
+        : initializeFirestore(app, settings);
+    } catch {
+      // Try next cache strategy (e.g. restricted iframe or already-initialized HMR instance)
+    }
   }
+
+  return dbId ? getFirestore(app, dbId) : getFirestore(app);
 }
 
 export const db: Firestore = initFirestoreSafe();

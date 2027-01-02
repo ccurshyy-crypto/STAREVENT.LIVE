@@ -2228,8 +2228,10 @@ export function useCricketSuiteStore(
       loadLocalWorkspaceBackup(cloudUserKey, uid, userLabel) ??
       createInitialCricketSuiteState(uid, userLabel)
   );
-  const [loadStatus, setLoadStatus] = useState<WorkspaceLoadStatus>('loading');
+  // Cache-first: NEVER block the UI with a full-screen loading or error screen.
+  const [loadStatus, setLoadStatus] = useState<WorkspaceLoadStatus>('ready');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isBackgroundSyncing, setIsBackgroundSyncing] = useState<boolean>(true);
   const [syncStatus, setSyncStatus] = useState<WorkspaceSyncStatus>('syncing');
   const [lastCloudError, setLastCloudError] = useState<string | null>(null);
   const [lastCloudSavedAt, setLastCloudSavedAt] = useState<number | null>(null);
@@ -2265,6 +2267,8 @@ export function useCricketSuiteStore(
   const isHydratedRef = useRef(false);
   const isHydratingRef = useRef(false);
   const hydrationRunIdRef = useRef(0);
+  const hydrateRetryCountRef = useRef(0);
+  const hydrateRetryTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const remoteRevisionRef = useRef(0);
   const remoteHasDataRef = useRef(false);
   const stateRef = useRef<CricketSuiteState>(state);
@@ -2946,11 +2950,16 @@ export function useCricketSuiteStore(
     const runId = ++hydrationRunIdRef.current;
     const isStale = () => runId !== hydrationRunIdRef.current;
     isHydratingRef.current = true;
+    if (hydrateRetryTimerRef.current !== null) {
+      globalThis.clearTimeout(hydrateRetryTimerRef.current);
+      hydrateRetryTimerRef.current = null;
+    }
 
     if (!uid || !cloudUserKey) {
       isHydratingRef.current = false;
-      setLoadStatus('error');
-      setLoadError('No active Account ID found. Please sign in again.');
+      setIsBackgroundSyncing(false);
+      setLoadStatus('offline-cache');
+      setLoadError('No active Account ID found.');
       return;
     }
 
@@ -2969,34 +2978,52 @@ export function useCricketSuiteStore(
         );
       });
 
+    const scheduleSilentRetry = () => {
+      if (hydrateRetryCountRef.current >= 3) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const attempt = hydrateRetryCountRef.current;
+      hydrateRetryCountRef.current += 1;
+      const delayMs = attempt === 0 ? 2000 : attempt === 1 ? 3000 : 4500;
+      if (hydrateRetryTimerRef.current !== null) {
+        globalThis.clearTimeout(hydrateRetryTimerRef.current);
+      }
+      hydrateRetryTimerRef.current = globalThis.setTimeout(() => {
+        hydrateRetryTimerRef.current = null;
+        if (isStale()) return;
+        void hydrateFromCloud();
+      }, delayMs);
+    };
+
     let localBackup: CricketSuiteState | null = null;
     const hardStopTimer = globalThis.setTimeout(() => {
-      if (isStale() || isHydratedRef.current) return;
-      const errText =
-        'Loading your tournament data timed out while waiting for Firebase. Your saved data is safe — please tap Retry.';
-      setLastCloudError(errText);
-      setLoadError(errText);
+      if (isStale() || !isHydratingRef.current) return;
+      // Silent timeout fallback: keep current/cached UI interactive — NEVER block screen!
+      const preserved =
+        localBackup || stateRef.current || createInitialCricketSuiteState(uid, userLabelRef.current);
       if (localBackup && hasMeaningfulUserData(localBackup)) {
         isHydratedRef.current = true;
-        stateRef.current = localBackup;
-        setState(localBackup);
-        setLoadStatus('offline-cache');
-        setSyncStatus('error');
-      } else {
-        setLoadStatus('error');
-        setSyncStatus('error');
+        stateRef.current = preserved;
+        setState(preserved);
       }
+      setLoadStatus('offline-cache');
+      setSyncStatus('offline');
+      setIsBackgroundSyncing(false);
+      setLoadError('Offline - Local Mode');
       isHydratingRef.current = false;
+      scheduleSilentRetry();
     }, 15_000);
 
     try {
-      // Firebase RTDB / Cloud is the Single Source of Truth on page load/refresh.
-      // Never hydrate stale localStorage match/score snapshots ahead of Firebase!
+      // Cache-first (stale-while-revalidate): render cached data immediately, then sync cloud silently
       localBackup = loadLocalWorkspaceBackup(cloudUserKey, uid, userLabelRef.current);
       const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
 
-      isHydratedRef.current = false;
-      setLoadStatus('loading');
+      if (localBackup && hasMeaningfulUserData(localBackup) && !hasMeaningfulUserData(stateRef.current)) {
+        stateRef.current = localBackup;
+        setState(localBackup);
+      }
+
+      setIsBackgroundSyncing(true);
       setLoadError(null);
       setSyncStatus('syncing');
 
@@ -3086,42 +3113,31 @@ export function useCricketSuiteStore(
         supabaseResult.error ||
         serverResult.error ||
         firestoreResult?.error ||
-        'Could not reach the Firebase Realtime Database right now.';
-      const safeErrMsg = toSafeErrorMessage(
-        errMsg,
-        'Could not reach the cloud database right now. Your existing data is safe — please retry.'
-      );
+        'Offline - Local Mode';
+      const safeErrMsg = toSafeErrorMessage(errMsg, 'Offline - Local Mode');
       setLastCloudError(safeErrMsg);
 
-      const hasLocalData = Boolean(
-        (localBackup && hasMeaningfulUserData(localBackup)) ||
-          hasMeaningfulUserData(stateRef.current)
-      );
-
-      if (!hasLocalData) {
-        // No cached tournament data on this device: show clear Error + Retry screen
-        setIsOffline(offlineFlag);
-        setSyncStatus(offlineFlag ? 'offline' : 'error');
-        setLoadError(safeErrMsg);
-        setLoadStatus('error');
-        return;
-      }
-
-      // Preserve existing backed-up tournaments when offline/unreachable & surface Retry banner
+      // NEVER block the screen with an error/retry overlay! Always render cached or clean default UI.
       const preservedFallback =
-        localBackup || stateRef.current || createInitialCricketSuiteState(uid, userLabelRef.current);
-      isHydratedRef.current = true;
+        (localBackup && hasMeaningfulUserData(localBackup) ? localBackup : null) ||
+        stateRef.current ||
+        createInitialCricketSuiteState(uid, userLabelRef.current);
+      isHydratedRef.current = Boolean(hasMeaningfulUserData(preservedFallback));
       stateRef.current = preservedFallback;
       setState(preservedFallback);
       setIsOffline(offlineFlag);
-      setSyncStatus(offlineFlag ? 'offline' : 'error');
+      setSyncStatus('offline');
       setLoadError(safeErrMsg);
       setLoadStatus('offline-cache');
+      setIsBackgroundSyncing(false);
+      scheduleSilentRetry();
       return;
     }
 
-    // Cloud database responded cleanly!
+    // Cloud database responded cleanly — reset retry counter!
+    hydrateRetryCountRef.current = 0;
     setIsOffline(false);
+    setIsBackgroundSyncing(false);
     setCloudTargets({
       server: Boolean(supabaseResult.ok || serverResult.ok),
       firebase: Boolean(firestoreResult?.ok || rtdbLiveSnap !== null),
@@ -3523,33 +3539,35 @@ export function useCricketSuiteStore(
       setLoadError(safeErrMsg);
       setSyncStatus('error');
 
-      const hasLocalData = Boolean(
-        (localBackup && hasMeaningfulUserData(localBackup)) ||
-          hasMeaningfulUserData(stateRef.current)
-      );
-      if (hasLocalData) {
-        const preservedFallback =
-          localBackup || stateRef.current || createInitialCricketSuiteState(uid, userLabelRef.current);
-        isHydratedRef.current = true;
-        stateRef.current = preservedFallback;
-        setState(preservedFallback);
-        setLoadStatus('offline-cache');
-      } else {
-        setLoadStatus('error');
-      }
+      const preservedFallback =
+        (localBackup && hasMeaningfulUserData(localBackup) ? localBackup : null) ||
+        stateRef.current ||
+        createInitialCricketSuiteState(uid, userLabelRef.current);
+      isHydratedRef.current = Boolean(hasMeaningfulUserData(preservedFallback));
+      stateRef.current = preservedFallback;
+      setState(preservedFallback);
+      setLoadStatus('offline-cache');
+      setIsBackgroundSyncing(false);
+      scheduleSilentRetry();
     } finally {
       globalThis.clearTimeout(hardStopTimer);
       if (!isStale()) {
         isHydratingRef.current = false;
+        setIsBackgroundSyncing(false);
       }
     }
   }, [uid, rawSanitizedUid, cloudUserKey, extraCloudFallbackKey, flushPendingToCloud]);
 
   // Run initial cloud hydration whenever authenticated `uid` changes
   useEffect(() => {
+    hydrateRetryCountRef.current = 0;
     void hydrateFromCloud();
     return () => {
       isHydratedRef.current = false;
+      if (hydrateRetryTimerRef.current !== null) {
+        globalThis.clearTimeout(hydrateRetryTimerRef.current);
+        hydrateRetryTimerRef.current = null;
+      }
       if (pushTimerRef.current) {
         window.clearTimeout(pushTimerRef.current);
         pushTimerRef.current = null;
@@ -5540,6 +5558,7 @@ export function useCricketSuiteStore(
     state: safeState,
     loadStatus,
     loadError,
+    isBackgroundSyncing,
     isHydrated: loadStatus === 'ready' || loadStatus === 'offline-cache',
     syncStatus,
     lastCloudError,
@@ -5981,10 +6000,57 @@ export function useCricketOverlayListener(
       setState(nextState);
       setLastUpdatedAt(effectiveUpdatedAt || Date.now());
       setLastSyncSource(meta.source);
+
+      // Persist compact overlay snapshot locally so refreshes keep player names & scores instantly
+      if (typeof window !== 'undefined' && meta.source !== 'local') {
+        try {
+          const cacheKey = `starevent_overlay_cache_v1_${canonicalRoomId}${
+            requestedMatchId ? `_${requestedMatchId}` : ''
+          }`;
+          const compact = compactStateForPersistence(nextState);
+          const raw = JSON.stringify(compact);
+          if (raw.length <= 900_000) {
+            window.localStorage.setItem(cacheKey, raw);
+          } else {
+            window.localStorage.setItem(
+              cacheKey,
+              JSON.stringify(stripHeavyMediaForLocalBackup(compact))
+            );
+          }
+        } catch {
+          // Ignore quota errors silently
+        }
+      }
     };
 
-    // Firebase RTDB (`liveMatches`) is the Single Source of Truth for vMix/OBS overlays.
-    // NEVER hydrate stale scores from localStorage/sessionStorage on load or refresh!
+    // Cache-first instant render for OBS/vMix/browser refreshes while RTDB/Firestore/SSE sync in background
+    if (typeof window !== 'undefined') {
+      try {
+        const cacheKey = `starevent_overlay_cache_v1_${canonicalRoomId}${
+          requestedMatchId ? `_${requestedMatchId}` : ''
+        }`;
+        const rawCached = window.localStorage.getItem(cacheKey);
+        if (rawCached) {
+          const parsed = JSON.parse(rawCached) as Partial<CricketSuiteState> | null;
+          const cachedState = normalizeLoadedState(parsed, canonicalRoomId);
+          if (cachedState) {
+            currentStateRef.current = cachedState;
+            lastAppliedFingerprintRef.current = computeOverlayContentFingerprint(
+              cachedState,
+              requestedMatchId
+            );
+            lastAppliedSeqRef.current = getRevision(cachedState);
+            lastAppliedTimestampRef.current = getUpdatedAt(cachedState);
+            lastAppliedSourceRef.current = 'local';
+            setState(cachedState);
+            setLastUpdatedAt(getUpdatedAt(cachedState) || null);
+            setLastSyncSource('local');
+          }
+        }
+      } catch {
+        // Ignore corrupted cache entry
+      }
+    }
 
     const scheduleBackgroundHydrate = () => {
       if (!mounted || deltaHydrateTimer !== null) return;
