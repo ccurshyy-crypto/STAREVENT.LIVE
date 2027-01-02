@@ -802,11 +802,8 @@ export function CricketSuiteApp({
         )}
       </header>
 
-      {/* Non-blocking corner sync badge (never blocks dashboard or overlays) */}
-      {(isBackgroundSyncing ||
-        syncStatus === 'syncing' ||
-        loadStatus === 'offline-cache' ||
-        isOffline) && (
+      {/* Lightweight static offline indicator only — no spinning animations or backdrop-blur lag */}
+      {(loadStatus === 'offline-cache' || isOffline) && (
         <div
           className="fixed bottom-3 right-3 z-40 pointer-events-auto"
           role="status"
@@ -817,27 +814,14 @@ export function CricketSuiteApp({
             onClick={() => void retryLoad()}
             title={
               loadError
-                ? `${toSafeErrorMessage(loadError, 'Offline - Local Mode')} · Click to sync`
-                : 'Click to sync now'
+                ? `${toSafeErrorMessage(loadError, 'Offline - Local Mode')} · Click to reconnect`
+                : 'Offline - Local Mode · Click to reconnect'
             }
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold shadow-lg backdrop-blur-md transition-colors ${
-              isBackgroundSyncing || syncStatus === 'syncing'
-                ? 'bg-[#071447]/90 border-[#3B82F6]/45 text-[#BFDBFE] hover:bg-[#0D2166]'
-                : 'bg-amber-950/90 border-amber-400/50 text-amber-100 hover:bg-amber-900/90'
-            }`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold shadow-md bg-amber-950 border-amber-400/50 text-amber-100 hover:bg-amber-900 transition-colors"
           >
-            {isBackgroundSyncing || syncStatus === 'syncing' ? (
-              <>
-                <Loader2 className="w-3 h-3 animate-spin text-[#60A5FA]" aria-hidden="true" />
-                <span>Syncing...</span>
-              </>
-            ) : (
-              <>
-                <WifiOff className="w-3 h-3 text-amber-300" aria-hidden="true" />
-                <span>Offline - Local Mode</span>
-                <RefreshCw className="w-2.5 h-2.5 opacity-80" aria-hidden="true" />
-              </>
-            )}
+            <WifiOff className="w-3 h-3 text-amber-300" aria-hidden="true" />
+            <span>Offline - Local Mode</span>
+            <RefreshCw className="w-2.5 h-2.5 opacity-80" aria-hidden="true" />
           </button>
         </div>
       )}

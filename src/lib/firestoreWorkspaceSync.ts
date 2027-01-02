@@ -321,7 +321,7 @@ export async function loadWorkspaceFromFirestore(
   let workspacePath = `${WORKSPACES_COLLECTION}/${activeDocRoomId}`;
   const workspaceRef = doc(db, WORKSPACES_COLLECTION, canonicalRoomId);
 
-  const withFirestoreTimeout = <T,>(promise: Promise<T>, label: string, ms = 15_000): Promise<T> =>
+  const withFirestoreTimeout = <T,>(promise: Promise<T>, label: string, ms = 6_000): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const timer = globalThis.setTimeout(() => {
         const err = new Error(`Firestore read timed out (${label}) after ${ms}ms.`);
@@ -342,8 +342,8 @@ export async function loadWorkspaceFromFirestore(
 
   const withSilentRetry = async <T,>(
     fn: () => Promise<T>,
-    retries = 2,
-    baseDelayMs = 2000
+    retries = 1,
+    baseDelayMs = 1500
   ): Promise<T> => {
     let lastErr: unknown;
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -354,8 +354,7 @@ export async function loadWorkspaceFromFirestore(
         if (!isOfflineFirestoreError(err) || attempt >= retries) {
           throw err;
         }
-        const delay = baseDelayMs + attempt * 1000;
-        await new Promise<void>((res) => globalThis.setTimeout(res, delay));
+        await new Promise<void>((res) => globalThis.setTimeout(res, baseDelayMs));
       }
     }
     throw lastErr;

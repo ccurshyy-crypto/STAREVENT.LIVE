@@ -2929,11 +2929,12 @@ export function useCricketSuiteStore(
       if (immediate) {
         void flushPendingToCloud(record);
       } else {
-        // Fast coalesced Firebase RTDB + workspace upload (120ms latest-wins)
+        // Coalesce heavy full-workspace cloud uploads (1200ms) so rapid score taps stay instant;
+        // live overlay updates & targeted patches still fire immediately at 0ms.
         pushTimerRef.current = window.setTimeout(() => {
           pushTimerRef.current = null;
           void flushPendingToCloud();
-        }, 120);
+        }, 1200);
       }
     },
     [uid, cloudUserKey, flushPendingToCloud]
@@ -2979,19 +2980,19 @@ export function useCricketSuiteStore(
       });
 
     const scheduleSilentRetry = () => {
-      if (hydrateRetryCountRef.current >= 3) return;
+      if (hydrateRetryCountRef.current >= 1) return;
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const attempt = hydrateRetryCountRef.current;
+      // Never re-run heavy cloud hydration while the user is actively scoring
+      if (Date.now() - lastLocalMutationAtRef.current < 8000) return;
       hydrateRetryCountRef.current += 1;
-      const delayMs = attempt === 0 ? 2000 : attempt === 1 ? 3000 : 4500;
       if (hydrateRetryTimerRef.current !== null) {
         globalThis.clearTimeout(hydrateRetryTimerRef.current);
       }
       hydrateRetryTimerRef.current = globalThis.setTimeout(() => {
         hydrateRetryTimerRef.current = null;
-        if (isStale()) return;
+        if (isStale() || Date.now() - lastLocalMutationAtRef.current < 5000) return;
         void hydrateFromCloud();
-      }, delayMs);
+      }, 4000);
     };
 
     let localBackup: CricketSuiteState | null = null;
@@ -5393,13 +5394,18 @@ export function useCricketSuiteStore(
         }
         saveLocalWorkspaceBackup(cloudUserKey, uid, next, explicitDeletion);
       } else {
+        // Cancel any queued background hydration retry once user starts scoring live
+        if (hydrateRetryTimerRef.current !== null) {
+          globalThis.clearTimeout(hydrateRetryTimerRef.current);
+          hydrateRetryTimerRef.current = null;
+        }
         if (localBackupTimerRef.current) {
           window.clearTimeout(localBackupTimerRef.current);
         }
         localBackupTimerRef.current = window.setTimeout(() => {
           localBackupTimerRef.current = null;
           saveLocalWorkspaceBackup(cloudUserKey, uid, stateRef.current, false);
-        }, 60);
+        }, 1200);
       }
 
       // 1. Emit live overlay updates FIRST (0ms delay: ~1 KB delta on ball taps, full snapshot on structural/undo)
@@ -5429,8 +5435,9 @@ export function useCricketSuiteStore(
             pt.logoUrl !== nt.logoUrl ||
             pt.customColor !== nt.customColor ||
             pt.textColor !== nt.textColor ||
-            (pt.players || []).length !== (nt.players || []).length ||
-            JSON.stringify(pt.players || []) !== JSON.stringify(nt.players || [])
+            (pt.players !== nt.players &&
+              ((pt.players || []).length !== (nt.players || []).length ||
+                JSON.stringify(pt.players || []) !== JSON.stringify(nt.players || [])))
           ) {
             changedTeamIds.push(nt.id);
           }
@@ -6001,25 +6008,30 @@ export function useCricketOverlayListener(
       setLastUpdatedAt(effectiveUpdatedAt || Date.now());
       setLastSyncSource(meta.source);
 
-      // Persist compact overlay snapshot locally so refreshes keep player names & scores instantly
+      // Persist compact overlay snapshot locally (debounced) so refreshes keep player names & scores without main-thread lag
       if (typeof window !== 'undefined' && meta.source !== 'local') {
-        try {
-          const cacheKey = `starevent_overlay_cache_v1_${canonicalRoomId}${
-            requestedMatchId ? `_${requestedMatchId}` : ''
-          }`;
-          const compact = compactStateForPersistence(nextState);
-          const raw = JSON.stringify(compact);
-          if (raw.length <= 900_000) {
-            window.localStorage.setItem(cacheKey, raw);
-          } else {
-            window.localStorage.setItem(
-              cacheKey,
-              JSON.stringify(stripHeavyMediaForLocalBackup(compact))
-            );
+        const win = window as Window & { __overlayCacheTimer?: ReturnType<typeof setTimeout> };
+        if (win.__overlayCacheTimer) clearTimeout(win.__overlayCacheTimer);
+        const snapToSave = nextState;
+        const cacheKey = `starevent_overlay_cache_v1_${canonicalRoomId}${
+          requestedMatchId ? `_${requestedMatchId}` : ''
+        }`;
+        win.__overlayCacheTimer = setTimeout(() => {
+          try {
+            const compact = compactStateForPersistence(snapToSave);
+            const raw = JSON.stringify(compact);
+            if (raw.length <= 900_000) {
+              window.localStorage.setItem(cacheKey, raw);
+            } else {
+              window.localStorage.setItem(
+                cacheKey,
+                JSON.stringify(stripHeavyMediaForLocalBackup(compact))
+              );
+            }
+          } catch {
+            // Ignore quota errors silently
           }
-        } catch {
-          // Ignore quota errors silently
-        }
+        }, 800);
       }
     };
 
