@@ -90,7 +90,7 @@ export interface Wc16x9ScoreboardBarProps {
 }
 
 const BASE_WIDTH = 1920;
-const BAR_HEIGHT = 88;
+const BAR_HEIGHT = 96;
 const TOP_HOOD_HEIGHT = 44;
 
 const WCV_FONT =
@@ -422,7 +422,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
 
   const slotCount = visibleBallSlots.length;
   const ballGap = slotCount <= 7 ? 7 : slotCount <= 9 ? 5 : 4;
-  const ballSize = Math.max(22, Math.min(34, Math.floor((420 - ballGap * (slotCount - 1)) / slotCount)));
+  const ballSize = Math.max(24, Math.min(44, Math.floor((410 - ballGap * (slotCount - 1)) / slotCount)));
+  const ballHeight = Math.min(38, Math.max(24, ballSize - 4));
 
   const rawEventType = (activeEvent?.type || '').trim().toUpperCase();
   const hasActiveEvent = Boolean(activeEvent && rawEventType && rawEventType !== 'NONE');
@@ -431,6 +432,15 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
 
   const centerTop = (centerTopLabel ?? 'CRR').toUpperCase();
   const centerBottom = (centerBottomLabel ?? displayCrr).toUpperCase();
+  const isTargetChase = centerTop === 'TARGET';
+  const resolvedRrr = useMemo(() => {
+    const clean = String(rrr ?? '').trim();
+    if (clean && clean !== '-' && clean !== '0' && clean !== '0.00' && clean !== 'NaN') return clean;
+    if (typeof needRuns === 'number' && typeof needBalls === 'number' && needBalls > 0) {
+      return Math.max(0, (needRuns / needBalls) * 6).toFixed(2);
+    }
+    return clean && clean !== '-' && clean !== 'NaN' ? clean : '0.00';
+  }, [rrr, needRuns, needBalls]);
 
   // Animated rotating center box slides: TOSS -> CRR -> TOURNAMENT (one at a time)
   const centerSlides = useMemo(() => {
@@ -485,7 +495,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
     kind: 'DEFAULT' as const,
   };
   const useWideCenterBox =
-    centerSlides.some((s) => s.kind === 'TOSS' || s.kind === 'TOURNAMENT');
+    isTargetChase || centerSlides.some((s) => s.kind === 'TOSS' || s.kind === 'TOURNAMENT');
 
   const resolvedMode =
     bannerMessage && bannerMessage.trim() && inBarMode === 'NORMAL'
@@ -523,7 +533,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
           <div
             className={compact ? '' : 'wcv-anim-rise'}
             style={{
-              width: 'calc(100% - 224px)',
+              width: 'calc(100% - 372px)',
               height: TOP_HOOD_HEIGHT,
               borderTopLeftRadius: 6,
               borderTopRightRadius: 6,
@@ -657,7 +667,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 height: 3,
                 zIndex: 14,
                 backgroundImage:
-                  'linear-gradient(90deg, rgba(255,255,255,0.28) 0%, #F5EC14 25%, #FFFFFF 42%, #091BFF 60%, #EC1582 80%, rgba(255,255,255,0.28) 100%)',
+                  'linear-gradient(90deg, rgba(255,255,255,0.28) 0%, #FACC15 25%, #FFFFFF 44%, #0B5CF5 65%, #F59E0B 82%, rgba(255,255,255,0.28) 100%)',
               }}
             />
           )}
@@ -680,77 +690,118 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             />
           )}
 
-          {/* 1. Far-Left Black Glossy Team Logo Cap */}
+          {/* 1. Far-Left Dark Metallic Team Wing with Chevrons + Logo + Team Code */}
           <div
             style={{
-              width: 112,
+              width: 186,
               flexShrink: 0,
               position: 'relative',
               overflow: 'hidden',
-              background: 'linear-gradient(180deg, #1E2430 0%, #05070B 52%, #000000 100%)',
+              background: 'linear-gradient(180deg, #1E2430 0%, #0A0D14 52%, #040508 100%)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              borderRight: '1.5px solid rgba(255,255,255,0.2)',
+              justifyContent: 'flex-start',
+              gap: 10,
+              paddingLeft: 18,
+              paddingRight: 10,
+              borderRight: '1.5px solid rgba(255,255,255,0.18)',
             }}
           >
-            {!compact && (
-              <div
-                aria-hidden="true"
-                className="wcv-anim-cap-glow pointer-events-none"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: `radial-gradient(circle at 50% 50%, ${pal.t1}55 0%, transparent 72%)`,
-                }}
-              />
-            )}
-            <div className="relative z-10 flex items-center justify-center">
+            {/* Subtle yellow/royal-blue diagonal chevron accents behind left logo */}
+            <svg
+              viewBox="0 0 186 96"
+              aria-hidden="true"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+            >
+              <polygon points="0,0 72,0 32,96 0,96" fill="#0B5CF5" opacity="0.52" />
+              <polygon points="0,12 52,48 0,84" fill="#FACC15" opacity="0.92" />
+              <polygon points="0,0 24,0 60,48 24,96 0,96 34,48" fill="#0B5CF5" opacity="0.72" />
+            </svg>
+            <div className="relative z-10 flex items-center justify-center shrink-0">
               <WcvCapLogo src={batTeamLogo} alt={leftCode} showTeamLogo={showTeamLogo} />
             </div>
+            <span
+              className="relative z-10 uppercase"
+              style={{
+                fontSize: leftCode.length > 4 ? 22 : 27,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                textShadow: '0 2px 6px rgba(0,0,0,0.65)',
+              }}
+            >
+              {leftCode}
+            </span>
           </div>
 
-          {/* 2. Dark Chrome Team Code + Yellow Score Box + Overs + Sub-Line */}
+          {/* 2. Dark Charcoal Team Score Panel + Royal-Blue Score Box + Overs + Sub-Line */}
           <div
             className={compact ? '' : 'wcv-anim-slide-l'}
             style={{
               width: 454,
               flexShrink: 0,
               background:
-                'linear-gradient(180deg, #272E3B 0%, #0D111A 45%, #04060A 100%)',
+                'linear-gradient(180deg, #2B313C 0%, #171B24 46%, #0B0E14 100%)',
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
               padding: '0 18px',
-              gap: 3,
+              gap: 4,
               position: 'relative',
-              borderRight: '1.5px solid rgba(255,255,255,0.22)',
+              borderRight: '2px solid rgba(255,255,255,0.22)',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <span
-                style={{
-                  fontSize: leftCode.length > 4 ? 30 : 36,
-                  fontWeight: 900,
-                  color: '#FFFFFF',
-                  letterSpacing: '0.03em',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {leftCode}
-              </span>
+            {/* Subtle diagonal metallic gloss streak */}
+            <div
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                background:
+                  'linear-gradient(118deg, transparent 0%, transparent 56%, rgba(255,255,255,0.12) 64%, transparent 74%)',
+                pointerEvents: 'none',
+              }}
+            />
+            <div className="relative z-10" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.02 }}>
+                <span
+                  style={{
+                    fontSize: leftCode.length > 4 ? 25 : 30,
+                    fontWeight: 900,
+                    color: '#FFFFFF',
+                    letterSpacing: '0.03em',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {leftCode}
+                </span>
+                <span
+                  style={{
+                    fontSize: 18,
+                    fontWeight: 800,
+                    color: 'rgba(255,255,255,0.86)',
+                    letterSpacing: '0.03em',
+                    whiteSpace: 'nowrap',
+                    marginTop: 2,
+                  }}
+                >
+                  {`v ${rightCode}`}
+                </span>
+              </div>
 
-              {/* Bold Team-1 Colored Score Box with update pulse */}
+              {/* Bright Royal-Blue Score Box matching image_781d2143.png */}
               <div
                 key={`wcv-score-${runs}-${wickets}`}
                 className={compact ? '' : 'wcv-anim-score-pulse'}
                 style={{
-                  minWidth: 148,
-                  height: 44,
-                  padding: '0 18px',
-                  background: `linear-gradient(180deg, ${pal.t1} 0%, ${pal.t1Dark} 100%)`,
-                  borderRadius: 2,
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.5), 0 3px 8px rgba(0,0,0,0.45)',
+                  minWidth: 184,
+                  height: 50,
+                  padding: '0 22px',
+                  background: 'linear-gradient(180deg, #1E6BFF 0%, #0952E6 55%, #0638B5 100%)',
+                  borderRadius: 3,
+                  border: '1.5px solid rgba(191,219,254,0.45)',
+                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.42), 0 4px 12px rgba(0,0,0,0.45)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -760,11 +811,12 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 <span
                   className="tabular-nums"
                   style={{
-                    fontSize: 38,
+                    fontSize: 44,
                     fontWeight: 900,
-                    color: pal.t1Text,
+                    color: '#FFFFFF',
                     lineHeight: 1,
                     whiteSpace: 'nowrap',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.35)',
                   }}
                 >
                   {compact ? <span>{`${runs}-${wickets}`}</span> : <RollingScoreText value={`${runs}-${wickets}`} />}
@@ -773,11 +825,11 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                   <span
                     style={{
                       position: 'absolute',
-                      top: 2,
-                      right: 4,
-                      fontSize: 11,
+                      top: 3,
+                      right: 5,
+                      fontSize: 12,
                       fontWeight: 900,
-                      color: '#DC2626',
+                      color: '#FFE838',
                       lineHeight: 1,
                     }}
                   >
@@ -789,31 +841,35 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
               <span
                 className="tabular-nums"
                 style={{
-                  fontSize: 25,
-                  fontWeight: 800,
+                  fontSize: 27,
+                  fontWeight: 900,
                   color: '#FFFFFF',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {`${cleanOvers} (${cleanMaxOvers})`}
+                {`${cleanOvers}/${cleanMaxOvers}`}
               </span>
             </div>
 
-            {/* Bottom info ticker line */}
+            {/* Clean Bottom Ticker Line (TARGET + RR in 2nd inn, CRR + Team/Tournament in 1st inn) */}
             <div
+              className="relative z-10"
               style={{
-                fontSize: 20,
-                fontWeight: 700,
-                color: 'rgba(255,255,255,0.94)',
-                letterSpacing: '0.025em',
+                fontSize: 18,
+                fontWeight: 800,
+                color: 'rgba(255,255,255,0.92)',
+                letterSpacing: '0.03em',
                 textAlign: 'center',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
-                lineHeight: 1.18,
+                lineHeight: 1.15,
               }}
             >
-              {bottomText || `CRR ${displayCrr}  ·  ${batTeamName.toUpperCase()}`}
+              {bottomText ||
+                (isTargetChase
+                  ? `TARGET ${centerBottom}  ·  RR ${resolvedRrr}`
+                  : `CRR ${displayCrr}  ·  ${tournamentName ? tournamentName.toUpperCase() : batTeamName.toUpperCase()}`)}
             </div>
           </div>
 
@@ -968,17 +1024,16 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             </div>
           ) : (
             <>
-              {/* Solid Yellow Batters Panel (2 Rows + Striker Bat) */}
+              {/* Royal-Blue Batters Panel matching image_781d2143.png */}
               <div
                 style={{
-                  width: 472,
+                  width: 440,
                   flexShrink: 0,
-                  background: `linear-gradient(180deg, ${pal.t1} 0%, ${pal.t1Dark} 100%)`,
+                  background: 'linear-gradient(180deg, #0D5CFF 0%, #0744D6 55%, #042FA1 100%)',
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
                   padding: '0 22px',
-                  gap: 2,
                 }}
               >
                 {[
@@ -1000,30 +1055,31 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                   <div
                     key={idx}
                     style={{
-                      height: 38,
+                      height: 44,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: 10,
                       opacity: bat.dimmed ? 0.5 : 1,
                       transition: 'opacity 200ms ease',
+                      borderTop: idx === 1 ? '1.5px solid rgba(147,224,255,0.72)' : 'none',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
-                      <div style={{ width: 20, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <div style={{ width: 18, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                         {bat.active && !bat.dimmed ? (
                           <div className={compact ? '' : 'wcv-anim-bat-pulse'}>
-                            <WcvStrikerBatIcon color={pal.t1Text} />
+                            <WcvStrikerBatIcon color="#FFE838" />
                           </div>
                         ) : null}
                       </div>
                       <span
                         style={{
-                          fontSize: 28,
+                          fontSize: 29,
                           fontWeight: 900,
-                          color: pal.t1Text,
+                          color: '#FFFFFF',
                           textTransform: 'uppercase',
-                          letterSpacing: '0.015em',
+                          letterSpacing: '0.02em',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1032,9 +1088,9 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                         {bat.name}
                       </span>
                     </div>
-                    <div className="tabular-nums" style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexShrink: 0, color: pal.t1Text }}>
-                      <span style={{ fontSize: 32, fontWeight: 900, lineHeight: 1 }}>{bat.r}</span>
-                      <span style={{ fontSize: 23, fontWeight: 700, lineHeight: 1, color: pal.t1Sub, minWidth: 24, textAlign: 'right' }}>
+                    <div className="tabular-nums" style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexShrink: 0, color: '#FFFFFF' }}>
+                      <span style={{ fontSize: 34, fontWeight: 900, lineHeight: 1 }}>{bat.r}</span>
+                      <span style={{ fontSize: 23, fontWeight: 700, lineHeight: 1, color: 'rgba(224,242,254,0.92)', minWidth: 24, textAlign: 'right' }}>
                         {bat.b}
                       </span>
                     </div>
@@ -1083,7 +1139,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                 </div>
               ) : (
                 <>
-                  {/* Solid Royal-Blue Center Info Block: Animated Cycle (TOSS -> CRR -> TOURNAMENT) */}
+                  {/* Warm Amber-Gold Center Info Block matching image_781d2143.png (shows TARGET | RR in 2nd inn) */}
                   {(() => {
                     const slide = activeCenterSlide;
                     const isTextSlide = slide.kind === 'TOSS' || slide.kind === 'TOURNAMENT';
@@ -1091,74 +1147,145 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                     const textFontSize =
                       valLen > 28 ? 13 : valLen > 20 ? 14.5 : valLen > 14 ? 16 : valLen > 9 ? 18 : 21;
                     const numericFontSize =
-                      valLen > 14 ? 15 : valLen > 10 ? 19 : valLen > 7 ? 24 : 36;
+                      valLen > 14 ? 15 : valLen > 10 ? 19 : valLen > 7 ? 24 : 35;
                     return (
                       <div
                         style={{
-                          width: useWideCenterBox ? 222 : 176,
+                          width: useWideCenterBox ? 228 : 196,
                           flexShrink: 0,
                           overflow: 'hidden',
                           boxSizing: 'border-box',
-                          background: `linear-gradient(180deg, ${pal.blueMain} 0%, ${pal.blueDark} 100%)`,
-                          borderLeft: '2px solid rgba(255,255,255,0.22)',
+                          background: 'linear-gradient(180deg, #FFD447 0%, #F59E0B 100%)',
+                          borderLeft: '2px solid rgba(0,0,0,0.22)',
                           display: 'flex',
                           flexDirection: 'column',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          padding: isTextSlide ? '4px 12px' : '2px 8px',
-                          color: '#FFFFFF',
+                          padding: isTextSlide ? '4px 10px' : '2px 8px',
+                          color: '#0A0A0A',
                           textAlign: 'center',
                           perspective: 420,
                         }}
                       >
-                        <div
-                          key={slide.key}
-                          className={compact ? '' : 'wcv-anim-slot'}
-                          style={{
-                            width: '100%',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: isTextSlide ? 3 : 1,
-                          }}
-                        >
-                          <span
+                        {isTargetChase ? (
+                          <div
                             style={{
-                              fontSize: isTextSlide ? 14 : slide.label.length > 8 ? 16 : 20,
-                              fontWeight: 800,
-                              letterSpacing: '0.07em',
-                              lineHeight: 1.05,
-                              color: isTextSlide ? '#FFE800' : 'rgba(255,255,255,0.92)',
-                              whiteSpace: 'nowrap',
-                              maxWidth: '100%',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
+                              width: '100%',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 10,
                             }}
                           >
-                            {slide.label}
-                          </span>
-                          <span
-                            className="tabular-nums"
+                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                              <span
+                                style={{
+                                  fontSize: 17,
+                                  fontWeight: 900,
+                                  letterSpacing: '0.04em',
+                                  lineHeight: 1.05,
+                                  color: '#0A0A0A',
+                                }}
+                              >
+                                TARGET
+                              </span>
+                              <span
+                                className="tabular-nums"
+                                style={{
+                                  fontSize: 32,
+                                  fontWeight: 900,
+                                  lineHeight: 1.02,
+                                  color: '#0A0A0A',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {centerBottom}
+                              </span>
+                            </div>
+                            <div
+                              aria-hidden="true"
+                              style={{
+                                width: 1.5,
+                                height: 48,
+                                background: 'rgba(10,10,10,0.28)',
+                                flexShrink: 0,
+                              }}
+                            />
+                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                              <span
+                                style={{
+                                  fontSize: 17,
+                                  fontWeight: 900,
+                                  letterSpacing: '0.04em',
+                                  lineHeight: 1.05,
+                                  color: '#0A0A0A',
+                                }}
+                              >
+                                RR
+                              </span>
+                              <span
+                                className="tabular-nums"
+                                style={{
+                                  fontSize: 32,
+                                  fontWeight: 900,
+                                  lineHeight: 1.02,
+                                  color: '#0A2599',
+                                  marginTop: 2,
+                                }}
+                              >
+                                {resolvedRrr}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            key={slide.key}
+                            className={compact ? '' : 'wcv-anim-slot'}
                             style={{
-                              fontSize: isTextSlide ? textFontSize : numericFontSize,
-                              fontWeight: 900,
-                              lineHeight: isTextSlide ? 1.16 : 1.02,
-                              color: '#FFFFFF',
-                              maxWidth: '100%',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              display: isTextSlide ? '-webkit-box' : 'block',
-                              WebkitLineClamp: isTextSlide ? 2 : undefined,
-                              WebkitBoxOrient: isTextSlide ? 'vertical' : undefined,
-                              whiteSpace: isTextSlide ? 'normal' : 'nowrap',
-                              wordBreak: isTextSlide ? 'break-word' : undefined,
-                              textShadow: '0 2px 6px rgba(0,0,0,0.45)',
+                              width: '100%',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: isTextSlide ? 3 : 1,
                             }}
                           >
-                            {slide.value}
-                          </span>
-                        </div>
+                            <span
+                              style={{
+                                fontSize: isTextSlide ? 15 : slide.label.length > 8 ? 17 : 21,
+                                fontWeight: 900,
+                                letterSpacing: '0.05em',
+                                lineHeight: 1.05,
+                                color: '#0A0A0A',
+                                whiteSpace: 'nowrap',
+                                maxWidth: '100%',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {slide.label}
+                            </span>
+                            <span
+                              className="tabular-nums"
+                              style={{
+                                fontSize: isTextSlide ? textFontSize : numericFontSize,
+                                fontWeight: 900,
+                                lineHeight: isTextSlide ? 1.14 : 1.02,
+                                color: '#0A0A0A',
+                                maxWidth: '100%',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                display: isTextSlide ? '-webkit-box' : 'block',
+                                WebkitLineClamp: isTextSlide ? 2 : undefined,
+                                WebkitBoxOrient: isTextSlide ? 'vertical' : undefined,
+                                whiteSpace: isTextSlide ? 'normal' : 'nowrap',
+                                wordBreak: isTextSlide ? 'break-word' : undefined,
+                              }}
+                            >
+                              {slide.value}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
@@ -1198,12 +1325,12 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                       style={{
                         flex: 1,
                         minWidth: 0,
-                        background: `linear-gradient(180deg, ${pal.t2} 0%, ${pal.t2Dark} 100%)`,
-                        borderLeft: '2px solid rgba(255,255,255,0.22)',
+                        background: 'linear-gradient(180deg, #FFF275 0%, #FACC15 55%, #EAB308 100%)',
+                        borderLeft: '2px solid rgba(0,0,0,0.18)',
                         display: 'flex',
                         flexDirection: 'column',
                         justifyContent: 'center',
-                        padding: '0 22px',
+                        padding: '0 18px',
                         gap: 5,
                       }}
                     >
@@ -1214,8 +1341,8 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                             style={{
                               padding: '2px 12px',
                               borderRadius: 2,
-                              background: '#FFE800',
-                              color: '#0A0A0A',
+                              background: '#0A0A0A',
+                              color: '#FFE800',
                               fontSize: 20,
                               fontWeight: 900,
                               letterSpacing: '0.05em',
@@ -1236,9 +1363,9 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                         >
                           <span
                             style={{
-                              fontSize: 28,
+                              fontSize: 29,
                               fontWeight: 900,
-                              color: pal.t2Text,
+                              color: '#0A0A0A',
                               textTransform: 'uppercase',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
@@ -1247,18 +1374,18 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                           >
                             {bowlerName || 'BOWLER'}
                           </span>
-                          <div className="tabular-nums" style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexShrink: 0, color: pal.t2Text }}>
-                            <span style={{ fontSize: 30, fontWeight: 900, lineHeight: 1 }}>
+                          <div className="tabular-nums" style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexShrink: 0, color: '#0A0A0A' }}>
+                            <span style={{ fontSize: 31, fontWeight: 900, lineHeight: 1 }}>
                               {formatFiguresCompact(bowlerFigs)}
                             </span>
-                            <span style={{ fontSize: 22, fontWeight: 700, lineHeight: 1, color: pal.t2Sub }}>
+                            <span style={{ fontSize: 22, fontWeight: 800, lineHeight: 1, color: '#1E293B' }}>
                               {bowlerOvers || '0.0'}
                             </span>
                           </div>
                         </div>
                       )}
 
-                      {/* Ball-by-Ball Boxes (matches video 00:01-00:15 dark/red/yellow squares) */}
+                      {/* Bigger Ball-by-Ball Boxes with BIG pure WHITE dot for dot balls */}
                       <div
                         style={{
                           display: 'flex',
@@ -1274,10 +1401,10 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                                 key={`wcv-empty-${idx}`}
                                 style={{
                                   width: ballSize,
-                                  height: Math.min(30, ballSize),
-                                  background: 'rgba(10,10,12,0.72)',
-                                  border: '1.5px solid rgba(255,255,255,0.28)',
-                                  borderRadius: 2,
+                                  height: ballHeight,
+                                  background: '#FFFDF0',
+                                  border: '1.5px solid rgba(10,10,10,0.28)',
+                                  borderRadius: 3,
                                   flexShrink: 0,
                                 }}
                               />
@@ -1290,36 +1417,37 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                           const isFour = Boolean(ball.isBoundary4) || upper === '4';
                           const isSix = Boolean(ball.isBoundary6) || upper === '6';
                           const isExtra = upper.includes('WD') || upper.includes('NB');
-                          const isDot = upper === '0' || upper === '•';
+                          const isDot = upper === '0' || upper === '•' || upper === '.';
 
-                          let bg = '#FFE800';
+                          let bg = '#FFFFFF';
                           let fg = '#0A0A0A';
                           let border = '1.5px solid #0A0A0A';
 
                           if (isWicket) {
                             bg = '#DC2626';
                             fg = '#FFFFFF';
-                            border = '1.5px solid #FEE2E2';
+                            border = '1.5px solid #7F1D1D';
                           } else if (isSix) {
-                            bg = '#091BFF';
+                            bg = '#0952E6';
                             fg = '#FFFFFF';
-                            border = '1.5px solid #93C5FD';
+                            border = '1.5px solid #1E3A8A';
                           } else if (isFour) {
                             bg = '#16A34A';
                             fg = '#FFFFFF';
-                            border = '1.5px solid #DCFCE7';
+                            border = '1.5px solid #14532D';
                           } else if (isExtra) {
-                            bg = '#FFFFFF';
-                            fg = '#0A0A0A';
+                            bg = '#1E293B';
+                            fg = '#FFFFFF';
                             border = '1.5px solid #0A0A0A';
                           } else if (isDot) {
-                            bg = '#14171F';
-                            fg = '#FFE800';
-                            border = '1.5px solid rgba(255,255,255,0.45)';
+                            bg = '#0F172A';
+                            fg = '#FFFFFF';
+                            border = '1.5px solid #FFFFFF';
                           }
 
-                          const baseFont = upper.length > 2 ? 12 : upper.length === 2 ? 15 : 21;
-                          const fontSize = Math.max(10, Math.round((baseFont * ballSize) / 34));
+                          const baseFont = upper.length > 2 ? 13 : upper.length === 2 ? 17 : 24;
+                          const fontSize = Math.max(11, Math.round((baseFont * ballSize) / 44));
+                          const dotDiameter = Math.max(14, Math.round((22 * ballHeight) / 38));
 
                           return (
                             <div
@@ -1327,11 +1455,11 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                               className={compact ? 'tabular-nums' : 'tabular-nums wcv-anim-ball'}
                               style={{
                                 width: ballSize,
-                                height: Math.min(30, ballSize),
+                                height: ballHeight,
                                 background: bg,
                                 color: fg,
                                 border,
-                                borderRadius: 2,
+                                borderRadius: 3,
                                 fontSize,
                                 fontWeight: 900,
                                 lineHeight: 1,
@@ -1341,7 +1469,20 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
                                 flexShrink: 0,
                               }}
                             >
-                              {isDot ? '•' : upper}
+                              {isDot ? (
+                                <span
+                                  aria-label="Dot ball"
+                                  style={{
+                                    width: dotDiameter,
+                                    height: dotDiameter,
+                                    borderRadius: '50%',
+                                    background: '#FFFFFF',
+                                    display: 'block',
+                                  }}
+                                />
+                              ) : (
+                                upper
+                              )}
                             </div>
                           );
                         })}
@@ -1353,32 +1494,47 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             </>
           )}
 
-          {/* 4. Far-Right Black Glossy Team Logo Cap */}
+          {/* 4. Far-Right Dark Metallic Team Wing with Chevrons + Team Code + Logo */}
           <div
             style={{
-              width: 112,
+              width: 186,
               flexShrink: 0,
               position: 'relative',
               overflow: 'hidden',
-              background: 'linear-gradient(180deg, #1E2430 0%, #05070B 52%, #000000 100%)',
+              background: 'linear-gradient(180deg, #1E2430 0%, #0A0D14 52%, #040508 100%)',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'center',
-              borderLeft: '1.5px solid rgba(255,255,255,0.2)',
+              justifyContent: 'flex-end',
+              gap: 10,
+              paddingLeft: 10,
+              paddingRight: 18,
+              borderLeft: '1.5px solid rgba(255,255,255,0.18)',
             }}
           >
-            {!compact && (
-              <div
-                aria-hidden="true"
-                className="wcv-anim-cap-glow pointer-events-none"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: `radial-gradient(circle at 50% 50%, ${pal.t2}66 0%, transparent 72%)`,
-                }}
-              />
-            )}
-            <div className="relative z-10 flex items-center justify-center">
+            {/* Subtle yellow/royal-blue diagonal chevron accents behind right logo */}
+            <svg
+              viewBox="0 0 186 96"
+              aria-hidden="true"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}
+            >
+              <polygon points="186,0 114,0 154,96 186,96" fill="#0B5CF5" opacity="0.52" />
+              <polygon points="186,12 134,48 186,84" fill="#FACC15" opacity="0.92" />
+              <polygon points="186,0 162,0 126,48 162,96 186,96 152,48" fill="#0B5CF5" opacity="0.72" />
+            </svg>
+            <span
+              className="relative z-10 uppercase"
+              style={{
+                fontSize: rightCode.length > 4 ? 22 : 27,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                letterSpacing: '0.03em',
+                whiteSpace: 'nowrap',
+                textShadow: '0 2px 6px rgba(0,0,0,0.65)',
+              }}
+            >
+              {rightCode}
+            </span>
+            <div className="relative z-10 flex items-center justify-center shrink-0">
               <WcvCapLogo src={bowlTeamLogo} alt={rightCode} showTeamLogo={showTeamLogo} />
             </div>
           </div>

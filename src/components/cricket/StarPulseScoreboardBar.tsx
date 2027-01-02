@@ -445,10 +445,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   projectedScore,
   inningsNumber = 1,
   crr,
-  rrr,
   target,
-  needRuns,
-  needBalls,
   batter1Name,
   batter1Runs = 0,
   batter1Balls = 0,
@@ -526,17 +523,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
   const displayMaxOvers = maxOvers ?? 20;
 
   const isTargetChase = inningsNumber === 2 && typeof target === 'number' && target > 0;
-  const resolvedRrr = useMemo(() => {
-    const clean = String(rrr ?? '').trim();
-    if (clean && clean !== '-' && clean !== '0.00' && clean !== 'NaN') return clean;
-    if (typeof needRuns === 'number' && typeof needBalls === 'number' && needBalls > 0) {
-      return Math.max(0, (needRuns / needBalls) * 6).toFixed(2);
-    }
-    return clean && clean !== '-' && clean !== 'NaN' ? clean : '0.00';
-  }, [rrr, needRuns, needBalls]);
-  const subStatusLabel = isTargetChase
-    ? `TARGET ${target} · RR ${resolvedRrr}`
-    : '1ST INNINGS';
+  const subStatusLabel = isTargetChase ? `TARGET - ${target}` : '1ST INNINGS';
 
   // Center black band content
   const oversNum = Number(oversText);
@@ -588,20 +575,20 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
 
   // Responsive box metrics so 6, 7, 8, 9, 10+ deliveries always fit cleanly inside the bowler panel
   const firstInnSlotCount = Math.max(6, visibleBallSlots.length);
-  const firstInnGap = firstInnSlotCount <= 7 ? 7 : firstInnSlotCount <= 9 ? 5 : 4;
+  const firstInnGap = firstInnSlotCount <= 7 ? 8 : firstInnSlotCount <= 9 ? 6 : 4;
   const firstInnBoxW = Math.max(
-    24,
-    Math.min(52, Math.floor((420 - firstInnGap * (firstInnSlotCount - 1)) / firstInnSlotCount))
+    22,
+    Math.min(44, Math.floor((412 - firstInnGap * (firstInnSlotCount - 1)) / firstInnSlotCount))
   );
-  const firstInnBoxH = firstInnSlotCount <= 8 ? 50 : firstInnSlotCount <= 10 ? 44 : 38;
+  const firstInnBoxH = firstInnSlotCount <= 8 ? 42 : firstInnSlotCount <= 10 ? 38 : 34;
 
   const secondInnSlotCount = Math.max(6, visibleBallSlots.length);
-  const secondInnGap = secondInnSlotCount <= 7 ? 8 : secondInnSlotCount <= 9 ? 5 : 4;
+  const secondInnGap = secondInnSlotCount <= 7 ? 9 : secondInnSlotCount <= 9 ? 6 : 4;
   const secondInnBoxW = Math.max(
-    24,
-    Math.min(50, Math.floor((452 - secondInnGap * (secondInnSlotCount - 1)) / secondInnSlotCount))
+    22,
+    Math.min(40, Math.floor((438 - secondInnGap * (secondInnSlotCount - 1)) / secondInnSlotCount))
   );
-  const secondInnBoxH = secondInnSlotCount <= 9 ? 46 : 40;
+  const secondInnBoxH = secondInnSlotCount <= 9 ? 36 : 32;
 
   const eventSpec = useMemo(() => {
     if (!activeEvent?.type) return null;
@@ -1510,10 +1497,6 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxBorder = '1.5px solid #CA8A04';
                         boxText = '#0A0A0A';
                         displayText = '4';
-                      } else if (isDot) {
-                        boxBg = 'rgba(10, 22, 94, 0.9)';
-                        boxBorder = '1.5px solid rgba(255, 255, 255, 0.85)';
-                        boxText = '#FFFFFF';
                       }
 
                       const baseFont =
@@ -1522,13 +1505,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                           : displayText.length === 2
                             ? 20
                             : isWicket
-                              ? 25
-                              : 28;
+                              ? 24
+                              : 26;
                       const scaledFont = Math.max(
-                        12,
-                        Math.round((baseFont * firstInnBoxW) / 52)
+                        11,
+                        Math.round((baseFont * firstInnBoxW) / 44)
                       );
-                      const dotSize = Math.max(15, Math.round((28 * firstInnBoxW) / 52));
+                      const dotSize = Math.max(6, Math.round((10 * firstInnBoxW) / 44));
 
                       return (
                         <div
@@ -1558,8 +1541,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                                 width: dotSize,
                                 height: dotSize,
                                 borderRadius: '50%',
-                                background: '#FFFFFF',
-                                boxShadow: '0 0 0 1px rgba(0,0,0,0.2)',
+                                background: '#596170',
                                 display: 'block',
                               }}
                             />
@@ -1819,13 +1801,12 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 style={{
                   fontFamily: SP_FONT_CONDENSED,
                   fontWeight: 600,
-                  fontSize: isTargetChase ? 18 : 20,
+                  fontSize: 20,
                   lineHeight: 1,
                   color: colors.leftPrimaryText,
-                  letterSpacing: '0.04em',
+                  letterSpacing: '0.05em',
                   textTransform: 'uppercase',
                   marginTop: 3,
-                  whiteSpace: 'nowrap',
                 }}
               >
                 {subStatusLabel}
@@ -2058,100 +2039,6 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         {patiBanner.headline}
                       </span>
                     </>
-                  ) : isTargetChase ? (
-                    <div
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 14,
-                      }}
-                    >
-                      <div
-                        style={{
-                          flex: 1,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: SP_FONT_DISPLAY,
-                            fontWeight: 600,
-                            fontSize: 21,
-                            lineHeight: 1.05,
-                            color: 'rgba(255, 255, 255, 0.88)',
-                            letterSpacing: '0.04em',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          TARGET
-                        </span>
-                        <span
-                          className="tabular-nums"
-                          style={{
-                            fontFamily: SP_FONT_DISPLAY,
-                            fontWeight: 700,
-                            fontSize: 31,
-                            lineHeight: 1.02,
-                            color: '#FFFFFF',
-                            marginTop: 2,
-                          }}
-                        >
-                          {target}
-                        </span>
-                      </div>
-
-                      <div
-                        aria-hidden="true"
-                        style={{
-                          width: 1.5,
-                          height: 48,
-                          background: 'rgba(255, 255, 255, 0.35)',
-                          flexShrink: 0,
-                        }}
-                      />
-
-                      <div
-                        style={{
-                          flex: 1,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontFamily: SP_FONT_DISPLAY,
-                            fontWeight: 600,
-                            fontSize: 21,
-                            lineHeight: 1.05,
-                            color: 'rgba(255, 255, 255, 0.88)',
-                            letterSpacing: '0.04em',
-                            textTransform: 'uppercase',
-                          }}
-                        >
-                          RR
-                        </span>
-                        <span
-                          className="tabular-nums"
-                          style={{
-                            fontFamily: SP_FONT_DISPLAY,
-                            fontWeight: 700,
-                            fontSize: 31,
-                            lineHeight: 1.02,
-                            color: '#FFE838',
-                            marginTop: 2,
-                          }}
-                        >
-                          {resolvedRrr}
-                        </span>
-                      </div>
-                    </div>
                   ) : (
                     <>
                       <span
@@ -2304,8 +2191,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         );
                       }
 
-                      const upper = ball.label.trim().toUpperCase();
-                      const isDot = upper === '0' || upper === '•' || upper === '.';
+                      const upper = ball.label.toUpperCase();
                       const isWicket =
                         Boolean(ball.isWicket) ||
                         upper === 'W' ||
@@ -2337,20 +2223,13 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         boxBg = '#FACC15';
                         boxBorder = '#CA8A04';
                         boxText = '#0A0A0A';
-                      } else if (isDot) {
-                        boxBg = colors.isRightLight
-                          ? 'rgba(15, 23, 42, 0.88)'
-                          : 'rgba(10, 22, 94, 0.72)';
-                        boxBorder = 'rgba(255, 255, 255, 0.85)';
-                        boxText = '#FFFFFF';
                       }
 
-                      const baseFont2 = upper.length > 2 ? 15 : upper.length === 2 ? 20 : 27;
+                      const baseFont2 = upper.length > 2 ? 15 : upper.length === 2 ? 19 : 25;
                       const scaledFont2 = Math.max(
-                        12,
-                        Math.round((baseFont2 * secondInnBoxW) / 50)
+                        11,
+                        Math.round((baseFont2 * secondInnBoxW) / 40)
                       );
-                      const dotSize2 = Math.max(14, Math.round((26 * secondInnBoxW) / 50));
 
                       return (
                         <div
@@ -2374,20 +2253,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                             transition: 'width 180ms ease, height 180ms ease',
                           }}
                         >
-                          {isDot ? (
-                            <span
-                              style={{
-                                width: dotSize2,
-                                height: dotSize2,
-                                borderRadius: '50%',
-                                background: '#FFFFFF',
-                                boxShadow: '0 0 0 1px rgba(0,0,0,0.2)',
-                                display: 'block',
-                              }}
-                            />
-                          ) : (
-                            upper
-                          )}
+                          {upper}
                         </div>
                       );
                     })}
