@@ -43,11 +43,14 @@ import { IsplScoreboardBar } from './IsplScoreboardBar';
 import { StarPulseScoreboardBar } from './StarPulseScoreboardBar';
 import { Wc16x9ScoreboardBar } from './Wc16x9ScoreboardBar';
 import {
+  CplLastBowlerCard,
+  CplLastWicketCard,
   CplScoreboardBar,
   CplTossStrip,
   CplTournamentBar,
   CplVersusStrip,
 } from './CplScoreboardBar';
+import { CplFullScreenEventOverlay } from './CplFullScreenEventOverlay';
 import { CplMatchSummaryOverlay } from './CplMatchSummaryOverlay';
 import { Wc16x9MatchSummaryOverlay } from './Wc16x9MatchSummaryOverlay';
 import { Wc16x9VersusStrip } from './Wc16x9VersusStrip';
@@ -3118,13 +3121,17 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         !showTransition &&
         mode === 'Toss'
       ) {
+        const cplT1 = team1 ?? batTeam;
+        const cplT2 = team2 ?? bowlTeam;
         return (
-          <div className="absolute bottom-4 inset-x-0 pointer-events-none">
+          <div className="absolute bottom-3 inset-x-0 pointer-events-none">
             <CplTossStrip
               tossWinnerName={tossWinnerTeam?.name || displayLeftTeam?.name || 'TEAM'}
               decision={match.tossDecision || 'BAT'}
-              team1={team1 ?? batTeam}
-              team2={team2 ?? bowlTeam}
+              team1={cplT1}
+              team2={cplT2}
+              team1Color={getCustomTeamColorHex(cplT1)}
+              team2Color={getCustomTeamColorHex(cplT2)}
             />
           </div>
         );
@@ -3135,7 +3142,20 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
         !showTransition &&
         mode === 'Tournament Name'
       ) {
-        return <CplTournamentBar tournamentName={cplTournamentName} />;
+        const cplT1 = team1 ?? batTeam;
+        const cplT2 = team2 ?? bowlTeam;
+        return (
+          <CplTournamentBar
+            tournamentName={cplTournamentName}
+            venueText={match.venue || activeMatchTournament?.location || tournament?.location}
+            tossWinnerName={tossWinnerTeam?.name}
+            tossDecision={match.tossDecision}
+            team1={cplT1}
+            team2={cplT2}
+            team1Color={getCustomTeamColorHex(cplT1)}
+            team2Color={getCustomTeamColorHex(cplT2)}
+          />
+        );
       }
 
       const isOverCompletedWaitingBowler = Boolean(
@@ -4159,6 +4179,96 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
       );
     }
 
+    // Dedicated CPL Last Wicket & Last Bowler Cards (`image_dd2b5645.png`)
+    if (useCplProPatti) {
+      const cplIsPowerplay =
+        activeInn.maxOvers >= 6 &&
+        activeInn.legalBalls < Math.max(12, Math.floor(activeInn.maxOvers * 0.3) * 6);
+      const batCodeCpl = (batTeam?.shortName || batTeam?.name || 'BAT').slice(0, 4).toUpperCase();
+      const bowlCodeCpl = (bowlTeam?.shortName || bowlTeam?.name || 'BWL').slice(0, 4).toUpperCase();
+
+      if (isWicketMode) {
+        const wicketBall = lastW
+          ? [...(Array.isArray(activeInn.balls) ? activeInn.balls : [])]
+              .reverse()
+              .find((b) => b.isWicket && (b.dismissedPlayerId || b.strikerId) === lastW.playerId)
+          : undefined;
+        const bowlTeamObj = bowlTeam ?? team2;
+        const bowlerObj = wicketBall?.bowlerId
+          ? bowlTeamObj?.players?.find((p) => p.id === wicketBall.bowlerId)
+          : undefined;
+        const bowlerLast = bowlerObj?.name
+          ? bowlerObj.name.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+          : '';
+        const fielderLast = wicketBall?.fielderName
+          ? wicketBall.fielderName.trim().split(/\s+/).slice(-1)[0].toUpperCase()
+          : '';
+        const wt = (wicketBall?.wicketType || lastW?.wicketType || '').trim().toLowerCase();
+        let cplDismissal = 'NO WICKETS FALLEN YET';
+        if (lastW) {
+          if (wt.includes('caught') || wt === 'c') {
+            cplDismissal = wt.includes('bowled')
+              ? `c & b ${bowlerLast}`.trim()
+              : [fielderLast ? `c ${fielderLast}` : 'c', bowlerLast ? `b ${bowlerLast}` : '']
+                  .filter(Boolean)
+                  .join('   ');
+          } else if (wt.includes('lbw')) {
+            cplDismissal = ['lbw', bowlerLast ? `b ${bowlerLast}` : ''].filter(Boolean).join('   ');
+          } else if (wt.includes('stump')) {
+            cplDismissal = [fielderLast ? `st ${fielderLast}` : 'st', bowlerLast ? `b ${bowlerLast}` : '']
+              .filter(Boolean)
+              .join('   ');
+          } else if (wt.includes('run out') || wt === 'runout') {
+            cplDismissal = fielderLast ? `run out (${fielderLast})` : 'run out';
+          } else if (wt.includes('bowled')) {
+            cplDismissal = bowlerLast ? `b ${bowlerLast}` : 'bowled';
+          } else {
+            cplDismissal =
+              lastWicketBatterStats?.dismissalText &&
+              lastWicketBatterStats.dismissalText.toLowerCase() !== 'not out'
+                ? lastWicketBatterStats.dismissalText
+                : lastW.wicketType || 'OUT';
+          }
+        }
+        return (
+          <CplLastWicketCard
+            batterName={lastW?.playerName || lastWicketBatterStats?.playerName || 'NO WICKET YET'}
+            dismissalText={cplDismissal}
+            runs={lastWicketBatterStats?.runs ?? 0}
+            balls={lastWicketBatterStats?.balls ?? 0}
+            teamLogo={overlay.showTeamLogo ? batTeam?.logoUrl : undefined}
+            teamColor={getCustomTeamColorHex(batTeam ?? team1)}
+            oppColor={getCustomTeamColorHex(bowlTeam ?? team2)}
+            batCode={batCodeCpl}
+            bowlCode={bowlCodeCpl}
+            scoreRuns={activeInn.runs}
+            scoreWickets={activeInn.wickets}
+            oversText={formatOvers(activeInn.legalBalls)}
+            isPowerplay={cplIsPowerplay}
+          />
+        );
+      }
+
+      return (
+        <CplLastBowlerCard
+          bowlerName={lastBowlerStats?.playerName || 'BOWLER'}
+          wickets={lastBowlerStats?.wickets ?? 0}
+          runs={lastBowlerStats?.runs ?? 0}
+          overs={lastBowlerStats?.overs ?? '0.0'}
+          economy={lastBowlerStats?.economy !== undefined ? String(lastBowlerStats.economy) : undefined}
+          teamLogo={overlay.showTeamLogo ? bowlTeam?.logoUrl : undefined}
+          teamColor={getCustomTeamColorHex(bowlTeam ?? team2)}
+          oppColor={getCustomTeamColorHex(batTeam ?? team1)}
+          batCode={batCodeCpl}
+          bowlCode={bowlCodeCpl}
+          scoreRuns={activeInn.runs}
+          scoreWickets={activeInn.wickets}
+          oversText={formatOvers(activeInn.legalBalls)}
+          isPowerplay={cplIsPowerplay}
+        />
+      );
+    }
+
     // Dedicated Star Event Pulse Pro Lower-Third Cards for Last Wicket (#3) & Last Bowler (#4)
     if (useStarPulseProPatti) {
       if (isWicketMode) {
@@ -4625,12 +4735,19 @@ export const BroadcastOverlayCanvas = memo(function BroadcastOverlayCanvas({
           />
         )}
 
-      {/* Full-Screen Broadcast Sunburst Overlay (ALL themes when Full Screen toggle is ON) */}
+      {/* Full-Screen Broadcast Stinger Overlay (CPL uses electric purple/cyan/lime vortex `4`/`6`/`W` stinger!) */}
       {isCarbonRedFullScreenEventActive && activeTransition && (
-        <CarbonRedFullScreenEventOverlay
-          eventId={activeTransition.id}
-          type={activeTransition.type}
-        />
+        useCplProPatti ? (
+          <CplFullScreenEventOverlay
+            eventId={activeTransition.id}
+            type={activeTransition.type}
+          />
+        ) : (
+          <CarbonRedFullScreenEventOverlay
+            eventId={activeTransition.id}
+            type={activeTransition.type}
+          />
+        )
       )}
     </div>
   );

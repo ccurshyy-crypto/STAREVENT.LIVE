@@ -7814,3 +7814,135 @@ main:has(.scoring-dashboard-light) {
   animation: cplEventEchoRight 3200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
   will-change: transform, opacity;
 }
+
+/* ===== CPL Scoreboard Bar Intro Logo-Clash Swap (matches 20270102-1729-46.8777531_47dc6740.mp4) ===== */
+@keyframes cplLogoClashLeft {
+  0% { opacity: 0; transform: translate3d(760px, 0, 0) scale(1.18); }
+  18% { opacity: 1; transform: translate3d(710px, 0, 0) scale(1.22); }
+  45% { opacity: 1; transform: translate3d(680px, 0, 0) scale(1.16); }
+  82% { opacity: 1; transform: translate3d(-12px, 0, 0) scale(1.02); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes cplLogoClashRight {
+  0% { opacity: 0; transform: translate3d(-760px, 0, 0) scale(1.18); }
+  18% { opacity: 1; transform: translate3d(-710px, 0, 0) scale(1.22); }
+  45% { opacity: 1; transform: translate3d(-680px, 0, 0) scale(1.16); }
+  82% { opacity: 1; transform: translate3d(12px, 0, 0) scale(1.02); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes cplPanelSwapReveal {
+  0%, 38% { opacity: 0; transform: scaleX(0.92); }
+  66% { opacity: 1; transform: scaleX(1.01); }
+  100% { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes cplCenterSwapFlash {
+  0%, 28% { opacity: 0; transform: scaleX(0.6); }
+  46% { opacity: 0.92; transform: scaleX(1.05); }
+  75%, 100% { opacity: 0; transform: scaleX(1.3); }
+}
+
+@keyframes cplMatchupCenterSlide {
+  0% { opacity: 0; transform: translate3d(0, 18px, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes cplLastWicketIn {
+  0% { opacity: 0; transform: translate3d(0, 34px, 0) scale(0.96); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ===== CPL Full-Screen FOUR / SIX / WICKET Stinger (matches 20270102-1737-12.4904361_3299bc69.mp4) ===== */
+@keyframes cplFsStageBurst {
+  0% { opacity: 0; transform: scale3d(0.16, 0.16, 1) rotate(-18deg); }
+  14% { opacity: 1; transform: scale3d(0.74, 0.74, 1) rotate(4deg); }
+  26% { opacity: 1; transform: scale3d(1.04, 1.04, 1) rotate(-1deg); }
+  34%, 72% { opacity: 1; transform: scale3d(1.0, 1.0, 1) rotate(0deg); }
+  88% { opacity: 0.95; transform: scale3d(3.8, 3.8, 1) rotate(-5deg); }
+  100% { opacity: 0; transform: scale3d(6.2, 6.2, 1) rotate(-8deg); }
+}
+
+@keyframes cplFsVortexSpin {
+  0% { opacity: 0; transform: rotate(-75deg) scale(0.5); }
+  18% { opacity: 1; transform: rotate(-10deg) scale(1.08); }
+  32% { opacity: 1; transform: rotate(0deg) scale(1); }
+  74% { opacity: 1; transform: rotate(16deg) scale(1.04); }
+  100% { opacity: 0; transform: rotate(52deg) scale(1.45); }
+}
+
+@keyframes cplFsRaysBurst {
+  0%, 6% { opacity: 0; transform: scale(0.4) rotate(0deg); }
+  22% { opacity: 0.95; transform: scale(1.08) rotate(10deg); }
+  65% { opacity: 0.85; transform: scale(1.22) rotate(22deg); }
+  100% { opacity: 0; transform: scale(1.85) rotate(36deg); }
+}
+
+@keyframes cplFsFlashPulse {
+  0% { opacity: 0; }
+  14% { opacity: 0.9; }
+  32%, 72% { opacity: 0.25; }
+  86% { opacity: 0.72; }
+  100% { opacity: 0; }
+}
+
+.cpl-anim-logo-clash-l,
+.overlay-instant-render .cpl-anim-logo-clash-l {
+  animation: cplLogoClashLeft 1050ms cubic-bezier(0.2, 0.86, 0.24, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-logo-clash-r,
+.overlay-instant-render .cpl-anim-logo-clash-r {
+  animation: cplLogoClashRight 1050ms cubic-bezier(0.2, 0.86, 0.24, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-panel-swap,
+.overlay-instant-render .cpl-anim-panel-swap {
+  animation: cplPanelSwapReveal 980ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-swap-flash,
+.overlay-instant-render .cpl-anim-swap-flash {
+  animation: cplCenterSwapFlash 1020ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-matchup-slide,
+.overlay-instant-render .cpl-anim-matchup-slide {
+  animation: cplMatchupCenterSlide 420ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-anim-lw-in,
+.overlay-instant-render .cpl-anim-lw-in {
+  animation: cplLastWicketIn 460ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-fs-stage,
+.overlay-instant-render .cpl-fs-stage {
+  animation: cplFsStageBurst 2200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-fs-vortex,
+.overlay-instant-render .cpl-fs-vortex {
+  animation: cplFsVortexSpin 2200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-fs-rays,
+.overlay-instant-render .cpl-fs-rays {
+  animation: cplFsRaysBurst 2200ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  will-change: transform, opacity;
+}
+
+.cpl-fs-flash,
+.overlay-instant-render .cpl-fs-flash {
+  animation: cplFsFlashPulse 2200ms ease-out both !important;
+  will-change: opacity;
+}

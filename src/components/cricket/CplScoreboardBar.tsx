@@ -86,6 +86,29 @@ function isIndicText(text: string): boolean {
   return /[\u0900-\u0DFF]/.test(text);
 }
 
+const CPL_WIDE_FONT =
+  "'Orbitron', 'Montserrat', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif";
+
+function splitCplTeamNameTwoLines(raw: string): [string, string | null] {
+  const clean = String(raw || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  if (!clean) return ['TEAM', null];
+  const words = clean.split(' ');
+  if (words.length <= 1 || clean.length <= 11) return [clean, null];
+  // Balance characters across 2 lines cleanly (e.g., "ANTIGUA & BARBUDA" / "FALCONS", "JAMAICA" / "KINGSMEN")
+  let bestIdx = 1;
+  let bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const l1 = words.slice(0, i).join(' ');
+    const l2 = words.slice(i).join(' ');
+    const diff = Math.abs(l1.length - l2.length);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return [words.slice(0, bestIdx).join(' '), words.slice(bestIdx).join(' ')];
+}
+
 export function normalizeCplHex(hex: string | undefined, fallback: string): string {
   const raw = String(hex || '').trim();
   if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw.toUpperCase();
@@ -1259,15 +1282,29 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                 </div>
               )}
 
+              {/* Center white swap flash (plays once on live bar mount, matches v1_swap.png) */}
+              {!compact && (
+                <div
+                  aria-hidden="true"
+                  className="cpl-anim-swap-flash pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2"
+                  style={{
+                    width: 520,
+                    background:
+                      'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.9) 50%, rgba(255,255,255,0) 100%)',
+                    zIndex: 14,
+                  }}
+                />
+              )}
+
               {/* Right spacer: larger only when an actual uploaded logo is shown */}
               <div style={{ width: hasRightLogo ? 220 : 108 }} className="shrink-0" />
             </div>
           </div>
 
-          {/* Pure Uploaded Team Logos (BIG, ZERO border/stroke, ZERO placeholder template!) */}
+          {/* Pure Uploaded Team Logos (BIG, ZERO border/stroke, clash at center then slide outward on mount!) */}
           {hasLeftLogo && (
             <div
-              className="absolute flex items-center justify-center pointer-events-none"
+              className={`absolute flex items-center justify-center pointer-events-none ${compact ? '' : 'cpl-anim-logo-clash-l'}`}
               style={{ left: 74, top: 2, width: 138, height: 136, zIndex: 18 }}
             >
               <CplPureLogo logoUrl={batTeamLogo} alt={bCode} />
@@ -1276,7 +1313,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
 
           {hasRightLogo && (
             <div
-              className="absolute flex items-center justify-center pointer-events-none"
+              className={`absolute flex items-center justify-center pointer-events-none ${compact ? '' : 'cpl-anim-logo-clash-r'}`}
               style={{ right: 74, top: 2, width: 138, height: 136, zIndex: 18 }}
             >
               <CplPureLogo logoUrl={bowlTeamLogo} alt={wCode} />
@@ -1289,24 +1326,25 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
 });
 
 /**
- * CPL Versus / Versus With Logo Lower-Third Strip
+ * Shared exact CPL Matchup Full-Width Bar used by:
+ * - Versus With Logo (`image_817e0fd6.png`)
+ * - Toss (`image_81a422b7.png`)
+ * - Tournament Name cycling intro (`20270102-1729-46.8777531_47dc6740.mp4`)
  */
-export const CplVersusStrip = memo(function CplVersusStrip({
+function CplMatchupBarShell({
   team1,
   team2,
   team1Color,
   team2Color,
-  tournamentName,
-  venueText,
-  showTeamLogo = false,
+  showEdgeLogos = true,
+  children,
 }: {
   team1?: Team;
   team2?: Team;
   team1Color?: string;
   team2Color?: string;
-  tournamentName?: string;
-  venueText?: string;
-  showTeamLogo?: boolean;
+  showEdgeLogos?: boolean;
+  children: React.ReactNode;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -1327,148 +1365,607 @@ export const CplVersusStrip = memo(function CplVersusStrip({
 
   const t1Name = (team1?.name || team1?.shortName || 'TEAM 1').toUpperCase();
   const t2Name = (team2?.name || team2?.shortName || 'TEAM 2').toUpperCase();
-  const hasAnyLogo = showTeamLogo && Boolean(team1?.logoUrl || team2?.logoUrl);
-  const totalH = hasAnyLogo ? 228 : 138;
-  const subText = [tournamentName, venueText ? `LIVE FROM ${venueText}` : '']
-    .filter(Boolean)
-    .join(' · ')
-    .toUpperCase();
+  const [t1L1, t1L2] = splitCplTeamNameTwoLines(t1Name);
+  const [t2L1, t2L2] = splitCplTeamNameTwoLines(t2Name);
 
-  const v1Hex = team1Color ? normalizeCplHex(team1Color, '#008A00') : '#008A00';
-  const v2Hex = team2Color ? normalizeCplHex(team2Color, '#CC0000') : '#CC0000';
-  const v1Text = getCplContrastTextColor(v1Hex);
-  const v2Text = getCplContrastTextColor(v2Hex);
+  const leftHex = team1Color ? normalizeCplHex(team1Color, '#CC0000') : '#CC0000';
+  const rightHex = team2Color ? normalizeCplHex(team2Color, '#008A00') : '#008A00';
+  const leftText = getCplContrastTextColor(leftHex);
+  const rightText = getCplContrastTextColor(rightHex);
+  const leftShadow = leftText === '#0A0A0C' ? 'none' : '0 2px 6px rgba(0,0,0,0.34)';
+  const rightShadow = rightText === '#0A0A0C' ? 'none' : '0 2px 6px rgba(0,0,0,0.34)';
+  const leftWaveMid =
+    getCplRelativeLuminance(leftHex) > 0.85 ? shadeCplHex(leftHex, -35) : leftHex;
+  const rightWaveMid =
+    getCplRelativeLuminance(rightHex) > 0.85 ? shadeCplHex(rightHex, -35) : rightHex;
+
+  const hasT1Logo = showEdgeLogos && Boolean(team1?.logoUrl && team1.logoUrl.trim());
+  const hasT2Logo = showEdgeLogos && Boolean(team2?.logoUrl && team2.logoUrl.trim());
+
+  const t1FontSize = Math.max(t1L1.length, (t1L2 || '').length) > 16 ? 25 : t1L2 ? 30 : 34;
+  const t2FontSize = Math.max(t2L1.length, (t2L2 || '').length) > 16 ? 25 : t2L2 ? 30 : 34;
 
   return (
     <div
       ref={hostRef}
-      className="absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden"
-      style={{ height: totalH * scale, fontFamily: CPL_FONT }}
+      className="w-full relative pointer-events-none select-none overflow-hidden"
+      style={{ height: STAGE_H * scale, fontFamily: CPL_FONT }}
     >
       <div
         style={{
           width: BASE_W,
-          height: totalH,
+          height: STAGE_H,
+          position: 'relative',
           transform: `scale(${scale})`,
           transformOrigin: 'top left',
-          position: 'relative',
         }}
       >
-        <div
-          className="cpl-anim-rise w-full h-full"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-end',
-          }}
-        >
-          {hasAnyLogo && (
-            <div className="flex items-end justify-around px-36 -mb-3 relative z-20">
-              <div className="flex items-center justify-center" style={{ width: 136, height: 136 }}>
-                {(team1?.logoUrl || STAR_EVENT_LIVE_LOGO) && (
-                  <img
-                    src={team1?.logoUrl || STAR_EVENT_LIVE_LOGO}
-                    alt={t1Name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain block"
-                    style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.5))' }}
-                  />
-                )}
-              </div>
-              <div className="flex items-center justify-center" style={{ width: 136, height: 136 }}>
-                {(team2?.logoUrl || STAR_EVENT_LIVE_LOGO) && (
-                  <img
-                    src={team2?.logoUrl || STAR_EVENT_LIVE_LOGO}
-                    alt={t2Name}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain block"
-                    style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.5))' }}
-                  />
-                )}
-              </div>
-            </div>
-          )}
-
+        <div className="cpl-anim-rise relative w-full h-full">
+          {/* Full-Width 88px CPL Matchup Bar */}
           <div
-            className="relative flex items-stretch overflow-hidden"
+            className="absolute inset-x-0 flex items-stretch overflow-hidden"
             style={{
-              height: 82,
-              boxShadow: '0 -8px 26px rgba(0,0,0,0.45)',
-              borderTop: '3px solid #FFFFFF',
+              top: BAR_TOP,
+              height: BAR_H,
+              background: '#FFFFFF',
+              boxShadow: '0 8px 28px rgba(0,0,0,0.48)',
             }}
           >
+            {/* LEFT TEAM PANEL (Team 1) */}
             <div
-              className="flex-1 flex items-center justify-center px-10"
-              style={{ background: buildCplPanelGradient(v1Hex, 'left') }}
-            >
-              <span
-                className="truncate uppercase"
-                style={{ fontSize: t1Name.length > 22 ? 38 : 48, fontWeight: 900, color: v1Text }}
-              >
-                {t1Name}
-              </span>
-            </div>
-            <div
-              className="flex items-center justify-center shrink-0"
+              className="relative flex items-center shrink-0 overflow-hidden"
               style={{
-                width: 150,
-                background: '#FFFFFF',
-                borderLeft: `6px solid ${shadeCplHex(v1Hex, getCplRelativeLuminance(v1Hex) > 0.85 ? -35 : -12)}`,
-                borderRight: `6px solid ${shadeCplHex(v2Hex, getCplRelativeLuminance(v2Hex) > 0.85 ? -35 : -12)}`,
+                width: 685,
+                background: buildCplPanelGradient(leftHex, 'left'),
               }}
             >
-              <span style={{ fontSize: 38, fontWeight: 900, color: '#0033FF', letterSpacing: '0.04em' }}>
-                VS
-              </span>
-            </div>
-            <div
-              className="flex-1 flex items-center justify-center px-10"
-              style={{ background: buildCplPanelGradient(v2Hex, 'right') }}
-            >
-              <span
-                className="truncate uppercase"
-                style={{ fontSize: t2Name.length > 22 ? 38 : 48, fontWeight: 900, color: v2Text }}
+              <CplFluidSwirlLeft isRed={leftHex !== '#008A00'} baseColor={leftHex} />
+              <div style={{ width: hasT1Logo ? 210 : 72 }} className="shrink-0" />
+              <div className="relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center text-center pr-[96px]">
+                <span
+                  data-indic-text={isIndicText(t1L1) ? 'true' : undefined}
+                  className="truncate max-w-full uppercase leading-[1.05]"
+                  style={{
+                    fontFamily: isIndicText(t1L1) ? CPL_FONT : CPL_WIDE_FONT,
+                    fontSize: t1FontSize,
+                    fontWeight: 800,
+                    color: leftText,
+                    letterSpacing: isIndicText(t1L1) ? 0 : '0.03em',
+                    textShadow: leftShadow,
+                  }}
+                >
+                  {t1L1}
+                </span>
+                {t1L2 && (
+                  <span
+                    data-indic-text={isIndicText(t1L2) ? 'true' : undefined}
+                    className="truncate max-w-full uppercase leading-[1.05]"
+                    style={{
+                      fontFamily: isIndicText(t1L2) ? CPL_FONT : CPL_WIDE_FONT,
+                      fontSize: t1FontSize,
+                      fontWeight: 800,
+                      color: leftText,
+                      letterSpacing: isIndicText(t1L2) ? 0 : '0.03em',
+                      textShadow: leftShadow,
+                    }}
+                  >
+                    {t1L2}
+                  </span>
+                )}
+              </div>
+
+              {/* Left Curved Triple Wave Divider */}
+              <svg
+                viewBox="0 0 88 88"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 top-0 h-full"
+                style={{ width: 88, zIndex: 4 }}
               >
-                {t2Name}
-              </span>
+                <path d="M52 0 C12 22, 18 56, 88 88 L88 0 Z" fill="#FFFFFF" />
+                <path d="M40 0 C4 26, 12 60, 74 88 L62 88 C6 60, -2 26, 32 0 Z" fill="#FFFFFF" />
+                <path d="M28 0 C-6 26, 4 62, 56 88 L46 88 C-2 60, -10 26, 22 0 Z" fill={leftWaveMid} />
+                <path d="M16 0 C-14 26, -6 62, 36 88 L26 88 C-10 60, -18 26, 10 0 Z" fill="#FFFFFF" />
+              </svg>
+            </div>
+
+            {/* CENTER PURE-WHITE PANEL (550px wide — content injected by Versus / Toss / Tournament) */}
+            <div
+              className="relative flex-1 min-w-0 flex items-center justify-center px-3 overflow-visible"
+              style={{
+                background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 65%, #EEF2F6 100%)',
+                zIndex: 5,
+              }}
+            >
+              {children}
+            </div>
+
+            {/* RIGHT TEAM PANEL (Team 2) */}
+            <div
+              className="relative flex items-center shrink-0 overflow-hidden"
+              style={{
+                width: 685,
+                background: buildCplPanelGradient(rightHex, 'right'),
+              }}
+            >
+              {/* Right Curved Triple Wave Divider */}
+              <svg
+                viewBox="0 0 88 88"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 top-0 h-full"
+                style={{ width: 88, zIndex: 4 }}
+              >
+                <path d="M36 0 C76 22, 70 56, 0 88 L0 0 Z" fill="#FFFFFF" />
+                <path d="M48 0 C84 26, 76 60, 14 88 L26 88 C82 60, 90 26, 56 0 Z" fill="#FFFFFF" />
+                <path d="M60 0 C94 26, 84 62, 32 88 L42 88 C90 60, 98 26, 66 0 Z" fill={rightWaveMid} />
+                <path d="M72 0 C102 26, 94 62, 52 88 L62 88 C98 60, 106 26, 78 0 Z" fill="#FFFFFF" />
+              </svg>
+
+              <CplFluidSwirlRight isGreen={rightHex === '#008A00'} baseColor={rightHex} />
+
+              <div className="relative z-10 flex-1 min-w-0 flex flex-col items-center justify-center text-center pl-[96px]">
+                <span
+                  data-indic-text={isIndicText(t2L1) ? 'true' : undefined}
+                  className="truncate max-w-full uppercase leading-[1.05]"
+                  style={{
+                    fontFamily: isIndicText(t2L1) ? CPL_FONT : CPL_WIDE_FONT,
+                    fontSize: t2FontSize,
+                    fontWeight: 800,
+                    color: rightText,
+                    letterSpacing: isIndicText(t2L1) ? 0 : '0.03em',
+                    textShadow: rightShadow,
+                  }}
+                >
+                  {t2L1}
+                </span>
+                {t2L2 && (
+                  <span
+                    data-indic-text={isIndicText(t2L2) ? 'true' : undefined}
+                    className="truncate max-w-full uppercase leading-[1.05]"
+                    style={{
+                      fontFamily: isIndicText(t2L2) ? CPL_FONT : CPL_WIDE_FONT,
+                      fontSize: t2FontSize,
+                      fontWeight: 800,
+                      color: rightText,
+                      letterSpacing: isIndicText(t2L2) ? 0 : '0.03em',
+                      textShadow: rightShadow,
+                    }}
+                  >
+                    {t2L2}
+                  </span>
+                )}
+              </div>
+              <div style={{ width: hasT2Logo ? 210 : 72 }} className="shrink-0" />
             </div>
           </div>
 
-          <div
-            className="flex items-center justify-center px-10"
-            style={{
-              height: 44,
-              background: '#FFFFFF',
-              borderTop: '2px solid #0033FF',
-              borderBottom: '3px solid #0A0A0C',
-            }}
-          >
-            <span
-              className="truncate uppercase"
-              style={{ fontSize: 22, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.04em' }}
+          {/* Big Borderless Edge Team Logos popping cleanly above & below bar */}
+          {hasT1Logo && (
+            <div
+              className="absolute flex items-center justify-center pointer-events-none"
+              style={{ left: 66, top: 2, width: 138, height: 136, zIndex: 18 }}
             >
-              {subText || 'CARIBBEAN PREMIER LEAGUE'}
-            </span>
-          </div>
+              <CplPureLogo logoUrl={team1?.logoUrl} alt={t1Name} />
+            </div>
+          )}
+          {hasT2Logo && (
+            <div
+              className="absolute flex items-center justify-center pointer-events-none"
+              style={{ right: 66, top: 2, width: 138, height: 136, zIndex: 18 }}
+            >
+              <CplPureLogo logoUrl={team2?.logoUrl} alt={t2Name} />
+            </div>
+          )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Exact CPL Versus / Versus With Logo Lower-Third Strip (`image_817e0fd6.png`)
+ * Matches full-width red/green CPL bar with big edge logos, stacked Orbitron team names,
+ * and BOTH team logos side-by-side popping out of the white center block!
+ */
+export const CplVersusStrip = memo(function CplVersusStrip({
+  team1,
+  team2,
+  team1Color,
+  team2Color,
+  showTeamLogo = false,
+}: {
+  team1?: Team;
+  team2?: Team;
+  team1Color?: string;
+  team2Color?: string;
+  tournamentName?: string;
+  venueText?: string;
+  showTeamLogo?: boolean;
+}) {
+  const showCenterLogos = showTeamLogo && Boolean(team1?.logoUrl || team2?.logoUrl);
+
+  return (
+    <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+      <CplMatchupBarShell
+        team1={team1}
+        team2={team2}
+        team1Color={team1Color}
+        team2Color={team2Color}
+        showEdgeLogos={showTeamLogo}
+      >
+        {showCenterLogos ? (
+          <div
+            className="cpl-anim-matchup-slide flex items-center justify-center gap-6 pointer-events-none"
+            style={{ position: 'relative', zIndex: 22 }}
+          >
+            {(team2?.logoUrl || team1?.logoUrl) && (
+              <div className="flex items-center justify-center" style={{ width: 132, height: 132 }}>
+                <img
+                  src={team2?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                  alt={team2?.name || 'T2'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                  style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.45))' }}
+                />
+              </div>
+            )}
+            {(team1?.logoUrl || team2?.logoUrl) && (
+              <div className="flex items-center justify-center" style={{ width: 132, height: 132 }}>
+                <img
+                  src={team1?.logoUrl || STAR_EVENT_LIVE_LOGO}
+                  alt={team1?.name || 'T1'}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                  style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.45))' }}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          <span
+            className="cpl-anim-matchup-slide uppercase"
+            style={{
+              fontFamily: CPL_WIDE_FONT,
+              fontSize: 42,
+              fontWeight: 900,
+              color: '#0A0A0C',
+              letterSpacing: '0.12em',
+            }}
+          >
+            VS
+          </span>
+        )}
+      </CplMatchupBarShell>
     </div>
   );
 });
 
 /**
- * CPL Toss Strip
+ * Exact CPL Toss Strip (`image_81a422b7.png`)
+ * Matches full-width red/green CPL bar with big edge logos, stacked Orbitron team names,
+ * and clean crisp 2-line Toss decision centered in the white panel!
  */
 export const CplTossStrip = memo(function CplTossStrip({
   tossWinnerName,
   decision,
   team1,
   team2,
+  team1Color,
+  team2Color,
 }: {
   tossWinnerName: string;
   decision: string;
   team1?: Team;
   team2?: Team;
+  team1Color?: string;
+  team2Color?: string;
+}) {
+  const decWord =
+    decision.toUpperCase().includes('BOWL') || decision.toUpperCase().includes('FIELD')
+      ? 'BOWL'
+      : 'BAT';
+  const winnerLine = (tossWinnerName || 'TEAM').trim().toUpperCase();
+  const actionLine = `WON THE TOSS & ELECTED TO ${decWord}`;
+
+  return (
+    <CplMatchupBarShell
+      team1={team1}
+      team2={team2}
+      team1Color={team1Color}
+      team2Color={team2Color}
+      showEdgeLogos
+    >
+      <div className="cpl-anim-matchup-slide flex flex-col items-center justify-center text-center w-full px-3">
+        <span
+          className="truncate max-w-full uppercase leading-[1.08]"
+          style={{
+            fontSize: winnerLine.length > 26 ? 21 : 25,
+            fontWeight: 900,
+            color: '#0A0A0C',
+            letterSpacing: '0.02em',
+          }}
+        >
+          {winnerLine}
+        </span>
+        <span
+          className="truncate max-w-full uppercase leading-[1.08] mt-[1px]"
+          style={{
+            fontSize: 22,
+            fontWeight: 800,
+            color: '#0A0A0C',
+            letterSpacing: '0.015em',
+          }}
+        >
+          {actionLine}
+        </span>
+      </div>
+    </CplMatchupBarShell>
+  );
+});
+
+/**
+ * Exact CPL Tournament Name Bar (`20270102-1729-46.8777531_47dc6740.mp4` frames 0s -> 5.3s -> 7.3s):
+ * Full-width red/green CPL bar cycling cleanly in the white center block:
+ *   1) Tournament Name
+ *   2) LIVE FROM / Venue
+ *   3) Toss Winner / WON THE TOSS & ELECTED TO BAT|BOWL
+ */
+export const CplTournamentBar = memo(function CplTournamentBar({
+  tournamentName,
+  venueText,
+  tossWinnerName,
+  tossDecision,
+  team1,
+  team2,
+  team1Color,
+  team2Color,
+}: {
+  tournamentName: string;
+  venueText?: string;
+  tossWinnerName?: string;
+  tossDecision?: string;
+  team1?: Team;
+  team2?: Team;
+  team1Color?: string;
+  team2Color?: string;
+}) {
+  const cleanTour = (tournamentName || 'TOURNAMENT').trim().toUpperCase();
+  const cleanVenue = (venueText || '').trim().toUpperCase();
+  const cleanTossWin = (tossWinnerName || '').trim().toUpperCase();
+  const decWord =
+    String(tossDecision || '').toUpperCase().includes('BOWL') ||
+    String(tossDecision || '').toUpperCase().includes('FIELD')
+      ? 'BOWL'
+      : 'BAT';
+
+  const slides: Array<{ key: string; l1: string; l2?: string }> = [
+    { key: 'tour', l1: cleanTour },
+  ];
+  if (cleanVenue) {
+    slides.push({ key: 'venue', l1: 'LIVE FROM', l2: cleanVenue });
+  }
+  if (cleanTossWin) {
+    slides.push({
+      key: 'toss',
+      l1: cleanTossWin,
+      l2: `WON THE TOSS & ELECTED TO ${decWord}`,
+    });
+  }
+
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const id = window.setInterval(() => {
+      setIdx((p) => (p + 1) % slides.length);
+    }, 3400);
+    return () => window.clearInterval(id);
+  }, [slides.length]);
+
+  const active = slides[idx % slides.length] || slides[0];
+
+  return (
+    <div className="absolute bottom-3 inset-x-0 pointer-events-none">
+      <CplMatchupBarShell
+        team1={team1}
+        team2={team2}
+        team1Color={team1Color}
+        team2Color={team2Color}
+        showEdgeLogos
+      >
+        <div
+          key={`cpl-tour-slide-${active.key}-${active.l1}`}
+          className="cpl-anim-matchup-slide flex flex-col items-center justify-center text-center w-full px-3"
+        >
+          <span
+            className="truncate max-w-full uppercase leading-[1.08]"
+            style={{
+              fontSize: active.l2 ? 24 : active.l1.length > 30 ? 22 : 27,
+              fontWeight: 900,
+              color: '#0A0A0C',
+              letterSpacing: '0.02em',
+            }}
+          >
+            {active.l1}
+          </span>
+          {active.l2 && (
+            <span
+              className="truncate max-w-full uppercase leading-[1.08] mt-[1px]"
+              style={{
+                fontSize: active.l2.length > 32 ? 20 : 23,
+                fontWeight: 800,
+                color: '#0A0A0C',
+                letterSpacing: '0.015em',
+              }}
+            >
+              {active.l2}
+            </span>
+          )}
+        </div>
+      </CplMatchupBarShell>
+    </div>
+  );
+});
+
+/**
+ * Shared CPL Mini White Score Pill hanging beneath Last Wicket / Last Bowler (`image_dd2b5645.png`)
+ */
+function CplMiniScorePill({
+  batCode,
+  bowlCode,
+  runs,
+  wickets,
+  oversText,
+  isPowerplay,
+  leftHex,
+  rightHex,
+}: {
+  batCode: string;
+  bowlCode: string;
+  runs: number;
+  wickets: number;
+  oversText: string;
+  isPowerplay?: boolean;
+  leftHex: string;
+  rightHex: string;
+}) {
+  const bCode = (batCode || 'T1').trim().toUpperCase().slice(0, 4);
+  const wCode = (bowlCode || 'T2').trim().toUpperCase().slice(0, 4);
+  const displayOvers = cleanOversLabel(oversText);
+
+  return (
+    <div
+      className="relative flex items-center justify-center overflow-hidden mx-auto"
+      style={{
+        width: 740,
+        height: 54,
+        background: 'linear-gradient(180deg, #FFFFFF 0%, #F8FAFC 65%, #E8EDF4 100%)',
+        boxShadow: '0 8px 22px rgba(0, 0, 0, 0.42)',
+        borderRadius: 2,
+      }}
+    >
+      {/* Left curved green wave accent */}
+      <svg
+        viewBox="0 0 88 54"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-0 h-full"
+        style={{ width: 88 }}
+      >
+        <path d="M0 0 L28 0 C6 18, 12 38, 66 54 L0 54 Z" fill={leftHex} opacity="0.95" />
+        <path d="M18 0 C-2 18, 6 40, 56 54 L46 54 C0 38, -8 18, 12 0 Z" fill="#FFFFFF" />
+        <path d="M28 0 C8 18, 16 40, 68 54 L59 54 C10 38, 2 18, 22 0 Z" fill="#FFFFFF" opacity="0.92" />
+      </svg>
+
+      {/* Center Mini Score Text */}
+      <div className="relative z-10 flex items-center justify-center gap-7 px-16 tabular-nums">
+        <span
+          className="uppercase shrink-0"
+          style={{
+            fontSize: 28,
+            fontWeight: 900,
+            color: '#4A35D6',
+            letterSpacing: '0.02em',
+            lineHeight: 1,
+          }}
+        >
+          {bCode}
+          <span style={{ textTransform: 'lowercase', fontWeight: 800, margin: '0 4px' }}>v</span>
+          {wCode}
+        </span>
+
+        <span
+          style={{
+            fontSize: 42,
+            fontWeight: 900,
+            color: '#09090B',
+            letterSpacing: '-0.02em',
+            lineHeight: 0.95,
+          }}
+        >
+          {`${runs}-${wickets}`}
+        </span>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <span
+            className="uppercase"
+            style={{
+              fontSize: 24,
+              fontWeight: 900,
+              color: '#4A35D6',
+              letterSpacing: '0.02em',
+              lineHeight: 1,
+            }}
+          >
+            {`${displayOvers} ${displayOvers === '1' ? 'OVER' : 'OVERS'}`}
+          </span>
+          {isPowerplay && (
+            <span
+              className="flex items-center justify-center shrink-0"
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: 3,
+                background: '#09090B',
+                color: '#FFFFFF',
+                fontSize: 16,
+                fontWeight: 900,
+                lineHeight: 1,
+              }}
+            >
+              P
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Right curved red wave accent */}
+      <svg
+        viewBox="0 0 88 54"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute right-0 top-0 h-full"
+        style={{ width: 88 }}
+      >
+        <path d="M88 0 L60 0 C82 18, 76 38, 22 54 L88 54 Z" fill={rightHex} opacity="0.95" />
+        <path d="M70 0 C90 18, 82 40, 32 54 L42 54 C88 38, 96 18, 76 0 Z" fill="#FFFFFF" />
+        <path d="M60 0 C80 18, 72 40, 20 54 L29 54 C78 38, 86 18, 66 0 Z" fill="#FFFFFF" opacity="0.92" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * Exact CPL Last Wicket Card (`image_dd2b5645.png`)
+ */
+export const CplLastWicketCard = memo(function CplLastWicketCard({
+  batterName,
+  dismissalText,
+  runs,
+  balls,
+  teamLogo,
+  teamColor,
+  oppColor,
+  batCode,
+  bowlCode,
+  scoreRuns,
+  scoreWickets,
+  oversText,
+  isPowerplay,
+}: {
+  batterName: string;
+  dismissalText: string;
+  runs: number;
+  balls: number;
+  teamLogo?: string;
+  teamColor?: string;
+  oppColor?: string;
+  batCode: string;
+  bowlCode: string;
+  scoreRuns: number;
+  scoreWickets: number;
+  oversText: string;
+  isPowerplay?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -1487,62 +1984,144 @@ export const CplTossStrip = memo(function CplTossStrip({
     return () => ro.disconnect();
   }, []);
 
-  const decWord = decision.toUpperCase().includes('BOWL') || decision.toUpperCase().includes('FIELD') ? 'BOWL' : 'BAT';
-  const tossLine = `${(tossWinnerName || 'TEAM').toUpperCase()} WON THE TOSS & CHOSE TO ${decWord}`;
+  const leftHex = teamColor ? normalizeCplHex(teamColor, '#008A00') : '#008A00';
+  const rightHex = oppColor ? normalizeCplHex(oppColor, '#CC0000') : '#CC0000';
+  const topText = getCplContrastTextColor(leftHex);
+  const topSubText = topText === '#0A0A0C' ? 'rgba(10,10,12,0.85)' : 'rgba(255,255,255,0.92)';
+  const hasLogo = Boolean(teamLogo && teamLogo.trim());
+  const cleanName = (batterName || 'BATTER').trim().toUpperCase();
+  const cleanDismissal = (dismissalText || 'OUT').trim();
 
   return (
     <div
       ref={hostRef}
-      className="w-full overflow-hidden pointer-events-none select-none"
-      style={{ height: 112 * scale, fontFamily: CPL_FONT }}
+      className="absolute inset-x-0 bottom-3 pointer-events-none select-none overflow-hidden flex justify-center"
+      style={{ height: 196 * scale, fontFamily: CPL_FONT }}
     >
       <div
         style={{
           width: BASE_W,
-          height: 112,
+          height: 196,
           transform: `scale(${scale})`,
-          transformOrigin: 'top left',
+          transformOrigin: 'top center',
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
         }}
       >
-        <div
-          className="cpl-anim-rise w-full h-full"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            boxShadow: '0 8px 26px rgba(0,0,0,0.45)',
-          }}
-        >
-          <div
-            className="flex items-center justify-center px-16"
-            style={{
-              height: 60,
-              background: 'linear-gradient(90deg, #008A00 0%, #FFFFFF 22%, #FFFFFF 78%, #CC0000 100%)',
-              borderTop: '3px solid #FFFFFF',
-            }}
-          >
-            <span
-              className="truncate uppercase"
-              style={{ fontSize: 38, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.02em' }}
+        <div className="cpl-anim-lw-in relative flex flex-col items-center">
+          {/* Main 2-Row Last Wicket Card (1200px wide) */}
+          <div className="relative" style={{ width: 1200 }}>
+            {/* Big Overlapping Team Logo on Left */}
+            {hasLogo && (
+              <div
+                className="absolute flex items-center justify-center pointer-events-none"
+                style={{ left: -14, top: -18, width: 148, height: 148, zIndex: 20 }}
+              >
+                <img
+                  src={teamLogo}
+                  alt={batCode}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                  style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.52))' }}
+                />
+              </div>
+            )}
+
+            <div
+              className="w-full overflow-hidden"
+              style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.5)' }}
             >
-              {`${(team1?.name || team1?.shortName || 'TEAM 1').toUpperCase()}   `}
-              <span style={{ color: '#0033FF' }}>VS</span>
-              {`   ${(team2?.name || team2?.shortName || 'TEAM 2').toUpperCase()}`}
-            </span>
+              {/* Top Row: Team-Color Batter Name + Runs & Balls */}
+              <div
+                className="flex items-center justify-between pr-9"
+                style={{
+                  height: 70,
+                  paddingLeft: hasLogo ? 156 : 36,
+                  background: buildCplPanelGradient(leftHex, 'left'),
+                }}
+              >
+                <span
+                  data-indic-text={isIndicText(cleanName) ? 'true' : undefined}
+                  className="truncate uppercase leading-none"
+                  style={{
+                    fontFamily: isIndicText(cleanName) ? CPL_FONT : CPL_WIDE_FONT,
+                    fontSize: cleanName.length > 22 ? 32 : 40,
+                    fontWeight: 700,
+                    color: topText,
+                    letterSpacing: isIndicText(cleanName) ? 0 : '0.03em',
+                    textShadow: topText === '#0A0A0C' ? 'none' : '0 2px 6px rgba(0,0,0,0.32)',
+                  }}
+                >
+                  {cleanName}
+                </span>
+
+                <div className="flex items-baseline gap-4 shrink-0 tabular-nums ml-6">
+                  <span
+                    style={{
+                      fontFamily: CPL_WIDE_FONT,
+                      fontSize: 44,
+                      fontWeight: 800,
+                      color: topText,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {runs}
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: CPL_WIDE_FONT,
+                      fontSize: 27,
+                      fontWeight: 700,
+                      color: topSubText,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {balls}
+                  </span>
+                </div>
+              </div>
+
+              {/* Bottom Row: Deep CPL Royal Indigo-Purple Dismissal Bar */}
+              <div
+                className="flex items-center pr-9"
+                style={{
+                  height: 46,
+                  paddingLeft: hasLogo ? 156 : 36,
+                  background: 'linear-gradient(90deg, #2C1E70 0%, #241963 58%, #1A1249 100%)',
+                  borderTop: '1px solid rgba(255,255,255,0.18)',
+                }}
+              >
+                <span
+                  className="truncate leading-none"
+                  style={{
+                    fontFamily: CPL_WIDE_FONT,
+                    fontSize: cleanDismissal.length > 36 ? 20 : 24,
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  {cleanDismissal}
+                </span>
+              </div>
+            </div>
           </div>
-          <div
-            className="flex items-center justify-center px-10"
-            style={{
-              height: 52,
-              background: 'linear-gradient(90deg, #007A00 0%, #0033FF 50%, #B80000 100%)',
-              borderTop: '2px solid #FFFFFF',
-            }}
-          >
-            <span
-              className="truncate uppercase"
-              style={{ fontSize: tossLine.length > 52 ? 22 : 26, fontWeight: 900, color: '#FFFFFF', letterSpacing: '0.04em' }}
-            >
-              {tossLine}
-            </span>
+
+          {/* Hanging Mini Pure-White Curved-Wave Score Pill */}
+          <div style={{ marginTop: 4 }}>
+            <CplMiniScorePill
+              batCode={batCode}
+              bowlCode={bowlCode}
+              runs={scoreRuns}
+              wickets={scoreWickets}
+              oversText={oversText}
+              isPowerplay={isPowerplay}
+              leftHex={leftHex}
+              rightHex={rightHex}
+            />
           </div>
         </div>
       </div>
@@ -1551,12 +2130,38 @@ export const CplTossStrip = memo(function CplTossStrip({
 });
 
 /**
- * CPL Tournament Name Bar
+ * Matching CPL Last Bowler Card (same clean aesthetic as `CplLastWicketCard`)
  */
-export const CplTournamentBar = memo(function CplTournamentBar({
-  tournamentName,
+export const CplLastBowlerCard = memo(function CplLastBowlerCard({
+  bowlerName,
+  wickets,
+  runs,
+  overs,
+  economy,
+  teamLogo,
+  teamColor,
+  oppColor,
+  batCode,
+  bowlCode,
+  scoreRuns,
+  scoreWickets,
+  oversText,
+  isPowerplay,
 }: {
-  tournamentName: string;
+  bowlerName: string;
+  wickets: number;
+  runs: number;
+  overs: string;
+  economy?: string;
+  teamLogo?: string;
+  teamColor?: string;
+  oppColor?: string;
+  batCode: string;
+  bowlCode: string;
+  scoreRuns: number;
+  scoreWickets: number;
+  oversText: string;
+  isPowerplay?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -1575,42 +2180,153 @@ export const CplTournamentBar = memo(function CplTournamentBar({
     return () => ro.disconnect();
   }, []);
 
-  const clean = (tournamentName || 'TOURNAMENT').trim().toUpperCase();
+  const bowlHex = teamColor ? normalizeCplHex(teamColor, '#CC0000') : '#CC0000';
+  const batHex = oppColor ? normalizeCplHex(oppColor, '#008A00') : '#008A00';
+  const topText = getCplContrastTextColor(bowlHex);
+  const topSubText = topText === '#0A0A0C' ? 'rgba(10,10,12,0.85)' : 'rgba(255,255,255,0.92)';
+  const hasLogo = Boolean(teamLogo && teamLogo.trim());
+  const cleanName = (bowlerName || 'BOWLER').trim().toUpperCase();
 
   return (
     <div
       ref={hostRef}
-      className="absolute inset-x-0 bottom-0 pointer-events-none select-none overflow-hidden"
-      style={{ height: 86 * scale, fontFamily: CPL_FONT }}
+      className="absolute inset-x-0 bottom-3 pointer-events-none select-none overflow-hidden flex justify-center"
+      style={{ height: 196 * scale, fontFamily: CPL_FONT }}
     >
       <div
         style={{
           width: BASE_W,
-          height: 86,
+          height: 196,
           transform: `scale(${scale})`,
-          transformOrigin: 'top left',
+          transformOrigin: 'top center',
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'flex-end',
         }}
       >
-        <div
-          className="cpl-anim-rise w-full h-full flex items-center justify-center"
-          style={{
-            background: 'linear-gradient(90deg, #009900 0%, #009900 10%, #FFFFFF 18%, #FFFFFF 82%, #DC0000 90%, #DC0000 100%)',
-            borderTop: '3px solid #F5E600',
-            borderBottom: '3px solid #00D4FF',
-            boxShadow: '0 -6px 24px rgba(0,0,0,0.42)',
-          }}
-        >
-          <span
-            className="truncate uppercase px-24"
-            style={{
-              fontSize: clean.length > 36 ? 40 : 54,
-              fontWeight: 900,
-              color: '#0A0A0C',
-              letterSpacing: '0.05em',
-            }}
-          >
-            {clean}
-          </span>
+        <div className="cpl-anim-lw-in relative flex flex-col items-center">
+          <div className="relative" style={{ width: 1200 }}>
+            {hasLogo && (
+              <div
+                className="absolute flex items-center justify-center pointer-events-none"
+                style={{ left: -14, top: -18, width: 148, height: 148, zIndex: 20 }}
+              >
+                <img
+                  src={teamLogo}
+                  alt={bowlCode}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain block"
+                  style={{ filter: 'drop-shadow(0 6px 14px rgba(0,0,0,0.52))' }}
+                />
+              </div>
+            )}
+
+            <div
+              className="w-full overflow-hidden"
+              style={{ boxShadow: '0 10px 28px rgba(0,0,0,0.5)' }}
+            >
+              <div
+                className="flex items-center justify-between pr-9"
+                style={{
+                  height: 70,
+                  paddingLeft: hasLogo ? 156 : 36,
+                  background: buildCplPanelGradient(bowlHex, 'right'),
+                }}
+              >
+                <span
+                  data-indic-text={isIndicText(cleanName) ? 'true' : undefined}
+                  className="truncate uppercase leading-none"
+                  style={{
+                    fontFamily: isIndicText(cleanName) ? CPL_FONT : CPL_WIDE_FONT,
+                    fontSize: cleanName.length > 22 ? 32 : 40,
+                    fontWeight: 700,
+                    color: topText,
+                    letterSpacing: isIndicText(cleanName) ? 0 : '0.03em',
+                    textShadow: topText === '#0A0A0C' ? 'none' : '0 2px 6px rgba(0,0,0,0.32)',
+                  }}
+                >
+                  {cleanName}
+                </span>
+
+                <div className="flex items-baseline gap-4 shrink-0 tabular-nums ml-6">
+                  <span
+                    style={{
+                      fontFamily: CPL_WIDE_FONT,
+                      fontSize: 44,
+                      fontWeight: 800,
+                      color: topText,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {`${wickets}-${runs}`}
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: CPL_WIDE_FONT,
+                      fontSize: 27,
+                      fontWeight: 700,
+                      color: topSubText,
+                      lineHeight: 1,
+                    }}
+                  >
+                    {cleanOversLabel(overs)}
+                  </span>
+                </div>
+              </div>
+
+              <div
+                className="flex items-center justify-between pr-9"
+                style={{
+                  height: 46,
+                  paddingLeft: hasLogo ? 156 : 36,
+                  background: 'linear-gradient(90deg, #2C1E70 0%, #241963 58%, #1A1249 100%)',
+                  borderTop: '1px solid rgba(255,255,255,0.18)',
+                }}
+              >
+                <span
+                  className="uppercase leading-none"
+                  style={{
+                    fontFamily: CPL_WIDE_FONT,
+                    fontSize: 22,
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    letterSpacing: '0.06em',
+                  }}
+                >
+                  LAST BOWLER
+                </span>
+                {economy && (
+                  <span
+                    className="tabular-nums uppercase leading-none"
+                    style={{
+                      fontFamily: CPL_WIDE_FONT,
+                      fontSize: 22,
+                      fontWeight: 700,
+                      color: '#E2E8F0',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    {`ECON ${economy}`}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 4 }}>
+            <CplMiniScorePill
+              batCode={batCode}
+              bowlCode={bowlCode}
+              runs={scoreRuns}
+              wickets={scoreWickets}
+              oversText={oversText}
+              isPowerplay={isPowerplay}
+              leftHex={batHex}
+              rightHex={bowlHex}
+            />
+          </div>
         </div>
       </div>
     </div>
