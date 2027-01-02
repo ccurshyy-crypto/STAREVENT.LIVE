@@ -322,32 +322,50 @@ function Ipl25DottedHalo({ tone }: { tone: 'yellow' | 'blue' }) {
 function Ipl25FirstInnBatIcon() {
   return (
     <svg
-      width={30}
+      width={34}
       height={34}
-      viewBox="0 0 28 32"
+      viewBox="0 0 32 32"
       style={{ display: 'block', flexShrink: 0 }}
       aria-hidden="true"
     >
-      <g transform="rotate(26 14 16)">
+      <g transform="rotate(42 16 16)">
+        {/* Handle (red/magenta grip with dark cap) */}
         <rect
-          x="11.2"
-          y="1.5"
+          x="14.2"
+          y="1.8"
+          width="3.6"
+          height="9.2"
+          rx="1.2"
+          fill="#C8285A"
+          stroke="#231815"
+          strokeWidth="1.05"
+        />
+        <rect x="14.2" y="1.8" width="3.6" height="1.9" rx="0.8" fill="#5A1026" />
+        {/* Blue collar sleeve at bat shoulder */}
+        <rect
+          x="13.4"
+          y="10.2"
           width="5.2"
-          height="9.4"
-          rx="1.8"
-          fill="#DC2626"
-          stroke="#111827"
+          height="2.8"
+          rx="0.8"
+          fill="#1D5FA7"
+          stroke="#102E52"
+          strokeWidth="0.9"
+        />
+        {/* Wooden blade */}
+        <path
+          d="M11.6 13.0h8.8c1.1 0 1.9 0.8 1.9 1.9v13.2c0 1.3-1 2.3-2.3 2.3h-8c-1.3 0-2.3-1-2.3-2.3V14.9c0-1.1 0.8-1.9 1.9-1.9z"
+          fill="#F4DFC0"
+          stroke="#4E3524"
           strokeWidth="1.15"
         />
-        <rect x="11.8" y="3.8" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
-        <rect x="11.8" y="6.6" width="4" height="1.1" fill="#FCA5A5" opacity="0.65" />
+        {/* Subtle blade spine shading */}
         <path
-          d="M8.8 10.6h10c1 0 1.7 0.7 1.7 1.7v14.8c0 1.4-1.1 2.5-2.5 2.5H9.6c-1.4 0-2.5-1.1-2.5-2.5V12.3c0-1 0.7-1.7 1.7-1.7z"
-          fill="#F5D39E"
-          stroke="#111827"
-          strokeWidth="1.25"
+          d="M16 13.5v16.1"
+          stroke="#D7B78E"
+          strokeWidth="1.6"
+          opacity="0.7"
         />
-        <line x1="13.8" y1="11.2" x2="13.8" y2="28.2" stroke="#B48349" strokeWidth="1.2" />
       </g>
     </svg>
   );
@@ -1085,9 +1103,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'center',
-                  paddingLeft: 14,
-                  paddingRight: 122,
-                  gap: 8,
+                  paddingLeft: 24,
+                  paddingRight: 30,
+                  gap: 10,
                 }}
               >
                 {[
@@ -1111,28 +1129,38 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     style={{
                       display: 'flex',
                       alignItems: 'center',
-                      height: 38,
+                      height: 40,
                       opacity: bat.dimmed ? 0.42 : 1,
                       transition: 'opacity 220ms ease',
                     }}
                   >
-                    <div style={{ width: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <div
+                      style={{
+                        width: 38,
+                        marginRight: 6,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
                       {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
                     </div>
                     <span
                       style={{
                         flex: 1,
-                        fontFamily: SP_FONT_DISPLAY,
-                        fontWeight: 600,
-                        fontSize: 30,
+                        fontFamily:
+                          "'Plus Jakarta Sans', 'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
+                        fontWeight: 700,
+                        fontSize: 28,
                         lineHeight: 1,
-                        color: firstLeftPrimary,
-                        letterSpacing: '0.015em',
+                        color: firstLeftIsLight ? '#000000' : firstLeftPrimary,
+                        letterSpacing: '0.18em',
                         textTransform: 'uppercase',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
-                        paddingRight: 12,
+                        paddingRight: 14,
                       }}
                     >
                       {bat.name || (idx === 0 ? 'BATTER 1' : 'BATTER 2')}
@@ -1143,29 +1171,31 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                         display: 'flex',
                         alignItems: 'baseline',
                         justifyContent: 'flex-end',
-                        gap: 9,
-                        minWidth: 72,
+                        gap: 18,
+                        minWidth: 84,
                         flexShrink: 0,
                       }}
                     >
                       <span
                         style={{
-                          fontFamily: SP_FONT_DISPLAY,
+                          fontFamily: SP_FONT_CONDENSED,
                           fontWeight: 700,
-                          fontSize: 38,
-                          lineHeight: 1,
-                          color: firstLeftPrimary,
+                          fontSize: 40,
+                          lineHeight: 0.92,
+                          color: firstLeftIsLight ? '#000000' : firstLeftPrimary,
+                          minWidth: 34,
+                          textAlign: 'right',
                         }}
                       >
                         {bat.r}
                       </span>
                       <span
                         style={{
-                          fontFamily: SP_FONT_DISPLAY,
+                          fontFamily: SP_FONT_CONDENSED,
                           fontWeight: 600,
-                          fontSize: 25,
-                          lineHeight: 1,
-                          color: firstLeftSecondary,
+                          fontSize: 28,
+                          lineHeight: 0.92,
+                          color: firstLeftIsLight ? '#000000' : firstLeftSecondary,
                           minWidth: 26,
                           textAlign: 'right',
                         }}
@@ -1823,7 +1853,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               }}
             />
 
-            {/* ZONE 3: Two Batters with Wedge Striker Arrow `▸` */}
+            {/* ZONE 3: Two Batters with Cricket Bat Striker Icon */}
             <div
               style={{
                 width: 459,
@@ -1831,9 +1861,9 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                gap: 6,
-                paddingLeft: 16,
-                paddingRight: 24,
+                gap: 10,
+                paddingLeft: 24,
+                paddingRight: 30,
                 flexShrink: 0,
               }}
             >
@@ -1858,69 +1888,63 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                   style={{
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                    height: 36,
+                    height: 40,
                     opacity: bat.dimmed ? 0.42 : 1,
                     transition: 'opacity 220ms ease',
                   }}
                 >
                   <div
+                    aria-hidden="true"
                     style={{
+                      width: 38,
+                      marginRight: 6,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 10,
-                      minWidth: 0,
-                      flex: 1,
+                      justifyContent: 'center',
+                      flexShrink: 0,
                     }}
                   >
-                    <div
-                      aria-hidden="true"
-                      style={{
-                        width: 34,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
-                    </div>
-                    <span
-                      style={{
-                        fontFamily: SP_FONT_DISPLAY,
-                        fontWeight: 600,
-                        fontSize: 31,
-                        lineHeight: 1,
-                        color: colors.leftPrimaryText,
-                        letterSpacing: '0.025em',
-                        textTransform: 'uppercase',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {bat.name || (idx === 0 ? 'BATTER 1' : 'BATTER 2')}
-                    </span>
+                    {bat.active && !bat.dimmed ? <Ipl25FirstInnBatIcon /> : null}
                   </div>
+                  <span
+                    style={{
+                      flex: 1,
+                      fontFamily:
+                        "'Plus Jakarta Sans', 'Montserrat', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Gujarati', system-ui, sans-serif",
+                      fontWeight: 700,
+                      fontSize: 28,
+                      lineHeight: 1,
+                      color: colors.isLeftLight ? '#000000' : colors.leftPrimaryText,
+                      letterSpacing: '0.18em',
+                      textTransform: 'uppercase',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      paddingRight: 14,
+                    }}
+                  >
+                    {bat.name || (idx === 0 ? 'BATTER 1' : 'BATTER 2')}
+                  </span>
 
                   <div
                     className="tabular-nums"
                     style={{
                       display: 'flex',
                       alignItems: 'baseline',
-                      gap: 9,
+                      justifyContent: 'flex-end',
+                      gap: 18,
+                      minWidth: 84,
                       flexShrink: 0,
                     }}
                   >
                     <span
                       style={{
-                        fontFamily: SP_FONT_DISPLAY,
-                        fontWeight: 600,
-                        fontSize: 34,
-                        lineHeight: 0.95,
-                        color: colors.leftPrimaryText,
-                        minWidth: 28,
+                        fontFamily: SP_FONT_CONDENSED,
+                        fontWeight: 700,
+                        fontSize: 40,
+                        lineHeight: 0.92,
+                        color: colors.isLeftLight ? '#000000' : colors.leftPrimaryText,
+                        minWidth: 34,
                         textAlign: 'right',
                       }}
                     >
@@ -1929,11 +1953,11 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     <span
                       style={{
                         fontFamily: SP_FONT_CONDENSED,
-                        fontWeight: 400,
-                        fontSize: 25,
-                        lineHeight: 0.95,
-                        color: colors.leftSecondaryText,
-                        minWidth: 18,
+                        fontWeight: 600,
+                        fontSize: 28,
+                        lineHeight: 0.92,
+                        color: colors.isLeftLight ? '#000000' : colors.leftSecondaryText,
+                        minWidth: 26,
                         textAlign: 'right',
                       }}
                     >
