@@ -167,19 +167,19 @@ function formatTwoDigit(val: number | string | undefined): string {
 function getWingTeamFontSize(name: string): string {
   const len = name.length;
   const maxWordLen = name.split(/\s+/).reduce((max, w) => Math.max(max, w.length), 0);
-  if (len <= 8 && maxWordLen <= 8) return '20px';
-  if (len <= 13 && maxWordLen <= 10) return '17.5px';
-  if (len <= 18 && maxWordLen <= 12) return '16px';
-  if (len <= 24 && maxWordLen <= 14) return '15px';
-  return '13.5px';
+  if (len <= 8 && maxWordLen <= 8) return '24px';
+  if (len <= 13 && maxWordLen <= 10) return '21px';
+  if (len <= 18 && maxWordLen <= 12) return '19px';
+  if (len <= 24 && maxWordLen <= 14) return '17.5px';
+  return '15.5px';
 }
 
 function getVersusTeamFontSize(left: string, right: string): string {
   const total = left.length + right.length;
-  if (total <= 18) return '22px';
-  if (total <= 28) return '19px';
-  if (total <= 38) return '16px';
-  return '14px';
+  if (total <= 18) return '27px';
+  if (total <= 28) return '23px';
+  if (total <= 38) return '20px';
+  return '17px';
 }
 
 function LpFlipNumber({
@@ -487,7 +487,7 @@ function LightningProScoreboardBarInner({
               key={`hood-${activeHoodSlide.key}-${activeHoodSlide.value}`}
               className="lightning-hood-slide font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums inline-flex items-center gap-1.5"
               style={{
-                fontSize: '15px',
+                fontSize: '17.5px',
                 lineHeight: 1,
                 textShadow: '0 1px 4px rgba(0,0,0,0.65)',
               }}
@@ -502,7 +502,7 @@ function LightningProScoreboardBarInner({
             <span
               className="font-black uppercase tracking-wider text-white whitespace-nowrap tabular-nums"
               style={{
-                fontSize: '15px',
+                fontSize: '17.5px',
                 lineHeight: 1,
                 textShadow: '0 1px 4px rgba(0,0,0,0.65)',
               }}
@@ -1067,7 +1067,7 @@ function LightningProScoreboardBarInner({
             <div className="relative z-10 flex items-center justify-between gap-1.5 h-[42px]">
               <span
                 className="font-black uppercase tracking-tight whitespace-nowrap"
-                style={{ color: '#09154A', fontSize: '15px', lineHeight: 1 }}
+                style={{ color: '#09154A', fontSize: '18px', lineHeight: 1 }}
               >
                 {cleanBatCode.slice(0, 5)} v {cleanBowlCode.slice(0, 5)}
               </span>
@@ -1174,7 +1174,7 @@ function LightningProScoreboardBarInner({
               />
               <span
                 className="font-black uppercase tracking-wide truncate tabular-nums"
-                style={{ color: '#0B154A', fontSize: '13.5px', lineHeight: 1 }}
+                style={{ color: '#0B154A', fontSize: '15.5px', lineHeight: 1 }}
               >
                 {winnerInfo ? winnerInfo.summaryLine : bottomTickerText}
               </span>

@@ -192,26 +192,39 @@ export function useIndicTextAutoFix(
     if (!root || typeof window === 'undefined') return;
 
     let rafId: number | null = null;
+    let isApplying = false;
+    let observer: MutationObserver | null = null;
+
+    const runFixesSafely = () => {
+      if (isApplying) return;
+      isApplying = true;
+      try {
+        observer?.disconnect();
+        applyIndicTextFixes(root);
+      } finally {
+        isApplying = false;
+        observer?.observe(root, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+      }
+    };
+
     const schedule = () => {
-      if (rafId !== null) return;
+      if (isApplying || rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        applyIndicTextFixes(root);
+        runFixesSafely();
       });
     };
 
-    // Run immediately on mount/dep change so vMix/OBS frames are sharp right away
-    applyIndicTextFixes(root);
-
-    let observer: MutationObserver | null = null;
     if (typeof MutationObserver !== 'undefined') {
       observer = new MutationObserver(schedule);
-      observer.observe(root, {
-        subtree: true,
-        childList: true,
-        characterData: true,
-      });
     }
+
+    // Run immediately on mount/dep change so vMix/OBS frames are sharp right away
+    runFixesSafely();
 
     let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {

@@ -486,7 +486,9 @@ export default function App() {
           : 'site-animated-ui bg-[#030A2B] text-white'
       }`}
     >
-      <HomeAnimatedBackground variant={isPublicHomeOrangeWhite ? 'orange-white' : 'navy'} />
+      {!isDashboardFullscreen && (
+        <HomeAnimatedBackground variant={isPublicHomeOrangeWhite ? 'orange-white' : 'navy'} />
+      )}
 
       {!isDashboardFullscreen && (
         <Navbar

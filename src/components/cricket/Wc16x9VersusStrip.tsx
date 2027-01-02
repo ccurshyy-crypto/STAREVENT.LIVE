@@ -167,7 +167,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               <div className="flex-1 min-w-0 flex items-center justify-center px-14">
                 <span
                   style={{
-                    fontSize: t1Name.length > 22 ? 30 : 38,
+                    fontSize: t1Name.length > 22 ? 36 : 46,
                     fontWeight: 900,
                     color: '#FFFFFF',
                     letterSpacing: '0.03em',
@@ -198,7 +198,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               <div className="flex-1 min-w-0 flex items-center justify-center px-14">
                 <span
                   style={{
-                    fontSize: t2Name.length > 22 ? 30 : 38,
+                    fontSize: t2Name.length > 22 ? 36 : 46,
                     fontWeight: 900,
                     color: '#FFFFFF',
                     letterSpacing: '0.03em',
@@ -246,7 +246,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               >
                 <span
                   style={{
-                    fontSize: t1Name.length > 24 ? 32 : t1Name.length > 18 ? 38 : 44,
+                    fontSize: t1Name.length > 24 ? 38 : t1Name.length > 18 ? 45 : 52,
                     fontWeight: 900,
                     color: '#0A0E17',
                     letterSpacing: '0.025em',
@@ -297,7 +297,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
               >
                 <span
                   style={{
-                    fontSize: t2Name.length > 24 ? 32 : t2Name.length > 18 ? 38 : 44,
+                    fontSize: t2Name.length > 24 ? 38 : t2Name.length > 18 ? 45 : 52,
                     fontWeight: 900,
                     color: '#FFFFFF',
                     letterSpacing: '0.025em',
@@ -328,7 +328,7 @@ export const Wc16x9VersusStrip = memo(function Wc16x9VersusStrip({
         >
           <span
             style={{
-              fontSize: topLine.length > 42 ? 22 : 25,
+              fontSize: topLine.length > 42 ? 26 : 30,
               fontWeight: 800,
               color: '#FFFFFF',
               letterSpacing: '0.03em',

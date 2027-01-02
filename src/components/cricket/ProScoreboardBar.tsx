@@ -309,7 +309,7 @@ function ProScoreboardBarInner({
         {/* 1. LEFT TEAM BADGE */}
         <div
           className={`flex items-center justify-center gap-1.5 font-display font-black uppercase tracking-wide shrink-0 ${
-            compact ? 'w-[42px] text-[11px] px-1' : 'w-[104px] text-xl px-2.5'
+            compact ? 'w-[50px] text-xs px-1' : 'w-[132px] text-2xl px-3'
           }`}
           style={{
             background: barStyle.leftBadgeBg,
@@ -626,7 +626,7 @@ function ProScoreboardBarInner({
         {/* 5. RIGHT TEAM BADGE */}
         <div
           className={`relative flex items-center justify-center gap-1.5 font-display font-black uppercase tracking-wide shrink-0 overflow-hidden ${
-            compact ? 'w-[42px] text-[11px] px-1' : 'w-[104px] text-xl px-2.5'
+            compact ? 'w-[50px] text-xs px-1' : 'w-[132px] text-2xl px-3'
           }`}
           style={{
             ...sunburstStyle,
@@ -650,7 +650,7 @@ function ProScoreboardBarInner({
       {/* Live Bottom Info Ticker Strip (only in full live overlay mode) */}
       {!compact && (patiBanner?.subline || infoStrip) && (
         <div
-          className="mx-6 mt-1 px-5 py-1 rounded-b-xl flex items-center justify-between text-[11px] font-bold tracking-wide text-white shadow-lg border-x border-b border-white/20"
+          className="mx-6 mt-1 px-5 py-1.5 rounded-b-xl flex items-center justify-between text-sm font-extrabold tracking-wide text-white shadow-lg border-x border-b border-white/20"
           style={{ background: primaryColor }}
         >
           <span className="truncate">{patiBanner?.subline || infoStrip}</span>

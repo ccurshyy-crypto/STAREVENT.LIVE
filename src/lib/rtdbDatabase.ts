@@ -1356,41 +1356,76 @@ export function subscribeWorkspaceFromRtdb(params: {
   onError?: (err: { kind: RtdbErrorKind; message: string }) => void;
 }): () => void {
   const safeKey = sanitizeRtdbKey(params.userKey);
-  const wsRef = ref(rtdb, `users/${safeKey}`);
-  let firstEmit = true;
+  const metaRef = ref(rtdb, `users/${safeKey}/workspace`);
+  let disposed = false;
+  let fetching = false;
+  let lastSeenRevision = 0;
+  let lastSeenUpdatedAt = 0;
+  let initialized = false;
 
   const unsubscribe = onValue(
-    wsRef,
+    metaRef,
     (snap) => {
-      if (!snap.exists()) {
-        firstEmit = false;
+      if (disposed || !snap.exists()) {
+        initialized = true;
         return;
       }
-      const raw = snap.val() as Record<string, unknown>;
-      const assembled = assembleStateFromRtdbNode(raw, params.roomId, params.userLabel);
-      if (!assembled) {
-        firstEmit = false;
+      const meta = (snap.val() as Record<string, unknown> | null) || {};
+      const deviceId =
+        typeof meta.lastModifiedByDevice === 'string' ? meta.lastModifiedByDevice : '';
+      const revision = Number(meta.revision) || 0;
+      const updatedAt = Number(meta.updatedAt) || 0;
+
+      // Instant O(1) skip for our own writes — NEVER downloads or parses the full DB tree!
+      if (deviceId && deviceId === params.deviceId) {
+        lastSeenRevision = Math.max(lastSeenRevision, revision);
+        lastSeenUpdatedAt = Math.max(lastSeenUpdatedAt, updatedAt);
+        initialized = true;
         return;
       }
-      // Skip echoing our own writes back (including initial emit if same tab wrote it)
-      if (assembled.deviceId && assembled.deviceId === params.deviceId) {
-        firstEmit = false;
+
+      if (
+        initialized &&
+        revision <= lastSeenRevision &&
+        updatedAt <= lastSeenUpdatedAt + 500
+      ) {
         return;
       }
-      firstEmit = false;
-      params.onUpdate({
-        workspace: assembled.state,
-        revision: assembled.revision,
-        updatedAt: assembled.updatedAt,
-        deviceId: assembled.deviceId,
-      });
+
+      initialized = true;
+      lastSeenRevision = Math.max(lastSeenRevision, revision);
+      lastSeenUpdatedAt = Math.max(lastSeenUpdatedAt, updatedAt);
+
+      // Only pull the full workspace when a DIFFERENT device actually wrote newer data
+      if (fetching) return;
+      fetching = true;
+      void loadWorkspaceFromRtdb(params.userKey, params.roomId, params.userLabel)
+        .then((res) => {
+          if (disposed || !res.ok || !res.state) return;
+          if (res.deviceId && res.deviceId === params.deviceId) return;
+          params.onUpdate({
+            workspace: res.state,
+            revision: res.revision || revision,
+            updatedAt: res.updatedAt || updatedAt,
+            deviceId: res.deviceId || deviceId,
+          });
+        })
+        .catch(() => {
+          // ignore transient fetch errors; next meta update or reconnect will retry
+        })
+        .finally(() => {
+          fetching = false;
+        });
     },
     (err) => {
-      params.onError?.(classifyRtdbDbError(err));
+      if (!disposed) {
+        params.onError?.(classifyRtdbDbError(err));
+      }
     }
   );
 
   return () => {
+    disposed = true;
     unsubscribe();
   };
 }

@@ -921,12 +921,12 @@ function CarbonRedScoreboardBarInner({
                   color: batPrimaryText,
                   fontSize:
                     tossLeftTeamName.length > 16
-                      ? 13.5
+                      ? 16
                       : tossLeftTeamName.length > 12
-                        ? 16
+                        ? 19
                         : tossLeftTeamName.length > 9
-                          ? 19
-                          : 22,
+                          ? 22
+                          : 26,
                   textShadow: batIsLight ? 'none' : '0 1px 4px rgba(0,0,0,0.55)',
                 }}
               >
@@ -1056,12 +1056,12 @@ function CarbonRedScoreboardBarInner({
                   color: bowlPrimaryText,
                   fontSize:
                     tossRightTeamName.length > 16
-                      ? 13.5
+                      ? 16
                       : tossRightTeamName.length > 12
-                        ? 16
+                        ? 19
                         : tossRightTeamName.length > 9
-                          ? 19
-                          : 22,
+                          ? 22
+                          : 26,
                   textShadow: bowlIsLight ? 'none' : '0 1px 4px rgba(0,0,0,0.55)',
                 }}
               >
@@ -1252,7 +1252,7 @@ function CarbonRedScoreboardBarInner({
               )}
               <span
                 className="font-black uppercase tracking-wide text-white truncate"
-                style={{ fontSize: 22 }}
+                style={{ fontSize: 28 }}
               >
                 {activeBanner.headline}
               </span>
@@ -1260,7 +1260,7 @@ function CarbonRedScoreboardBarInner({
             {activeBanner.subline && (
               <p
                 className="font-bold uppercase tracking-wider text-zinc-200 truncate max-w-full mt-0.5"
-                style={{ fontSize: 12.5 }}
+                style={{ fontSize: 15 }}
               >
                 {activeBanner.subline}
               </p>
@@ -1431,16 +1431,16 @@ function CarbonRedScoreboardBarInner({
             <div className="flex flex-col justify-center min-w-0 flex-1 pr-1">
               <span
                 className="font-black uppercase tracking-tight truncate leading-none"
-                style={{ fontSize: 13, color: batPrimaryText, textShadow: batTextShadow }}
+                style={{ fontSize: 17, color: batPrimaryText, textShadow: batTextShadow }}
               >
                 {displayTeamLabel}
               </span>
               <span
-                className="font-black uppercase tracking-tight truncate leading-none mt-[7px]"
+                className="font-black uppercase tracking-tight truncate leading-none mt-[5px]"
                 style={{
-                  fontSize: 13,
+                  fontSize: 15,
                   color: batSecondaryText,
-                  opacity: 0.85,
+                  opacity: 0.9,
                   textShadow: batTextShadow,
                 }}
               >
@@ -1616,7 +1616,7 @@ function CarbonRedScoreboardBarInner({
                     <span
                       className="font-black uppercase leading-tight mt-0.5 max-w-full line-clamp-3 break-words"
                       style={{
-                        fontSize: 10.5,
+                        fontSize: 12.5,
                         color: '#09090b',
                         letterSpacing: '-0.01em',
                       }}
@@ -1648,7 +1648,7 @@ function CarbonRedScoreboardBarInner({
             <span
               className="font-black uppercase leading-tight line-clamp-2 max-w-full"
               style={{
-                fontSize: displayBowlTeamLabel.length > 14 ? 12.5 : 14.5,
+                fontSize: displayBowlTeamLabel.length > 14 ? 15 : 17.5,
                 color: bowlPrimaryText,
                 letterSpacing: '-0.01em',
                 textShadow: bowlTextShadow,

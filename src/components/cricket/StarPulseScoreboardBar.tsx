@@ -969,7 +969,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     style={{
                       fontFamily: SP_FONT_DISPLAY,
                       fontWeight: 700,
-                      fontSize: 32,
+                      fontSize: 38,
                       lineHeight: 1,
                       color: firstLeftPrimary,
                       letterSpacing: '0.015em',
@@ -1040,7 +1040,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 {/* Rotating Bottom-Left Subtitle */}
                 <div
                   style={{
-                    height: 30,
+                    height: 33,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -1052,8 +1052,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                     className="ipl25-anim-need-text tabular-nums"
                     style={{
                       fontFamily: SP_FONT_DISPLAY,
-                      fontWeight: 600,
-                      fontSize: 21,
+                      fontWeight: 700,
+                      fontSize: 24,
                       lineHeight: 1.1,
                       color: firstLeftPrimary,
                       letterSpacing: '0.01em',
@@ -1720,7 +1720,7 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
                 style={{
                   fontFamily: SP_FONT_DISPLAY,
                   fontWeight: 600,
-                  fontSize: cleanBatCode.length > 3 ? 28 : 34,
+                  fontSize: cleanBatCode.length > 3 ? 32 : 39,
                   lineHeight: 1,
                   color: colors.leftPrimaryText,
                   letterSpacing: '0.02em',
@@ -1731,8 +1731,8 @@ export const StarPulseScoreboardBar = memo(function StarPulseScoreboardBar({
               <span
                 style={{
                   fontFamily: SP_FONT_CONDENSED,
-                  fontWeight: 500,
-                  fontSize: 18,
+                  fontWeight: 600,
+                  fontSize: 22,
                   lineHeight: 1,
                   color: colors.leftSecondaryText,
                   letterSpacing: '0.03em',

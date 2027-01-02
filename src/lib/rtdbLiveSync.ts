@@ -1423,6 +1423,7 @@ export function subscribeRtdbMatchAndRoom(params: {
   roomId: string;
   matchId?: string;
   trackedMatchId?: string;
+  ignoreDeviceId?: string;
   onData: (event: RtdbSubscriptionEvent) => void;
   onConnectionChange?: (snap: RtdbConnectionSnapshot) => void;
 }): () => void {
@@ -1461,6 +1462,12 @@ export function subscribeRtdbMatchAndRoom(params: {
       ref(rtdb, matchPath),
       (snapshot) => {
         if (disposed || !snapshot.exists()) return;
+        if (
+          params.ignoreDeviceId &&
+          snapshot.child('deviceId').val() === params.ignoreDeviceId
+        ) {
+          return;
+        }
         const normalized = normalizeRtdbPayload(snapshot.val());
         if (!normalized) return;
         recordRtdbSuccess(normalized.updatedAtMs);
@@ -1497,6 +1504,12 @@ export function subscribeRtdbMatchAndRoom(params: {
       ref(rtdb, roomPath),
       (snapshot) => {
         if (disposed || !snapshot.exists()) return;
+        if (
+          params.ignoreDeviceId &&
+          snapshot.child('deviceId').val() === params.ignoreDeviceId
+        ) {
+          return;
+        }
         const normalized = normalizeRtdbPayload(snapshot.val());
         if (!normalized) return;
         recordRtdbSuccess(normalized.updatedAtMs);

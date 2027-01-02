@@ -2497,7 +2497,7 @@ export function ScoringDashboardView({
             )}
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="font-display font-black text-xs sm:text-base text-white truncate">
+                <span className="font-display font-black text-base sm:text-xl md:text-2xl text-white truncate leading-tight">
                   {team1?.name || 'Team 1'} vs {team2?.name || 'Team 2'}
                 </span>
                 <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-white/20 border border-white/35 text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
@@ -2519,9 +2519,11 @@ export function ScoringDashboardView({
                   {isTournamentExpiredFlag ? 'expired' : match.status.replace('_', ' ')}
                 </span>
               </div>
-              <p className="hidden sm:block text-[11px] text-orange-100 truncate">
-                {tournament?.name || 'Tournament'} · {match.matchLabel} · {match.oversPerInnings}{' '}
-                Overs ({match.ballType}) · ID: {match.id}
+              <p className="block text-sm sm:text-base font-extrabold text-white/95 truncate mt-0.5 leading-snug">
+                <span>{tournament?.name || 'Tournament'}</span>
+                <span className="hidden sm:inline font-semibold text-orange-100 text-xs sm:text-sm">
+                  {' '}· {match.matchLabel} · {match.oversPerInnings} Overs ({match.ballType}) · ID: {match.id}
+                </span>
               </p>
             </div>
           </div>
@@ -2675,7 +2677,7 @@ export function ScoringDashboardView({
                 return (
                   <div
                     key={idx}
-                    className={`relative px-2 py-2 sm:px-4 sm:py-2.5 flex flex-col items-center justify-center text-center min-h-[76px] sm:min-h-[82px] bg-white`}
+                    className={`relative px-2 py-2.5 sm:px-4 sm:py-3 flex flex-col items-center justify-center text-center min-h-[84px] sm:min-h-[94px] bg-white`}
                   >
                     {/* Tiny Top-Left Quick Logo Trigger */}
                     {batTeam && (
@@ -2716,7 +2718,7 @@ export function ScoringDashboardView({
                       </button>
                     )}
 
-                    <h3 className="font-display font-bold text-xs sm:text-sm text-slate-900 truncate max-w-full px-6 sm:px-8 leading-tight">
+                    <h3 className="font-display font-black text-base sm:text-xl md:text-2xl text-slate-900 truncate max-w-full px-7 sm:px-9 leading-tight">
                       {batTeam?.name || (idx === 0 ? 'Team 1' : 'Team 2')}
                     </h3>
 
@@ -4348,7 +4350,7 @@ export function ScoringDashboardView({
                   key={idx}
                   type="button"
                   onClick={() => setScorecardInningsTab(idx)}
-                  className={`px-4 py-2 rounded-lg text-xs font-bold border transition-colors ${
+                  className={`px-4 py-2 rounded-lg text-sm sm:text-base font-extrabold border transition-colors ${
                     scorecardInningsTab === idx
                       ? 'wo-btn-active'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-orange-50'
@@ -4364,7 +4366,7 @@ export function ScoringDashboardView({
           {/* Batting Scorecard */}
           <div className="rounded-xl bg-white border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display font-bold text-sm text-slate-900">
+              <h3 className="font-display font-black text-base sm:text-lg text-slate-900">
                 {scorecardBatTeam?.name || 'Batting Team'} — Batting
               </h3>
               <span className="text-xs font-bold text-[#FF8C00] tabular-nums">

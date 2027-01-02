@@ -514,7 +514,7 @@ function IsplScoreboardBarInner({
               <span
                 className="font-black uppercase leading-none truncate w-full tracking-wide"
                 style={{
-                  fontSize: displayTeamLabel.length > 11 ? 18 : 22,
+                  fontSize: displayTeamLabel.length > 11 ? 21 : 26,
                   color: batTeamColor && batTeamTextColor ? batTeamTextColor : '#FFFFFF',
                 }}
               >

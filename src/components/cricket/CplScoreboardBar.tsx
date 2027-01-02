@@ -855,7 +855,7 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                     <span
                       className="uppercase shrink-0"
                       style={{
-                        fontSize: 27,
+                        fontSize: 31,
                         fontWeight: 900,
                         color: '#0033FF',
                         letterSpacing: '0.01em',
@@ -917,13 +917,13 @@ export const CplScoreboardBar = memo(function CplScoreboardBar({
                   {/* Bottom Animated Ticker Line */}
                   <div
                     className="w-full flex items-center justify-center overflow-hidden"
-                    style={{ height: 24, marginTop: 2 }}
+                    style={{ height: 28, marginTop: 1 }}
                   >
                     <span
                       key={`cpl-sub-${activeSubLine}`}
                       className="cpl-anim-cycle tabular-nums uppercase truncate max-w-full"
                       style={{
-                        fontSize: activeSubLine.length > 32 ? 17 : 21,
+                        fontSize: activeSubLine.length > 32 ? 20 : 24,
                         fontWeight: 900,
                         color: '#0A0A0C',
                         letterSpacing: '0.03em',
@@ -1282,12 +1282,12 @@ export const CplVersusStrip = memo(function CplVersusStrip({
             }}
           >
             <div
-              className="flex-1 flex items-center justify-center px-14"
+              className="flex-1 flex items-center justify-center px-10"
               style={{ background: buildCplPanelGradient(v1Hex, 'left') }}
             >
               <span
                 className="truncate uppercase"
-                style={{ fontSize: t1Name.length > 22 ? 32 : 40, fontWeight: 900, color: v1Text }}
+                style={{ fontSize: t1Name.length > 22 ? 38 : 48, fontWeight: 900, color: v1Text }}
               >
                 {t1Name}
               </span>
@@ -1306,12 +1306,12 @@ export const CplVersusStrip = memo(function CplVersusStrip({
               </span>
             </div>
             <div
-              className="flex-1 flex items-center justify-center px-14"
+              className="flex-1 flex items-center justify-center px-10"
               style={{ background: buildCplPanelGradient(v2Hex, 'right') }}
             >
               <span
                 className="truncate uppercase"
-                style={{ fontSize: t2Name.length > 22 ? 32 : 40, fontWeight: 900, color: v2Text }}
+                style={{ fontSize: t2Name.length > 22 ? 38 : 48, fontWeight: 900, color: v2Text }}
               >
                 {t2Name}
               </span>
@@ -1406,7 +1406,7 @@ export const CplTossStrip = memo(function CplTossStrip({
           >
             <span
               className="truncate uppercase"
-              style={{ fontSize: 32, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.02em' }}
+              style={{ fontSize: 38, fontWeight: 900, color: '#0A0A0C', letterSpacing: '0.02em' }}
             >
               {`${(team1?.name || team1?.shortName || 'TEAM 1').toUpperCase()}   `}
               <span style={{ color: '#0033FF' }}>VS</span>
@@ -1485,9 +1485,9 @@ export const CplTournamentBar = memo(function CplTournamentBar({
           }}
         >
           <span
-            className="truncate uppercase px-48"
+            className="truncate uppercase px-24"
             style={{
-              fontSize: clean.length > 36 ? 34 : 44,
+              fontSize: clean.length > 36 ? 40 : 54,
               fontWeight: 900,
               color: '#0A0A0C',
               letterSpacing: '0.05em',

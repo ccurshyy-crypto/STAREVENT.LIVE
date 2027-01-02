@@ -730,7 +730,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
               <span
                 style={{
-                  fontSize: leftCode.length > 4 ? 26 : 31,
+                  fontSize: leftCode.length > 4 ? 30 : 36,
                   fontWeight: 900,
                   color: '#FFFFFF',
                   letterSpacing: '0.03em',
@@ -802,7 +802,7 @@ export const Wc16x9ScoreboardBar = memo(function Wc16x9ScoreboardBar({
             {/* Bottom info ticker line */}
             <div
               style={{
-                fontSize: 17,
+                fontSize: 20,
                 fontWeight: 700,
                 color: 'rgba(255,255,255,0.94)',
                 letterSpacing: '0.025em',

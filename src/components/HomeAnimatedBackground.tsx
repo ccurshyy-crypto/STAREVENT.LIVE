@@ -16,21 +16,21 @@ export function HomeAnimatedBackground({
         aria-hidden="true"
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none bg-[#0A0507] [contain:strict]"
       >
-        {/* 1. Uploaded Star Event Live Poster — Clear Blurred Cinematic Backdrop */}
+        {/* 1. Uploaded Star Event Live Poster — Lightweight Static Backdrop (no expensive live GPU blur filter) */}
         <img
           src="/assets/aistudio/Star_Event_Live_Promotional_Poster_242c80e0.png"
           alt=""
           loading="eager"
           decoding="async"
-          className="absolute inset-0 w-full h-full object-cover object-center scale-105 blur-[7px] sm:blur-[9px] opacity-95 transform-gpu will-change-transform"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
         />
 
-        {/* 2. Balanced Translucent Dark Vignette Scrim so the blurred poster glows through clearly while keeping text sharp */}
+        {/* 2. Balanced Translucent Dark Vignette Scrim so text stays crisp without GPU blur lag */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 90% 55% at 50% 20%, rgba(12, 6, 8, 0.18) 0%, rgba(8, 4, 6, 0.42) 65%, rgba(6, 3, 5, 0.62) 100%), linear-gradient(180deg, rgba(10, 5, 7, 0.34) 0%, rgba(10, 5, 7, 0.28) 45%, rgba(10, 5, 7, 0.48) 100%)',
+              'radial-gradient(ellipse 90% 55% at 50% 20%, rgba(12, 6, 8, 0.35) 0%, rgba(8, 4, 6, 0.62) 65%, rgba(6, 3, 5, 0.78) 100%), linear-gradient(180deg, rgba(10, 5, 7, 0.42) 0%, rgba(10, 5, 7, 0.38) 45%, rgba(10, 5, 7, 0.65) 100%)',
           }}
         />
       </div>
@@ -61,28 +61,7 @@ export function HomeAnimatedBackground({
         }}
       />
 
-      {/* 3. Subtle Geometric Royal-Blue Diamond Lattice */}
-      <div className="absolute inset-0 opacity-[0.11]">
-        <svg className="w-full h-full" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <pattern
-              id="star-diamond-lattice"
-              width="72"
-              height="72"
-              patternUnits="userSpaceOnUse"
-            >
-              <path
-                d="M36 4 L68 36 L36 68 L4 36 Z"
-                fill="none"
-                stroke="rgba(96, 165, 250, 0.45)"
-                strokeWidth="0.85"
-              />
-              <circle cx="36" cy="36" r="1.4" fill="rgba(59, 130, 246, 0.72)" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill="url(#star-diamond-lattice)" />
-        </svg>
-      </div>
+      {/* 3. Subtle CSS vignette only (removed full-screen SVG pattern rasterization overhead) */}
 
       {/* 4. Ambient Royal Blue Stage Glow Orbs */}
       <div

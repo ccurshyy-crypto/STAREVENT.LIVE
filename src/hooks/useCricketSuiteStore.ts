@@ -4723,6 +4723,7 @@ export function useCricketSuiteStore(
     const unsubscribeRtdb = subscribeRtdbMatchAndRoom({
       roomId: uid,
       trackedMatchId: activeMatchIdForRtdb || undefined,
+      ignoreDeviceId: CLIENT_DEVICE_ID,
       onConnectionChange: (connSnap) => {
         if (!mounted) return;
         rtdbConnectedRef.current = connSnap.infoConnected;
@@ -5337,10 +5338,12 @@ export function useCricketSuiteStore(
 
     const fallbackPollId = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (rtdbConnectedRef.current) return;
+      if (Date.now() - lastLocalMutationAtRef.current < 30_000) return;
       if (!sbConnectedRef.current && !sseConnectedRef.current) {
         void pullLatestFromCloud();
       }
-    }, 15_000);
+    }, 20_000);
 
     return () => {
       mounted = false;
