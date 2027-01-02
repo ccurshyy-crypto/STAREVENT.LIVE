@@ -936,6 +936,24 @@ function loadLocalWorkspaceBackup(
 
   if (!bestWorkspace && !bestTourBackup) return null;
 
+  // Union-merge tournaments across ALL backup candidates (all storage keys & lightweight backups)
+  // so old/expired tournaments cached under any key variant are never lost!
+  const allTourMap = new Map<string, CricketSuiteState['tournaments'][number]>();
+  for (const ws of [...workspaceCandidates].reverse()) {
+    for (const t of ws.tournaments || []) {
+      if (!t?.id) continue;
+      const prevT = allTourMap.get(t.id);
+      allTourMap.set(t.id, prevT ? { ...prevT, ...t, logoUrl: t.logoUrl || prevT.logoUrl || '' } : t);
+    }
+  }
+  for (const tb of [...tournamentBackupCandidates].reverse()) {
+    for (const t of tb.tournaments || []) {
+      if (!t?.id) continue;
+      const prevT = allTourMap.get(t.id);
+      allTourMap.set(t.id, prevT ? { ...prevT, ...t, logoUrl: t.logoUrl || prevT.logoUrl || '' } : t);
+    }
+  }
+
   if (!bestWorkspace && bestTourBackup) {
     const base = createInitialCricketSuiteState(uid, userLabel);
     return normalizeLoadedState(
@@ -944,7 +962,7 @@ function loadLocalWorkspaceBackup(
         revision: bestTourBackup.revision,
         updatedAt: bestTourBackup.updatedAt,
         activeTournamentId: bestTourBackup.activeTournamentId,
-        tournaments: bestTourBackup.tournaments,
+        tournaments: allTourMap.size > 0 ? Array.from(allTourMap.values()) : bestTourBackup.tournaments,
       },
       uid,
       userLabel
@@ -953,24 +971,18 @@ function loadLocalWorkspaceBackup(
 
   let resolved: CricketSuiteState | null = bestWorkspace;
 
-  if (resolved && bestTourBackup) {
-    const tourMap = new Map(resolved.tournaments.map((t) => [t.id, t]));
-    let added = false;
-    for (const t of bestTourBackup.tournaments) {
-      if (t?.id && !tourMap.has(t.id)) {
-        tourMap.set(t.id, t);
-        added = true;
-      }
-    }
+  if (resolved && allTourMap.size > 0) {
+    const existingIds = new Set(resolved.tournaments.map((t) => t.id));
+    const added = Array.from(allTourMap.keys()).some((id) => !existingIds.has(id));
     if (added) {
       const reconciled = reconcileActiveTournamentList(
-        Array.from(tourMap.values()),
-        bestTourBackup.activeTournamentId || resolved.activeTournamentId
+        Array.from(allTourMap.values()),
+        bestTourBackup?.activeTournamentId || resolved.activeTournamentId
       );
       resolved = {
         ...resolved,
-        updatedAt: Math.max(resolved.updatedAt || 0, bestTourBackup.updatedAt || 0),
-        revision: Math.max(resolved.revision || 1, bestTourBackup.revision || 1),
+        updatedAt: Math.max(resolved.updatedAt || 0, bestTourBackup?.updatedAt || 0),
+        revision: Math.max(resolved.revision || 1, bestTourBackup?.revision || 1),
         tournaments: reconciled.tournaments,
         activeTournamentId: reconciled.activeTournamentId,
       };
@@ -1900,6 +1912,44 @@ function mergeMatchesNonDestructively(
   return { matches: merged, addedFromSecondary };
 }
 
+function mergeTournamentsNonDestructively(
+  primaryTournaments: CricketSuiteState['tournaments'],
+  secondaryTournaments: CricketSuiteState['tournaments'],
+  deletedTournamentIds?: ReadonlySet<string>
+): {
+  tournaments: CricketSuiteState['tournaments'];
+  addedFromSecondary: boolean;
+} {
+  const map = new Map<string, CricketSuiteState['tournaments'][number]>();
+  for (const t of secondaryTournaments) {
+    if (!t?.id || deletedTournamentIds?.has(t.id)) continue;
+    map.set(t.id, t);
+  }
+  const primaryIds = new Set<string>();
+  for (const t of primaryTournaments) {
+    if (!t?.id || deletedTournamentIds?.has(t.id)) continue;
+    primaryIds.add(t.id);
+    const prevT = map.get(t.id);
+    map.set(
+      t.id,
+      prevT
+        ? { ...prevT, ...t, logoUrl: t.logoUrl || prevT.logoUrl || '' }
+        : t
+    );
+  }
+  let addedFromSecondary = false;
+  for (const id of map.keys()) {
+    if (!primaryIds.has(id)) {
+      addedFromSecondary = true;
+      break;
+    }
+  }
+  return {
+    tournaments: Array.from(map.values()),
+    addedFromSecondary,
+  };
+}
+
 function mergeStatesNonDestructively(
   remote: CricketSuiteState,
   localPending: CricketSuiteState,
@@ -2125,6 +2175,7 @@ interface PendingSyncRecord {
   baseRevision: number;
   allowDestructiveReset?: boolean;
   explicitDeletion?: boolean;
+  allowTournamentDeletes?: boolean;
   forceFullSync?: boolean;
   queuedAt: number;
 }
@@ -2715,6 +2766,9 @@ export function useCricketSuiteStore(
                 state: candidateState,
                 deviceId: CLIENT_DEVICE_ID,
                 allowDeletes: allowDestructiveOrDelete,
+                allowTournamentDeletes: Boolean(
+                  record.allowDestructiveReset || record.allowTournamentDeletes
+                ),
               }).then(
                 (res) => {
                   globalThis.clearTimeout(timer);
@@ -2750,6 +2804,9 @@ export function useCricketSuiteStore(
                   deviceId: CLIENT_DEVICE_ID,
                   forceFullSync: Boolean(allowDestructiveOrDelete || record.forceFullSync),
                   allowDeletes: allowDestructiveOrDelete,
+                  allowTournamentDeletes: Boolean(
+                    record.allowDestructiveReset || record.allowTournamentDeletes
+                  ),
                 })
               : Promise.resolve(null),
           ]);
@@ -2988,7 +3045,8 @@ export function useCricketSuiteStore(
       allowDestructiveReset = false,
       immediate = false,
       explicitDeletion = false,
-      forceFullSync = false
+      forceFullSync = false,
+      allowTournamentDeletes = false
     ) => {
       if (!uid || !cloudUserKey || !isHydratedRef.current) return;
 
@@ -2998,6 +3056,7 @@ export function useCricketSuiteStore(
         baseRevision,
         allowDestructiveReset,
         explicitDeletion,
+        allowTournamentDeletes,
         forceFullSync,
         queuedAt: now,
       };
@@ -3279,15 +3338,25 @@ export function useCricketSuiteStore(
     let needsCanonicalBackfill = Boolean(supabaseResult.fromLegacyKey);
 
     if (primaryState) {
-      // Non-destructively union tournaments across cloud backends (and strictly newer local edits),
-      // while NEVER letting a stale localStorage cache resurrect items deleted on another device.
+      // Non-destructively union ALL tournaments (active, upcoming, completed, and expired)
+      // across ALL cloud backends AND localStorage backup so old/expired tournaments never disappear,
+      // while still respecting explicitly deleted tournament IDs.
       let mergedState: CricketSuiteState = primaryState;
       const tourMap = new Map<string, CricketSuiteState['tournaments'][number]>();
-      for (const candidate of [...allCandidates].reverse()) {
+      const tourUnionSources =
+        localBackup && localBackup.tournaments.length > 0
+          ? [...allCandidates, localBackup]
+          : allCandidates;
+      for (const candidate of [...tourUnionSources].reverse()) {
         for (const t of candidate.tournaments) {
           if (!t?.id || deletedTournamentIds.has(t.id)) continue;
           const prevT = tourMap.get(t.id);
-          tourMap.set(t.id, prevT ? { ...prevT, ...t } : t);
+          tourMap.set(
+            t.id,
+            prevT
+              ? { ...prevT, ...t, logoUrl: t.logoUrl || prevT.logoUrl || '' }
+              : t
+          );
         }
       }
 
@@ -4884,8 +4953,20 @@ export function useCricketSuiteStore(
           return prev;
         }
         applied = true;
+        const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
         const deletedMatchIds = loadDeletedMatchIds(cloudUserKey, uid);
         const deletedTeamIds = loadDeletedTeamIds(cloudUserKey, uid);
+        const tourMerge = mergeTournamentsNonDestructively(
+          incoming.tournaments,
+          prev.tournaments,
+          deletedTournamentIds
+        );
+        const reconciledRemoteTours = tourMerge.addedFromSecondary
+          ? reconcileActiveTournamentList(
+              tourMerge.tournaments,
+              incoming.activeTournamentId || prev.activeTournamentId
+            )
+          : null;
         const safeMatches = explicitDeletion
           ? incoming.matches.filter((m) => m?.id && !deletedMatchIds.has(m.id))
           : mergeMatchesNonDestructively(incoming.matches, prev.matches, deletedMatchIds).matches;
@@ -4893,9 +4974,21 @@ export function useCricketSuiteStore(
           ? incoming.teams.filter((t) => t?.id && !deletedTeamIds.has(t.id))
           : mergeTeamsNonDestructively(incoming.teams, prev.teams, deletedTeamIds).teams;
         const incomingWithSafeData =
-          safeMatches === incoming.matches && safeTeams === incoming.teams
+          !reconciledRemoteTours &&
+          safeMatches === incoming.matches &&
+          safeTeams === incoming.teams
             ? incoming
-            : { ...incoming, matches: safeMatches, teams: safeTeams };
+            : {
+                ...incoming,
+                ...(reconciledRemoteTours
+                  ? {
+                      tournaments: reconciledRemoteTours.tournaments,
+                      activeTournamentId: reconciledRemoteTours.activeTournamentId,
+                    }
+                  : {}),
+                matches: safeMatches,
+                teams: safeTeams,
+              };
         const withLocalMedia = preserveNewerTheme(
           restoreMissingMedia(incomingWithSafeData, prev),
           prev,
@@ -4999,18 +5092,43 @@ export function useCricketSuiteStore(
       if (normalizedCandidates.length === 0) return;
 
       normalizedCandidates.sort(compareCloudStatesDesc);
+      const deletedTournamentIds = loadDeletedTournamentIds(cloudUserKey, uid);
+      const deletedTeamIds = loadDeletedTeamIds(cloudUserKey, uid);
       const deletedMatchIds = loadDeletedMatchIds(cloudUserKey, uid);
       let best = normalizedCandidates[0];
+      let mergedTournaments = best.tournaments.filter(
+        (t) => t?.id && !deletedTournamentIds.has(t.id)
+      );
+      let mergedTeams = best.teams.filter((t) => t?.id && !deletedTeamIds.has(t.id));
       let mergedMatches = best.matches.filter((m) => m?.id && !deletedMatchIds.has(m.id));
       for (let i = 1; i < normalizedCandidates.length; i += 1) {
-        const res = mergeMatchesNonDestructively(
+        mergedTournaments = mergeTournamentsNonDestructively(
+          mergedTournaments,
+          normalizedCandidates[i].tournaments,
+          deletedTournamentIds
+        ).tournaments;
+        mergedTeams = mergeTeamsNonDestructively(
+          mergedTeams,
+          normalizedCandidates[i].teams,
+          deletedTeamIds
+        ).teams;
+        mergedMatches = mergeMatchesNonDestructively(
           mergedMatches,
           normalizedCandidates[i].matches,
           deletedMatchIds
-        );
-        mergedMatches = res.matches;
+        ).matches;
       }
-      best = { ...best, matches: mergedMatches };
+      const reconciledPulledTours = reconcileActiveTournamentList(
+        mergedTournaments,
+        best.activeTournamentId
+      );
+      best = {
+        ...best,
+        tournaments: reconciledPulledTours.tournaments,
+        activeTournamentId: reconciledPulledTours.activeTournamentId,
+        teams: mergedTeams,
+        matches: mergedMatches,
+      };
       applyIncomingRemote(best, true, false);
     };
 
@@ -5227,6 +5345,9 @@ export function useCricketSuiteStore(
           state: latestState,
           deviceId: CLIENT_DEVICE_ID,
           allowDeletes: Boolean(pending?.explicitDeletion || pending?.allowDestructiveReset),
+          allowTournamentDeletes: Boolean(
+            pending?.allowTournamentDeletes || pending?.allowDestructiveReset
+          ),
         });
       }
       if (uid && latestState.activeTournamentId) {
@@ -5533,8 +5654,11 @@ export function useCricketSuiteStore(
           latest.activeTournamentId !== base.activeTournamentId ||
           buildTournamentsSignature(latest) !== buildTournamentsSignature(base);
 
+        const explicitTournamentDeletion =
+          latest.tournaments.length < base.tournaments.length;
+
         const explicitDeletion =
-          latest.tournaments.length < base.tournaments.length ||
+          explicitTournamentDeletion ||
           latest.teams.length < base.teams.length ||
           latest.matches.length < base.matches.length;
 
@@ -5784,7 +5908,8 @@ export function useCricketSuiteStore(
           false,
           isImmediateFlush,
           explicitDeletion,
-          tournamentsChanged
+          tournamentsChanged,
+          explicitTournamentDeletion
         );
       }, flushDelay);
     },
@@ -5815,7 +5940,7 @@ export function useCricketSuiteStore(
       // ignore
     }
     enqueueLiveCommit(fresh, generateActionId('reset'), true);
-    scheduleCloudPush(fresh, baseRev, true, true, true);
+    scheduleCloudPush(fresh, baseRev, true, true, true, true, true);
   }, [uid, cloudUserKey, enqueueLiveCommit, scheduleCloudPush]);
 
   const syncNow = useCallback(() => {

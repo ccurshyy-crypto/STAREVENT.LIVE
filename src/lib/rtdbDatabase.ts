@@ -616,6 +616,7 @@ export function beaconSaveWorkspaceToRtdb(params: {
   state: CricketSuiteState;
   deviceId: string;
   allowDeletes?: boolean;
+  allowTournamentDeletes?: boolean;
 }): void {
   if (typeof window === 'undefined') return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) return;
@@ -627,11 +628,12 @@ export function beaconSaveWorkspaceToRtdb(params: {
       buildWorkspaceRtdbMaps(params.state, params.deviceId);
     const cleanPath = `users/${safeKey}`;
     const url = `${RTDB_DATABASE_URL}/${cleanPath}.json`;
+    const canReplaceEntireNode = Boolean(params.allowDeletes && params.allowTournamentDeletes);
     const restBody: Record<string, unknown> = {
       workspace: workspaceMeta,
       updatedAtServer: { '.sv': 'timestamp' },
     };
-    if (params.allowDeletes) {
+    if (canReplaceEntireNode) {
       restBody.tournaments = tournamentsMap;
       restBody.teams = teamsMap;
       restBody.players = playersMap;
@@ -657,7 +659,7 @@ export function beaconSaveWorkspaceToRtdb(params: {
     const serialized = JSON.stringify(restBody);
     const canKeepalive = serialized.length <= 58_000;
     void fetch(url, {
-      method: params.allowDeletes ? 'PUT' : 'PATCH',
+      method: canReplaceEntireNode ? 'PUT' : 'PATCH',
       keepalive: canKeepalive,
       headers: {
         'Content-Type': 'application/json',
@@ -1113,6 +1115,78 @@ export async function loadWorkspaceFromRtdb(
       return b.richness - a.richness;
     });
     const best = assembledCandidates[0];
+    // Union-merge tournaments, teams, and matches across ALL candidate keys so older/expired
+    // tournaments stored under any case/UID key variant are NEVER hidden or dropped!
+    if (assembledCandidates.length > 1) {
+      const tourMap = new Map<string, Tournament>();
+      const teamMap = new Map<string, Team>();
+      const matchMap = new Map<string, CricketMatch>();
+      // Iterate oldest -> newest so newest copy wins on field conflicts while keeping unique old items
+      for (const cand of [...assembledCandidates].reverse()) {
+        for (const t of cand.state.tournaments || []) {
+          if (!t?.id) continue;
+          const prevT = tourMap.get(t.id);
+          tourMap.set(
+            t.id,
+            prevT
+              ? { ...prevT, ...t, logoUrl: t.logoUrl || prevT.logoUrl || '' }
+              : t
+          );
+        }
+        for (const tm of cand.state.teams || []) {
+          if (!tm?.id) continue;
+          const prevTm = teamMap.get(tm.id);
+          if (!prevTm) {
+            teamMap.set(tm.id, tm);
+          } else {
+            const pMap = new Map<string, Player>();
+            for (const p of prevTm.players || []) if (p?.id) pMap.set(p.id, p);
+            for (const p of tm.players || []) {
+              if (!p?.id) continue;
+              const prevP = pMap.get(p.id);
+              pMap.set(
+                p.id,
+                prevP ? { ...prevP, ...p, photoUrl: p.photoUrl || prevP.photoUrl } : p
+              );
+            }
+            teamMap.set(tm.id, {
+              ...prevTm,
+              ...tm,
+              logoUrl: tm.logoUrl || prevTm.logoUrl || '',
+              players: Array.from(pMap.values()),
+            });
+          }
+        }
+        for (const m of cand.state.matches || []) {
+          if (!m?.id) continue;
+          if (!matchMap.has(m.id)) {
+            matchMap.set(m.id, m);
+          } else {
+            const existingM = matchMap.get(m.id)!;
+            const mBalls =
+              (existingM.innings?.[0]?.balls?.length || 0) +
+              (existingM.innings?.[1]?.balls?.length || 0);
+            const nextBalls =
+              (m.innings?.[0]?.balls?.length || 0) + (m.innings?.[1]?.balls?.length || 0);
+            if (
+              m.status === 'completed' ||
+              nextBalls > mBalls ||
+              (Number(m.createdAt) || 0) >= (Number(existingM.createdAt) || 0)
+            ) {
+              matchMap.set(m.id, m);
+            }
+          }
+        }
+      }
+      best.state = {
+        ...best.state,
+        tournaments: Array.from(tourMap.values()),
+        teams: Array.from(teamMap.values()),
+        matches: Array.from(matchMap.values()).sort(
+          (a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0)
+        ),
+      };
+    }
     return {
       ok: true,
       exists: true,
@@ -1214,6 +1288,7 @@ export async function saveWorkspaceToRtdb(params: {
   state: CricketSuiteState;
   deviceId: string;
   allowDeletes?: boolean;
+  allowTournamentDeletes?: boolean;
 }): Promise<RtdbWorkspaceSaveResult> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     return {
@@ -1237,9 +1312,12 @@ export async function saveWorkspaceToRtdb(params: {
     matchSummariesMap,
   } = buildWorkspaceRtdbMaps(params.state, params.deviceId);
   const basePath = `users/${safeKey}`;
+  // Never replace the entire node (which would wipe old/expired tournaments)
+  // unless tournament deletion or full workspace reset was explicitly requested.
+  const canReplaceEntireNode = Boolean(params.allowDeletes && params.allowTournamentDeletes);
 
   try {
-    if (params.allowDeletes) {
+    if (canReplaceEntireNode) {
       await withRtdbTimeout(
         set(ref(rtdb, basePath), {
           workspace: workspaceMeta,
@@ -1292,7 +1370,7 @@ export async function saveWorkspaceToRtdb(params: {
       workspace: workspaceMeta,
       updatedAtServer: { '.sv': 'timestamp' },
     };
-    if (params.allowDeletes) {
+    if (canReplaceEntireNode) {
       restBody.tournaments = tournamentsMap;
       restBody.teams = teamsMap;
       restBody.players = playersMap;
@@ -1318,7 +1396,7 @@ export async function saveWorkspaceToRtdb(params: {
 
     const restRes = await writeRtdbJsonViaRest(
       basePath,
-      params.allowDeletes ? 'PUT' : 'PATCH',
+      canReplaceEntireNode ? 'PUT' : 'PATCH',
       restBody,
       RTDB_REST_TIMEOUT_MS
     );

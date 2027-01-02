@@ -1028,7 +1028,7 @@ export function TournamentManagerView({
               </button>
             )}
             <span className="text-xs sm:text-sm font-medium text-white/95 whitespace-nowrap">
-              Tournaments List
+              Tournaments List ({filtered.length})
             </span>
           </div>
         </div>

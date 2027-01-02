@@ -692,6 +692,7 @@ export async function saveWorkspaceToFirestore(params: {
   deviceId: string;
   forceFullSync?: boolean;
   allowDeletes?: boolean;
+  allowTournamentDeletes?: boolean;
 }): Promise<SaveWorkspaceResult> {
   const currentUser = auth.currentUser;
   if (!currentUser || !currentUser.emailVerified) {
@@ -785,7 +786,10 @@ export async function saveWorkspaceToFirestore(params: {
         });
       }
     }
-    if (params.allowDeletes) {
+    const canDeleteTournaments = Boolean(
+      params.allowTournamentDeletes ?? params.allowDeletes
+    );
+    if (canDeleteTournaments) {
       for (const existingId of Array.from(cache.tournamentIds)) {
         if (!nextTournamentIds.has(existingId)) {
           ops.push({
@@ -906,16 +910,19 @@ export async function saveWorkspaceToFirestore(params: {
     // Commit succeeded — update local diff cache (preserve non-deleted cloud IDs)
     cache.workspaceExists = true;
     cache.workspaceFingerprint = metaFp;
-    if (params.allowDeletes) {
+    if (canDeleteTournaments) {
       cache.tournamentIds = nextTournamentIds;
       cache.tournamentFingerprints = nextTournamentFingerprints;
+    } else {
+      for (const id of nextTournamentIds) cache.tournamentIds.add(id);
+      for (const [k, v] of nextTournamentFingerprints) cache.tournamentFingerprints.set(k, v);
+    }
+    if (params.allowDeletes) {
       cache.teamIds = nextTeamIds;
       cache.teamFingerprints = nextTeamFingerprints;
       cache.matchIds = nextMatchIds;
       cache.matchFingerprints = nextMatchFingerprints;
     } else {
-      for (const id of nextTournamentIds) cache.tournamentIds.add(id);
-      for (const [k, v] of nextTournamentFingerprints) cache.tournamentFingerprints.set(k, v);
       for (const id of nextTeamIds) cache.teamIds.add(id);
       for (const [k, v] of nextTeamFingerprints) cache.teamFingerprints.set(k, v);
       for (const id of nextMatchIds) cache.matchIds.add(id);
